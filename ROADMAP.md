@@ -16322,6 +16322,9 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   Proposed by the orchestrator, accepted by the user 2026-11-15.
   Sums the project's process tree through psutil. Text, not colour
   alone, so the figure reads at any zoom.
+  2026-11-30: the user chose the figure's place: on the row's line,
+  right after the port ("CPU 3% · 142 MB"), shown only while running. It
+  covers the process holding the port and its descendants.
   **Layman:** A small figure on each running project shows how hard it is working, so a runaway server stands out.
   Kind: feature.
   Source: user-decision-2026-11-15.
