@@ -34,6 +34,7 @@ from dataclasses import field as dataclass_field
 from pathlib import Path
 
 from lwsm.configfile import (
+    MAX_FILE_BYTES,
     BoundedReasons,
     ConfigFileError,
     ConfigFileNotDurable,
@@ -668,6 +669,13 @@ def save(path: Path, settings: Settings) -> None:
         # and another tool reading the file refuses it (L5-M2).
         text = json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
         data = text.encode("utf-8")
+        if len(data) > MAX_FILE_BYTES:
+            # Indenting can grow a file that loaded about threefold, and then
+            # every save was refused; compact, it fits again (review 04.3).
+            text = json.dumps(
+                payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+            )
+            data = (text + "\n").encode("utf-8")
     except (TypeError, ValueError, UnicodeEncodeError) as exc:
         raise SettingsError(
             f"{quoted(str(path))}: cannot be serialised "

@@ -960,6 +960,26 @@ def test_an_unknown_key_never_overrides_a_known_one(tmp_path: Path) -> None:
     assert json.loads(path.read_text())["theme"] == "midnight"
 
 
+def test_a_file_that_loads_can_still_be_saved_when_indenting_would_outgrow_it(
+    tmp_path: Path,
+) -> None:
+    """Indenting can grow a valid file about threefold, past the size limit,
+    and every later save was refused (review 2026-11-15 row 04.3). Too big
+    indented, the file is written compact instead."""
+    path = tmp_path / "settings.json"
+    later = [0] * 200_000
+    body = json.dumps({"schema_version": 1, "later_key": later}, separators=(",", ":"))
+    assert len(body) < configfile.MAX_FILE_BYTES
+    path.write_text(body)
+    loaded = settings.load(path).settings
+
+    settings.save(path, replace(loaded, theme="midnight"))
+
+    written = json.loads(path.read_text())
+    assert written["theme"] == "midnight"
+    assert written["later_key"] == later
+
+
 @pytest.mark.parametrize(
     ("body", "refused"),
     [
