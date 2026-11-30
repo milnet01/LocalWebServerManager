@@ -16074,6 +16074,8 @@ Order: the update notes (LWSM-1553), then the tray items, with
 start-at-login (LWSM-1585) straight after LWSM-1035, then LWSM-1030 and the Open link it needs (LWSM-1587). The second signed
 release that LWSM-1548 waits on is 0.6.1, not this one.
 
+The user chose (2026-11-30) to build the remaining planned items before releasing: LWSM-1580 first, so pushes stop hanging, then LWSM-1414 and LWSM-1416, then LWSM-1556 and LWSM-1557. LWSM-1587 is released without its check against Pressless 1.3.0, which follows when Pressless releases.
+
 - ✅ [LWSM-1017] **P09: minimal system tray — show/hide and quit.**
   Closing the window hides to tray and leaves servers
   running; the tray offers *Show window*, *Hide*, and the app's
