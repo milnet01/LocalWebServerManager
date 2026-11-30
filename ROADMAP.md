@@ -16325,7 +16325,7 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   Kind: chore.
   Source: review-code-2026-10-08 lane-10 L10-L9.
 
-- 📋 [LWSM-1556] **Each running row shows how much CPU and memory its server uses.**
+- ✅ [LWSM-1556] **Each running row shows how much CPU and memory its server uses.**
   Proposed by the orchestrator, accepted by the user 2026-11-15.
   Sums the project's process tree through psutil. Text, not colour
   alone, so the figure reads at any zoom.
@@ -16338,14 +16338,24 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   promise to everything except the figure. It is painted in a
   margin reserved on the port cell, so the row's accessibility tree
   and announcement are unchanged and it never re-announces per poll.
+  2026-11-30: shipped (eab61e0). New core module usage.py; the figure is
+  painted in room the port cell keeps, so the row's buttons stay aligned
+  and the window's minimum width grows to fit. INV-22 amended;
+  design-accessibility.md's lens excludes the figure's room. Checked by
+  an offscreen render; the user has not yet seen it live.
   **Layman:** A small figure on each running project shows how hard it is working, so a runaway server stands out.
   Kind: feature.
   Source: user-decision-2026-11-15.
 
-- 📋 [LWSM-1557] **The output panel has a find box and a way to copy the last error.**
+- ✅ [LWSM-1557] **The output panel has a find box and a way to copy the last error.**
   Proposed by the orchestrator, accepted by the user 2026-11-15.
   Find follows focus for the magnifier: the match scrolls into view
   and the focus outline stays on it.
+  2026-11-30: shipped (e9ba153). Find row (Enter, F3, Shift+F3, two
+  buttons): the match is selected, centred and focused so the magnifier
+  follows; a fresh search starts at the top. Copy last error copies the
+  line Jump finds. The panel now lists its own tab stops for the window.
+  Checked by an offscreen render; the user has not yet seen it live.
   **Layman:** Search a server's output for a word, and copy its latest error in one step, instead of scrolling by eye.
   Kind: feature.
   Source: user-decision-2026-11-15.
