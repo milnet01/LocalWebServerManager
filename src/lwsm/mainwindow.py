@@ -2734,6 +2734,9 @@ class MainWindow(QMainWindow):
         # No frame: the rows are already framed, and a box round the box is the
         # chrome this item exists to remove.
         self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        # No tab stop either: frameless, it showed no ring, so focus seemed to
+        # vanish. Each row is a stop, and Tab scrolls it into view (LWSM-1581).
+        self._scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._scroll.setWidget(self._rows_host)
         outer.addWidget(self._scroll, 1)
@@ -5370,8 +5373,8 @@ class MainWindow(QMainWindow):
         QWidget.setTabOrder(panel.close_button, panel.jump_button)
         QWidget.setTabOrder(panel.jump_button, panel.errors_only)
         QWidget.setTabOrder(panel.errors_only, panel.view)
-        # The strip's scroller is a stop, as the list's is, so a long notice
-        # can be scrolled from the keyboard.
+        # The strip's scroller is a stop, unlike the list's, so a long notice
+        # can be scrolled from the keyboard: a notice's text has no stop.
         QWidget.setTabOrder(panel.view, self._notice_scroll)
         QWidget.setTabOrder(self._notice_scroll, self._banner_dismiss)
         QWidget.setTabOrder(self._banner_dismiss, self._update_banner_open)

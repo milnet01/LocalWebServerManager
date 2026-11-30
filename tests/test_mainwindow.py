@@ -9893,6 +9893,25 @@ def test_a_number_key_scrolls_the_row_it_jumps_to_into_view(qtbot, built) -> Non
     )
 
 
+def test_tab_goes_from_the_toolbar_to_a_row_without_stopping_on_the_list(
+    qtbot, built
+) -> None:
+    """The list's scroller was a tab stop with no name and, frameless, no ring,
+    so a magnifier following focus lost it (LWSM-1581). The rows are stops,
+    and Tab scrolls each into view, so the scroller needs no stop of its own."""
+    window, _controller = keyboard_window(qtbot, built, ["p0", "p1"], show=True)
+    window._filter.setFocus()
+    reached = []
+    for _ in range(6):
+        qtbot.keyClick(window.focusWidget(), Qt.Key.Key_Tab)
+        reached.append(window.focusWidget())
+        if window._rows_host.isAncestorOf(reached[-1]):
+            break
+
+    assert window._scroll not in reached, "Tab stopped on the list's scroller"
+    assert window._rows_host.isAncestorOf(reached[-1]), f"no row reached: {reached}"
+
+
 def test_enter_in_the_filter_scrolls_the_first_match_into_view(qtbot, built) -> None:
     """The other jump, and it needed its own test.
 

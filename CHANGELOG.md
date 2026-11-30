@@ -34,6 +34,8 @@ signaling per
 
 ### Fixed
 
+- **Pressing Tab no longer stops on an invisible spot between the toolbar and the first project.** (LWSM-1581)
+
 - **Settings save again when the settings file is near its size limit; before, every later change was refused.** (LWSM-1577)
 
 - **Servers and browsers the app starts no longer inherit the used-up launch token it was opened with.** (LWSM-1577)

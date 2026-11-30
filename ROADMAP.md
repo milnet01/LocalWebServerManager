@@ -16407,7 +16407,7 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   Source: pre-push-hang-2026-11-18.
   Lanes: tests, mainwindow.
 
-- 📋 [LWSM-1581] **The project list's scroll area is a tab stop with no name and, frameless, probably no visible focus ring.**
+- ✅ [LWSM-1581] **The project list's scroll area is a tab stop with no name and, frameless, probably no visible focus ring.**
   Found next door while fixing the same defect in the notice strip
   (0db7ccf). MainWindow._scroll is a QScrollArea with
   QFrame.Shape.NoFrame; the outline style draws its ring only on a frame,
@@ -16415,6 +16415,14 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   list's is"). Not measured by rendering yet. A frame there is the chrome
   the frameless choice removed, so the fix needs a design call: a ring
   without a resting frame, or no tab stop unless the list overflows.
+  2026-11-30: the scroller is no longer a tab stop (NoFocus). Measured
+  first: its focus policy was StrongFocus and Tab from the toolbar landed
+  on it, unnamed and ringless. Chosen over a ring because a ring needs
+  the frame the frameless design removed, and the stop added nothing:
+  each row is a stop and Tab scrolls it into view. Locked by
+  test_tab_goes_from_the_toolbar_to_a_row_without_stopping_on_the_list,
+  red before the fix. The notice strip's scroller keeps its stop, since
+  a notice's text has none.
   **Layman:** When the keyboard reaches the project list's scrolling area, nothing may show where you are.
   Kind: accessibility.
   Source: review-code-2026-11-18, out of scope.
