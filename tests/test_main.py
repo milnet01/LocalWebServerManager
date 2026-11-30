@@ -3403,3 +3403,65 @@ def test_main_hidden_starts_in_the_tray_only_where_there_is_one(
 
     assert seen["visible"] is shown
     assert seen["hidden_in_tray"] is (not shown)
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("hidden", [False, True], ids=["normal", "hidden"])
+def test_the_launch_token_is_kept_for_the_first_show_and_then_dropped(
+    monkeypatch, tmp_path: Path, hidden: bool
+) -> None:
+    """Qt reads `XDG_ACTIVATION_TOKEN` inside `show()` and never unsets it,
+    measured on a private KWin 2026-11-30 (LWSM-1577 row 01.2). Dropped any
+    earlier, the window loses its focus at launch; kept, every server and
+    browser the app starts inherits a spent token."""
+    from PySide6.QtWidgets import QApplication
+
+    from lwsm import tray
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv(entry.ACTIVATION_VARIABLE, "kwin-7")
+    projects = tmp_path / "config" / "localwebservermanager" / "projects.json"
+    projects.parent.mkdir(parents=True)
+    projects.parent.chmod(0o700)
+    projects.write_text('{"schema_version": 1, "projects": []}\n', encoding="utf-8")
+    real_install = tray.install_tray
+    monkeypatch.setattr(
+        tray, "install_tray", lambda *args: real_install(*args, available=True)
+    )
+    windows = []
+    at_show: list[str | None] = []
+    real_build = entry.build_window
+
+    def capture(*args, **kwargs):
+        built = real_build(*args, **kwargs)
+        window = built[0]
+        real_show = window.show
+
+        def show() -> None:
+            at_show.append(os.environ.get(entry.ACTIVATION_VARIABLE))
+            real_show()
+
+        window.show = show
+        windows.append(window)
+        return built
+
+    monkeypatch.setattr(entry, "build_window", capture)
+    in_loop: list[str | None] = []
+
+    def run_loop(_app: QApplication) -> int:
+        in_loop.append(os.environ.get(entry.ACTIVATION_VARIABLE))
+        windows[0]._quitting = True
+        windows[0].close()
+        return 0
+
+    monkeypatch.setattr(QApplication, "exec", run_loop)
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    try:
+        assert main(["--hidden"] if hidden else []) == 0
+    finally:
+        app.setQuitOnLastWindowClosed(True)
+
+    assert at_show == ([] if hidden else ["kwin-7"])
+    assert in_loop == [None]

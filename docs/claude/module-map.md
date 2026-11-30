@@ -40,7 +40,8 @@ from `CLAUDE.md` § Module map on 2026-10-15.)
   `$XDG_RUNTIME_DIR`, before logging: a second launch wakes the running copy
   and exits 0 without ever opening `app.log`. It sends its xdg-activation
   token, which the running copy checks with `activation_token` and keeps in
-  `XDG_ACTIVATION_TOKEN` only while its window activates (LWSM-1521). A second
+  `XDG_ACTIVATION_TOKEN` only while its window activates (LWSM-1521); its own
+  launch token is dropped right after the first show. A second
   launch heard before the window exists is kept, and the latest one's token is
   acted on once the window is shown. A
   socket nobody answers on

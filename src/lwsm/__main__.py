@@ -1112,6 +1112,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if not start_hidden:
             window.show()
+        # Qt reads the launch token inside the first show() and never unsets it
+        # (measured 2026-11-30), so without this every server and browser this
+        # copy starts inherits a spent token (LWSM-1577 row 01.2).
+        os.environ.pop(ACTIVATION_VARIABLE, None)
         if early:
             # The latest token: an earlier one is spent or stale by now.
             _bring_to_front(window, early[-1])
