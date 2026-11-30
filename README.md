@@ -56,6 +56,24 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
   and asks before opening it.
 - **A Rescan button** that goes and looks again, folding in new
   projects without losing anything you changed by hand.
+- **Stop all**, beside Rescan and in the tray icon's menu, stops
+  every server this app started in one go. It asks first and lists
+  each one. A server something else started keeps running; the
+  question names it, and its own Stop button still works.
+- **It waits in the tray.** Where your desktop has a tray, closing
+  the window hides it there instead of ending the app, and the
+  first time a note says so. Click the icon to bring the window
+  back. Its menu offers **Show window** or **Hide window**, **Stop
+  all servers...** and **Quit**. Hovering over it says how many
+  projects are running.
+- **It offers to pick up where you left off.** If servers it was
+  running when it last closed are stopped when it starts again,
+  after a reboot say, it lists them and asks **Start them
+  again?** A start script you have not approved still asks first.
+- **Start when I log in.** In the downloaded app, **Settings >
+  Preferences** has **Start when I log in, waiting in the tray**.
+  Tick it and the app starts with your desktop session, its window
+  hidden in the tray.
 - **Eight colour themes**, including two high-contrast ones, and
   it starts dark. Your choice is remembered.
 - **Built to be readable.** Text scales with your system setting,
@@ -93,8 +111,9 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
 
 **What is not there yet**
 
-- No **starting your projects when you log in** — that is planned
-  for a later version.
+- **Projects do not start on their own when you log in.** The app
+  can start then and offer to start them again, but it waits for
+  your yes. A switch per project is planned for a later version.
 
 Every one of those has a stable ID and stated acceptance criteria
 in [ROADMAP.md](ROADMAP.md), so what is real and what is merely
@@ -187,7 +206,7 @@ password.
    it asks again if that script later changes.
 
 4. **Press Open** to open the running site in your browser, and
-   **Stop** when you are done. Closing the app deliberately
+   **Stop** when you are done. Quitting the app deliberately
    leaves your servers running; it is a manager, not an owner.
 
 5. **Press Rescan** after you add a new project, to pick it up
