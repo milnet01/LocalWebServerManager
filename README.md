@@ -107,7 +107,14 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
   **Errors only** (Alt+O) hides every other line. A line counts as
   an error when it contains `Traceback`, `ERROR`, `CRITICAL` or
   `Exception`, or reports a non-zero exit. Preferences lets you
-  change those words to the ones your servers print.
+  change those words to the ones your servers print. **Copy last
+  error** (Alt+C) puts that line on the clipboard, to paste into a
+  message or a search.
+- **Find a word in the output.** Type it in the panel's **Find**
+  box (Alt+I) and press Enter: the first match is highlighted,
+  brought into view and given the focus, so a screen magnifier
+  follows it. F3 finds the next match and Shift+F3 the one before;
+  the buttons beside the box do the same.
 
 **What is not there yet**
 

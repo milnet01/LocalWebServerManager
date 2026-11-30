@@ -26,6 +26,11 @@ there so the lens follows, and says the line aloud; *Errors only* hides the
 rest. Scrolling a wall of output under a magnifier is slow and easy to lose
 your place in.
 
+**And it finds a word, and copies the last error** (LWSM-1557). Find selects
+the next match, centres it and moves focus to it, as the jump does, so the
+lens follows; F3 and Shift+F3 search on from the box or the output. *Copy last
+error* puts the line the jump would find on the clipboard.
+
 Every user-visible string goes through the one context "LogPanel", repeated
 as a literal because `pyside6-lupdate` skips a call whose context is not one
 (LWSM-1304).
@@ -37,14 +42,18 @@ from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, Signal
 from PySide6.QtGui import (
     QAccessible,
     QAccessibleAnnouncementEvent,
+    QGuiApplication,
     QKeyEvent,
+    QTextBlock,
     QTextCursor,
+    QTextDocument,
 )
 from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
@@ -67,6 +76,11 @@ from lwsm.logbuffer import (
 # pixels (`§ O7`): the height follows the font. The window sizes the panel
 # from `sizeHint()`, so the view has no preferred height of its own.
 MIN_VISIBLE_LINES = 6
+
+# The find box's width, in characters of the current font (`§ O7`). Fixed, not
+# stretched: a stretched box pushed its buttons to the panel's far edge, out of
+# the 600 px a magnifier user reads through (LWSM-1557).
+FIND_BOX_CHARS = 24
 
 # Within this many pixels of the bottom still counts as "at the bottom", so a
 # wrapped final line a pixel short of the maximum does not read as scrolled up.
@@ -127,11 +141,36 @@ class LogPanel(QFrame):
         self.jump_button.setMinimumSize(min_target, min_target)
         self.jump_button.clicked.connect(self.jump_to_last_error)
         tools.addWidget(self.jump_button)
+        self.copy_button = QPushButton(self)
+        self.copy_button.setMinimumSize(min_target, min_target)
+        self.copy_button.clicked.connect(self.copy_last_error)
+        tools.addWidget(self.copy_button)
         self.errors_only = QCheckBox(self)
         self.errors_only.setMinimumSize(min_target, min_target)
         self.errors_only.toggled.connect(self._redraw)
         tools.addWidget(self.errors_only)
         tools.addStretch(1)
+
+        # A row of its own, for the reason the tools are under the heading.
+        finding = QHBoxLayout()
+        layout.addLayout(finding)
+        self.find_label = QLabel(self)
+        finding.addWidget(self.find_label)
+        self.find_box = QLineEdit(self)
+        self.find_box.setMinimumHeight(min_target)
+        self.find_box.returnPressed.connect(self.find_next)
+        self.find_box.installEventFilter(self)
+        self.find_label.setBuddy(self.find_box)
+        finding.addWidget(self.find_box)
+        self.find_next_button = QPushButton(self)
+        self.find_next_button.setMinimumSize(min_target, min_target)
+        self.find_next_button.clicked.connect(self.find_next)
+        finding.addWidget(self.find_next_button)
+        self.find_previous_button = QPushButton(self)
+        self.find_previous_button.setMinimumSize(min_target, min_target)
+        self.find_previous_button.clicked.connect(self.find_previous)
+        finding.addWidget(self.find_previous_button)
+        finding.addStretch(1)
 
         self.status = QLabel(self)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
@@ -156,6 +195,19 @@ class LogPanel(QFrame):
         layout.addWidget(self.view, 1)
         self._apply_text_metrics()
         self.hide()
+
+    def tab_stops(self) -> list[QWidget]:
+        """Every control in visual order, for the window's tab chain."""
+        return [
+            self.close_button,
+            self.jump_button,
+            self.copy_button,
+            self.errors_only,
+            self.find_box,
+            self.find_next_button,
+            self.find_previous_button,
+            self.view,
+        ]
 
     # -- what it shows -------------------------------------------------------
 
@@ -240,27 +292,120 @@ class LogPanel(QFrame):
         A jump that scrolls away from the bottom pauses following, as a
         reader's own scroll does, so new output cannot pull the line away.
         """
-        block = self.view.document().lastBlock()
-        while block.isValid() and not self._matcher.matches(block.text()):
-            block = block.previous()
-        if not block.isValid():
-            self._notice = QCoreApplication.translate(
-                "LogPanel", "No error lines in this output."
-            )
-            self._show_status()
-            _announce(self.view, self._notice)
+        block = self._last_error()
+        if block is None:
+            self._say_no_errors()
             return
         cursor = QTextCursor(block)
         cursor.movePosition(
             QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor
         )
-        self.view.setTextCursor(cursor)
-        self.view.centerCursor()
+        self._show_found(
+            cursor,
+            _named(
+                QCoreApplication.translate("LogPanel", "Last error: %1"), block.text()
+            ),
+        )
+
+    def copy_last_error(self) -> None:
+        """Put the line the jump would find on the clipboard, and say so.
+
+        Nothing moves: copying is for pasting elsewhere, and the reader's
+        place in the output is kept.
+        """
+        block = self._last_error()
+        if block is None:
+            self._say_no_errors()
+            return
+        clipboard = QGuiApplication.clipboard()
+        clipboard.setText(block.text())
         self._notice = _named(
-            QCoreApplication.translate("LogPanel", "Last error: %1"), block.text()
+            QCoreApplication.translate("LogPanel", "Copied the last error: %1"),
+            block.text(),
         )
         self._show_status()
+        _announce(self.view, self._notice)
+
+    def find_next(self) -> None:
+        self._find(backward=False)
+
+    def find_previous(self) -> None:
+        self._find(backward=True)
+
+    def _find(self, *, backward: bool) -> None:
+        """Select the next match of the find box's text, wrapping at the end.
+
+        Case-insensitive, and searched in the view as shown, like the jump.
+        On from a selection, so pressing again moves on; with nothing
+        selected, from the top (the bottom, going back), since the cursor
+        otherwise sits at the end of followed output and the first search
+        would wrap at once.
+        """
+        needle = self.find_box.text()
+        if not needle:
+            self.find_box.setFocus(Qt.FocusReason.OtherFocusReason)
+            return
+        flags = (
+            QTextDocument.FindFlag.FindBackward
+            if backward
+            else QTextDocument.FindFlag(0)
+        )
+        document = self.view.document()
+        edge = QTextCursor(document)
+        edge.movePosition(
+            QTextCursor.MoveOperation.End
+            if backward
+            else QTextCursor.MoveOperation.Start
+        )
+        here = self.view.textCursor()
+        continuing = here.hasSelection()
+        found = document.find(needle, here if continuing else edge, flags)
+        wrapped = continuing and found.isNull()
+        if wrapped:
+            found = document.find(needle, edge, flags)
+        if found.isNull():
+            self._notice = _named(
+                QCoreApplication.translate("LogPanel", "No match for %1."), needle
+            )
+            self._show_status()
+            _announce(self.view, self._notice)
+            return
+        line = found.block().text()
+        if wrapped:
+            template = (
+                QCoreApplication.translate(
+                    "LogPanel", "Searched from the bottom again. Found: %1"
+                )
+                if backward
+                else QCoreApplication.translate(
+                    "LogPanel", "Searched from the top again. Found: %1"
+                )
+            )
+        else:
+            template = QCoreApplication.translate("LogPanel", "Found: %1")
+        self._show_found(found, _named(template, line))
+
+    def _show_found(self, cursor: QTextCursor, notice: str) -> None:
+        """Select `cursor`, centre it, move focus to it and say `notice`."""
+        self.view.setTextCursor(cursor)
+        self.view.centerCursor()
+        self._notice = notice
+        self._show_status()
         self.view.setFocus(Qt.FocusReason.OtherFocusReason)
+        _announce(self.view, self._notice)
+
+    def _last_error(self) -> QTextBlock | None:
+        """The last line `ErrorMatcher` calls an error, in the view as shown."""
+        block = self.view.document().lastBlock()
+        while block.isValid() and not self._matcher.matches(block.text()):
+            block = block.previous()
+        return block if block.isValid() else None
+
+    def _say_no_errors(self) -> None:
+        self._notice = QCoreApplication.translate(
+            "LogPanel", "No error lines in this output."
+        )
+        self._show_status()
         _announce(self.view, self._notice)
 
     def _redraw(self) -> None:
@@ -403,6 +548,36 @@ class LogPanel(QFrame):
                 name,
             )
         )
+        self.copy_button.setText(
+            QCoreApplication.translate("LogPanel", "&Copy last error")
+        )
+        self.copy_button.setAccessibleName(
+            _named(
+                QCoreApplication.translate(
+                    "LogPanel", "Copy the last error in the output of %1"
+                ),
+                name,
+            )
+        )
+        self.find_label.setText(QCoreApplication.translate("LogPanel", "F&ind:"))
+        self.find_box.setAccessibleName(
+            _named(
+                QCoreApplication.translate("LogPanel", "Find in the output of %1"),
+                name,
+            )
+        )
+        self.find_next_button.setText(
+            QCoreApplication.translate("LogPanel", "Find &next")
+        )
+        self.find_next_button.setAccessibleDescription(
+            QCoreApplication.translate("LogPanel", "F3, or Enter in the find box")
+        )
+        self.find_previous_button.setText(
+            QCoreApplication.translate("LogPanel", "Find &previous")
+        )
+        self.find_previous_button.setAccessibleDescription(
+            QCoreApplication.translate("LogPanel", "Shift+F3")
+        )
         self.errors_only.setText(QCoreApplication.translate("LogPanel", "Errors &only"))
         self.errors_only.setAccessibleDescription(
             QCoreApplication.translate(
@@ -422,6 +597,9 @@ class LogPanel(QFrame):
     def _apply_text_metrics(self) -> None:
         lines = self.view.fontMetrics().lineSpacing()
         self.view.setMinimumHeight(MIN_VISIBLE_LINES * lines)
+        self.find_box.setFixedWidth(
+            self.find_box.fontMetrics().horizontalAdvance("x") * FIND_BOX_CHARS
+        )
 
     def changeEvent(self, event: QEvent) -> None:
         kind = event.type()
@@ -432,18 +610,23 @@ class LogPanel(QFrame):
         super().changeEvent(event)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        """Escape in the output closes the panel and goes back to the row.
+        """Escape in the output or the find box closes the panel and goes back
+        to the row; F3 and Shift+F3 search on from either.
 
-        Filtered on the view rather than handled by the window: the window's
-        Escape clears the filter box, and a read-only text view lets Escape
-        through to it.
+        Filtered on the two widgets rather than handled by the window: the
+        window's Escape clears the filter box, and a read-only text view and a
+        line edit both let Escape through to it.
         """
         if (
-            watched is self.view
+            watched in (self.view, self.find_box)
             and event.type() == QEvent.Type.KeyPress
             and isinstance(event, QKeyEvent)
-            and event.key() == Qt.Key.Key_Escape
         ):
-            self.close_panel()
-            return True
+            if event.key() == Qt.Key.Key_Escape:
+                self.close_panel()
+                return True
+            if event.key() == Qt.Key.Key_F3:
+                backward = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+                self._find(backward=backward)
+                return True
         return super().eventFilter(watched, event)

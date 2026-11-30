@@ -634,6 +634,12 @@ Added for LWSM-1015, the live log panel. **No spec** — build-first, per
   blocks, so a filtered view is searched as shown; turning the filter off
   redraws from the feed's ring. `_announce` is the seam the tests replace
   to hear what a screen reader is told.
+  **Find and Copy last error** (LWSM-1557) search the view as shown too. A
+  search with nothing selected starts at the top (Find previous: the
+  bottom), because the cursor of followed output sits at the end; one going
+  on from a match wraps and says so. The view and the find box share one
+  event filter, for Escape and F3. **`tab_stops()`** lists the panel's
+  controls in visual order, and `MainWindow` chains whatever it returns.
 
 Added for LWSM-1548, the AppImage's self-update, contract in
 [`docs/specs/LWSM-1548-appimage-self-update.md`](../specs/LWSM-1548-appimage-self-update.md):

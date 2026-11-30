@@ -10,6 +10,7 @@ name, keyboard reachability, its state as text, and a layout that reflows.
 
 from __future__ import annotations
 
+import itertools
 import os
 import re
 import time
@@ -5512,15 +5513,16 @@ class MainWindow(QMainWindow):
             if self._rows_host.isAncestorOf(widget):
                 last = widget
             widget = widget.nextInFocusChain()
-        panel = self._log_panel
+        # The panel names its own stops, so a control added there cannot be
+        # left out here (LWSM-1557).
+        stops = self._log_panel.tab_stops()
         if last is not None:
-            QWidget.setTabOrder(last, panel.close_button)
-        QWidget.setTabOrder(panel.close_button, panel.jump_button)
-        QWidget.setTabOrder(panel.jump_button, panel.errors_only)
-        QWidget.setTabOrder(panel.errors_only, panel.view)
+            QWidget.setTabOrder(last, stops[0])
+        for before, after in itertools.pairwise(stops):
+            QWidget.setTabOrder(before, after)
         # The strip's scroller is a stop, unlike the list's, so a long notice
         # can be scrolled from the keyboard: a notice's text has no stop.
-        QWidget.setTabOrder(panel.view, self._notice_scroll)
+        QWidget.setTabOrder(stops[-1], self._notice_scroll)
         QWidget.setTabOrder(self._notice_scroll, self._banner_dismiss)
         QWidget.setTabOrder(self._banner_dismiss, self._update_banner_open)
 

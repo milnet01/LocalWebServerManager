@@ -445,10 +445,14 @@ def test_the_error_controls_are_named_reachable_and_big_enough(
             chain.append(widget)
         widget = widget.nextInFocusChain()
     at = chain.index(panel.close_button)
-    assert chain[at : at + 4] == [
+    assert chain[at : at + 8] == [
         panel.close_button,
         panel.jump_button,
+        panel.copy_button,
         panel.errors_only,
+        panel.find_box,
+        panel.find_next_button,
+        panel.find_previous_button,
         panel.view,
     ]
 
@@ -672,3 +676,162 @@ def test_a_failure_is_announced_through_the_announcement_seam(
 
     assert heard == ["The journal reader failed: the detail"]
     panel.close_panel()
+
+
+# --- LWSM-1557: find in the output, and copy the last error -------------------
+
+
+def find(qtbot, panel, text: str) -> None:
+    """Type into the find box and press Enter, as a keyboard user does."""
+    panel.find_box.setFocus()
+    panel.find_box.setText(text)
+    qtbot.keyClick(panel.find_box, Qt.Key.Key_Return)
+
+
+def selected_line(panel) -> str:
+    return panel.view.textCursor().block().text()
+
+
+def test_find_selects_the_match_shows_it_and_moves_focus_to_it(
+    qtbot, windows, tmp_path, heard
+) -> None:
+    """The item's own words: the match scrolls into view and focus stays on
+    it, because the lens follows focus. Case-insensitive, and the match far
+    above the bottom, so a view left at the bottom fails, with output above it
+    too, so it can be centred."""
+    _, panel = open_panel(qtbot, windows, tmp_path)
+    panel.append_lines([*NOISE[:50], "Listening on port 5005", *NOISE])
+    bar = panel.view.verticalScrollBar()
+
+    find(qtbot, panel, "LISTENING")
+
+    assert panel.view.textCursor().selectedText() == "Listening"
+    assert bar.value() < bar.maximum(), "the match was not scrolled into view"
+    middle = panel.view.viewport().height() / 2
+    assert abs(panel.view.cursorRect().center().y() - middle) < middle / 2
+    assert panel.view.hasFocus(), "the lens follows focus; it was left behind"
+    assert heard[-1] == "Found: Listening on port 5005"
+    assert "Found" in panel.status.text()
+
+
+def test_f3_moves_on_and_wraps_and_shift_f3_goes_back(
+    qtbot, windows, tmp_path, heard
+) -> None:
+    _, panel = open_panel(qtbot, windows, tmp_path)
+    panel.append_lines(["alpha one", *NOISE[:50], "alpha two", *NOISE[:50]])
+
+    find(qtbot, panel, "alpha")
+    assert selected_line(panel) == "alpha one"
+
+    qtbot.keyClick(panel.view, Qt.Key.Key_F3)
+    assert selected_line(panel) == "alpha two"
+
+    qtbot.keyClick(panel.view, Qt.Key.Key_F3)
+    assert selected_line(panel) == "alpha one"
+    assert heard[-1] == "Searched from the top again. Found: alpha one"
+
+    qtbot.keyClick(panel.view, Qt.Key.Key_F3, Qt.KeyboardModifier.ShiftModifier)
+    assert selected_line(panel) == "alpha two"
+    assert heard[-1] == "Searched from the bottom again. Found: alpha two"
+
+    panel.find_previous_button.click()
+    assert selected_line(panel) == "alpha one"
+
+
+def test_find_with_no_match_says_so_and_moves_nothing(
+    qtbot, windows, tmp_path, heard
+) -> None:
+    _, panel = open_panel(qtbot, windows, tmp_path)
+    panel.append_lines(NOISE)
+    bar = panel.view.verticalScrollBar()
+
+    find(qtbot, panel, "segfault")
+
+    assert bar.value() == bar.maximum()
+    assert heard[-1] == "No match for segfault."
+    assert panel.find_box.hasFocus(), "the box keeps focus to try another word"
+
+
+def test_escape_in_the_find_box_closes_the_panel_not_the_list_filter(
+    qtbot, windows, tmp_path
+) -> None:
+    """A line edit lets Escape through to the window, whose Escape clears the
+    list's filter: the panel's own Escape must win, as it does in the output."""
+    window, panel = open_panel(qtbot, windows, tmp_path)
+    window._filter.setText("we")
+    panel.find_box.setFocus()
+
+    qtbot.keyClick(panel.find_box, Qt.Key.Key_Escape)
+
+    assert panel.isHidden()
+    assert window._filter.text() == "we"
+
+
+def test_copy_last_error_copies_the_line_and_keeps_the_readers_place(
+    qtbot, windows, tmp_path, heard
+) -> None:
+    from PySide6.QtGui import QGuiApplication
+
+    _, panel = open_panel(qtbot, windows, tmp_path)
+    panel.append_lines(["ERROR first failure", *NOISE, "ERROR second failure", *NOISE])
+    bar = panel.view.verticalScrollBar()
+
+    panel.copy_button.click()
+
+    assert QGuiApplication.clipboard().text() == "ERROR second failure"
+    assert heard[-1] == "Copied the last error: ERROR second failure"
+    assert bar.value() == bar.maximum(), "copying moved the reader's place"
+
+
+def test_copy_with_no_error_says_so_and_copies_nothing(
+    qtbot, windows, tmp_path, heard
+) -> None:
+    from PySide6.QtGui import QGuiApplication
+
+    _, panel = open_panel(qtbot, windows, tmp_path)
+    QGuiApplication.clipboard().setText("left alone")
+    panel.append_lines(NOISE)
+
+    panel.copy_button.click()
+
+    assert QGuiApplication.clipboard().text() == "left alone"
+    assert heard[-1] == "No error lines in this output."
+
+
+def test_the_find_and_copy_controls_are_named_and_big_enough(
+    qtbot, windows, tmp_path
+) -> None:
+    """`§ O8`: each control says which project's output it acts on, has a
+    mnemonic, and meets the target floor."""
+    _, panel = open_panel(qtbot, windows, tmp_path)
+
+    assert panel.copy_button.text() == "&Copy last error"
+    assert panel.copy_button.accessibleName() == (
+        "Copy the last error in the output of web"
+    )
+    assert panel.find_label.text() == "F&ind:"
+    assert panel.find_label.buddy() is panel.find_box
+    assert panel.find_box.accessibleName() == "Find in the output of web"
+    assert panel.find_next_button.text() == "Find &next"
+    assert panel.find_previous_button.text() == "Find &previous"
+    for control in (
+        panel.copy_button,
+        panel.find_box,
+        panel.find_next_button,
+        panel.find_previous_button,
+    ):
+        assert control.height() >= MIN_TARGET_PX
+
+
+def test_the_find_row_fits_one_lens_view_in_a_wide_window(
+    qtbot, windows, tmp_path
+) -> None:
+    """A stretched box put Find previous at the panel's far edge, out of the
+    600 px a magnifier user reads through."""
+    window, panel = open_panel(qtbot, windows, tmp_path)
+    window.resize(1400, window.height())
+    qtbot.waitUntil(lambda: window.width() == 1400, timeout=2000)
+
+    button = panel.find_previous_button
+    right = button.mapTo(panel, button.rect().topRight()).x()
+    assert right <= 600, f"Find previous ends at x={right}"
