@@ -16226,7 +16226,7 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   Source: pressless-2026-11-30.
   Lanes: core, ui, tests.
 
-- 📋 [LWSM-1542] **A minimised window takes a couple of seconds to come forward when the app is opened again from the menu.**
+- ✅ [LWSM-1542] **A minimised window takes a couple of seconds to come forward when the app is opened again from the menu.**
   Seen in LWSM-1521's real-KWin check (2026-11-10). A covered window
   came forward with no wait reported. A second copy's hand-off measured
   0.18 s, and the trace shows xdg_activation_v1.activate sent, so the
@@ -16236,6 +16236,19 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   line and the un-minimise configure in a WAYLAND_DEBUG trace.
   2026-11-14: planned for 0.7.0, beside the tray, which changes how the
   window is hidden and shown.
+  2026-11-30: investigated; no code changed. The wait is not in the app.
+  Measured on a private kwin_wayland --virtual (KWin 6.8, no effects):
+  an AppImage second copy hands off 0.40-0.43 s after launch; the
+  running copy's WAYLAND_DEBUG shows Qt 6.12 sending the received token
+  as-is (activate("probe-token-N")), and KWin un-minimises and sends the
+  activated state within 5 ms, every round of three. LWSM-1521's real
+  check already ruled out the menu launch and the hand-off (a covered
+  window came forward at once), so the couple of seconds is in the real
+  Plasma session's un-minimise: its animation or KWin itself, which a
+  private display cannot reproduce. A window with a modal dialog open
+  got its activated state about 1 s late on the private KWin too.
+  If the user still sees the wait, reopen with a WAYLAND_DEBUG trace of
+  the running copy on the real desktop.
   **Layman:** Opening the app from the menu while its window is minimised brings it back, but with a short wait.
   Kind: investigate.
   Source: user-kwin-check-2026-11-10.
