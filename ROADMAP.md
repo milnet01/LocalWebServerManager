@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1588 -->
+<!-- ants-roadmap-id-high-water: LWSM=1593 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -16332,7 +16332,7 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   Kind: feature.
   Source: user-decision-2026-11-15.
 
-- 📋 [LWSM-1577] **Review 2026-11-15: the Low and Info points that need a design choice or a live run.**
+- ✅ [LWSM-1577] **Review 2026-11-15: the Low and Info points that need a design choice or a live run.**
   The user moved these out of 0.6.0 on 2026-11-15. Rows of the private
   findings ledger, each with its reason:
   - 01.2: whether Qt unsets XDG_ACTIVATION_TOKEN (a live Wayland run).
@@ -16355,6 +16355,23 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
     run); 16.6: unpinned apt packages in the build image.
   - 19.7: a flag to skip the AppImage step (a feature).
   - Lane 12's open question: enumerate_tree runs on the GUI thread.
+  2026-11-30, triaged; every row has a disposition.
+  Fixed: 01.2 (8a6b658; Qt reads the launch token in the first show()
+  and never unsets it, measured on a private KWin), 04.3 (54855c1).
+  Queued in 0.8.0: 03.8 and 06.4 as LWSM-1589; 07.2 and 07.7 as
+  LWSM-1590; 08.4, 08.5 and 08.10 as LWSM-1591; 09.7 as LWSM-1592;
+  06.1 as LWSM-1593.
+  Dismissed: 02.6 (every display is PlainText or escaped, and a length
+  cap would change what the user stored); 03.6 (rule 1 as spec
+  LWSM-1006 states it; a port read from a curl line is rare and a port
+  override covers it); 03.9 (measured: 181 KB parses in 14 ms against
+  a 20 s scan budget); 09.3 (the signature check is the boundary; a
+  host list would break updates if GitHub moves its asset host); 13.5
+  (one copy runs, LWSM-1065, and a per-copy name would stop the
+  crashed-run cleanup the constant name exists for); 16.5 (the smoke
+  runs in a run --rm container, which takes any leftover child with
+  it); 16.6 (apt pinning needs a snapshot mirror; the residual risk is
+  stated in the AppImage spec); 19.7 (a feature nobody asked for).
   **Layman:** Smaller review points that each need a decision or a test on the real desktop before they can be fixed safely.
   Kind: review-fix.
   Source: review-code-2026-11-15.
@@ -16779,6 +16796,70 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   **Layman:** If the project publishes many long release notes, the app could stop finding updates; this makes sure it keeps working.
   Kind: fix.
   Source: lwsm-1553-build-2026-11-18.
+
+- 📋 [LWSM-1589] **A hung network or FUSE mount can block the project scan and the status poll past their time limits.**
+  Review rows 03.8 and 06.4. The scanner's scandir, resolve, exists
+  and lstat cannot be interrupted by its 20 s deadline. foreign.py's
+  looks_like runs os.path.realpath on every absolute token of a port
+  holder's command line, so a holder naming a path on a hung mount
+  blocks the poll worker. Needs a design: a worker thread with a hard
+  cap, or skipping paths outside the project's own parent. Not fixed in
+  0.7.0 because both fixes change how the scan and poll threads work.
+  **Layman:** If a network drive stops answering, a scan or the status check can freeze instead of giving up.
+  Kind: review-fix.
+  Source: review-code-2026-11-15, via LWSM-1577.
+  Lanes: scanner, service.
+
+- 📋 [LWSM-1590] **A starting row can lose its starting label and offer Start while its service still starts.**
+  Review rows 07.2 and 07.7. A stale reap can mark a fresh Start as
+  reaped (controller _set_overlay discards from _reaped before the
+  queued _on_upkeep re-adds the path), and the single overlay slot for
+  a unit start is replaced when a second project starts. Either way the
+  row reads stopped and offers Start. Needs reaps keyed to the child's
+  identity and an overlay per path; check ADR-0004 before building.
+  **Layman:** Starting two projects close together can make the first one look stopped while it is still starting.
+  Kind: review-fix.
+  Source: review-code-2026-11-15, via LWSM-1577.
+  Lanes: controller.
+
+- 📋 [LWSM-1591] **The log panel stops following a file after a passing error, or misses a quick truncate.**
+  Review rows 08.4, 08.5 and 08.10, one subject: the follower in
+  logbuffer.py. Any OSError but FileNotFoundError from the open ends it
+  for good (the symlink refusal is deliberate; EMFILE or EACCES need
+  not be). A truncate and a write past the old offset within one
+  250 ms poll is missed, since only size < offset is checked. stop()
+  joins the reader for up to 3 s on the GUI thread, and on timeout the
+  reader's later emit reaches a deleted object. Fix together: retry
+  what is not a refusal and report once, detect truncation by inode or
+  size regression, and redesign the join.
+  **Layman:** A project's log view can go quiet until reopened after a brief file error.
+  Kind: review-fix.
+  Source: review-code-2026-11-15, via LWSM-1577.
+  Lanes: logbuffer.
+
+- 📋 [LWSM-1592] **Installing an update freezes the window while the new AppImage is written.**
+  Review row 09.7. update.install (write, fsync, replace) runs on the
+  GUI thread in update_fetch on_appimage, so the window freezes for a
+  write of about 50 MB and Cancel cannot act. Moving it off the GUI
+  thread changes spec LWSM-1548 INV-6 and INV-10: amend the spec in the
+  same change. The 0.6.1 to 0.7.0 update runs 0.6.1's code, so a fix
+  here first shows on the update after 0.8.0.
+  **Layman:** The window stops responding for a moment while an update is saved.
+  Kind: review-fix.
+  Source: review-code-2026-11-15, via LWSM-1577.
+  Lanes: update.
+
+- 📋 [LWSM-1593] **A crash mid-start can leave the app's port setting in the user's systemd config.**
+  Review row 06.1. clear_drop_in runs only from controller.py, so a
+  crash between set_drop_in and clear_drop_in leaves PORT and
+  LWSM_MANAGED=1 in a 50-lwsm-port.conf drop-in that nothing removes.
+  Needs a startup or rescan sweep of drop-ins for units with no verb in
+  flight; decide when a sweep is safe, or document the crash case in
+  ADR-0003.
+  **Layman:** If the app crashes while starting a service, a leftover setting can stay behind in that service's configuration.
+  Kind: review-fix.
+  Source: review-code-2026-11-15, via LWSM-1577.
+  Lanes: service, controller.
 
 ## 0.9.0 — Ready to translate
 
