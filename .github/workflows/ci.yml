@@ -109,15 +109,14 @@ jobs:
       # apt offers whatever the runner image pins, `go install` builds with
       # whatever Go the image ships (and once failed fetching a newer one,
       # LWSM-1413), and dependencies-overrides.md § D1 forbids a floating
-      # reference.
-      # yamllint goes through `uv tool`, which is already on the machine. Only
-      # yamllint itself is pinned: its dependencies resolve to the newest
-      # releases on each run, with no lock or hash (LWSM-1416).
+      # reference. yamllint is not installed here: it is a dev dependency, so
+      # the gate's `uv sync --locked` installs it from uv.lock's hashes
+      # (LWSM-1416).
       #
-      # tests/test_ci_contract.py asserts this step installs exactly the three
+      # tests/test_ci_contract.py asserts this step installs exactly the
       # versions ci-tools.env names, so an edit to one side alone fails the
       # gate rather than reaching GitHub.
-      - name: Install shellcheck, actionlint and yamllint
+      - name: Install shellcheck and actionlint
         run: |
           set -Eeuo pipefail
           . scripts/ci-tools.env
@@ -138,8 +137,6 @@ jobs:
           echo "${ACTIONLINT_SHA256}  /tmp/$al" | sha256sum -c -
           tar -xzf "/tmp/$al" -C /tmp actionlint
           sudo install -m 0755 /tmp/actionlint /usr/local/bin/actionlint
-          uv tool install "yamllint==${YAMLLINT_VERSION}"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       # LWSM_REQUIRE_ALL_TOOLS turns a SKIP into a failure HERE only. On a
       # developer's machine a missing linter must not stop them testing

@@ -229,8 +229,9 @@ GitHub Actions workflow prepares a machine and then calls it, so a
 check cannot exist in CI that you are unable to run first.
 
 The tools it runs are pinned in `scripts/ci-tools.env`, which the
-workflow reads too — so both sides run the same shellcheck, yamllint,
-actionlint and uv. If yours differ the gate says so and tells you the
+workflow reads too — so both sides run the same shellcheck,
+actionlint and uv. yamllint is pinned in `uv.lock`, like the other
+Python tools. If yours differ the gate says so and tells you the
 run no longer predicts GitHub. Bump a version there and the workflow
 follows; `tests/test_ci_contract.py` fails if the two ever part.
 

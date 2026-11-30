@@ -309,28 +309,20 @@ if command -v actionlint >/dev/null 2>&1; then
 else
     skip "actionlint (workflow semantics and run-block shell unchecked)"
 fi
-if command -v yamllint >/dev/null 2>&1; then
-    check_version yamllint "$YAMLLINT_VERSION" \
-        "$(yamllint --version | awk '{print $NF}')"
-    # -c, not `-d relaxed`: the two are mutually exclusive, and `-d` would
-    # silently discard .yamllint.yml along with the one rule this project
-    # overrides. The config file also lints ITSELF here, which `-d` could not
-    # express — .yamllint.yml is checked alongside .github/ below.
-    # --strict makes a WARNING exit non-zero. yamllint's default is to report
-    # one and exit 0, which is how an 82-character line sat in ci.yml's CI
-    # annotations for weeks while every run was "green" — and this is the same
-    # week four pushes went out after a red build because nobody read the
-    # notification. A warning nobody has to act on is noise, and noise is what
-    # a real finding hides in. Safe to turn on precisely because the count is
-    # zero right now; the config sets a limit these files can actually meet.
-    yamllint --strict -c .yamllint.yml .yamllint.yml .github/
-else
-    # Deliberately no Python fallback: PyYAML is not a dependency, so
-    # `import yaml` would crash on a clean machine — a gate that fails because
-    # the gate is broken is worse than one that admits it did not run.
-    skip "yamllint (.github/dependabot.yml unchecked)"
-    printf 'install yamllint (your package manager, or: pipx install yamllint)\n'
-fi
+# yamllint comes from uv.lock, installed by the sync above, so it is never
+# missing and its version needs no check here (LWSM-1416).
+# -c, not `-d relaxed`: the two are mutually exclusive, and `-d` would
+# silently discard .yamllint.yml along with the one rule this project
+# overrides. The config file also lints ITSELF here, which `-d` could not
+# express — .yamllint.yml is checked alongside .github/ below.
+# --strict makes a WARNING exit non-zero. yamllint's default is to report
+# one and exit 0, which is how an 82-character line sat in ci.yml's CI
+# annotations for weeks while every run was "green" — and this is the same
+# week four pushes went out after a red build because nobody read the
+# notification. A warning nobody has to act on is noise, and noise is what
+# a real finding hides in. Safe to turn on precisely because the count is
+# zero right now; the config sets a limit these files can actually meet.
+uv run --no-sync yamllint --strict -c .yamllint.yml .yamllint.yml .github/
 
 # Reported BEFORE the pass/skip line and in its own block, because the whole
 # point is that it must not read as a detail inside a green run. A drifted tool

@@ -51,7 +51,7 @@ PREPARATION_STEPS = frozenset(
         "Install uv",
         "Install Python",
         "Install Qt runtime libraries",
-        "Install shellcheck, actionlint and yamllint",
+        "Install shellcheck and actionlint",
         # After the gate, not before it, and it checks nothing: it keeps the
         # dependency cache when the gate fails (local-gate.md § 9).
         "Save the uv cache",
@@ -101,7 +101,6 @@ def test_the_pin_file_declares_every_tool_the_gate_verifies() -> None:
         # version. They must interpolate the pin, never restate the number:
         # a hard-coded "0.11.0" here would pass today and rot silently.
         ("SHELLCHECK_VERSION", r"shellcheck-v\$\{SHELLCHECK_VERSION\}"),
-        ("YAMLLINT_VERSION", r"yamllint==\$\{YAMLLINT_VERSION\}"),
         ("ACTIONLINT_VERSION", r"actionlint_\$\{ACTIONLINT_VERSION\}_linux_amd64"),
     ],
 )

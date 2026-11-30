@@ -482,7 +482,6 @@ fi
 # workflow, 2026-10-02).
 TOOL_REPOS=(
     "SHELLCHECK_VERSION koalaman/shellcheck"
-    "YAMLLINT_VERSION adrienverge/yamllint"
     "ACTIONLINT_VERSION rhysd/actionlint"
     "UV_VERSION astral-sh/uv"
 )
