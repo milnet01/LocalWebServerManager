@@ -16567,12 +16567,15 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   Source: gate-hang-2026-11-30.
   Duplicate-of: LWSM-1580.
 
-- 📋 [LWSM-1594] **The README does not describe the tray, Stop all, the restore offer or Start when I log in.**
+- ✅ [LWSM-1594] **The README does not describe the tray, Stop all, the restore offer or Start when I log in.**
   Seen while fixing LWSM-1584 (2026-11-30). README.md's feature list
   predates LWSM-1017 (tray), LWSM-1035 (Stop all, restore the last
   session) and LWSM-1585 (the app starts at login). Describe each with
   its real labels before 0.7.0 is released, from the code rather than
   the roadmap.
+  2026-11-30: shipped. Four README bullets written from the code's
+  labels; "not there yet" narrowed to per-project start at login
+  (LWSM-1027); quickstart says quitting leaves servers running.
   **Layman:** The README does not yet tell people about the tray icon, Stop all, or starting the app at login.
   Kind: doc.
   Source: lwsm-1584-2026-11-30.
