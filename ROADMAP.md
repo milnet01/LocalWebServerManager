@@ -16071,7 +16071,7 @@ The self-update shows what changed between the installed version and the new
 one. The app can sit in the tray and remember what was running.
 
 Order: the update notes (LWSM-1553), then the tray items, with
-start-at-login (LWSM-1585) straight after LWSM-1035. The second signed
+start-at-login (LWSM-1585) straight after LWSM-1035, then LWSM-1030 and the Open link it needs (LWSM-1587). The second signed
 release that LWSM-1548 waits on is 0.6.1, not this one.
 
 - ✅ [LWSM-1017] **P09: minimal system tray — show/hide and quit.**
