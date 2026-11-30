@@ -16402,6 +16402,13 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   taken (they were SIGKILLed before SIGABRT was tried) and the seed was
   lost. Both reruns passed. Twice now, so the per-test timeout is worth
   adding whatever the cause.
+  2026-11-30: the per-test deadline is in (fc95e5c, tests/conftest.py):
+  past 180 s faulthandler writes every thread's stack to
+  .pytest_cache/lwsm-deadline/ and exits the worker; xdist names the
+  test and the run's summary prints the stacks. Proved with a throwaway
+  test hanging on a lock under -n 2. The first full gate with it passed.
+  Still open: the cause. On the next sighting read the printed stacks;
+  the notice_host-without-parent lead above is untested.
   **Layman:** Once, a test stopped forever instead of passing or failing, which froze a push until it was stopped by hand.
   Kind: investigate.
   Source: pre-push-hang-2026-11-18.
