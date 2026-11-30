@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1593 -->
+<!-- ants-roadmap-id-high-water: LWSM=1594 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -16444,11 +16444,16 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   Source: user-request-2026-11-18.
   Lanes: ui, settings.
 
-- 📋 [LWSM-1584] **The README still says there are no automatic updates.**
+- ✅ [LWSM-1584] **The README still says there are no automatic updates.**
   README.md's "What is not there yet" list says you download each new
   version yourself and that how updates should work is undecided. The
   AppImage has updated itself since LWSM-1548. Seen while editing the
   same list for LWSM-1017 and left alone there.
+  2026-11-30: the "no automatic updates" line is removed (the README's
+  install section already says the AppImage updates itself), and the
+  "no start on login" line now says what is still missing: starting
+  your projects at login (LWSM-1027). Describing the new features is
+  LWSM-1594.
   **Layman:** The README tells new users the app can't update itself, which is no longer true.
   Kind: doc-fix.
   Source: lwsm-1017-2026-11-18.
@@ -16546,6 +16551,16 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   Kind: fix.
   Source: gate-hang-2026-11-30.
   Duplicate-of: LWSM-1580.
+
+- 📋 [LWSM-1594] **The README does not describe the tray, Stop all, the restore offer or Start when I log in.**
+  Seen while fixing LWSM-1584 (2026-11-30). README.md's feature list
+  predates LWSM-1017 (tray), LWSM-1035 (Stop all, restore the last
+  session) and LWSM-1585 (the app starts at login). Describe each with
+  its real labels before 0.7.0 is released, from the code rather than
+  the roadmap.
+  **Layman:** The README does not yet tell people about the tray icon, Stop all, or starting the app at login.
+  Kind: doc.
+  Source: lwsm-1584-2026-11-30.
 
 ## 0.8.0 — Runs without being watched
 

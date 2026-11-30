@@ -93,9 +93,8 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
 
 **What is not there yet**
 
-- No **start on login** — that is planned for a later version.
-- No **automatic updates**: you download each new version
-  yourself. How updates should work is still being decided.
+- No **starting your projects when you log in** — that is planned
+  for a later version.
 
 Every one of those has a stable ID and stated acceptance criteria
 in [ROADMAP.md](ROADMAP.md), so what is real and what is merely
