@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1587 -->
+<!-- ants-roadmap-id-high-water: LWSM=1588 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -16193,7 +16193,7 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   sibling.
   Lanes: core.
 
-- 📋 [LWSM-1587] **Open reaches a token-guarded app through a link file the app keeps fresh.**
+- 🚧 [LWSM-1587] **Open reaches a token-guarded app through a link file the app keeps fresh.**
   Pressless (PRESS-0496) refuses http://localhost:<port>/ and admits a
   browser only through a one-use link. Under LWSM_MANAGED=1 it opens no
   tab, so Open must use a fresh link. User chose 0.7.0 (2026-11-30);
@@ -16217,6 +16217,10 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   writes only when LWSM_MANAGED=1, the path is absolute, and the
   directory exists, is the user's own and is mode 0700; it removes the
   file on a clean stop.
+  2026-11-30: built in 5d8c125, gate green, live-checked with a stand-in
+  token app on a private display. Still owed before it ships: Start then
+  Open twice against real Pressless 1.3.0 (its side is ac4364c, not yet
+  released).
   **Layman:** The Open button gets you into apps like Pressless that only accept a one-use secret link, without that secret going into the log.
   Kind: feature.
   Source: pressless-2026-11-30.
@@ -16490,6 +16494,20 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   Kind: feature.
   Source: pressless-2026-11-21.
   Lanes: core, tests.
+
+- 📋 [LWSM-1588] **A test sometimes hangs the gate forever; add a per-test time limit and find it.**
+  2026-11-30, gate run for LWSM-1587: the suite reached 97% within
+  30 s, then sat for 80 min. All four xdist workers idle in a futex
+  wait, no child processes, and they ignored SIGTERM. The shuffle seed
+  was lost (the log was overwritten by the rerun). Two reruns passed:
+  the four changed files (820 tests) and the whole gate (3457 tests).
+  So it is intermittent and order- or timing-dependent. Not caused by
+  LWSM-1587. Fix: set faulthandler_timeout (stack dump) and a per-test
+  timeout in the pytest config, so a hang fails with a traceback; then
+  fix the test it names.
+  **Layman:** One test occasionally freezes, and the check before each upload then waits for ever instead of failing.
+  Kind: fix.
+  Source: gate-hang-2026-11-30.
 
 ## 0.8.0 — Runs without being watched
 
