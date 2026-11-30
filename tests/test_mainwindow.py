@@ -31,6 +31,7 @@ from lwsm import (
     __version__,
     browsers,
     mainwindow,
+    openlink,
     placement,
     registry,
     scanner,
@@ -3240,6 +3241,49 @@ def test_open_uses_the_port_that_is_bound(qtbot, built) -> None:
     assert opened[0].toString() == "http://localhost:5005/"
     assert opened[0].port() == 5005
     assert opened[0].host() == "localhost"
+
+
+def test_open_uses_the_link_a_managed_app_keeps_fresh(qtbot, built) -> None:
+    """LWSM-1587: a token-guarded app's one-use link, read at click time."""
+    path = openlink.prepare(Path("/srv/a"))
+    path.write_text("http://127.0.0.1:5005/?token=one\n", encoding="utf-8")
+    opened: list = []
+    window = opening_window(qtbot, built, [record("a", 5005)], FakeProbe(5005), opened)
+
+    rows_of(window)[0].open_button.click()
+    path.write_text("http://127.0.0.1:5005/?token=two\n", encoding="utf-8")
+    rows_of(window)[0].open_button.click()
+
+    assert [url.toString() for url in opened] == [
+        "http://127.0.0.1:5005/?token=one",
+        "http://127.0.0.1:5005/?token=two",
+    ]
+
+
+def test_open_ignores_a_link_file_for_a_server_this_app_did_not_start(
+    qtbot, built
+) -> None:
+    """Only a managed server was given the file, so only its link is used."""
+    for name in ("ours", "theirs"):
+        link = openlink.prepare(Path(f"/srv/{name}"))
+        link.write_text(f"http://localhost:{5005 if name == 'ours' else 6006}/?t=1")
+    opened: list = []
+    window = opening_window(
+        qtbot,
+        built,
+        [record("ours", 5005), record("theirs", 6006)],
+        FakeProbe(5005, 6006),
+        opened,
+        managed=[Path("/srv/ours")],
+    )
+    ours, theirs = rows_of(window)
+    ours.open_button.click()
+    theirs.open_button.click()
+
+    assert [url.toString() for url in opened] == [
+        "http://localhost:5005/?t=1",
+        "http://localhost:6006/",
+    ]
 
 
 def test_open_on_a_wrong_port_row_opens_the_port_our_server_holds(qtbot, built) -> None:

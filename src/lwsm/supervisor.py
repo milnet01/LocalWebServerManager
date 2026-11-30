@@ -40,6 +40,7 @@ from pathlib import Path
 
 import psutil
 
+from lwsm import openlink
 from lwsm.applog import (
     default_state_dir,
     get_logger,
@@ -195,6 +196,7 @@ def build_child_env(
     port: int | None,
     base: Mapping[str, str] | None = None,
     browser: str | None = None,
+    open_url_file: Path | None = None,
 ) -> dict[str, str]:
     """The environment a launched project gets: the allowlist and nothing else.
 
@@ -212,6 +214,9 @@ def build_child_env(
     secret, say, which this app's Open cannot reach — opens it there. The
     user's own `BROWSER` is not on the allowlist, so with no choice there is
     none, as before.
+
+    `LWSM_OPEN_URL_FILE` names the file a token-guarded app keeps a fresh
+    link in for Open, where `openlink.prepare` made one (LWSM-1587, ADR-0006).
     """
     source = os.environ if base is None else base
     env = {
@@ -236,6 +241,8 @@ def build_child_env(
         env["PORT"] = str(port)
     if browser is not None:
         env["BROWSER"] = browser
+    if open_url_file is not None:
+        env[openlink.VARIABLE] = str(open_url_file)
     # ADR-0006: a presentation hint with no security value. It is unauthenticated
     # and trivially forged, so nothing may be granted or skipped on the strength
     # of it — this is the only place this project sets it.
@@ -754,6 +761,7 @@ class Supervisor:
                 )
             except BaseException:
                 os.close(fd)
+                openlink.discard(resolved_project)
                 raise
 
             with self._registry.lock:
@@ -785,7 +793,9 @@ class Supervisor:
         fd: int,
         browser: str | None = None,
     ) -> ManagedProcess:
-        env = build_child_env(port, browser=browser)
+        env = build_child_env(
+            port, browser=browser, open_url_file=openlink.prepare(project)
+        )
         scope = self._scope
         if scope is None:
             # Only a success is remembered: a check that failed once (the user
@@ -922,6 +932,9 @@ class Supervisor:
                 entry.pid,
             )
         self.started.remove(*(entry.project for entry in dropped))
+        for entry in dropped:
+            # Its server is gone, so its link directory is stale (LWSM-1587).
+            openlink.discard(entry.project)
         self.not_adopted = tuple(dropped)
         return frozenset(taken)
 
@@ -1372,12 +1385,13 @@ class Supervisor:
         return wait_until_gone(procs, timeout, self._clock, self._sleep, _on_wait)
 
     def _reap(self, managed: ManagedProcess) -> int | None:
-        """Collect the child's exit status, last, and release its log.
+        """Collect the child's exit status, last, and release its log and link file.
 
         An adopted server has no `Popen` and is reaped by its new parent, so
         there is no status to collect (LWSM-1428 § 4.4).
         """
         if managed.popen is None:
+            openlink.discard(managed.project)
             _close_quietly(managed.log_fd)
             return None
         try:
@@ -1399,6 +1413,8 @@ class Supervisor:
         # before it signalled anything (LWSM-1138), `reap_exited` before it
         # reaped (LWSM-1165) — so this descriptor is one nothing else can still
         # reach and closing it cannot be done twice.
+        # Its link is dead with it (LWSM-1587, ADR-0006 § The Open link file).
+        openlink.discard(managed.project)
         _close_quietly(managed.log_fd)
         return exit_code
 

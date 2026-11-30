@@ -663,6 +663,13 @@ Added for LWSM-1548, the AppImage's self-update, contract in
   runs the AppImage with `--hidden`; `main` then calls
   `MainWindow.start_in_tray` instead of showing the window, unless there is
   no tray or this is a first run, and the restore question brings it forward.
+- **`src/lwsm/openlink.py`** — core, `QtCore` only (for `QUrl`). The Open
+  link file (LWSM-1587; contract in ADR-0006 § The Open link file). The
+  supervisor calls `prepare` before a start and `discard` when the server has
+  exited, and at adoption for a server that is gone. Open calls
+  `read_link`, for a managed row only, and it accepts only a loopback URL on
+  the row's port. The directory key is the project's resolved path, so
+  nothing is recorded. Never log the link: it holds a secret.
 
 Tests: `ls tests/` is the list, and it is deliberately not copied here — a
 copy fell behind and read as complete (LWSM-1303). Most files are

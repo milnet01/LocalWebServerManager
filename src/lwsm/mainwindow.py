@@ -86,6 +86,7 @@ from lwsm import (
     appearance,
     applog,
     browsers,
+    openlink,
     placement,
     registry,
     scanner,
@@ -4937,6 +4938,12 @@ class MainWindow(QMainWindow):
             )
             return
         url = project_url(view.open_port)
+        if view.managed:
+            # A token-guarded app keeps a fresh one-use link here (LWSM-1587,
+            # ADR-0006); `read_link` accepts only a loopback URL on this port.
+            link = openlink.read_link(path, view.open_port)
+            if link is not None:
+                url = QUrl(link)
         chosen = browsers.by_id(self._browsers, view.browser)
         if chosen is None:
             if view.browser is not None:

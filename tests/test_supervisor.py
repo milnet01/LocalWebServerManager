@@ -32,6 +32,7 @@ from unittest import mock
 import psutil
 import pytest
 
+from lwsm import openlink
 from lwsm import stores as stores_module
 from lwsm import supervisor as supervisor_module
 from lwsm.configfile import ConfigFileNotDurable, quoted
@@ -231,6 +232,13 @@ def test_the_two_variables_the_contract_adds_are_present() -> None:
     env = build_child_env(port=4321, base={"PATH": "/usr/bin"})
     assert env["PORT"] == "4321"
     assert env["LWSM_MANAGED"] == "1"
+
+
+def test_LWSM_OPEN_URL_FILE_is_set_only_when_there_is_a_file() -> None:
+    """LWSM-1587: no file, no variable, so an app behaves as before."""
+    assert openlink.VARIABLE not in build_child_env(port=None, base={})
+    env = build_child_env(port=None, base={}, open_url_file=Path("/run/x/url"))
+    assert env[openlink.VARIABLE] == "/run/x/url"
 
 
 def test_no_effective_port_means_no_PORT_variable() -> None:
@@ -4355,3 +4363,54 @@ def test_closing_a_descriptor_twice_is_logged_not_silent(
         "EBADF" in r.getMessage() or "Bad file" in r.getMessage()
         for r in caplog.records
     )
+
+
+# --------------------------------------------------------------------------
+# LWSM-1587 — the Open link file
+# --------------------------------------------------------------------------
+
+
+def test_a_started_server_gets_its_link_file_and_a_stop_removes_it(
+    supervisor: Supervisor, project: Path
+) -> None:
+    """The child learns the path, can write its link there, and the directory
+    goes once the server has exited (ADR-0006 § The Open link file)."""
+    write_launcher(
+        project,
+        r"""
+        printf '%s' "$LWSM_OPEN_URL_FILE" > seen
+        printf 'http://localhost:8611/?t=1\n' > "$LWSM_OPEN_URL_FILE"
+        sleep 30 &
+        touch ready
+        wait
+        """,
+    )
+    argv = ("./start.sh",)
+    supervisor.trust.confirm(project, launcher_fingerprint(project, argv))
+    supervisor.start(project, name="demo", argv=list(argv), port=None)
+    await_ready(project)
+
+    directory = openlink.link_dir(project)
+    assert (project / "seen").read_text("utf-8") == str(directory / openlink.FILE_NAME)
+    assert openlink.read_link(project, 8611) == "http://localhost:8611/?t=1"
+
+    supervisor.stop(project, grace=0.5)
+    assert not directory.exists()
+
+
+def test_adoption_removes_the_link_directory_of_a_server_that_is_gone(
+    tmp_path: Path, project: Path
+) -> None:
+    """A server that died while the app was closed leaves no stale link."""
+    record = tmp_path / "started.json"
+    first = started_session(tmp_path, record)
+    gone = start_sleeper(first, project)
+    first.close()
+    directory = openlink.link_dir(project)
+    assert directory.is_dir()
+    _reap(gone.popen)
+
+    second = started_session(tmp_path, record)
+    assert second.adopt() == frozenset()
+    assert not directory.exists()
+    second.close()
