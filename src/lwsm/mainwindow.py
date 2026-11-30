@@ -45,12 +45,14 @@ from PySide6.QtGui import (
     QCloseEvent,
     QDesktopServices,
     QFontInfo,
+    QFontMetrics,
     QKeyEvent,
     QKeySequence,
     QMouseEvent,
     QMoveEvent,
     QPainter,
     QPaintEvent,
+    QPalette,
     QPen,
     QShowEvent,
 )
@@ -129,6 +131,7 @@ from lwsm.theme import (
     resolve_theme_id,
     theme_for_id,
 )
+from lwsm.usage import Usage
 
 log = applog.get_logger(__name__)
 
@@ -629,6 +632,48 @@ def health_text(answer: HealthAnswer) -> str:
     return code if meaning is None else f"{code}\n{meaning}"
 
 
+def usage_text(usage: Usage) -> str:
+    """A running server's CPU and memory, as the row shows it (LWSM-1556).
+
+    "CPU 3% · 142 MB", or the memory alone on the first sample, when no CPU
+    rate exists yet. Decimal units: a megabyte here is 1,000,000 bytes, so
+    the label is what the number means.
+    """
+    megabytes = usage.rss_bytes / 1_000_000
+    if megabytes < 1000:
+        memory = QCoreApplication.translate("ProjectRow", "%1 MB").replace(
+            "%1", QLocale().toString(round(megabytes))
+        )
+    else:
+        memory = QCoreApplication.translate("ProjectRow", "%1 GB").replace(
+            "%1", QLocale().toString(megabytes / 1000, "f", 1)
+        )
+    if usage.cpu_percent is None:
+        return memory
+    cpu = QCoreApplication.translate("ProjectRow", "CPU %1%").replace(
+        "%1", QLocale().toString(round(usage.cpu_percent))
+    )
+    # One pass, as the row's announcement fills its template (LWSM-1280).
+    parts = {"1": cpu, "2": memory}
+    return re.sub(
+        r"%([12])",
+        lambda match: parts[match.group(1)],
+        QCoreApplication.translate("ProjectRow", "%1 · %2"),
+    )
+
+
+# The figure the usage reserve is measured for: three digits of each. Wider
+# figures are elided rather than widening every row (LWSM-1556).
+WIDEST_USAGE = Usage(cpu_percent=100.0, rss_bytes=999_000_000)
+# Between the port and the figure: two spaces of the current font.
+USAGE_GAP = "  "
+
+
+def usage_reserve(metrics: QFontMetrics) -> int:
+    """The room the figure keeps after the port, in `metrics`' font."""
+    return metrics.horizontalAdvance(USAGE_GAP + usage_text(WIDEST_USAGE))
+
+
 def code_meaning(code: int) -> str | None:
     """A plain word for an HTTP status code, by class (LWSM-1418).
 
@@ -1084,6 +1129,90 @@ class BrowserPicker(QComboBox):
             view.selectionModel().clearCurrentIndex()
 
 
+class PortCell(QLabel):
+    """The port cell, with the server's CPU and memory painted after it.
+
+    The figure is painted in room this label reserves at its far end
+    (LWSM-1556), the way the row paints its state glyph, so it is never a
+    child of the accessibility tree: as a label it would change every poll,
+    and an empty one on a stopped row is an unnamed child (LWSM-1071). The
+    row's announcement does not carry it either, so it never re-announces.
+
+    The room is reserved on every row, running or not, so the buttons do not
+    move as servers start and stop. The row measures it, from its own font
+    as it does every floor (`ProjectRow._apply_text_metrics`), and adds it to
+    the port column in `natural_widths`, so the window's minimum width takes
+    it in. Not a contents margin, which the window's style sheet resets, and
+    not the size hint, which under that sheet rises to the label's minimum
+    width and so counted the room twice (both measured 2026-11-30).
+    """
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._usage = ""
+        self._reserve = 0
+
+    def usage(self) -> str:
+        """The figure painted, or "" for none."""
+        return self._usage
+
+    def usage_reserve(self) -> int:
+        """The width kept for the figure, in pixels."""
+        return self._reserve
+
+    def set_usage_reserve(self, width: int) -> None:
+        if width != self._reserve:
+            self._reserve = width
+            self.update()
+
+    def text_width(self) -> int:
+        """The widest line of the port text, without the figure's room."""
+        metrics = self.fontMetrics()
+        return max(metrics.horizontalAdvance(line) for line in self.text().split("\n"))
+
+    def set_usage(self, text: str) -> None:
+        if text != self._usage:
+            self._usage = text
+            self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        if not self._usage:
+            return
+        metrics = self.fontMetrics()
+        gap = metrics.horizontalAdvance(USAGE_GAP)
+        room = self.usage_reserve() - gap
+        text = metrics.elidedText(self._usage, Qt.TextElideMode.ElideRight, room)
+        # Level with the port's own line, the first of the cell's lines, which
+        # the label centres as a block.
+        inner = self.contentsRect()
+        lines = self.text().count("\n") + 1
+        block = lines * metrics.lineSpacing() - metrics.leading()
+        top = inner.top() + max(0, (inner.height() - block) // 2)
+        # The column's far end, which every row shares, so the figures line up.
+        # A right-to-left layout mirrors the text to the right, so there the
+        # room is at the left.
+        if self.isRightToLeft():
+            area = QRect(inner.left(), top, room, metrics.height())
+            align = Qt.AlignmentFlag.AlignRight
+        else:
+            area = QRect(inner.right() + 1 - room, top, room, metrics.height())
+            align = Qt.AlignmentFlag.AlignLeft
+        painter = QPainter(self)
+        # The label's own palette and role, so the figure is the port's colour
+        # in every theme (INV-24).
+        self.style().drawItemText(
+            painter,
+            area,
+            int(align | Qt.AlignmentFlag.AlignVCenter),
+            self.palette(),
+            self.isEnabled(),
+            text,
+            QPalette.ColorRole.WindowText,
+        )
+        painter.end()
+
+
 class ProjectRow(QFrame):
     """One project. Created once; `update_from` mutates it in place.
 
@@ -1198,7 +1327,7 @@ class ProjectRow(QFrame):
 
         self._state = QLabel(self)
         self._name = QLabel(self)
-        self._port = QLabel(self)
+        self._port = PortCell(self)
         for label in (self._state, self._name, self._port):
             # PlainText explicitly: Qt's default AutoText sniffs for rich text,
             # so a project named with markup would otherwise be rendered as it.
@@ -1300,7 +1429,12 @@ class ProjectRow(QFrame):
         # when a long-named project appeared and never shrink when it left
         # (LWSM-1145).
         self._state_floor = metrics.horizontalAdvance("stopped_")
-        self._port_floor = metrics.horizontalAdvance("no port_")
+        # With the room the CPU and memory figure keeps after it (LWSM-1556),
+        # which the cell's size hint carries too, so floor and hint agree.
+        self._port.set_usage_reserve(usage_reserve(metrics))
+        self._port_floor = (
+            metrics.horizontalAdvance("no port_") + self._port.usage_reserve()
+        )
         self._name_cap = metrics.horizontalAdvance("x") * NAME_COLUMN_CHARS
         self._state.setMinimumWidth(self._state_floor)
         self._port.setMinimumWidth(self._port_floor)
@@ -1618,7 +1752,13 @@ class ProjectRow(QFrame):
                 self.fontMetrics().horizontalAdvance(self._name_display),
                 self._name_cap,
             ),
-            max(self._port_floor, self._port.sizeHint().width()),
+            # From the text, never the label's size hint: under the window's
+            # style sheet that rises to the label's minimum width, which holds
+            # the figure's room already (LWSM-1556).
+            max(
+                self._port_floor,
+                self._port.text_width() + self._port.usage_reserve(),
+            ),
         )
 
     def apply_column_widths(self, widths: tuple[int, int, int]) -> None:
@@ -2012,7 +2152,11 @@ class ProjectRow(QFrame):
         *after* the window was built never reached an existing row, while a row
         built afterwards rendered translated — so § 4.4's stated reason for
         translating at call time was untrue as written (LWSM-1107).
+
+        The metrics first: the room kept for the CPU and memory figure is
+        measured from translated words (LWSM-1556).
         """
+        self._apply_text_metrics()
         self._rerender()
 
     def _rerender(self) -> None:
@@ -2130,6 +2274,7 @@ class ProjectRow(QFrame):
         detail = port_detail(row)
         self._port.setToolTip(_plain_tooltip(detail))
         self.setAccessibleDescription(detail)
+        self._port.set_usage("" if row.usage is None else usage_text(row.usage))
 
         # Signals blocked: this runs once a second from the poll, and the user's
         # own `currentIndexChanged` handler writes projects.json. Without the

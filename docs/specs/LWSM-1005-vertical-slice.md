@@ -1155,12 +1155,15 @@ importing `lwsm.__main__` in a test does not require a display.
   (LWSM-1111). Escaping and bounding are two properties; a clause naming one
   of them satisfied is not evidence about the other.
 
-- **INV-22** — A row whose `RowView` changed raises exactly one accessibility
-  `NameChanged` event; a row whose `RowView` did not raises none.
+- **INV-22** — A row whose announced cells changed raises exactly one
+  accessibility `NameChanged` event; a row whose did not raises none, even
+  when its `RowView` changed in a way no screen reader hears (`managed`,
+  LWSM-1141; the CPU and memory figure, LWSM-1556).
   *Test:* `tests/test_mainwindow.py::test_a_state_change_is_announced` and
   `::test_an_unchanged_row_is_never_re_announced`, the second driving
   `update_from` directly so the controller's own signal suppression cannot be
-  what makes it pass.
+  what makes it pass; `::test_the_figure_is_neither_a_child_nor_announced`
+  for a view change nobody hears.
   *Breaks when:* the name is set without changing (nobody is told), or a
   second `NameChanged` is raised beside the one `setAccessibleName` sends
   (every change is heard twice, LWSM-1477).
@@ -1459,7 +1462,7 @@ empty return, the suite is run red, and only then is the body written.
 | INV-19 | `tests/test_mainwindow.py::test_the_row_exposes_its_cells_and_its_buttons`, `::test_the_glyph_is_never_a_child_of_the_accessibility_tree`, `::test_the_glyph_is_still_painted_after_leaving_the_label` |
 | INV-20 | `tests/test_mainwindow.py::test_the_row_stays_grouped_when_the_window_is_wide`, `::test_the_cells_keep_their_order_and_do_not_overlap` |
 | INV-21 | `tests/test_registry.py::test_a_newline_in_a_name_cannot_forge_a_log_line`, `::test_an_enormous_name_is_clipped`, `::test_the_clip_bounds_the_escaped_text_not_the_raw_text`, `::test_a_hostile_port_field_cannot_flood_the_reason`, `::test_a_hostile_schema_version_cannot_flood_the_error`, `::test_a_hostile_value_in_every_key_reaches_no_reason_raw`, plus `::test_no_file_sourced_value_is_interpolated_without_the_clip` for the `!r}` sweep |
-| INV-22 | `tests/test_mainwindow.py::test_a_state_change_is_announced`, `::test_an_unchanged_row_is_never_re_announced` |
+| INV-22 | `tests/test_mainwindow.py::test_a_state_change_is_announced`, `::test_an_unchanged_row_is_never_re_announced`, `::test_the_figure_is_neither_a_child_nor_announced` |
 | INV-23 | `tests/test_mainwindow.py::test_the_state_word_takes_its_colour_from_the_status` |
 | INV-24 | `tests/test_mainwindow.py::test_the_theme_reaches_the_cells_not_only_the_window` |
 | INV-25 | `tests/test_mainwindow.py::test_an_application_font_change_reflows_an_existing_row` |

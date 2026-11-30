@@ -50,6 +50,7 @@ CORE_MODULES = [
     "update.py",
     "update_fetch.py",
     "update_key.py",
+    "usage.py",
 ]
 
 # The complement of core, named explicitly rather than derived from

@@ -54,6 +54,7 @@ from lwsm.supervisor import (
     StopOutcome,
 )
 from lwsm.trust import LauncherUntrusted, SupervisorError
+from lwsm.usage import Usage, UsageSampler
 
 log = logging.getLogger(__name__)
 
@@ -493,6 +494,10 @@ class RowView:
     # chosen as `_port_seen_by_our_group` chooses, and None when no single
     # port can be named, so Open guesses nothing.
     open_port: int | None = None
+    # The server's CPU and memory, summed over the holder and its descendants
+    # (LWSM-1556). None unless the row reads a running state and its holder
+    # could be sampled.
+    usage: Usage | None = None
 
 
 def _stoppable(row: RowView) -> bool:
@@ -528,11 +533,15 @@ class _Resolved:
     `/proc/<pid>/exe`, `cwd` and `cmdline` (LWSM-1450). All ask the OS —
     `/proc` and `systemctl`, up to `ADOPTION_TIMEOUT_SECONDS` — so none may run
     in the classification slot (review-code 2026-10-08 L02-M1).
+
+    `usage` holds each of those holders' CPU and memory (LWSM-1556), read
+    from `/proc` here for the same reason.
     """
 
     units: Mapping[int, str | None] = field(default_factory=dict)
     bindings: Mapping[tuple[str, Path], bool] = field(default_factory=dict)
     looks: Mapping[tuple[int, Path], bool] = field(default_factory=dict)
+    usage: Mapping[int, Usage] = field(default_factory=dict)
 
 
 def _declared_holder(record: ProjectRecord, snapshot: PortSnapshot) -> int | None:
@@ -556,6 +565,7 @@ def _resolve_holders(
     adopted: Mapping[Path, str],
     known: frozenset[tuple[str, Path]],
     snapshot: PortSnapshot,
+    sampler: UsageSampler | None = None,
 ) -> _Resolved:
     """`_Resolved` for the holders `_classify` will ask about.
 
@@ -563,9 +573,11 @@ def _resolve_holders(
     that port answers localhost, and else the declared port's. An unreadable
     binding is left out rather than stored, so it is asked again on the next
     poll. Contained per record, so one holder that raises costs only its own
-    row its answers; a "looks like" left out reads as False.
+    row its answers; a "looks like" left out reads as False. A sampler that
+    raises costs every row its usage figure and nothing else.
     """
     units: dict[int, str | None] = {}
+    holders: list[int] = []
     bindings: dict[tuple[str, Path], bool] = {}
     looks: dict[tuple[int, Path], bool] = {}
 
@@ -587,11 +599,13 @@ def _resolve_holders(
         if not snapshot.answers_localhost(port):
             declared = _declared_holder(record, snapshot)
             if declared is not None:
+                holders.append(declared)
                 ask_looks(declared, record.path)
             continue
         holder = snapshot.holder(port)
         if holder is None:
             continue
+        holders.append(holder)
         ask_looks(holder, record.path)
         try:
             if holder not in units:
@@ -608,7 +622,13 @@ def _resolve_holders(
             continue
         if belongs is not None:
             bindings[key] = belongs
-    return _Resolved(units, bindings, looks)
+    usage: dict[int, Usage] = {}
+    if sampler is not None:
+        try:
+            usage = sampler.sample(holders)
+        except Exception:
+            log.warning("could not sample the servers' CPU and memory", exc_info=True)
+    return _Resolved(units, bindings, looks, usage)
 
 
 class _SnapshotSignals(QObject):
@@ -1116,9 +1136,15 @@ class ProjectController(QObject):
         parent: QObject | None = None,
         *,
         clock: Callable[[], float] | None = None,
+        usage_sampler: UsageSampler | None = None,
     ) -> None:
         super().__init__(parent)
         self._records = records
+        # Kept for the controller's life: a CPU rate is measured between two
+        # samples of the same process object (LWSM-1556).
+        self._usage_sampler = usage_sampler or UsageSampler()
+        # Each holder PID's CPU and memory from the last poll, by PID.
+        self._usage: Mapping[int, Usage] = {}
         # When each row began reading `starting`, by this clock (LWSM-1402).
         self._clock = clock or time.monotonic
         self._starting_since: dict[Path, float] = {}
@@ -1293,6 +1319,7 @@ class ProjectController(QObject):
             ),
             managed=record.path in self._managed,
             holder_pid=self._holders.get(record.path),
+            usage=self._usage_of(record.path, status),
             # Asked at render time, unlike `managed`. That one has to come
             # from the poll's own snapshot (LWSM-1167) because it is a fact
             # about the socket table; this is the supervisor's own
@@ -1319,6 +1346,17 @@ class ProjectController(QObject):
             health_path=_health_page(record),
             health=self._health_shown(record),
         )
+
+    def _usage_of(self, path: Path, status: ProjectStatus) -> Usage | None:
+        """The row's figure, only while it reads a running state (LWSM-1556).
+
+        `status` is `_status_of`'s, so a `starting` or `stopping` overlay shows
+        none, and a `port blocked` row, whose holder is not its server, none.
+        """
+        holder = self._holders.get(path)
+        if holder is None or status not in RUNNING_STATES:
+            return None
+        return self._usage.get(holder)
 
     def _health_shown(self, record: ProjectRecord) -> HealthAnswer | None:
         """The stored answer, if it is for this port and page and the row reads
@@ -2408,6 +2446,7 @@ class ProjectController(QObject):
             list(self._records),
             dict(self._adopted_units),
             frozenset(self._unit_binding),
+            sampler=self._usage_sampler,
         )
         self._pool.start(_SnapshotTask(self._probe, self._signals, resolve))
 
@@ -2510,6 +2549,7 @@ class ProjectController(QObject):
             resolved = self._resolve_here(snapshot)
         self._units = resolved.units
         self._looks = resolved.looks
+        previous_usage, self._usage = self._usage, resolved.usage
         self._unit_binding.update(resolved.bindings)
         # A success ends any suppressed run, so a failure that recurs after a
         # recovery is logged again rather than folded into the old count.
@@ -2590,7 +2630,7 @@ class ProjectController(QObject):
             # when the derived map happens to match the previous one.
             self.projects_changed.emit()
             return
-        self._maybe_emit(previous)
+        self._maybe_emit(previous, previous_usage != self._usage)
 
     def _settle_overlay(self) -> bool:
         """Discard the overlay once a poll reports the state it was heading for.
@@ -2736,7 +2776,9 @@ class ProjectController(QObject):
         self._repeated_errors = 0
         self._last_error = None
 
-    def _maybe_emit(self, previous: dict[Path, ProjectStatus]) -> None:
+    def _maybe_emit(
+        self, previous: dict[Path, ProjectStatus], usage_changed: bool = False
+    ) -> None:
         # The first completed poll emits unconditionally. Deriving it from map
         # inequality would fail with zero records, where the map is empty
         # before and after and the empty window would never be rendered.
@@ -2746,8 +2788,9 @@ class ProjectController(QObject):
             return
         # Or while a row is starting: its elapsed time changes every tick
         # while its status does not, and the window renders on this signal
-        # alone (LWSM-1402).
-        if previous != self._statuses or self._starting_since:
+        # alone (LWSM-1402). A running server's CPU and memory figure likewise
+        # (LWSM-1556).
+        if previous != self._statuses or self._starting_since or usage_changed:
             self.projects_changed.emit()
 
     def _classify(
@@ -2844,6 +2887,7 @@ class ProjectController(QObject):
             dict(self._adopted_units),
             frozenset(self._unit_binding),
             snapshot,
+            self._usage_sampler,
         )
 
     def _owns(self, path: Path, pid: int) -> bool:

@@ -166,7 +166,12 @@ Added at P02 (LWSM-1005), contract in
   journal, and the bound unit's journal is not shown as its output. `stop_project`
   catches what `stop_async` raises, as `start_project` does, so the row's
   `stopping` overlay and a restart's mark are cleared and the failure is
-  reported.
+  reported. **`RowView.usage`** (LWSM-1556) is sampled by `_resolve_holders`
+  through the controller's one `usage.UsageSampler`, kept for its life
+  because a CPU rate needs the same process objects across polls; only a row
+  in a running state shows it, and a changed figure alone emits
+  `projects_changed`. `tests/conftest.py` swaps in a sampler that finds
+  nothing, since the fakes name invented PIDs.
 - **`src/lwsm/configfile.py`** — core. `ConfigFileError`,
   `MAX_FILE_BYTES`, `MAX_REASON_CHARS`, `quoted()`, `read_bounded()`,
   `prepare_config_dir()`, `refuse_existing_target()`,
@@ -391,6 +396,11 @@ Added at P02 (LWSM-1005), contract in
   on the chosen entry, which Qt's own `showPopup` does not once it is cleared.
   The clearing on close waits one event-loop turn: Qt reads that item after
   closing the list to learn what was picked (LWSM-1549).
+  **`PortCell`** is the port label, which paints the CPU and memory figure
+  (LWSM-1556) in room it keeps at its far end, so the figure is no
+  accessibility child and never re-announces the row. `natural_widths` adds
+  that room to the port text's own width, never to the label's size hint,
+  which under the style sheet rises to the label's minimum width.
   **`_holder_appeared_while_deciding`** is the window-side check Stop and
   Restart make after a disclosure, as Open does for itself: the controller reads
   a disclosure that named no holder as "nothing was disclosed" and compares
@@ -664,6 +674,11 @@ Added for LWSM-1548, the AppImage's self-update, contract in
   runs the AppImage with `--hidden`; `main` then calls
   `MainWindow.start_in_tray` instead of showing the window, unless there is
   no tray or this is a first run, and the restore question brings it forward.
+- **`src/lwsm/usage.py`** — core, no Qt. `UsageSampler` sums CPU (100 % is
+  one core) and resident memory over a holder and its descendants
+  (LWSM-1556), keeping each `psutil.Process` between samples and measuring
+  each process once per call. A holder seen for the first time has memory
+  and no CPU rate.
 - **`src/lwsm/openlink.py`** — core, `QtCore` only (for `QUrl`). The Open
   link file (LWSM-1587; contract in ADR-0006 § The Open link file). The
   supervisor calls `prepare` before a start and `discard` when the server has

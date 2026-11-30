@@ -314,6 +314,27 @@ def _no_scopes(monkeypatch) -> None:
     monkeypatch.setattr(supervisor, "scope_prefix", lambda env: ())
 
 
+class _NoUsage:
+    """A usage sampler that reads nothing and finds nothing."""
+
+    def sample(self, roots):
+        return {}
+
+
+@pytest.fixture(autouse=True)
+def _no_usage_sampling(monkeypatch) -> None:
+    """Sample no real process's CPU and memory by default (LWSM-1556).
+
+    The fakes name holder PIDs such as 4242, which on this machine may be any
+    process at all, so the real sampler would put a stranger's figure on a
+    row and make every poll differ. A test of the figure passes its own
+    sampler to `ProjectController`; `test_usage.py` tests the real one.
+    """
+    from lwsm import controller
+
+    monkeypatch.setattr(controller, "UsageSampler", _NoUsage)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _reap_abandoned_pools():
     """Do not let the run end holding an abandoned pool (LWSM-1117).

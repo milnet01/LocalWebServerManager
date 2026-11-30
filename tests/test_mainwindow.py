@@ -60,6 +60,7 @@ from lwsm.registry import (
 )
 from lwsm.settings import SettingsError
 from lwsm.theme import DEFAULT_THEME, FOLLOW_SYSTEM, THEMES, Theme
+from lwsm.usage import Usage
 
 pytestmark = pytest.mark.gui
 
@@ -884,6 +885,13 @@ def test_an_unchanged_row_is_never_re_announced(qtbot, built, announcements) -> 
 # the window's full width turns reading one row into a sweep and a memory test,
 # which design-accessibility.md § Accessibility names as an anti-pattern outright.
 READABLE_BAND_PX = 600
+
+
+def lens_edge(row) -> int:
+    """Where the row's controls end, less the room kept for the CPU and memory
+    figure: the user chose that figure after the port knowing it widens the
+    row past the band, so the band now holds everything else (LWSM-1556)."""
+    return row.open_button.geometry().right() - row._port.usage_reserve()
 
 
 def test_the_row_stays_grouped_when_the_window_is_wide(qtbot, built) -> None:
@@ -5346,7 +5354,7 @@ def test_the_whole_row_including_its_controls_fits_one_lens_view(qtbot, built) -
     qtbot.waitUntil(lambda: window.width() == 1400, timeout=2000)
     row = rows_of(window)[0]
 
-    right_edge = row.open_button.geometry().right()
+    right_edge = lens_edge(row)
     assert right_edge <= READABLE_BAND_PX, (
         f"the row's controls end at x={right_edge}, outside the "
         f"{READABLE_BAND_PX} px lens the user has to read it through"
@@ -7002,19 +7010,23 @@ def test_a_placement_that_clamped_the_size_is_applied_to_the_window(
 ) -> None:
     """`place_window` hands back the CLAMPED client size and, on X11, only
     moves. The window applies that size itself, so the position computed for the
-    smaller rectangle is not paired with the size it was not computed for."""
+    smaller rectangle is not paired with the size it was not computed for.
+
+    Clamped to 640 px, above the window's own minimum width, which the CPU
+    and memory figure's room raised past the 540 px this used to clamp to
+    (LWSM-1556)."""
     window = geometry_window(
         qtbot,
         built,
         two_rows(),
-        position=(137, 219),
-        size=(640, 480),
+        position=(37, 219),
+        size=(740, 480),
         place=lambda target, **_kw: Rect(
             target.x, target.y, target.width - 100, target.height - 60
         ),
     )
 
-    assert (window.width(), window.height()) == (540, 420)
+    assert (window.width(), window.height()) == (640, 420)
 
 
 def test_centre_on_a_maximised_window_says_it_did_not_move(qtbot, built) -> None:
@@ -8584,7 +8596,7 @@ def test_the_row_still_fits_one_lens_view_with_a_browser_picker(
     row = rows_of(window)[0]
 
     assert row.browser_box.isVisible(), "the picker must actually be in the row"
-    right_edge = row.open_button.geometry().right()
+    right_edge = lens_edge(row)
     assert right_edge <= READABLE_BAND_PX, (
         f"the row's controls end at x={right_edge}, outside the "
         f"{READABLE_BAND_PX} px lens the user has to read it through"
@@ -8618,7 +8630,7 @@ def test_the_widest_port_wording_still_fits_one_lens_view(
 
     assert row._port.text() == "port 65535\n(sources differ)"
     assert row.browser_box.isVisible(), "the picker must actually be in the row"
-    right_edge = row.open_button.geometry().right()
+    right_edge = lens_edge(row)
     assert right_edge <= READABLE_BAND_PX, (
         f"the row's controls end at x={right_edge}, outside the "
         f"{READABLE_BAND_PX} px lens the user has to read it through"
@@ -11534,7 +11546,7 @@ def test_the_widest_port_wording_with_an_answer_still_fits_one_lens_view(
 
     assert row._port.text() == "port 65535\n(sources differ)\nno response"
     assert row.browser_box.isVisible(), "the picker must actually be in the row"
-    right_edge = row.open_button.geometry().right()
+    right_edge = lens_edge(row)
     assert right_edge <= READABLE_BAND_PX, (
         f"the row's controls end at x={right_edge}, outside the "
         f"{READABLE_BAND_PX} px lens the user has to read it through"
@@ -12721,3 +12733,141 @@ def test_a_question_with_the_window_on_screen_does_not_bring_it_forward(
     window._offer_restore((Path("/srv/a"),))
 
     assert brought == []
+
+
+# --- LWSM-1556: a running row shows its server's CPU and memory ---------------
+
+
+FIGURE = Usage(cpu_percent=3.0, rss_bytes=142_000_000)
+
+
+def running_with(view, usage):
+    return dataclasses.replace(view, status=ProjectStatus.RUNNING, usage=usage)
+
+
+@pytest.mark.parametrize(
+    ("usage", "shown"),
+    [
+        (FIGURE, "CPU 3% · 142 MB"),
+        # A rate needs two samples; the first has memory alone.
+        (Usage(cpu_percent=None, rss_bytes=142_000_000), "142 MB"),
+        (Usage(cpu_percent=212.6, rss_bytes=1_234_000_000), "CPU 213% · 1.2 GB"),
+        (Usage(cpu_percent=0.4, rss_bytes=999_499_999), "CPU 0% · 999 MB"),
+    ],
+)
+def test_the_figure_reads_as_cpu_then_memory(usage, shown) -> None:
+    assert mainwindow.usage_text(usage) == shown
+
+
+def test_the_figure_is_painted_in_the_room_after_the_port(qtbot, built) -> None:
+    """Painted, not a label, and in the room the port cell keeps at its far
+    end, so it sits after the port text rather than over it."""
+    window, controller = window_for(qtbot, built, [record("a", 5005)], FakeProbe(5005))
+    row = rows_of(window)[0]
+    view = controller.rows()[0]
+    row.update_from(running_with(view, None))
+    bare = row._port.grab().toImage()
+
+    row.update_from(running_with(view, FIGURE))
+    painted = row._port.grab().toImage()
+
+    assert row._port.usage() == "CPU 3% · 142 MB"
+    room_starts = row._port.width() - row._port.usage_reserve()
+    assert room_starts >= row._port.text_width(), "the room overlaps the port"
+    changed = [
+        x
+        for y in range(bare.height())
+        for x in range(bare.width())
+        if bare.pixel(x, y) != painted.pixel(x, y)
+    ]
+    assert changed, "nothing was painted"
+    assert min(changed) >= room_starts, "the figure was painted over the port"
+
+
+def test_the_figure_is_neither_a_child_nor_announced(
+    qtbot, built, announcements
+) -> None:
+    """It changes every poll. As a label it would be heard every second, or as
+    an unnamed child on a stopped row (LWSM-1071); in the row's name it would
+    re-announce the row every second (INV-22)."""
+    window, controller = window_for(qtbot, built, [record("a", 5005)], FakeProbe(5005))
+    row = rows_of(window)[0]
+    view = running_with(controller.rows()[0], FIGURE)
+    row.update_from(view)
+    children = accessible_children(row)
+    announcements.clear()
+
+    for percent in (40.0, 90.0, 7.0):
+        row.update_from(running_with(view, Usage(percent, FIGURE.rss_bytes)))
+
+    assert announcements == [], f"{len(announcements)} announcements for a figure"
+    assert accessible_children(row) == children
+    assert not any("CPU" in name or "MB" in name for name in children), children
+
+
+def test_every_row_keeps_the_room_so_the_buttons_line_up(qtbot, built) -> None:
+    """A stopped row keeps the same room, so starting a server moves nothing."""
+    window, controller = window_for(
+        qtbot, built, [record("a", 5005), record("b", 6006)], FakeProbe(5005)
+    )
+    window.show()
+    first, second = rows_of(window)
+    first.update_from(running_with(controller.rows()[0], FIGURE))
+    window._sync_rows()
+    qtbot.wait(10)
+
+    assert second._view.usage is None
+    assert first.open_button.x() == second.open_button.x()
+    for row in (first, second):
+        assert row._port.width() >= (row._port.text_width() + row._port.usage_reserve())
+
+
+def test_the_window_is_never_narrower_than_a_row_with_its_figure(qtbot, built) -> None:
+    """The user asked for the window to widen to fit the figure: at its
+    minimum width every button is still inside it."""
+    window, controller = window_for(
+        qtbot,
+        built,
+        [record("customer-dashboard-frontend-v2", 5005)],
+        FakeProbe(5005),
+    )
+    with qtbot.waitExposed(window):
+        window.show()
+    row = rows_of(window)[0]
+    row.update_from(running_with(controller.rows()[0], FIGURE))
+    window.resize(window.minimumSize())
+    qtbot.waitUntil(lambda: window.width() == window.minimumWidth(), timeout=2000)
+
+    right = row.open_button.mapTo(window, row.open_button.rect().topRight()).x()
+    assert right < window.width()
+
+
+def test_a_language_change_re_measures_the_figures_room(qtbot, built) -> None:
+    """The room is measured from translated words, so a longer translation
+    must widen it, or the figure is cut short in that language."""
+    from PySide6.QtCore import QCoreApplication, QEvent, QTranslator
+    from PySide6.QtWidgets import QApplication
+
+    class Wordy(QTranslator):
+        def translate(self, context, sourceText, _disambiguation=None, n=-1) -> str:
+            if sourceText == "CPU %1%":
+                return "Processor load %1%"
+            return sourceText
+
+        def isEmpty(self) -> bool:
+            return False
+
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe(5005))
+    row = rows_of(window)[0]
+    before = row._port.usage_reserve()
+    translator = Wordy()
+    app = QCoreApplication.instance()
+    assert app.installTranslator(translator)
+    try:
+        # By hand, as `test_a_translator_installed_later_reaches_an_existing_row`
+        # says why.
+        QApplication.sendEvent(window, QEvent(QEvent.Type.LanguageChange))
+
+        assert row._port.usage_reserve() > before
+    finally:
+        app.removeTranslator(translator)

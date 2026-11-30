@@ -40,6 +40,7 @@ from lwsm.supervisor import (
     Supervisor,
 )
 from lwsm.trust import LauncherUntrusted, launcher_fingerprint
+from lwsm.usage import Usage
 
 pytestmark = pytest.mark.gui
 
@@ -5454,3 +5455,89 @@ def test_stop_all_stops_what_the_app_runs_and_leaves_the_rest(
     assert supervisor.stopped == [Path("/srv/a")]
     assert controller.row(Path("/srv/b")).status is ProjectStatus.RUNNING_FOREIGN
     assert Path("/srv/b") not in failures, "Stop all tried the foreign server"
+
+
+# --- LWSM-1556: each running row carries its server's CPU and memory ----------
+
+
+class FakeSampler:
+    """Answers with set figures, and records the thread it was asked on."""
+
+    def __init__(self, figures: dict[int, Usage]) -> None:
+        self.figures = figures
+        self.threads: list[int] = []
+        self.fail = False
+
+    def sample(self, roots):
+        self.threads.append(threading.get_ident())
+        if self.fail:
+            raise OSError("no /proc")
+        return {pid: self.figures[pid] for pid in roots if pid in self.figures}
+
+
+def build_sampled(controllers, records, probe, sampler) -> ProjectController:
+    controller = ProjectController(records, probe, usage_sampler=sampler)
+    controllers.append(controller)
+    return controller
+
+
+def test_a_running_row_carries_its_servers_usage(qtbot, controllers) -> None:
+    """Sampled on the poll's pool thread, like every other `/proc` read in a
+    tick (LWSM-1401)."""
+    figure = Usage(cpu_percent=3.0, rss_bytes=142_000_000)
+    sampler = FakeSampler({HOLDER_PID: figure})
+    controller = build_sampled(controllers, [record("a")], FakeProbe(5005), sampler)
+
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+
+    (row,) = controller.rows()
+    assert row.status is ProjectStatus.RUNNING
+    assert row.usage == figure
+    assert sampler.threads
+    assert threading.get_ident() not in sampler.threads
+
+
+def test_a_row_not_running_shows_no_usage(qtbot, controllers, monkeypatch) -> None:
+    """A `port blocked` row names a holder, but it is not this project's
+    server, so its figure would describe a stranger."""
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, project: False)
+    monkeypatch.setattr(controller_module, "unit_for_pid", lambda pid: None)
+    sampler = FakeSampler({HOLDER_PID: Usage(cpu_percent=3.0, rss_bytes=1)})
+    controller = build_sampled(controllers, [record("a")], FakeProbe(5005), sampler)
+
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+
+    (row,) = controller.rows()
+    assert row.status is ProjectStatus.PORT_BLOCKED
+    assert row.holder_pid == HOLDER_PID
+    assert row.usage is None
+
+
+def test_a_changed_figure_alone_is_rendered(qtbot, controllers) -> None:
+    """The window renders on `projects_changed` alone, so a figure that moves
+    while every status stands still must emit, and one that does not, not."""
+    sampler = FakeSampler({HOLDER_PID: Usage(cpu_percent=3.0, rss_bytes=1)})
+    controller = build_sampled(controllers, [record("a")], FakeProbe(5005), sampler)
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+
+    sampler.figures[HOLDER_PID] = Usage(cpu_percent=90.0, rss_bytes=1)
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+    with qtbot.assertNotEmitted(controller.projects_changed, wait=300):
+        controller.poll_once()
+
+
+def test_a_failing_sampler_costs_only_the_figure(qtbot, controllers) -> None:
+    sampler = FakeSampler({HOLDER_PID: Usage(cpu_percent=3.0, rss_bytes=1)})
+    sampler.fail = True
+    controller = build_sampled(controllers, [record("a")], FakeProbe(5005), sampler)
+
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+
+    (row,) = controller.rows()
+    assert row.status is ProjectStatus.RUNNING
+    assert row.usage is None
