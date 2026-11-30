@@ -29,6 +29,7 @@ SRC = Path(__file__).resolve().parent.parent / "src" / "lwsm"
 CORE_MODULES = [
     "appearance.py",
     "applog.py",
+    "autostart.py",
     "browsers.py",
     "configfile.py",
     "controller.py",

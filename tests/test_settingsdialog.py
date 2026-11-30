@@ -487,3 +487,33 @@ def test_the_update_switch_comes_back_as_it_went_in_and_as_toggled(
     assert (
         len(keyboard_focus_order(dialog)) == len(keyboard_focus_order(build(qtbot))) + 1
     )
+
+
+def test_the_login_switch_is_not_offered_without_a_launcher(qtbot) -> None:
+    """LWSM-1585: a checkout has no launcher a login entry could name."""
+    dialog = build(qtbot)
+    assert dialog.start_at_login() is None
+    assert dialog._start_at_login is None
+
+
+@pytest.mark.parametrize("checked", [True, False])
+def test_the_login_switch_comes_back_as_it_went_in_and_as_toggled(
+    qtbot, checked: bool
+) -> None:
+    from PySide6.QtCore import Qt
+
+    dialog = SettingsDialog(
+        roots=[], poll_interval_ms=1000, log_max_mib=5, start_at_login=checked
+    )
+    qtbot.addWidget(dialog)
+    assert dialog.start_at_login() is checked
+
+    assert dialog._start_at_login is not None
+    qtbot.keyClick(dialog._start_at_login, Qt.Key.Key_Space)
+
+    assert dialog.start_at_login() is (not checked)
+    assert "&" in dialog._start_at_login.text(), "the keyboard needs a mnemonic"
+    assert dialog._start_at_login.minimumHeight() >= MIN_TARGET_PX
+    assert (
+        len(keyboard_focus_order(dialog)) == len(keyboard_focus_order(build(qtbot))) + 1
+    )

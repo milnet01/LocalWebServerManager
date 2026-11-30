@@ -131,7 +131,7 @@ class RootsList(QListWidget):
 
 class SettingsDialog(QDialog):
     """Scan roots, poll interval, log cap, single-key shortcuts, update check
-    (where offered), error markers."""
+    and start at login (where offered), error markers."""
 
     def __init__(
         self,
@@ -142,6 +142,7 @@ class SettingsDialog(QDialog):
         single_key_shortcuts: bool = True,
         error_markers: Sequence[str] = DEFAULT_ERROR_MARKERS,
         update_check: bool | None = None,
+        start_at_login: bool | None = None,
         choose_directory: Callable[[], str | None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
@@ -193,6 +194,13 @@ class SettingsDialog(QDialog):
             self._update_check = QCheckBox()
             self._update_check.setChecked(update_check)
 
+        # LWSM-1585: `None` where there is no launcher a login entry could
+        # name, so the switch is not offered.
+        self._start_at_login: QCheckBox | None = None
+        if start_at_login is not None:
+            self._start_at_login = QCheckBox()
+            self._start_at_login.setChecked(start_at_login)
+
         # LWSM-1036: the lines the log panel counts as errors, one per line.
         # Tab moves on rather than typing a tab, or the box is a keyboard trap.
         self._markers = QPlainTextEdit()
@@ -233,6 +241,7 @@ class SettingsDialog(QDialog):
             self._buttons.button(QDialogButtonBox.StandardButton.Ok),
             self._buttons.button(QDialogButtonBox.StandardButton.Cancel),
             *((self._update_check,) if self._update_check is not None else ()),
+            *((self._start_at_login,) if self._start_at_login is not None else ()),
         ):
             target.setMinimumHeight(MIN_TARGET_PX)
             target.setMinimumWidth(MIN_TARGET_PX)
@@ -265,6 +274,8 @@ class SettingsDialog(QDialog):
         form.addRow(self._shortcuts)
         if self._update_check is not None:
             form.addRow(self._update_check)
+        if self._start_at_login is not None:
+            form.addRow(self._start_at_login)
         markers_column = QVBoxLayout()
         markers_column.addWidget(self._markers)
         markers_column.addWidget(self._markers_problem)
@@ -306,6 +317,12 @@ class SettingsDialog(QDialog):
             self._update_check.setText(
                 QCoreApplication.translate(
                     "SettingsDialog", "Check for &updates when the app starts"
+                )
+            )
+        if self._start_at_login is not None:
+            self._start_at_login.setText(
+                QCoreApplication.translate(
+                    "SettingsDialog", "Start &when I log in, waiting in the tray"
                 )
             )
         # A suffix rather than a unit baked into the label, so the value and
@@ -433,6 +450,12 @@ class SettingsDialog(QDialog):
         """The start-up check's switch, or `None` where it was not offered."""
         return None if self._update_check is None else self._update_check.isChecked()
 
+    def start_at_login(self) -> bool | None:
+        """The start-at-login switch, or `None` where it was not offered."""
+        if self._start_at_login is None:
+            return None
+        return self._start_at_login.isChecked()
+
 
 def keyboard_focus_order(dialog: SettingsDialog) -> tuple[Qt.FocusPolicy, ...]:
     """The focus policy of each control, in tab order. Used by the tests.
@@ -457,6 +480,7 @@ def keyboard_focus_order(dialog: SettingsDialog) -> tuple[Qt.FocusPolicy, ...]:
             dialog._log,
             dialog._shortcuts,
             *((dialog._update_check,) if dialog._update_check is not None else ()),
+            *((dialog._start_at_login,) if dialog._start_at_login is not None else ()),
             dialog._markers,
             dialog._buttons.button(QDialogButtonBox.StandardButton.Ok),
             dialog._buttons.button(QDialogButtonBox.StandardButton.Cancel),

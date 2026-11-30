@@ -67,6 +67,7 @@ def build_window(
     (LWSM-1548): only an AppImage is offered updates. `main` decides it, from
     `APPIMAGE` read before the scrub, through `update.install_kind`.
     """
+    from lwsm import autostart
     from lwsm.configfile import ConfigFileError, ConfigFileNotDurable
     from lwsm.controller import ProjectController
     from lwsm.mainwindow import MainWindow, RescanContext, UpdateContext
@@ -278,6 +279,15 @@ def build_window(
     # opens on what is running rather than on a re-read (see below).
     update_check = stored.update_check
 
+    # LWSM-1585: offered to an AppImage only. Its own path is the one launcher
+    # a login entry can name; a checkout's is a development tree.
+    login_entry: Path | None = None
+    if appimage is not None:
+        try:
+            login_entry = autostart.default_entry_path(DESKTOP_FILE_NAME)
+        except RegistryError as exc:
+            log.warning("no start-at-login entry: %s", exc)
+
     def open_settings() -> None:
         """Preferences (LWSM-1018), applied without a restart.
 
@@ -306,6 +316,11 @@ def build_window(
             error_markers=window.error_markers(),
             # Offered to an AppImage only (LWSM-1548).
             update_check=update_check if appimage is not None else None,
+            # Read from the desktop's own file each time, so a switch-off made
+            # in the desktop's autostart settings shows here.
+            start_at_login=(
+                None if login_entry is None else autostart.is_enabled(login_entry)
+            ),
             parent=window,
         )
         # `deleteLater`, on BOTH paths (LWSM-1276). The dialog is parented to
@@ -325,6 +340,7 @@ def build_window(
             shortcuts = dialog.single_key_shortcuts()
             markers = dialog.error_markers()
             chosen_update_check = dialog.update_check()
+            chosen_login = None if login_entry is None else dialog.start_at_login()
         finally:
             dialog.deleteLater()
 
@@ -373,6 +389,7 @@ def build_window(
                 **update_fields,
             ),
             lambda: save_scan_roots(roots),
+            lambda: change_login_entry(chosen_login),
         ):
             try:
                 write()
@@ -389,6 +406,19 @@ def build_window(
             )
         if parts:
             window.set_status_message(" ".join(parts))
+
+    def change_login_entry(wanted: bool | None) -> None:
+        """Write or remove the entry, only when the switch changed it."""
+        if login_entry is None or appimage is None or wanted is None:
+            return
+        if wanted == autostart.is_enabled(login_entry):
+            return
+        if wanted:
+            autostart.enable(
+                login_entry, appimage, "Local Web Server Manager", DESKTOP_FILE_NAME
+            )
+        else:
+            autostart.disable(login_entry)
 
     probe = PortProbe()
     # Confirmations persist (LWSM-1046), so ADR-0003's gate asks once per
@@ -937,10 +967,15 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument("--version", action="version", version=f"lwsm {__version__}")
+    parser.add_argument(
+        "--hidden",
+        action="store_true",
+        help="start in the tray with the window hidden, as at login",
+    )
     # Parses sys.argv[1:] when argv is None. This replaces a `"--version" in
     # args` membership test, which had no --help and silently accepted every
     # option it did not recognise — a typo'd flag looked honoured and returned 0.
-    parser.parse_args(argv)
+    args = parser.parse_args(argv)
 
     # Imported here, not at module scope, so `--version` and `--help` — which
     # argparse handles above — need no Qt and therefore no display (INV-14).
@@ -1061,6 +1096,11 @@ def main(argv: list[str] | None = None) -> int:
         app.setQuitOnLastWindowClosed(False)
         window.set_hides_to_tray(True)
         window.first_hidden_to_tray.connect(tray.say_still_running)
+    # LWSM-1585. Shown anyway with no tray, where a hidden window could not be
+    # reached, and on a first run, whose scan and question need the window.
+    start_hidden = args.hidden and tray is not None and not window.is_first_run()
+    if start_hidden:
+        window.start_in_tray()
     # Queued, so the window is on screen before the first-run scan and its
     # dialog (LWSM-1008). A timer object rather than `singleShot`, so it can be
     # stopped below: one still pending when `main` returns must not fire later.
@@ -1070,7 +1110,8 @@ def main(argv: list[str] | None = None) -> int:
     first_run.setSingleShot(True)
     first_run.timeout.connect(lambda: start_first_run(window))
     try:
-        window.show()
+        if not start_hidden:
+            window.show()
         if early:
             # The latest token: an earlier one is spent or stale by now.
             _bring_to_front(window, early[-1])

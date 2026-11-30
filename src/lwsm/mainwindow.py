@@ -6178,6 +6178,15 @@ class MainWindow(QMainWindow):
         """Make a close hide the window; set only once a tray icon is shown."""
         self._hides_to_tray = hides
 
+    def start_in_tray(self) -> None:
+        """Begin hidden in the tray, as the launch at login does (LWSM-1585).
+
+        Marked hidden rather than merely never shown: a question then brings
+        the window forward first, and Quit from the tray leaves the stored
+        geometry alone, since a window never shown has none to save.
+        """
+        self._hidden_in_tray = True
+
     def request_quit(self) -> None:
         """Close the window for good, then ask the app to end.
 

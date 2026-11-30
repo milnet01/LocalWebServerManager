@@ -3179,6 +3179,10 @@ def test_preferences_offers_and_saves_the_update_switch_for_an_appimage_only(
         def update_check(self) -> bool | None:
             return False if offered[-1] is not None else None
 
+        # LWSM-1585: left as it was, so this test writes no login entry.
+        def start_at_login(self) -> bool | None:
+            return None
+
     monkeypatch.setattr(dialog_module, "SettingsDialog", AcceptingDialog)
     path = tmp_path / "LocalWebServerManager.AppImage"
     path.write_bytes(b"x")
@@ -3245,3 +3249,157 @@ def test_a_server_the_last_session_left_that_is_gone_is_offered_again(
         assert controller._restore_pending == frozenset({project})
     finally:
         controller.stop()
+
+
+# --- LWSM-1585: start when I log in ------------------------------------------
+
+
+@pytest.mark.gui
+def test_preferences_writes_and_removes_the_login_entry_for_an_appimage(
+    qtbot, monkeypatch, tmp_path
+) -> None:
+    """Ticking the switch writes an entry naming the AppImage hidden; the next
+    open is seeded from the file; unticking removes it."""
+    from lwsm import autostart
+    from lwsm import settingsdialog as dialog_module
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    offered: list[object] = []
+    choices = iter([True, False])
+
+    class AcceptingDialog:
+        DialogCode = dialog_module.SettingsDialog.DialogCode
+
+        def __init__(self, **kwargs) -> None:
+            offered.append(kwargs.get("start_at_login"))
+
+        def deleteLater(self) -> None:
+            pass
+
+        def exec(self):
+            return self.DialogCode.Accepted
+
+        def values(self):
+            return (Path("/srv/alpha"),), 1500, 7
+
+        def single_key_shortcuts(self) -> bool:
+            return True
+
+        def error_markers(self) -> tuple[str, ...]:
+            return DEFAULT_ERROR_MARKERS
+
+        def update_check(self) -> bool | None:
+            return True
+
+        def start_at_login(self) -> bool | None:
+            return next(choices)
+
+    monkeypatch.setattr(dialog_module, "SettingsDialog", AcceptingDialog)
+    appimage = tmp_path / "LocalWebServerManager.AppImage"
+    appimage.write_bytes(b"x")
+    entry_path = autostart.default_entry_path(entry.DESKTOP_FILE_NAME)
+
+    window, controller = build_window(
+        tmp_path / "projects.json", appimage=str(appimage)
+    )
+    qtbot.addWidget(window)
+    try:
+        window._settings_action.trigger()
+        written = entry_path.read_text(encoding="utf-8")
+        window._settings_action.trigger()
+    finally:
+        controller.stop()
+
+    assert offered == [False, True]
+    assert f'Exec="{appimage}" {autostart.HIDDEN_OPTION}\n' in written
+    assert not entry_path.exists(), "unticking left the entry in place"
+
+
+@pytest.mark.gui
+def test_a_checkout_is_not_offered_the_login_switch(
+    qtbot, monkeypatch, tmp_path
+) -> None:
+    from lwsm import settingsdialog as dialog_module
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    offered: list[object] = []
+
+    class RefusingDialog:
+        DialogCode = dialog_module.SettingsDialog.DialogCode
+
+        def __init__(self, **kwargs) -> None:
+            offered.append(kwargs.get("start_at_login", "absent"))
+
+        def deleteLater(self) -> None:
+            pass
+
+        def exec(self):
+            return self.DialogCode.Rejected
+
+    monkeypatch.setattr(dialog_module, "SettingsDialog", RefusingDialog)
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        window._settings_action.trigger()
+    finally:
+        controller.stop()
+    assert offered == [None]
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("hidden", "tray_available", "shown"),
+    [(True, True, False), (True, False, True), (False, True, True)],
+    ids=["hidden-with-tray", "hidden-no-tray", "normal"],
+)
+def test_main_hidden_starts_in_the_tray_only_where_there_is_one(
+    monkeypatch, tmp_path: Path, hidden: bool, tray_available: bool, shown: bool
+) -> None:
+    """`--hidden`, as the login entry launches, leaves the window off screen and
+    marked hidden in the tray, so a question brings it forward. With no tray it
+    is shown, or nothing could reach it."""
+    from PySide6.QtWidgets import QApplication
+
+    from lwsm import tray
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    projects = tmp_path / "config" / "localwebservermanager" / "projects.json"
+    projects.parent.mkdir(parents=True)
+    projects.parent.chmod(0o700)
+    projects.write_text('{"schema_version": 1, "projects": []}\n', encoding="utf-8")
+    real_install = tray.install_tray
+    monkeypatch.setattr(
+        tray,
+        "install_tray",
+        lambda *args: real_install(*args, available=tray_available),
+    )
+    windows = []
+    real_build = entry.build_window
+
+    def capture(*args, **kwargs):
+        built = real_build(*args, **kwargs)
+        windows.append(built[0])
+        return built
+
+    monkeypatch.setattr(entry, "build_window", capture)
+    seen: dict[str, object] = {}
+
+    def run_loop(_app: QApplication) -> int:
+        window = windows[0]
+        seen["visible"] = window.isVisible()
+        seen["hidden_in_tray"] = window._hidden_in_tray
+        window._quitting = True
+        window.close()
+        return 0
+
+    monkeypatch.setattr(QApplication, "exec", run_loop)
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    try:
+        assert main(["--hidden"] if hidden else []) == 0
+    finally:
+        app.setQuitOnLastWindowClosed(True)
+
+    assert seen["visible"] is shown
+    assert seen["hidden_in_tray"] is (not shown)

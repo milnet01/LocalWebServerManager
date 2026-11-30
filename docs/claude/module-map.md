@@ -656,6 +656,13 @@ Added for LWSM-1548, the AppImage's self-update, contract in
   app on `MainWindow.quit_requested`, and shows `Tray.say_still_running` on
   `MainWindow.first_hidden_to_tray`, the first such hide ever. Without a tray,
   a close still quits.
+- **`src/lwsm/autostart.py`** — core, no Qt. Start when I log in
+  (LWSM-1585): the XDG autostart entry, whose presence IS the setting, so
+  nothing is kept in `settings.json`. Preferences offers the switch to an
+  AppImage only and writes the entry only when the switch changed. The entry
+  runs the AppImage with `--hidden`; `main` then calls
+  `MainWindow.start_in_tray` instead of showing the window, unless there is
+  no tray or this is a first run, and the restore question brings it forward.
 
 Tests: `ls tests/` is the list, and it is deliberately not copied here — a
 copy fell behind and read as complete (LWSM-1303). Most files are

@@ -16195,6 +16195,12 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   - The manager removes the directory once the process has exited.
   - Variable unset: app behaves as today.
   Dependencies: LWSM-1030.
+  2026-11-30: Pressless accepted the five lines as written (msg 2743)
+  and is building its half. It rewrites the file inside the request that
+  spends the link, so a second click works without a re-read delay. It
+  writes only when LWSM_MANAGED=1, the path is absolute, and the
+  directory exists, is the user's own and is mode 0700; it removes the
+  file on a clean stop.
   **Layman:** The Open button gets you into apps like Pressless that only accept a one-use secret link, without that secret going into the log.
   Kind: feature.
   Source: pressless-2026-11-30.
@@ -16392,7 +16398,7 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   Kind: doc-fix.
   Source: lwsm-1017-2026-11-18.
 
-- 📋 [LWSM-1585] **A "Start when I log in" setting that opens the app in the tray at login.**
+- 🚧 [LWSM-1585] **A "Start when I log in" setting that opens the app in the tray at login.**
   Asked by the user, 2026-11-21, as "start at boot"; settled the
   same day as the app starting at login, since a windowed app cannot
   start before one. A settings switch writes or removes an XDG
@@ -16405,6 +16411,18 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   No other session's work is needed for this item; LWSM-1027 is the
   one that touches siblings.
   Dependencies: LWSM-1017, LWSM-1035.
+  2026-11-30: BUILT, owed the user's live check on a fresh dist/ build:
+  tick the box, log out and in, and see the app wait in the tray. No
+  spec. New core module autostart.py; the entry's presence is the
+  setting, so nothing is kept in settings.json, and a switch-off made in
+  the desktop's autostart settings shows in Preferences. Decided while
+  building: the switch is offered to an AppImage only, like the update
+  check, since a checkout's path is a development tree. The entry runs
+  the AppImage with the new --hidden option; with no tray, or on a first
+  run, the window is shown anyway. The start-up update check runs at the
+  window's first show, so a hidden start checks once the window is
+  opened. Checked with desktop-file-validate and GLib's own parser on a
+  path holding spaces, quotes, $, backquotes, a backslash and %.
   **Layman:** Tick one box and the app starts by itself when you log in, waiting in the tray, and offers to start last session's sites.
   Kind: feature.
   Source: user-2026-11-21.
