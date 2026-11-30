@@ -48,6 +48,7 @@ every `XDG_*` variable `src/` reads is pinned here (LWSM-1330).
 from __future__ import annotations
 
 import contextlib
+import faulthandler
 import glob
 import os
 import sys
@@ -103,6 +104,49 @@ def _child_pids() -> set[int]:
     return pids
 
 
+# Longer than any test here needs, shorter than a hang anyone waits out.
+TEST_DEADLINE_SECONDS = 180
+
+_DEADLINE_DUMP = pytest.StashKey[object]()
+
+
+def _deadline_dir(config) -> Path:
+    return config.rootpath / ".pytest_cache" / "lwsm-deadline"
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    """End a test that runs past `TEST_DEADLINE_SECONDS` (LWSM-1580).
+
+    The suite deadlocked twice, freezing the pre-push gate for up to 80
+    minutes with no test named. Past the deadline `faulthandler` writes every
+    thread's stack to this process's file in `_deadline_dir` and exits, so
+    xdist reports the worker crashed while running this test, and the
+    summary prints the stacks. A file, because pytest has already redirected
+    fd 2 when this module loads. Standard library only: the `pytest-timeout`
+    plugin would add a pin for the same effect.
+    """
+    config = item.config
+    if _DEADLINE_DUMP not in config.stash:
+        folder = _deadline_dir(config)
+        folder.mkdir(parents=True, exist_ok=True)
+        config.stash[_DEADLINE_DUMP] = open(folder / f"{os.getpid()}.txt", "w")
+    faulthandler.dump_traceback_later(
+        TEST_DEADLINE_SECONDS, exit=True, file=config.stash[_DEADLINE_DUMP]
+    )
+    try:
+        return (yield)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+
+
+def pytest_sessionstart(session):
+    """Clear the last run's deadline dumps; the controller's job alone."""
+    if not hasattr(session.config, "workerinput"):
+        for old in _deadline_dir(session.config).glob("*.txt"):
+            old.unlink(missing_ok=True)
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_setup(item):
     """Snapshot the shared state before ANY fixture of this test is set up."""
@@ -144,6 +188,7 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
 
     pytest-randomly prints it in the header, which `-q` drops, and the gate
     runs `-q`: the first order-dependent CI failure could not be replayed.
+    Then any deadline dump a worker left (LWSM-1580).
     """
     seed = getattr(config.option, "randomly_seed", None)
     if isinstance(seed, int):
@@ -151,6 +196,14 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
             f"test order shuffled with --randomly-seed={seed}; "
             "pass that to replay this order"
         )
+    if not hasattr(config, "workerinput"):
+        for dump in sorted(_deadline_dir(config).glob("*.txt")):
+            text = dump.read_text(errors="replace").strip()
+            if text:
+                terminalreporter.write_line(
+                    f"a test passed the {TEST_DEADLINE_SECONDS} s deadline "
+                    f"(LWSM-1580); every thread's stack:\n{text}"
+                )
 
 
 def _assert_left_clean(cwd: str, environ: dict[str, str], children_before: set[int]):
