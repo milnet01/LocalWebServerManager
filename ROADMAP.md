@@ -16284,7 +16284,7 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   Source: user-request-2026-11-14.
   Blocked-by: LWSM-1548.
 
-- 📋 [LWSM-1414] **Nothing proposes updates for the tool pins in scripts/ci-tools.env or for .python-version.**
+- ✅ [LWSM-1414] **Nothing proposes updates for the tool pins in scripts/ci-tools.env or for .python-version.**
   dependabot.yml covers github-actions and uv but cannot read ci-tools.env, so
   shellcheck, actionlint, yamllint and the exact Python patch never get an update
   PR. Not a defect today; check-dependencies before each release covers it by hand.
@@ -16292,11 +16292,15 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   is doable. Shape: a script the release pre-flight runs that compares
   each pin in scripts/ci-tools.env and .python-version with upstream's
   latest and warns.
+  2026-11-30: shipped (af0a0a6, 6d8dca9). The release pre-flight
+  compares .python-version with uv's newest downloadable patch and warns
+  on a lag; uv pinned 0.13.10 (machine-wide copy updated on the user's
+  approval). Gate exit 0, 3460 passed.
   **Layman:** The versions of the checking tools are only ever updated by hand, so they can quietly fall behind.
   Kind: chore.
   Source: in-session-2026-10-10 LWSM-1413 comparison.
 
-- 📋 [LWSM-1416] **CI's yamllint pins yamllint itself but lets PyYAML and pathspec float.**
+- ✅ [LWSM-1416] **CI's yamllint pins yamllint itself but lets PyYAML and pathspec float.**
   .github/workflows/ci.yml installs `yamllint==${YAMLLINT_VERSION}` with
   `uv tool install`, which resolves PyYAML and pathspec to whatever is newest,
   and local-ci.sh checks only yamllint's own version. A new PyYAML could turn
@@ -16314,6 +16318,9 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   for yamllint) needs no decision. The local half changes the
   machine-wide yamllint and still needs the user's yes before it is
   built.
+  2026-11-30: shipped (eb30d2a, bb69f80). yamllint and PyYAML/pathspec
+  come from uv.lock via the dev extra; the gate runs `uv run --no-sync
+  yamllint`; YAMLLINT_VERSION removed. ruff 0.17.6 rode along.
   **Layman:** One checking tool's own helpers are not held to fixed versions, so an update to them could break the checks without warning.
   Kind: chore.
   Source: review-code-2026-10-08 lane-10 L10-L9.
@@ -16325,6 +16332,12 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   2026-11-30: the user chose the figure's place: on the row's line,
   right after the port ("CPU 3% · 142 MB"), shown only while running. It
   covers the process holding the port and its descendants.
+  2026-11-30: the figure needs about 120 px and the widest row had
+  21 px left of the 600 px lens (measured in the suite's font). The
+  user chose to keep the figure after the port and relax the lens
+  promise to everything except the figure. It is painted in a
+  margin reserved on the port cell, so the row's accessibility tree
+  and announcement are unchanged and it never re-announces per poll.
   **Layman:** A small figure on each running project shows how hard it is working, so a runaway server stands out.
   Kind: feature.
   Source: user-decision-2026-11-15.
@@ -16414,6 +16427,9 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   test hanging on a lock under -n 2. The first full gate with it passed.
   Still open: the cause. On the next sighting read the printed stacks;
   the notice_host-without-parent lead above is untested.
+  2026-11-30: 15 rounds of tests/test_mainwindow.py (-n 4, gc
+  threshold 20) gave no hang. Left open for the next real sighting,
+  which the per-test deadline will now name.
   **Layman:** Once, a test stopped forever instead of passing or failing, which froze a push until it was stopped by hand.
   Kind: investigate.
   Source: pre-push-hang-2026-11-18.
