@@ -16107,7 +16107,7 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   remembered as tray_notice_shown in settings.json.
   Lanes: ui, tests.
 
-- 🚧 [LWSM-1035] **P09: restore last session, and stop all.**
+- ✅ [LWSM-1035] **P09: restore last session, and stop all.**
   Two bookends for a working day. On launch, optionally start
   whatever was running when the app last quit — recorded as an
   observation at shutdown, not as a per-project flag the user has
@@ -16150,6 +16150,14 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   three foreign ones it leaves running. The user confirmed the
   only-what-this-app-started rule still stands. Still OWED: the
   restore-last-session offer, not yet tried.
+  2026-11-30, live check by Claude at the user's request, on the dist/
+  AppImage built from main that day, on a private X display and session
+  bus with its own config (not the real desktop): a site started from
+  the app, the app quit, the site stopped behind its back; the next
+  launch asked "Start last session's servers?" naming it. Yes started it
+  again with no trust prompt; No started nothing. A server still running
+  at relaunch was adopted and not offered. From a hidden login start the
+  question raised the window first.
   Lanes: core, ui, tests.
 
 - 📋 [LWSM-1030] **P09: set `LWSM_MANAGED` so siblings suppress their own tray.**
@@ -16398,7 +16406,7 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   Kind: doc-fix.
   Source: lwsm-1017-2026-11-18.
 
-- 🚧 [LWSM-1585] **A "Start when I log in" setting that opens the app in the tray at login.**
+- ✅ [LWSM-1585] **A "Start when I log in" setting that opens the app in the tray at login.**
   Asked by the user, 2026-11-21, as "start at boot"; settled the
   same day as the app starting at login, since a windowed app cannot
   start before one. A settings switch writes or removes an XDG
@@ -16423,6 +16431,15 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   window's first show, so a hidden start checks once the window is
   opened. Checked with desktop-file-validate and GLib's own parser on a
   path holding spaces, quotes, $, backquotes, a backslash and %.
+  2026-11-30, live check by Claude at the user's request, same build and
+  private session: ticking the switch wrote
+  ~/.config/autostart/io.github.milnet01.LocalWebServerManager.desktop
+  naming the AppImage's real path with --hidden (desktop-file-validate
+  clean); Preferences showed it ticked next time; unticking removed it.
+  Launching the entry through GLib (gio launch, as a desktop does at
+  login) with a stand-in tray on the private bus: no window, tray icon
+  registered; activating the icon showed the window. Not checked: a real
+  Plasma logout and login.
   **Layman:** Tick one box and the app starts by itself when you log in, waiting in the tray, and offers to start last session's sites.
   Kind: feature.
   Source: user-2026-11-21.
