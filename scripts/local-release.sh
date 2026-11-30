@@ -509,11 +509,41 @@ pin_status() {
     return 0
 }
 
+# .python-version against the newest patch of its minor that uv can install
+# (LWSM-1414). uv installs the interpreter, so what it can download is the
+# latest that matters, and uv carries that list itself: no network needed.
+python_pin_status() {
+    local pinned minor latest
+    pinned=$(tr -d '[:space:]' <.python-version 2>/dev/null || true)
+    if [[ ! $pinned =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        skip ".python-version does not hold an X.Y.Z version"
+        return 0
+    fi
+    minor=${pinned%.*}
+    latest=$(uv python list "$minor" --only-downloads --output-format json \
+        2>/dev/null | python3 -c '
+import json, re, sys
+found = [p["version"] for p in json.load(sys.stdin)
+         if p["implementation"] == "cpython"
+         and re.fullmatch(r"\d+\.\d+\.\d+", p["version"])]
+print(max(found, key=lambda v: tuple(map(int, v.split(".")))) if found else "")
+' 2>/dev/null || true)
+    if [[ -z $latest ]]; then
+        skip ".python-version: uv could not list Python $minor downloads"
+    elif [[ $pinned == "$latest" ]]; then
+        ok ".python-version $pinned is the newest Python $minor uv can install"
+    else
+        warn ".python-version is $pinned; the newest Python $minor uv can install is $latest"
+    fi
+    return 0
+}
+
 step "0h  CI tool pins against their latest releases"
 for entry in "${TOOL_REPOS[@]}"; do
     # shellcheck disable=SC2086  # two words, split on purpose
     pin_status $entry
 done
+python_pin_status
 
 # --- 0i: the AppImage builds and starts --------------------------------------
 
