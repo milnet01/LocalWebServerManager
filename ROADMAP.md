@@ -16160,7 +16160,7 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   question raised the window first.
   Lanes: core, ui, tests.
 
-- 📋 [LWSM-1030] **P09: set `LWSM_MANAGED` so siblings suppress their own tray.**
+- ✅ [LWSM-1030] **P09: set `LWSM_MANAGED` so siblings suppress their own tray.**
   The manager sets `LWSM_MANAGED=1` in every
   process it spawns, per
   [ADR-0006](docs/decisions/0006-managed-mode-signalling.md). The
@@ -16183,6 +16183,14 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   app not to open its own browser page (Pressless did, through
   LWSM-1586's BROWSER). Pressless was asked to skip its auto-open when
   LWSM_MANAGED is "1", so this item is what that fix waits on.
+  2026-11-30: no code changed. The manager's half was already built
+  under LWSM-1009 (e559645, 2026-08-14): build_child_env sets
+  LWSM_MANAGED=1 for every launched project, the systemd drop-in carries
+  it too, and test_supervisor's
+  test_the_two_variables_the_contract_adds_are_present locks it.
+  ADR-0006 clause 3 now also lets a sibling skip opening its own browser
+  tab, which Pressless is doing; the sibling halves stay with each
+  sibling.
   Lanes: core.
 
 - 📋 [LWSM-1587] **Open reaches a token-guarded app through a link file the app keeps fresh.**

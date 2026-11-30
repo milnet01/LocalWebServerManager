@@ -51,10 +51,11 @@ The contract, for the sibling side:
 2. If it is absent or set to anything else, behave exactly as
    today — tray and all. Absence must be the unchanged path, the
    same rule as ADR-0002 case 3.
-3. Do not condition anything **but** the tray on it. It is not a
-   licence to change ports, paths, or logging; the manager reads
-   stdout and probes ports, and both must work identically either
-   way.
+3. Condition only these on it: no tray icon, no browser tab
+   opened by the app itself at start (the manager's Open does that
+   job; LWSM-1030), and the link file below. It is not a licence
+   to change ports, paths, or logging; the manager reads stdout
+   and probes ports, and both must work identically either way.
 
 **`LWSM_MANAGED` is a presentation hint with no security value.
 Never use it to grant, skip, or relax anything.** It is
@@ -78,6 +79,34 @@ sibling tray's Quit stops its server, and another's is labelled
 tray means neither runs — which is correct — but any sibling
 retaining a headless quit path must not stop a server the manager
 believes it owns.
+
+### The Open link file (LWSM-1587)
+
+Some apps admit a browser only through a one-use secret link, so
+the manager's Open, which goes to `http://localhost:<port>/`, is
+refused. The app hands the manager a fresh link through a file,
+never through stdout, which the manager keeps as a log.
+
+1. With `LWSM_MANAGED=1` the manager also sets
+   `LWSM_OPEN_URL_FILE` to an absolute path inside a per-project
+   directory it creates, mode 0700, under `$XDG_RUNTIME_DIR/lwsm/`.
+   The path is derived from the project, so a relaunched manager
+   finds the file of a server it adopted. With no usable
+   `XDG_RUNTIME_DIR` the variable is not set.
+2. The app writes one URL line there, atomically (a temporary file
+   in the same directory, then a rename), mode 0600. It rewrites
+   the file when the link is spent, and may remove it on stop.
+3. Open reads the file and opens that URL in the browser Open
+   already uses. No file, or one that cannot be read, falls back
+   to the plain URL.
+4. The manager removes the directory once the process has exited.
+5. Variable unset: the app behaves as it does today.
+
+An app should write only when `LWSM_MANAGED` is `1`, the path is
+absolute, and the directory exists, belongs to the user and has
+mode 0700. The secret's protection is those modes, never the
+variable, and `LWSM_MANAGED` still grants nothing. The manager
+never logs the file's contents.
 
 ## Consequences
 
