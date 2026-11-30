@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1586 -->
+<!-- ants-roadmap-id-high-water: LWSM=1587 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -16176,6 +16176,29 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   LWSM-1586's BROWSER). Pressless was asked to skip its auto-open when
   LWSM_MANAGED is "1", so this item is what that fix waits on.
   Lanes: core.
+
+- 📋 [LWSM-1587] **Open reaches a token-guarded app through a link file the app keeps fresh.**
+  Pressless (PRESS-0496) refuses http://localhost:<port>/ and admits a
+  browser only through a one-use link. Under LWSM_MANAGED=1 it opens no
+  tab, so Open must use a fresh link. User chose 0.7.0 (2026-11-30);
+  option B chosen over a stdout line so no secret reaches the log.
+  Contract, to be recorded in ADR-0006 before building (a cross-project
+  contract, so spec-first under CLAUDE.md's rule 2):
+  - With LWSM_MANAGED=1 the manager also sets LWSM_OPEN_URL_FILE to an
+    absolute path in a per-project directory it creates, mode 0700,
+    under $XDG_RUNTIME_DIR/lwsm/.
+  - The app writes one URL line there, atomically (temp file in the
+    same directory, then rename), mode 0600; rewrites it when the link
+    is spent; may remove it on stop.
+  - Open reads the file and opens that URL with the chosen browser;
+    no file or an unreadable one falls back to today's URL.
+  - The manager removes the directory once the process has exited.
+  - Variable unset: app behaves as today.
+  Dependencies: LWSM-1030.
+  **Layman:** The Open button gets you into apps like Pressless that only accept a one-use secret link, without that secret going into the log.
+  Kind: feature.
+  Source: pressless-2026-11-30.
+  Lanes: core, ui, tests.
 
 - 📋 [LWSM-1542] **A minimised window takes a couple of seconds to come forward when the app is opened again from the menu.**
   Seen in LWSM-1521's real-KWin check (2026-11-10). A covered window
