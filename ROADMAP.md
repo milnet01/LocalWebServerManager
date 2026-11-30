@@ -16367,6 +16367,11 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   the filled subtree under the styled window, unlike the rows host,
   which moves empty. Building it with a parent, or calling setWidget
   before adding the rows, would rule this code in or out.
+  2026-11-30, second sighting (gate for LWSM-1587): stopped at 97% for
+  80 min, all four workers idle on a futex, deaf to SIGTERM. No stack
+  taken (they were SIGKILLed before SIGABRT was tried) and the seed was
+  lost. Both reruns passed. Twice now, so the per-test timeout is worth
+  adding whatever the cause.
   **Layman:** Once, a test stopped forever instead of passing or failing, which froze a push until it was stopped by hand.
   Kind: investigate.
   Source: pre-push-hang-2026-11-18.
@@ -16495,7 +16500,7 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   Source: pressless-2026-11-21.
   Lanes: core, tests.
 
-- 📋 [LWSM-1588] **A test sometimes hangs the gate forever; add a per-test time limit and find it.**
+- 🚫 [LWSM-1588] **A test sometimes hangs the gate forever; add a per-test time limit and find it.**
   2026-11-30, gate run for LWSM-1587: the suite reached 97% within
   30 s, then sat for 80 min. All four xdist workers idle in a futex
   wait, no child processes, and they ignored SIGTERM. The shuffle seed
@@ -16505,9 +16510,12 @@ release that LWSM-1548 waits on is 0.6.1, not this one.
   LWSM-1587. Fix: set faulthandler_timeout (stack dump) and a per-test
   timeout in the pytest config, so a hang fails with a traceback; then
   fix the test it names.
+  Duplicate of LWSM-1580 (same hang, first seen 2026-11-18); this
+  sighting is recorded there.
   **Layman:** One test occasionally freezes, and the check before each upload then waits for ever instead of failing.
   Kind: fix.
   Source: gate-hang-2026-11-30.
+  Duplicate-of: LWSM-1580.
 
 ## 0.8.0 — Runs without being watched
 
