@@ -3510,10 +3510,13 @@ class MainWindow(QMainWindow):
     def _retry_kwin(self) -> None:
         """The scheduled ask; a yes restores the remembered position after all."""
         # Not for a window moved since the first placement tick: a late yes
-        # must not pull it back from where the user put it.
+        # must not pull it back from where the user put it. Nor for one never
+        # shown, as a start in the tray leaves it: KWin has no window to move,
+        # and the first show places it with the answer kept here (LWSM-1595).
         if (
             self._can_place is None
             and self._ask_kwin_again()
+            and self._geometry_restored
             and not self._moved_since_placement_tick
         ):
             self._restore_position()
@@ -4467,7 +4470,8 @@ class MainWindow(QMainWindow):
         """Start the waiter, then close through the normal path.
 
         Closed even when the waiter cannot start: the file is already new, so
-        the next launch runs it (spec § 6).
+        the next launch runs it (spec § 6). The user is told so first, or the
+        app would simply vanish (LWSM-1603).
         """
         self._update_offer = None
         self._show_update_offer()
@@ -4475,9 +4479,34 @@ class MainWindow(QMainWindow):
             update.relaunch(target)
         except OSError:
             log.exception("the updated app could not be relaunched")
+            self._tell_reopen_by_hand()
         # A quit, not a close: hidden in the tray, this copy would answer the
         # relaunch's single-instance check and the new one would exit.
         self.request_quit()
+
+    def _tell_reopen_by_hand(self) -> None:
+        """Say the update is installed but the app must be opened again by hand.
+
+        Modal, because the window closes as soon as it is answered: the notice
+        strip would go with it unread.
+        """
+        self._show_before_asking()
+        dialog = self._update_dialog
+        parent = dialog if dialog is not None and dialog.isVisible() else self
+        box = QMessageBox(parent)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setWindowTitle(QCoreApplication.translate("ProjectRow", "Update installed"))
+        box.setText(
+            QCoreApplication.translate(
+                "ProjectRow",
+                "The update is installed, but the app could not reopen itself. "
+                "It will close now. Open Local Web Server Manager again to use "
+                "the new version.",
+            )
+        )
+        box.setStandardButtons(QMessageBox.StandardButton.Ok)
+        _answered(box)
 
     def set_status_message(self, text: str) -> None:
         """Show `text` in the notice strip, or take it away when empty.
@@ -6366,8 +6395,10 @@ class MainWindow(QMainWindow):
     def request_quit(self) -> None:
         """Close the window for good, then ask the app to end.
 
-        A hidden window still gets its close, so the geometry is saved either
-        way (measured: `close()` on a hidden window runs `closeEvent`).
+        A hidden window still gets its close (measured: `close()` on a hidden
+        window runs `closeEvent`), but saves nothing there: a window hidden in
+        the tray saved its geometry when it was hidden, and one started in the
+        tray has none to save.
         """
         self._quitting = True
         self.close()

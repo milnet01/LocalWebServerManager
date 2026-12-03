@@ -672,14 +672,20 @@ Added for LWSM-1548, the AppImage's self-update, contract in
   makes a close hide the window (`MainWindow.set_hides_to_tray`), ends the
   app on `MainWindow.quit_requested`, and shows `Tray.say_still_running` on
   `MainWindow.first_hidden_to_tray`, the first such hide ever. Without a tray,
-  a close still quits.
+  a close still quits, and `main` keeps asking for one for `TRAY_WAIT_MS`,
+  since at login the tray can register after the app starts (LWSM-1595). Hide
+  window and a click on the icon call the window's `close()`, never `hide()`,
+  so every hide saves the geometry and marks the window hidden in the tray.
 - **`src/lwsm/autostart.py`** — core, no Qt. Start when I log in
   (LWSM-1585): the XDG autostart entry, whose presence IS the setting, so
   nothing is kept in `settings.json`. Preferences offers the switch to an
   AppImage only and writes the entry only when the switch changed. The entry
   runs the AppImage with `--hidden`; `main` then calls
-  `MainWindow.start_in_tray` instead of showing the window, unless there is
-  no tray or this is a first run, and the restore question brings it forward.
+  `MainWindow.start_in_tray` instead of showing the window, unless this is a
+  first run, and the restore question brings it forward. With no tray yet the
+  window is shown once `TRAY_WAIT_MS` passes without one. A `--hidden` launch
+  that finds a copy running sends `QUIET_REQUEST`, which leaves that copy's
+  window where it is (LWSM-1595).
 - **`src/lwsm/usage.py`** — core, no Qt. `UsageSampler` sums CPU (100 % is
   one core) and resident memory over a holder and its descendants
   (LWSM-1556), keeping each `psutil.Process` between samples and measuring

@@ -1053,6 +1053,32 @@ def test_a_second_launch_on_wayland_says_what_it_could_do(
 
 
 @pytest.mark.gui
+@pytest.mark.usefixtures("_no_event_loop")
+def test_a_hidden_second_launch_leaves_the_running_window_alone(
+    qtbot, monkeypatch, capsys, tmp_path: Path
+) -> None:
+    """The login entry runs `--hidden`; where a copy already runs (started by
+    hand, or by session restore) it must not raise that copy's window
+    (LWSM-1595, review row 01.3)."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.delenv(entry.ACTIVATION_VARIABLE, raising=False)
+    woken: list[object] = []
+    running = entry.claim_single_instance(entry.instance_socket_path(), woken.append)
+    assert running.server is not None, running
+    heard: list[int] = []
+    running.server.newConnection.connect(lambda: heard.append(1))
+    monkeypatch.setattr(entry, "build_window", lambda _path=None, **_kw: 1 / 0)
+    try:
+        assert main(["--hidden"]) == 0
+        qtbot.waitUntil(lambda: heard == [1], timeout=2000)
+        qtbot.wait(entry.INSTANCE_CONNECT_MS + 100)
+    finally:
+        running.server.close()
+    assert woken == [], "a hidden launch brought the running window forward"
+    assert "already running" in capsys.readouterr().out
+
+
+@pytest.mark.gui
 def test_a_socket_that_cannot_be_made_still_lets_the_app_run(tmp_path) -> None:
     """No guard is a reason to warn, never a reason not to start."""
     claim = entry.claim_single_instance(
@@ -3375,15 +3401,16 @@ def test_a_checkout_is_not_offered_the_login_switch(
 @pytest.mark.gui
 @pytest.mark.parametrize(
     ("hidden", "tray_available", "shown"),
-    [(True, True, False), (True, False, True), (False, True, True)],
-    ids=["hidden-with-tray", "hidden-no-tray", "normal"],
+    [(True, True, False), (True, False, False), (False, True, True)],
+    ids=["hidden-with-tray", "hidden-no-tray-yet", "normal"],
 )
 def test_main_hidden_starts_in_the_tray_only_where_there_is_one(
     monkeypatch, tmp_path: Path, hidden: bool, tray_available: bool, shown: bool
 ) -> None:
     """`--hidden`, as the login entry launches, leaves the window off screen and
-    marked hidden in the tray, so a question brings it forward. With no tray it
-    is shown, or nothing could reach it."""
+    marked hidden in the tray, so a question brings it forward. With no tray
+    yet it is held hidden while the tray may still appear (LWSM-1595); what
+    happens when none does is `test_a_hidden_start_with_no_tray_ever_...`'s."""
     from PySide6.QtWidgets import QApplication
 
     from lwsm import tray
@@ -3429,6 +3456,105 @@ def test_main_hidden_starts_in_the_tray_only_where_there_is_one(
 
     assert seen["visible"] is shown
     assert seen["hidden_in_tray"] is (not shown)
+
+
+def _main_with_a_late_tray(
+    qtbot, monkeypatch, tmp_path: Path, args: list[str], tray_after: int | None
+) -> dict[str, object]:
+    """Run `main` where the desktop's tray answers "no" until the
+    `tray_after`-th ask (None: never), as at login before the tray host has
+    registered (LWSM-1595, review row 01.2). The loop waits for the outcome."""
+    from PySide6.QtWidgets import QApplication
+
+    from lwsm import tray
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setattr(entry, "TRAY_POLL_MS", 10)
+    monkeypatch.setattr(entry, "TRAY_WAIT_MS", 200)
+    projects = tmp_path / "config" / "localwebservermanager" / "projects.json"
+    projects.parent.mkdir(parents=True)
+    projects.parent.chmod(0o700)
+    projects.write_text('{"schema_version": 1, "projects": []}\n', encoding="utf-8")
+    real_install = tray.install_tray
+    asks: list[bool] = []
+
+    def install(*args):
+        available = tray_after is not None and len(asks) + 1 >= tray_after
+        asks.append(available)
+        return real_install(*args, available=available)
+
+    monkeypatch.setattr(tray, "install_tray", install)
+    windows = []
+    real_build = entry.build_window
+
+    def capture(*args, **kwargs):
+        built = real_build(*args, **kwargs)
+        windows.append(built[0])
+        return built
+
+    monkeypatch.setattr(entry, "build_window", capture)
+    seen: dict[str, object] = {}
+
+    def run_loop(app: QApplication) -> int:
+        window = windows[0]
+        if tray_after is None:
+            qtbot.waitUntil(window.isVisible, timeout=3000)
+        else:
+            qtbot.waitUntil(lambda: len(asks) >= tray_after, timeout=3000)
+        qtbot.wait(50)
+        seen["asks"] = len(asks)
+        seen["visible"] = window.isVisible()
+        seen["hidden_in_tray"] = window._hidden_in_tray
+        seen["quits_on_last_close"] = app.quitOnLastWindowClosed()
+        window._quitting = True
+        window.close()
+        return 0
+
+    monkeypatch.setattr(QApplication, "exec", run_loop)
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    try:
+        assert main(args) == 0
+    finally:
+        app.setQuitOnLastWindowClosed(True)
+    return seen
+
+
+@pytest.mark.gui
+def test_a_hidden_start_waits_for_a_tray_that_appears_late(
+    qtbot, monkeypatch, tmp_path: Path
+) -> None:
+    """At login the tray host can register after the app starts. Asked once,
+    the app kept no tray all session and showed its window."""
+    seen = _main_with_a_late_tray(qtbot, monkeypatch, tmp_path, ["--hidden"], 3)
+    assert seen["visible"] is False, "the window was shown although a tray came"
+    assert seen["hidden_in_tray"] is True
+    assert seen["quits_on_last_close"] is False, "the late tray was not installed"
+    assert seen["asks"] == 3, "the tray was asked for again after it appeared"
+
+
+@pytest.mark.gui
+def test_a_hidden_start_with_no_tray_ever_shows_the_window(
+    qtbot, monkeypatch, tmp_path: Path
+) -> None:
+    """With no tray, a hidden window could not be reached, so once the wait
+    runs out it is shown."""
+    seen = _main_with_a_late_tray(qtbot, monkeypatch, tmp_path, ["--hidden"], None)
+    assert seen["visible"] is True
+    assert seen["hidden_in_tray"] is False
+    assert seen["quits_on_last_close"] is True
+
+
+@pytest.mark.gui
+def test_a_normal_start_takes_a_tray_that_appears_late(
+    qtbot, monkeypatch, tmp_path: Path
+) -> None:
+    """Shown at once, as before, and the close button hides to the tray once
+    there is one."""
+    seen = _main_with_a_late_tray(qtbot, monkeypatch, tmp_path, [], 2)
+    assert seen["visible"] is True
+    assert seen["quits_on_last_close"] is False, "the late tray was not installed"
 
 
 @pytest.mark.gui

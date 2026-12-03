@@ -711,6 +711,17 @@ ACTIVATION_VARIABLE = "XDG_ACTIVATION_TOKEN"
 # runs can connect, so what is read is bounded before it is judged.
 MAX_ACTIVATION_TOKEN_BYTES = 256
 
+# What a `--hidden` second launch sends instead of a token: "a copy runs, so
+# I exit; leave your window where it is" (LWSM-1595). Its NUL fails
+# `activation_token`, so a copy older than this still wakes, as it always did.
+QUIET_REQUEST = b"\x00quiet\n"
+
+# How long a start with no tray keeps asking for one, and how often. At login
+# the app can start before the desktop's tray has registered (LWSM-1595); a
+# `--hidden` start keeps its window hidden for that long, then shows it.
+TRAY_WAIT_MS = 10_000
+TRAY_POLL_MS = 500
+
 
 @dataclass(frozen=True)
 class InstanceClaim:
@@ -785,9 +796,15 @@ def activation_token(data: bytes) -> str | None:
     return text.decode("ascii")
 
 
-def _wake(probe: QLocalSocket, token: str | None) -> None:
-    """Ask the running copy to come forward, handing it our token if we have one."""
-    if token is not None:
+def _wake(probe: QLocalSocket, token: str | None, *, quiet: bool = False) -> None:
+    """Ask the running copy to come forward, handing it our token if we have one.
+
+    `quiet` asks it to stay where it is instead (`QUIET_REQUEST`).
+    """
+    if quiet:
+        probe.write(QUIET_REQUEST)
+        probe.waitForBytesWritten(INSTANCE_CONNECT_MS)
+    elif token is not None:
         # Strict: "replace" turned a non-ASCII character into `?`, which
         # `activation_token` then accepted as a token nobody issued. No
         # token goes instead, and the running copy is still woken.
@@ -801,7 +818,7 @@ def _wake(probe: QLocalSocket, token: str | None) -> None:
     probe.disconnectFromServer()
 
 
-def _wake_whoever_answers(path: str, token: str | None) -> bool:
+def _wake_whoever_answers(path: str, token: str | None, *, quiet: bool = False) -> bool:
     """Connect to `path`; if a copy answers, wake it (`_wake`) and return True.
 
     False means nobody is listening there, which is what a crashed copy's
@@ -813,7 +830,7 @@ def _wake_whoever_answers(path: str, token: str | None) -> bool:
     probe.connectToServer(path)
     if not probe.waitForConnected(INSTANCE_CONNECT_MS):
         return False
-    _wake(probe, token)
+    _wake(probe, token, quiet=quiet)
     return True
 
 
@@ -821,6 +838,8 @@ def claim_single_instance(
     path: str,
     on_activated: Callable[[str | None], None],
     token: str | None = None,
+    *,
+    quiet: bool = False,
 ) -> InstanceClaim:
     """Become the one running copy, or wake the one that already is (LWSM-1065).
 
@@ -844,11 +863,12 @@ def claim_single_instance(
     before closing is the second copy's xdg-activation token (`token` here),
     which `on_activated` receives checked by `activation_token`, or None: under
     Wayland the compositor lets a window take focus only with one (LWSM-1521).
-    The runtime directory is the user's own and 0700, so only this user can
-    make one. **No socket options**: with any set, Qt binds in a
-    scratch directory and RENAMES the socket into place, which silently
-    replaces a live copy's socket instead of failing with `AddressInUseError`
-    — measured 2026-09-28, where it let a second copy run.
+    The one exception is `QUIET_REQUEST`, which a `quiet` claim sends and
+    which wakes nothing (LWSM-1595). The runtime directory is the user's own
+    and 0700, so only this user can make one. **No socket options**: with any
+    set, Qt binds in a scratch directory and RENAMES the socket into place,
+    which silently replaces a live copy's socket instead of failing with
+    `AddressInUseError` — measured 2026-09-28, where it let a second copy run.
     """
     from PySide6.QtCore import QTimer
     from PySide6.QtNetwork import QAbstractSocket, QLocalServer
@@ -866,14 +886,14 @@ def claim_single_instance(
     if not server.listen(path):
         if server.serverError() != QAbstractSocket.SocketError.AddressInUseError:
             return InstanceClaim(primary=True, problem=server.errorString())
-        if _wake_whoever_answers(path, token):
+        if _wake_whoever_answers(path, token, quiet=quiet):
             return InstanceClaim(primary=False)
         # Nobody answered, so the file is a crashed copy's leftover. Removed
         # under a lock and only after asking again: two copies launched
         # together after a crash both miss above, and without this the second
         # removed the first one's fresh socket and both ran (L6-L3).
         with _claim_lock(path):
-            if _wake_whoever_answers(path, token):
+            if _wake_whoever_answers(path, token, quiet=quiet):
                 return InstanceClaim(primary=False)
             QLocalServer.removeServer(path)
             if not server.listen(path):
@@ -882,7 +902,7 @@ def claim_single_instance(
                 # (review-code 2026-10-08 L08-L1). Ask once more who is there.
                 in_use = QAbstractSocket.SocketError.AddressInUseError
                 if server.serverError() == in_use and _wake_whoever_answers(
-                    path, token
+                    path, token, quiet=quiet
                 ):
                     return InstanceClaim(primary=False)
                 return InstanceClaim(primary=True, problem=server.errorString())
@@ -915,7 +935,8 @@ def claim_single_instance(
             # Its own `disconnected` comes back here, and is ignored above.
             connection.abort()
             connection.deleteLater()
-            on_activated(activation_token(bytes(received)))
+            if bytes(received) != QUIET_REQUEST:
+                on_activated(activation_token(bytes(received)))
 
         connection.readyRead.connect(take)
         connection.disconnected.connect(done)
@@ -1017,11 +1038,17 @@ def main(argv: list[str] | None = None) -> int:
             early.append(received)
 
     token = os.environ.get(ACTIVATION_VARIABLE)
-    claim = claim_single_instance(instance_socket_path(), activated, token)
+    # `--hidden` asks a running copy to stay as it is: the login entry meeting
+    # a copy already started must not raise its window (LWSM-1595).
+    claim = claim_single_instance(
+        instance_socket_path(), activated, token, quiet=args.hidden
+    )
     if not claim.primary:
         from lwsm.placement import on_wayland
 
-        if token is None and on_wayland():
+        if args.hidden:
+            print("Local Web Server Manager is already running.")
+        elif token is None and on_wayland():
             # A terminal launch has no token, and without one the compositor
             # only marks the window for attention, so "showing" would be false.
             print(
@@ -1081,26 +1108,36 @@ def main(argv: list[str] | None = None) -> int:
     shown.append(window)
     window.quit_requested.connect(app.quit)
     window.set_bring_forward(lambda: _bring_to_front(window))
-    from lwsm.tray import install_tray
+    from lwsm.tray import Tray, install_tray
 
-    tray = install_tray(
-        window,
-        controller,
-        app.windowIcon(),
-        lambda: _bring_to_front(window),
-        window.request_quit,
-        window.stop_all,
-        window.can_stop_all,
-    )
-    if tray is not None:
+    trays: list[Tray] = []
+
+    def try_tray() -> bool:
+        """Install the tray if the desktop has one now, and say whether it did."""
+        tray = install_tray(
+            window,
+            controller,
+            app.windowIcon(),
+            lambda: _bring_to_front(window),
+            window.request_quit,
+            window.stop_all,
+            window.can_stop_all,
+        )
+        if tray is None:
+            return False
+        trays.append(tray)  # held for `main`'s lifetime, as the local once was
         # Closing hides the window now, so the last window closing is no
         # longer the end of the app; `quit_requested` is.
         app.setQuitOnLastWindowClosed(False)
         window.set_hides_to_tray(True)
         window.first_hidden_to_tray.connect(tray.say_still_running)
-    # LWSM-1585. Shown anyway with no tray, where a hidden window could not be
-    # reached, and on a first run, whose scan and question need the window.
-    start_hidden = args.hidden and tray is not None and not window.is_first_run()
+        return True
+
+    has_tray = try_tray()
+    # LWSM-1585. Not on a first run, whose scan and question need the window.
+    # With no tray yet, held hidden while `look_for_tray` waits for one, then
+    # shown: a hidden window with no tray could not be reached (LWSM-1595).
+    start_hidden = args.hidden and not window.is_first_run()
     if start_hidden:
         window.start_in_tray()
     # Queued, so the window is on screen before the first-run scan and its
@@ -1111,7 +1148,26 @@ def main(argv: list[str] | None = None) -> int:
     first_run = QTimer()
     first_run.setSingleShot(True)
     first_run.timeout.connect(lambda: start_first_run(window))
+    # At login the app can start before the tray host registers, and asking
+    # once left it trayless all session (LWSM-1595). Stopped below like
+    # `first_run`.
+    tray_poll = QTimer()
+    tray_poll.setInterval(TRAY_POLL_MS)
+    tray_asks_left = [TRAY_WAIT_MS // TRAY_POLL_MS]
+
+    def look_for_tray() -> None:
+        tray_asks_left[0] -= 1
+        if try_tray():
+            tray_poll.stop()
+        elif tray_asks_left[0] <= 0:
+            tray_poll.stop()
+            if not window.isVisible():
+                window.show()
+
+    tray_poll.timeout.connect(look_for_tray)
     try:
+        if not has_tray:
+            tray_poll.start()
         if not start_hidden:
             window.show()
         # Qt reads the launch token inside the first show() and never unsets it
@@ -1125,6 +1181,7 @@ def main(argv: list[str] | None = None) -> int:
         return app.exec()
     finally:
         first_run.stop()
+        tray_poll.stop()
         # In a `finally`, so an exception out of show() or exec() cannot leave a
         # pool thread outliving its controller — the race INV-16 exists to
         # prevent.
