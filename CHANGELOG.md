@@ -36,6 +36,7 @@ signaling per
 
 ### Fixed
 
+- **A project list saved by a newer version is no longer offered a backup restore.** The restore would have rolled the newer list back; the app now says the list was written by a newer version and leaves it alone. The copy of a damaged list kept beside it is now private to you, like the list itself. (LWSM-1599)
 - **Pressing Tab no longer stops on an invisible spot between the toolbar and the first project.** (LWSM-1581)
 
 - **Settings save again when the settings file is near its size limit; before, every later change was refused.** (LWSM-1577)
