@@ -7852,6 +7852,37 @@ def test_a_late_kwin_yes_does_not_move_a_window_the_user_moved(
     assert window._centre_action.isEnabled()
 
 
+def test_a_late_kwin_yes_does_not_place_a_window_never_shown(
+    qtbot, built, monkeypatch
+) -> None:
+    """Started in the tray, the window has not been shown when the retry
+    runs; KWin would be asked to move a window it does not have. The first
+    show places it instead (LWSM-1595, review row 15.6)."""
+    monkeypatch.setattr(mainwindow, "KWIN_RETRY_MS", 10)
+    asked = unasked_kwin(monkeypatch, later=True)
+    calls: list[object] = []
+    controller = build_controller(built, two_rows(), FakeProbe(5005))
+    window = MainWindow(
+        controller,
+        Theme.default(),
+        [],
+        position=(100, 200),
+        place=lambda target, **_kw: calls.append(target) or target,
+    )
+    qtbot.addWidget(window)
+    window.start_in_tray()
+
+    qtbot.waitUntil(lambda: len(asked) == 2, timeout=2000)
+    qtbot.wait(20)
+    assert calls == [], "a window never shown was placed"
+    assert window._centre_action.isEnabled()
+
+    with qtbot.waitExposed(window):
+        window.show()
+    qtbot.waitUntil(lambda: bool(calls), timeout=2000)
+    assert (calls[0].x, calls[0].y) == (100, 200)
+
+
 def test_centre_asks_an_unasked_kwin_before_it_moves_anything(
     qtbot, built, monkeypatch
 ) -> None:
@@ -12383,6 +12414,53 @@ def test_with_a_tray_closing_hides_and_still_remembers_the_geometry(
     window.request_quit()
     assert len(stored) == 2, "a quit while hidden saved the geometry again"
     assert quits == [1]
+
+
+@pytest.mark.parametrize("route", ["icon", "menu"])
+def test_a_hide_from_the_tray_is_a_hide_to_the_tray(qtbot, built, route) -> None:
+    """The tray's click and its Hide window hid the window directly, so it
+    was never marked hidden in the tray: a question from the tray was then
+    asked with no window on screen, and Quit saved the geometry of a hidden
+    window (LWSM-1595, review rows 15.1 and 15.2). Both now hide as the close
+    button does: the geometry saved while the window is still on screen."""
+    from PySide6.QtGui import QIcon
+    from PySide6.QtWidgets import QSystemTrayIcon
+
+    from lwsm.tray import Tray
+
+    stored: list[tuple[Rect | None, bool, bool]] = []
+    visible_when_saved: list[bool] = []
+    window = geometry_window(
+        qtbot,
+        built,
+        two_rows(),
+        save_geometry=lambda rect, maximized, known: (
+            stored.append((rect, maximized, known)),
+            visible_when_saved.append(window.isVisible()),
+        ),
+    )
+    window.set_hides_to_tray(True)
+    tray = Tray(
+        window,
+        window._controller,
+        QIcon(),
+        lambda: None,
+        window.request_quit,
+        window.stop_all,
+        window.can_stop_all,
+    )
+
+    if route == "icon":
+        tray.icon.activated.emit(QSystemTrayIcon.ActivationReason.Trigger)
+    else:
+        tray.hide_action.trigger()
+
+    assert not window.isVisible()
+    assert window._hidden_in_tray, "a tray hide left the window unmarked"
+    assert visible_when_saved == [True], "the geometry was not saved on screen"
+
+    window.request_quit()
+    assert len(stored) == 1, "Quit saved a hidden window's geometry again"
 
 
 def test_the_first_hide_ever_says_so_once_and_remembers_it(qtbot, built) -> None:

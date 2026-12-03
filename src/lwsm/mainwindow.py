@@ -3491,10 +3491,13 @@ class MainWindow(QMainWindow):
     def _retry_kwin(self) -> None:
         """The scheduled ask; a yes restores the remembered position after all."""
         # Not for a window moved since the first placement tick: a late yes
-        # must not pull it back from where the user put it.
+        # must not pull it back from where the user put it. Nor for one never
+        # shown, as a start in the tray leaves it: KWin has no window to move,
+        # and the first show places it with the answer kept here (LWSM-1595).
         if (
             self._can_place is None
             and self._ask_kwin_again()
+            and self._geometry_restored
             and not self._moved_since_placement_tick
         ):
             self._restore_position()
@@ -6373,8 +6376,10 @@ class MainWindow(QMainWindow):
     def request_quit(self) -> None:
         """Close the window for good, then ask the app to end.
 
-        A hidden window still gets its close, so the geometry is saved either
-        way (measured: `close()` on a hidden window runs `closeEvent`).
+        A hidden window still gets its close (measured: `close()` on a hidden
+        window runs `closeEvent`), but saves nothing there: a window hidden in
+        the tray saved its geometry when it was hidden, and one started in the
+        tray has none to save.
         """
         self._quitting = True
         self.close()

@@ -55,7 +55,7 @@ class Tray(QObject):
         self.show_action = self.menu.addAction("")
         self.show_action.triggered.connect(show_window)
         self.hide_action = self.menu.addAction("")
-        self.hide_action.triggered.connect(window.hide)
+        self.hide_action.triggered.connect(self._hide_window)
         self.menu.addSeparator()
         self._can_stop_all = can_stop_all
         self.stop_all_action = self.menu.addAction("")
@@ -116,9 +116,19 @@ class Tray(QObject):
         if reason != QSystemTrayIcon.ActivationReason.Trigger:
             return
         if self._window.isVisible() and not self._window.isMinimized():
-            self._window.hide()
+            self._hide_window()
         else:
             self._show_window()
+
+    def _hide_window(self) -> None:
+        """Hide the window as its close button does, never by `hide()`.
+
+        The window's close is what saves its geometry while it is still on
+        screen and marks it hidden in the tray, so a question asked from here
+        brings it forward first (LWSM-1595). The tray exists only where a
+        close hides rather than quits.
+        """
+        self._window.close()
 
     def _update_tooltip(self) -> None:
         running = sum(row.status in RUNNING_STATES for row in self._controller.rows())
