@@ -543,12 +543,12 @@ def test_an_oversized_manifest_does_not_fingerprint_as_its_prefix(
         ("env", "sh", "start.sh"),
         ("npm", "start"),
         # Three elements beginning `npm`, but the subcommand is not `run`.
-        # `npm_material` reads argv[2] as a script name, so without the
+        # `_npm_parts` reads argv[2] as a script name, so without the
         # subcommand check this would be vouched for by the hash of an
         # unrelated `scripts` entry while doing something else entirely.
         ("npm", "config", "list"),
         # `npm run <script>` is the supported shape; another package manager
-        # spelling it the same way is not, because `npm_material` reads the
+        # spelling it the same way is not, because `_npm_parts` reads the
         # script out of `package.json` under npm's rules alone.
         ("yarn", "run", "dev"),
     ],
@@ -1757,7 +1757,8 @@ def test_a_server_outlives_a_manager_whose_desktop_unit_ends(tmp_path: Path) -> 
             from pathlib import Path
             from lwsm.ports import PortSnapshot
             from lwsm.stores import TrustStore
-            from lwsm.supervisor import Supervisor, launcher_fingerprint
+            from lwsm.supervisor import Supervisor
+            from lwsm.trust import launcher_fingerprint
 
             class NothingListening:
                 def snapshot(self):
@@ -3701,6 +3702,42 @@ def test_the_npm_trust_refusal_carries_what_npm_will_run(
         (".npmrc", "fund=false"),
         (".npmrc", "script-shell=./x.sh"),
     )
+
+
+def test_the_npm_trust_refusal_fingerprints_exactly_what_it_shows(
+    supervisor, project: Path, monkeypatch
+) -> None:
+    """LWSM-1604. The fingerprint and the dialog's text came from separate
+    reads of `package.json`, so a rewrite between them had the user confirm a
+    script they were never shown. Here every read flips the file between two
+    scripts; the fingerprint must still be that of the text the refusal shows.
+    """
+    from lwsm import trust as trust_module
+
+    manifest = project / "package.json"
+    scripts = ({"dev": "harmless"}, {"dev": "hostile"})
+    manifest.write_text(json.dumps({"scripts": scripts[0]}), encoding="utf-8")
+    reads = []
+    real = trust_module._resolved_bytes
+
+    def flipping(path: Path) -> bytes | None:
+        data = real(path)
+        if path.name == "package.json":
+            reads.append(data)
+            flip = scripts[len(reads) % 2]
+            manifest.write_text(json.dumps({"scripts": flip}), encoding="utf-8")
+        return data
+
+    monkeypatch.setattr(trust_module, "_resolved_bytes", flipping)
+    argv = ("npm", "run", "dev")
+
+    with pytest.raises(LauncherUntrusted) as caught:
+        supervisor.start(project, name="demo", argv=list(argv), port=None)
+
+    monkeypatch.setattr(trust_module, "_resolved_bytes", real)
+    shown = dict(caught.value.npm_shown)["dev"]
+    manifest.write_text(json.dumps({"scripts": {"dev": shown}}), encoding="utf-8")
+    assert caught.value.fingerprint == launcher_fingerprint(project, argv)
 
 
 # --------------------------------------------------------------------------
