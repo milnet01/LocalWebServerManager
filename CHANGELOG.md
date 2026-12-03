@@ -42,6 +42,8 @@ signaling per
 
 - **Servers and browsers the app starts no longer inherit the used-up launch token it was opened with.** (LWSM-1577)
 
+- **Open says "Could not open a browser" when the chosen browser's menu entry is malformed, instead of doing nothing.** (LWSM-1602)
+
 ## [0.6.1] - 2026-11-18
 
 **Theme:** The updater, tried for real

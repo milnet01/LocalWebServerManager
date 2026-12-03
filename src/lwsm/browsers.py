@@ -697,7 +697,9 @@ def open_url(browser: Browser, url: str) -> None:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-    except OSError as exc:
+    # `ValueError`: `Popen` refuses a NUL in an argument, which a `.desktop`
+    # `Exec` line can carry past the scan.
+    except (OSError, ValueError) as exc:
         raise BrowserError(f"could not launch {browser.name}: {exc}") from exc
     # Reaped, or it stays a zombie until some later `Popen` happens to run
     # `subprocess._cleanup` (LWSM-1279). A daemon thread per launch is the

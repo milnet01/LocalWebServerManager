@@ -1280,3 +1280,18 @@ def test_a_removal_in_a_mimeapps_list_with_a_bom_still_applies(tmp_path: Path) -
         "﻿[Removed Associations]\nx-scheme-handler/http=b.desktop;\n",
     )
     assert browsers.installed((apps,), mimeapps=(mimeapps,)).browsers == ()
+
+
+def test_open_url_reports_a_nul_in_the_arguments_rather_than_raising_valueerror() -> (
+    None
+):
+    """LWSM-1602. `Popen` raises `ValueError`, not `OSError`, for an argument
+    holding a NUL, and the scan lets one through from a `.desktop` `Exec`. It
+    escaped `open_url` and the Open handler, which catches `BrowserError`
+    alone, so Open failed with no message. Real `Popen`: it refuses before
+    spawning anything.
+    """
+    with pytest.raises(BrowserError, match="could not launch"):
+        browsers.open_url(
+            Browser("b.desktop", "B", ("/bin/true", "a\x00b", "%u")), "http://x/"
+        )
