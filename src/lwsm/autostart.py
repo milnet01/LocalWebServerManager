@@ -18,6 +18,10 @@ from lwsm.registry import default_projects_path
 
 log = get_logger(__name__)
 
+OWNER_KEY = "X-LWSM-Login-Entry"
+"""Written as `true` into every entry this app makes, so "ours" never depends
+on matching `Exec` (which changes when the AppImage moves)."""
+
 HIDDEN_OPTION = "--hidden"
 """The option the entry launches with: start in the tray, window hidden."""
 
@@ -40,34 +44,43 @@ def default_entry_path(desktop_file_name: str) -> Path:
     )
 
 
-def is_enabled(path: Path, launcher: str) -> bool:
-    """Whether the desktop will start THIS app, from `launcher`, at login.
+def _keys(path: Path) -> dict[str, str] | None:
+    """The entry's `key=value` lines (last one wins), or `None` if unreadable."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    found: dict[str, str] = {}
+    for line in text.splitlines():
+        key, _, value = line.partition("=")
+        found[key.strip()] = value.strip()
+    return found
 
-    "Enabled" means the entry at `path` is ours: its `Exec` is exactly what
-    `entry_text` writes for `launcher`. A same-named file with another `Exec`
-    (one the user made, or ours from before the AppImage moved) is off, so
-    ticking the box rewrites it and unticking leaves a file that is not ours
-    alone (LWSM-1596).
+
+def _is_ours(keys: dict[str, str]) -> bool:
+    return keys.get(OWNER_KEY, "").lower() == "true"
+
+
+def is_enabled(path: Path) -> bool:
+    """Whether the desktop will start THIS app at login from `path`.
+
+    "Enabled" means the entry is ours, carrying `OWNER_KEY`, and not switched
+    off. A same-named file without the marker (one the user made) is not ours
+    and reads as off, so ticking the box replaces it and unticking leaves it
+    alone. The launcher is deliberately not compared: an entry of ours that
+    names an AppImage which has since moved is still the user's choice, and
+    `refresh` repairs it at start-up (LWSM-1596).
 
     A file the desktop's own settings switched off — `Hidden=true`, or GNOME's
     `X-GNOME-Autostart-enabled=false` — is off, as the XDG autostart
     specification says. An unreadable file is off: it starts nothing.
     """
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
+    keys = _keys(path)
+    if keys is None or not _is_ours(keys):
         return False
-    ours = False
-    for line in text.splitlines():
-        key, _, raw = line.partition("=")
-        key, value = key.strip(), raw.strip().lower()
-        if key == "Hidden" and value == "true":
-            return False
-        if key == "X-GNOME-Autostart-enabled" and value == "false":
-            return False
-        if key == "Exec":
-            ours = raw.strip() == f"{exec_argument(launcher)} {HIDDEN_OPTION}"
-    return ours
+    if keys.get("Hidden", "").lower() == "true":
+        return False
+    return keys.get("X-GNOME-Autostart-enabled", "").lower() != "false"
 
 
 def exec_argument(launcher: str) -> str:
@@ -99,6 +112,7 @@ def entry_text(launcher: str, name: str, icon: str) -> str:
         f"Icon={icon}\n"
         "Terminal=false\n"
         "X-GNOME-Autostart-enabled=true\n"
+        f"{OWNER_KEY}=true\n"
     )
 
 
@@ -112,8 +126,31 @@ def enable(path: Path, launcher: str, name: str, icon: str) -> None:
     log.info("login entry written: %s (launcher %s)", path, launcher)
 
 
+def refresh(path: Path, launcher: str, name: str, icon: str) -> bool:
+    """Point our enabled entry at `launcher` if it names something else.
+
+    For start-up, after the AppImage was moved or renamed. Touches only an
+    entry that `is_enabled` calls ours and on, so a file the user made or one
+    the desktop switched off is left as it is. Returns whether it wrote.
+    Raises `ConfigFileError`.
+    """
+    if not is_enabled(path):
+        return False
+    keys = _keys(path)
+    if keys is not None and keys.get("Exec") == (
+        f"{exec_argument(launcher)} {HIDDEN_OPTION}"
+    ):
+        return False
+    enable(path, launcher, name, icon)
+    return True
+
+
 def disable(path: Path) -> None:
-    """Remove the entry. Absent already is success. Raises `ConfigFileError`."""
+    """Remove our entry. Absent already is success; a file that is not ours is
+    left alone. Raises `ConfigFileError`."""
+    keys = _keys(path)
+    if keys is not None and not _is_ours(keys):
+        return
     try:
         path.unlink(missing_ok=True)
     except OSError as exc:

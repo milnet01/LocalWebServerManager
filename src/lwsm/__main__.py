@@ -287,6 +287,16 @@ def build_window(
             login_entry = autostart.default_entry_path(DESKTOP_FILE_NAME)
         except RegistryError as exc:
             log.warning("no start-at-login entry: %s", exc)
+        else:
+            # The AppImage may have moved since the user ticked the box: keep
+            # the entry working rather than letting login start fail silently
+            # (LWSM-1596).
+            try:
+                autostart.refresh(
+                    login_entry, appimage, "Local Web Server Manager", DESKTOP_FILE_NAME
+                )
+            except (ConfigFileError, OSError) as exc:
+                log.warning("could not refresh the start-at-login entry: %s", exc)
 
     def open_settings() -> None:
         """Preferences (LWSM-1018), applied without a restart.
@@ -319,9 +329,7 @@ def build_window(
             # Read from the desktop's own file each time, so a switch-off made
             # in the desktop's autostart settings shows here.
             start_at_login=(
-                None
-                if login_entry is None or appimage is None
-                else autostart.is_enabled(login_entry, appimage)
+                None if login_entry is None else autostart.is_enabled(login_entry)
             ),
             parent=window,
         )
@@ -413,7 +421,7 @@ def build_window(
         """Write or remove the entry, only when the switch changed it."""
         if login_entry is None or appimage is None or wanted is None:
             return
-        if wanted == autostart.is_enabled(login_entry, appimage):
+        if wanted == autostart.is_enabled(login_entry):
             return
         if wanted:
             autostart.enable(

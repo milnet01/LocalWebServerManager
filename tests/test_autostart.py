@@ -76,17 +76,17 @@ def test_a_control_character_in_the_path_is_refused() -> None:
 
 def test_enable_then_disable_round_trips(tmp_path: Path) -> None:
     path = tmp_path / "autostart" / f"{NAME}.desktop"
-    assert not autostart.is_enabled(path, "/x/LWSM.AppImage")
+    assert not autostart.is_enabled(path)
 
     autostart.enable(path, "/x/LWSM.AppImage", "Local Web Server Manager", NAME)
-    assert autostart.is_enabled(path, "/x/LWSM.AppImage")
+    assert autostart.is_enabled(path)
     text = path.read_text(encoding="utf-8")
     assert text.startswith("[Desktop Entry]\n")
     assert "Type=Application\n" in text
 
     autostart.disable(path)
     assert not path.exists()
-    assert not autostart.is_enabled(path, "/x/LWSM.AppImage")
+    assert not autostart.is_enabled(path)
     autostart.disable(path)  # already gone is not an error
 
 
@@ -101,25 +101,56 @@ def test_an_entry_the_desktop_switched_off_reads_as_off(
         autostart.entry_text("/x/LWSM.AppImage", "L", NAME) + f"{line}\n",
         encoding="utf-8",
     )
-    assert not autostart.is_enabled(path, "/x/LWSM.AppImage")
+    assert not autostart.is_enabled(path)
 
 
-def test_an_entry_naming_another_launcher_is_not_ours_to_call_enabled(
-    tmp_path: Path,
-) -> None:
-    """LWSM-1596 (review 01.1): a stale Exec after the AppImage moved, or a
-    same-named file the user made, reads as off, so ticking the box rewrites it."""
+def test_a_same_named_file_without_our_marker_is_not_ours(tmp_path: Path) -> None:
+    """LWSM-1596 (review 01.1): a file the user made is not ours to call
+    enabled, and unticking must not delete it."""
     path = tmp_path / f"{NAME}.desktop"
-    autostart.enable(path, "/old/LWSM-1.AppImage", "Local Web Server Manager", NAME)
-    assert not autostart.is_enabled(path, "/new/LWSM-2.AppImage")
-
     path.write_text(
         "[Desktop Entry]\nType=Application\nExec=/usr/bin/other\n", encoding="utf-8"
     )
-    assert not autostart.is_enabled(path, "/new/LWSM-2.AppImage")
+    assert not autostart.is_enabled(path)
+    autostart.disable(path)
+    assert path.exists()
 
     autostart.enable(path, "/new/LWSM-2.AppImage", "Local Web Server Manager", NAME)
-    assert autostart.is_enabled(path, "/new/LWSM-2.AppImage")
+    assert autostart.is_enabled(path)
+
+
+def test_a_moved_appimage_keeps_the_login_entry_working(tmp_path: Path) -> None:
+    """The user ticked the box, then moved the AppImage: the entry stays on and
+    start-up rewrites its Exec to the new path, logged as written."""
+    path = tmp_path / f"{NAME}.desktop"
+    autostart.enable(path, "/old/LWSM-1.AppImage", "Local Web Server Manager", NAME)
+    assert autostart.is_enabled(path)
+
+    new = "/new/LWSM-2.AppImage"
+    assert autostart.refresh(path, new, "Local Web Server Manager", NAME)
+    assert autostart.is_enabled(path)
+    assert path.read_text(encoding="utf-8") == autostart.entry_text(
+        new, "Local Web Server Manager", NAME
+    )
+    # Already current: nothing is written.
+    assert not autostart.refresh(path, new, "Local Web Server Manager", NAME)
+
+
+def test_refresh_leaves_what_is_not_ours_or_is_switched_off(tmp_path: Path) -> None:
+    path = tmp_path / f"{NAME}.desktop"
+    assert not autostart.refresh(path, "/x/A.AppImage", "N", NAME)  # absent
+    assert not path.exists()
+
+    foreign = "[Desktop Entry]\nType=Application\nExec=/usr/bin/other\n"
+    path.write_text(foreign, encoding="utf-8")
+    assert not autostart.refresh(path, "/x/A.AppImage", "N", NAME)
+    assert path.read_text(encoding="utf-8") == foreign
+
+    autostart.enable(path, "/old/A.AppImage", "N", NAME)
+    off = path.read_text(encoding="utf-8") + "Hidden=true\n"
+    path.write_text(off, encoding="utf-8")  # the desktop switched it off
+    assert not autostart.refresh(path, "/x/A.AppImage", "N", NAME)
+    assert path.read_text(encoding="utf-8") == off
 
 
 def test_enable_and_disable_are_logged(tmp_path: Path, caplog) -> None:
