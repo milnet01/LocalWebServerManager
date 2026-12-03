@@ -6878,6 +6878,38 @@ def test_an_edit_saved_while_an_import_merges_survives_it(
     assert saves[-1][1] == [a, b]
 
 
+def test_an_import_keeps_a_field_edited_while_it_ran_and_restores_the_rest(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1597, on a row the profile names: the field the user changed
+    while the import ran keeps the user's value, and a field the user left
+    alone takes the profile's. Neither the merge's record whole nor the
+    current one whole gives both."""
+    release = threading.Event()
+    real = registry.merge_imported
+
+    def held(stored, imported):
+        release.wait(5)
+        return real(stored, imported)
+
+    monkeypatch.setattr(registry, "merge_imported", held)
+    profile = write_profile(tmp_path, [{"path": "/srv/a", "name": "a-from-profile"}])
+    window, controller = profile_window(
+        qtbot, built, two_rows(), tmp_path, to_open=str(profile)
+    )
+    try:
+        window._import_action.trigger()
+        qtbot.waitUntil(lambda: not window._import_action.isEnabled(), timeout=3000)
+        window.set_project_hidden(Path("/srv/a"), True)
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: window._import_action.isEnabled(), timeout=3000)
+
+    a, _ = controller.records()
+    assert a.hidden, "the hide saved during the import was undone"
+    assert a.name == "a-from-profile", "the profile's name was not restored"
+
+
 def test_a_failed_import_merge_says_so_and_ends_the_merge(
     qtbot, built, tmp_path, monkeypatch
 ) -> None:

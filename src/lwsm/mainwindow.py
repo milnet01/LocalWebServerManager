@@ -3735,6 +3735,9 @@ class MainWindow(QMainWindow):
             return
         message = ""
         try:
+            # The counts are from the records the import started from, so a
+            # field the user edited meanwhile, which `_apply_merge` keeps, may
+            # still be counted as restored (LWSM-1597).
             message = self._apply_merge(
                 merged, summarise_import(merged.counts), "import"
             )
