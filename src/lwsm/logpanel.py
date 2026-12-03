@@ -56,6 +56,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -85,6 +86,12 @@ FIND_BOX_CHARS = 24
 # Within this many pixels of the bottom still counts as "at the bottom", so a
 # wrapped final line a pixel short of the maximum does not read as scrolled up.
 _BOTTOM_SLACK = 2
+
+
+# The most of a notice the status line shows. The notice quotes a line of the
+# server's output, up to 4096 characters with no break to wrap at, which
+# widened the whole panel (LWSM-1601). The full text is still announced.
+_NOTICE_SHOWN_CHARS = 240
 
 
 def _named(template: str, name: str) -> str:
@@ -175,6 +182,12 @@ class LogPanel(QFrame):
         self.status = QLabel(self)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
+        # Whatever it holds, the status line wraps to the panel's width and
+        # never sets it: an unbroken word is clipped, and the output's
+        # accessible description has all of it (LWSM-1601).
+        self.status.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+        )
         layout.addWidget(self.status)
 
         self.view = QPlainTextEdit(self)
@@ -510,7 +523,10 @@ class LogPanel(QFrame):
                 "follow new output again.",
             )
         if self._notice and not self._failure:
-            text = f"{self._notice} {text}"
+            shown = self._notice
+            if len(shown) > _NOTICE_SHOWN_CHARS:
+                shown = shown[: _NOTICE_SHOWN_CHARS - 1] + "…"
+            text = f"{shown} {text}"
         if self.errors_only.isChecked():
             only = QCoreApplication.translate(
                 "LogPanel", "Showing only the lines that look like errors."

@@ -835,3 +835,21 @@ def test_the_find_row_fits_one_lens_view_in_a_wide_window(
     button = panel.find_previous_button
     right = button.mapTo(panel, button.rect().topRight()).x()
     assert right <= 600, f"Find previous ends at x={right}"
+
+
+def test_a_long_unbroken_line_in_the_notice_cannot_widen_the_panel(
+    qtbot, windows, tmp_path, heard
+) -> None:
+    """The notice quotes the line it found or copied (LWSM-1601). A 4096
+    character token has no break to wrap at, so it widened the whole panel."""
+    _, panel = open_panel(qtbot, windows, tmp_path)
+    before = panel.minimumSizeHint().width()
+    token = "ERROR " + "x" * 4000
+    panel.append_lines([token, *NOISE])
+
+    panel.copy_button.click()
+
+    assert panel.minimumSizeHint().width() <= before
+    assert panel.status.text().startswith("Copied the last error: ERROR xxx")
+    assert "…" in panel.status.text()
+    assert len(panel.status.text()) < 400
