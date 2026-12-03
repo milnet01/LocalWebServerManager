@@ -51,6 +51,8 @@ signaling per
 
 - **Open says "Could not open a browser" when the chosen browser's menu entry is malformed, instead of doing nothing.** (LWSM-1602)
 
+- **A change you make to a project while a profile is being imported is no longer undone when the import finishes.** (LWSM-1597)
+
 ### Security
 
 - **The question asked before an untrusted `npm run` project starts now approves exactly the scripts it shows.** Before, a file changed at the wrong moment could make it show one script and approve another. (LWSM-1604)

@@ -6837,6 +6837,79 @@ def test_rescan_waits_while_an_import_is_merging(
     assert window._rescan_button.isEnabled()
 
 
+def test_an_edit_saved_while_an_import_merges_survives_it(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1597: the import merges against the records as they were when it
+    STARTED, and the row controls stay live meanwhile. A hide saved while it
+    ran, on a row the profile does not name, and a port a poll confirmed, were
+    both written back as their old values when the merge landed — after the
+    status bar had said the hide was saved. What the profile restores still
+    lands."""
+    release = threading.Event()
+    real = registry.merge_imported
+
+    def held(stored, imported):
+        release.wait(5)
+        return real(stored, imported)
+
+    monkeypatch.setattr(registry, "merge_imported", held)
+    saves: list = []
+    profile = write_profile(tmp_path, [{"path": "/srv/a", "name": "a-from-profile"}])
+    window, controller = profile_window(
+        qtbot, built, two_rows(), tmp_path, to_open=str(profile), saves=saves
+    )
+    try:
+        window._import_action.trigger()
+        qtbot.waitUntil(lambda: not window._import_action.isEnabled(), timeout=3000)
+        window.set_project_hidden(Path("/srv/b"), True)
+        # What a poll does: learn the port, then save it.
+        a, b = controller.records()
+        controller.set_records([dataclasses.replace(a, confirmed_port=5006), b])
+        window._save_confirmed_ports()
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: window._import_action.isEnabled(), timeout=3000)
+
+    a, b = controller.records()
+    assert a.name == "a-from-profile"
+    assert a.confirmed_port == 5006
+    assert b.hidden
+    assert saves[-1][1] == [a, b]
+
+
+def test_an_import_keeps_a_field_edited_while_it_ran_and_restores_the_rest(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1597, on a row the profile names: the field the user changed
+    while the import ran keeps the user's value, and a field the user left
+    alone takes the profile's. Neither the merge's record whole nor the
+    current one whole gives both."""
+    release = threading.Event()
+    real = registry.merge_imported
+
+    def held(stored, imported):
+        release.wait(5)
+        return real(stored, imported)
+
+    monkeypatch.setattr(registry, "merge_imported", held)
+    profile = write_profile(tmp_path, [{"path": "/srv/a", "name": "a-from-profile"}])
+    window, controller = profile_window(
+        qtbot, built, two_rows(), tmp_path, to_open=str(profile)
+    )
+    try:
+        window._import_action.trigger()
+        qtbot.waitUntil(lambda: not window._import_action.isEnabled(), timeout=3000)
+        window.set_project_hidden(Path("/srv/a"), True)
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: window._import_action.isEnabled(), timeout=3000)
+
+    a, _ = controller.records()
+    assert a.hidden, "the hide saved during the import was undone"
+    assert a.name == "a-from-profile", "the profile's name was not restored"
+
+
 def test_a_failed_import_merge_says_so_and_ends_the_merge(
     qtbot, built, tmp_path, monkeypatch
 ) -> None:
@@ -10426,7 +10499,7 @@ def test_a_port_confirmed_during_a_rescan_survives_it(
     window, _ = window_for(qtbot, built, [confirmed_now], FakeProbe())
     from_the_scan = dataclasses.replace(record("a", merged_port), confirmed_port=None)
 
-    [applied] = window._with_current_user_half([from_the_scan])
+    [applied] = window._with_current_user_half([from_the_scan], [record("a", 3000)])
 
     assert applied.confirmed_port == kept
 

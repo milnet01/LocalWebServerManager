@@ -2539,6 +2539,9 @@ class MainWindow(QMainWindow):
         self._projects_file = projects_file
         self._load = load
         self._rescan_in_flight = False
+        # The records the merge in flight started from, so the edits made while
+        # it runs can be told apart from what it changed (LWSM-1597).
+        self._merge_base: list[ProjectRecord] = []
         # What `start_rescan`'s caller asked to keep in front of the result.
         self._rescan_note = ""
         self._show_hidden = False
@@ -3742,10 +3745,9 @@ class MainWindow(QMainWindow):
 
         self._rescan_in_flight = True
         self._set_registry_writers_enabled(False)
+        self._merge_base = self._controller.records()
         self._rescan_pool.start(
-            _ImportTask(
-                self._controller.records(), loaded.records, self._import_signals
-            )
+            _ImportTask(self._merge_base, loaded.records, self._import_signals)
         )
 
     def _on_import_done(self, merged: MergeResult) -> None:
@@ -3755,6 +3757,9 @@ class MainWindow(QMainWindow):
             return
         message = ""
         try:
+            # The counts are from the records the import started from, so a
+            # field the user edited meanwhile, which `_apply_merge` keeps, may
+            # still be counted as restored (LWSM-1597).
             message = self._apply_merge(
                 merged, summarise_import(merged.counts), "import"
             )
@@ -5604,8 +5609,9 @@ class MainWindow(QMainWindow):
         self._rescan_in_flight = True
         self._set_registry_writers_enabled(False)
         self._controller.forget_unit_bindings()
+        self._merge_base = self._controller.records()
         self._rescan_pool.start(
-            _RescanTask(self._rescan, self._controller.records(), self._rescan_signals)
+            _RescanTask(self._rescan, self._merge_base, self._rescan_signals)
         )
 
     def _finish_rescan(self, message: str) -> None:
@@ -5670,12 +5676,8 @@ class MainWindow(QMainWindow):
         always-finish guard above — a body and its own `finally` in one
         function is where the missing re-enable hid in the first place.
 
-        The user half is re-applied here and NOT inside `_apply_merge`, which
-        an import also goes through: an import's whole purpose is to bring a
-        user half with it, so refreshing it there would undo the import
-        (LWSM-1199).
+        Edits made while the merge ran are carried over in `_apply_merge`.
         """
-        merged = replace(merged, records=self._with_current_user_half(merged.records))
         if self.is_first_run():
             # No file yet: nothing is written until the user has seen the list
             # (LWSM-1008). Not now leaves the session as it was, still a first
@@ -5702,47 +5704,56 @@ class MainWindow(QMainWindow):
         return self._apply_merge(merged, summarise_merge(merged.counts), "rescan")
 
     def _with_current_user_half(
-        self, records: list[ProjectRecord]
+        self, records: list[ProjectRecord], base: list[ProjectRecord]
     ) -> list[ProjectRecord]:
-        """The detected half from the merge, the user half from right now.
+        """The merge's records, with every user field edited since `base` taken
+        from right now.
 
-        `merge()` runs on the pool thread against the records as they were when
-        the rescan STARTED, so a hide or a browser choice made while it ran was
-        merged against a stale copy of itself — the write gate then saw a
-        difference and saved the old value back, after the status bar had said
-        the choice was stored (LWSM-1199).
+        A rescan or an import merges on the pool thread against `base`, the
+        records as they were when it STARTED, while the row controls stay live.
+        So a hide or a browser choice made while it ran was merged against a
+        stale copy of itself, and the write saved the old value back after the
+        status bar had said the choice was stored (LWSM-1199 for a rescan,
+        LWSM-1597 for an import). Blocking those controls for the length of a
+        merge would also close it; it is the wrong trade, because hiding a
+        project is a two-second action and a scan is not.
 
-        Blocking those controls for the length of a scan would also have closed
-        it, and is what the import path does; it is the wrong trade here,
-        because hiding a project is a two-second action and a scan is not.
-
-        Driven by `USER_FIELDS` through the registry's own helper, not by a
-        field list written out again here: LWSM-1007's INV-1 keeps that set
-        complete, and a second copy is a second thing to forget to update. A
-        project the merge discovered has no current record and is left alone.
+        Only the fields that changed since `base` come from now, so what an
+        import restores still lands; a rescan changes no user field, so for it
+        this is the whole user half from now. An edit made during an import
+        wins over the profile, as the later of the two. Driven by `USER_FIELDS`
+        (LWSM-1007's INV-1 keeps that set complete). A project the merge
+        added, or one that has no current record, is left alone.
         """
         current = {record.path: record for record in self._controller.records()}
-        return [
-            self._with_current_confirmation(
-                registry.user_half_applied(record, current[record.path]),
-                current[record.path],
+        before = {record.path: record for record in base}
+        rebased = []
+        for record in records:
+            now, was = current.get(record.path), before.get(record.path)
+            if now is None or was is None:
+                rebased.append(record)
+                continue
+            edited = {
+                name: getattr(now, name)
+                for name in registry.USER_FIELDS
+                if getattr(now, name) != getattr(was, name)
+            }
+            rebased.append(
+                self._with_current_confirmation(replace(record, **edited), now)
             )
-            if record.path in current
-            else record
-            for record in records
-        ]
+        return rebased
 
     @staticmethod
     def _with_current_confirmation(
         merged: ProjectRecord, now: ProjectRecord
     ) -> ProjectRecord:
         """`confirmed_port` is not a user field, but it has the same race: a
-        poll can confirm a port while the rescan runs, and the merge carried the
-        stale copy over it (review-code 2026-10-08 L07-L2). Taken from now on
-        the merge's own rule — while the declared port is unchanged, since a
-        changed one means the project's files now say something else
-        (LWSM-1038 § 4.4)."""
-        if merged.port != now.port:
+        poll can confirm a port while the merge runs, and the merge carried the
+        stale copy over it (review-code 2026-10-08 L07-L2, LWSM-1597). Taken
+        from now on the merges' own rule — while the declared port and the
+        override are unchanged, since a changed one means the port the project
+        is given is no longer the one it was seen on (LWSM-1038 § 4.4)."""
+        if merged.port != now.port or merged.port_override != now.port_override:
             return merged
         return replace(merged, confirmed_port=now.confirmed_port)
 
@@ -5754,13 +5765,17 @@ class MainWindow(QMainWindow):
         after a successful write are the same three rules for an import, and a
         second copy of them would be a second place for the refresh to be
         forgotten. Only the leading word and the log prefix differ.
+
+        The edits saved while the merge ran are carried over here, for both
+        (`_with_current_user_half`).
         """
+        records = self._with_current_user_half(list(merged.records), self._merge_base)
         for reason in merged.reasons:
             # The full report goes to the log, one record each; the banner
             # gets the summary. INV-6's bound already applies to the entries.
             log.info("%s: %s", source, reason)
 
-        return self._write_records(merged.records, message, source)
+        return self._write_records(records, message, source)
 
     def _write_records(
         self,
