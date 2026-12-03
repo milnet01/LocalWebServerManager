@@ -65,6 +65,37 @@ def scan_roots_path(config: Path | None = None) -> Path:
     return default_projects_path().parent / SCAN_ROOTS_FILENAME
 
 
+def scan_root_problem(root: Path) -> str | None:
+    """Why this file cannot store `root`, or `None` when it can.
+
+    The one check `save_scan_roots` refuses by and the Preferences dialog asks
+    before it takes a folder, so the dialog cannot accept what the save then
+    throws away (LWSM-1598).
+    """
+    # One path per line, and the reader strips each line: a name ending in
+    # whitespace comes back pointing somewhere else, and one holding a newline
+    # comes back as TWO roots, the second of them relative. Refused rather than
+    # stripped — a strip would change the directory the user picked without
+    # saying so.
+    text = str(root)
+    # `splitlines()` is the READER's rule, so the guard uses it: it splits
+    # on form feeds, separators and more besides "\n", all legal in a
+    # directory name (review-code 2026-10-08 L04-M2).
+    if text != text.strip() or len(text.splitlines()) != 1:
+        return (
+            "a scan root cannot start or end with whitespace, or contain a line break"
+        )
+    # A NUL fails the scan that walks it (L04-L2), and text that is not
+    # UTF-8 cannot be written at all (L04-L4).
+    if "\x00" in text or not is_writable_text(text):
+        return "a scan root cannot hold a NUL or text that is not UTF-8"
+    # A relative root is walked from the process's working directory, and
+    # one starting with `#` reads back as a comment (LWSM-1465).
+    if not root.is_absolute():
+        return "a scan root must be an absolute path"
+    return None
+
+
 def save_scan_roots(roots: Sequence[Path], config: Path | None = None) -> None:
     """Write the scan-roots file, keeping what the user wrote at the top.
 
@@ -90,32 +121,10 @@ def save_scan_roots(roots: Sequence[Path], config: Path | None = None) -> None:
     """
     for root in roots:
         # Refused before anything is read or written, so the previous list
-        # survives (LWSM-1179). One path per line, and the reader strips each
-        # line: a name ending in whitespace comes back pointing somewhere else,
-        # and one holding a newline comes back as TWO roots, the second of them
-        # relative. Refused here rather than stripped at the chooser — the
-        # chooser is not the only way a root reaches this function, and a strip
-        # would change the directory the user picked without saying so.
-        text = str(root)
-        # `splitlines()` is the READER's rule, so the guard uses it: it splits
-        # on form feeds, separators and more besides "\n", all legal in a
-        # directory name (review-code 2026-10-08 L04-M2).
-        if text != text.strip() or len(text.splitlines()) != 1:
-            raise ConfigFileError(
-                f"{root!r}: a scan root cannot start or end with whitespace, "
-                "or contain a line break"
-            )
-        # A NUL fails the scan that walks it (L04-L2), and text that is not
-        # UTF-8 cannot be written at all (L04-L4).
-        if "\x00" in text or not is_writable_text(text):
-            raise ConfigFileError(
-                f"{root!r}: a scan root cannot hold a NUL or text that is not UTF-8"
-            )
-        # A relative root is walked from the process's working directory, and
-        # one starting with `#` reads back as a comment (LWSM-1465). Both
-        # choosers hand over absolute paths, so only another caller reaches it.
-        if not root.is_absolute():
-            raise ConfigFileError(f"{root!r}: a scan root must be an absolute path")
+        # survives (LWSM-1179). The reasons are in `scan_root_problem`.
+        problem = scan_root_problem(root)
+        if problem is not None:
+            raise ConfigFileError(f"{root!r}: {problem}")
 
     path = scan_roots_path(config)
     body = "".join(f"{root}\n" for root in roots)

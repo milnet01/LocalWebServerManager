@@ -44,6 +44,8 @@ signaling per
 
 - **Start when I log in now notices a login entry that points somewhere else.** If you move or rename the AppImage, or another file of the same name was there, the box reads unticked, and ticking it rewrites the entry to this AppImage. Adding or removing the entry is now written to the app's log. (LWSM-1596)
 
+- **Preferences no longer loses your scan-folder changes over one folder it cannot keep.** A folder whose name starts or ends with a space, or holds a line break, used to be accepted and then made the whole list fail to save. Adding it now shows a message naming the folder, and the rest of your edits are kept. (LWSM-1598)
+
 ## [0.6.1] - 2026-11-18
 
 **Theme:** The updater, tried for real

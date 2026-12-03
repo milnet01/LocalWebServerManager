@@ -518,7 +518,9 @@ Added at P04 (LWSM-1018). **No spec** — build-first, per § Review cadence:
   the log panel's error markers, applied through
   `MainWindow.set_error_markers`; `accept` refuses a list
   `settings.error_marker_problem` names a problem in, so nothing saved is
-  thrown out at the next start.
+  thrown out at the next start. `_add_root` likewise refuses, with the folder
+  named, a root `scanroots.scan_root_problem` says the file cannot store
+  (LWSM-1598).
   **The dialog owns no I/O** — it is handed values and returns values, and
   `build_window` is the only scope where both config files and both live
   objects are in reach, which is what the `open_settings` seam was left for
