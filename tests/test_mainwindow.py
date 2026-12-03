@@ -12784,6 +12784,35 @@ def test_the_figure_is_painted_in_the_room_after_the_port(qtbot, built) -> None:
     assert min(changed) >= room_starts, "the figure was painted over the port"
 
 
+def test_the_whole_figure_is_in_the_tooltip_and_the_cells_description(
+    qtbot, built
+) -> None:
+    """The figure is elided where the column is narrow, and a magnifier user
+    has only the tooltip to read the rest from (LWSM-1600)."""
+    window, controller = window_for(qtbot, built, [record("a", 5005)], FakeProbe(5005))
+    row = rows_of(window)[0]
+    view = controller.rows()[0]
+    row.update_from(running_with(view, None))
+    assert "CPU" not in row._port.toolTip()
+
+    row.update_from(running_with(view, FIGURE))
+
+    assert "CPU 3% · 142 MB" in row._port.toolTip()
+    assert row._port.accessibleDescription() == "CPU 3% · 142 MB"
+    assert "CPU" not in row._port.accessibleName(), "it would re-announce each poll"
+
+
+def test_the_state_column_shrinks_back_after_it_was_widened(qtbot, built) -> None:
+    """Its width is read from the text, not the label's size hint, which under
+    the window's style sheet rises to the fixed width just applied (LWSM-1600)."""
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe(5005))
+    row = rows_of(window)[0]
+    natural = row.natural_widths()
+    row.apply_column_widths((natural[0] + 300, natural[1], natural[2]))
+
+    assert row.natural_widths()[0] == natural[0]
+
+
 def test_the_figure_is_neither_a_child_nor_announced(
     qtbot, built, announcements
 ) -> None:

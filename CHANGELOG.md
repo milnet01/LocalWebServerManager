@@ -38,6 +38,9 @@ signaling per
 
 - **Pressing Tab no longer stops on an invisible spot between the toolbar and the first project.** (LWSM-1581)
 
+- **Hover a running row's port to read its whole CPU and memory figure, and the state column can shrink again.** The figure is cut short where the column is narrow; the tooltip now has all of it. (LWSM-1600)
+
+
 - **Settings save again when the settings file is near its size limit; before, every later change was refused.** (LWSM-1577)
 
 - **Servers and browsers the app starts no longer inherit the used-up launch token it was opened with.** (LWSM-1577)

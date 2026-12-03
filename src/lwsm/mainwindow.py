@@ -1735,6 +1735,11 @@ class ProjectRow(QFrame):
             # fixed height, so it still grows with the text-size control.
             button.setMinimumHeight(MIN_TARGET_PX)
 
+    def _widest_line(self, label: QLabel) -> int:
+        """The widest line of `label`'s text, in this row's font."""
+        metrics = self.fontMetrics()
+        return max(metrics.horizontalAdvance(line) for line in label.text().split("\n"))
+
     def natural_widths(self) -> tuple[int, int, int]:
         """What this row's three cells would each need on their own.
 
@@ -1743,7 +1748,11 @@ class ProjectRow(QFrame):
         ratchet the column.
         """
         return (
-            max(self._state_floor, self._state.sizeHint().width()),
+            # From the text, never the label's size hint, for the port cell's
+            # reason below: once `apply_column_widths` has fixed the width, the
+            # hint reports that width back and the column could never shrink
+            # (LWSM-1600).
+            max(self._state_floor, self._widest_line(self._state)),
             # From the FULL name, never from the label: the label holds the
             # elided string, so reading its size hint back would shrink the
             # column, which would elide harder, which would shrink it again --
@@ -2273,9 +2282,19 @@ class ProjectRow(QFrame):
         # Hover for a pointer, the description for a screen reader; the
         # disagreement itself is in the cell text above (LWSM-1385 § 4.5).
         detail = port_detail(row)
-        self._port.setToolTip(_plain_tooltip(detail))
+        usage = "" if row.usage is None else usage_text(row.usage)
+        # The figure is painted elided where the column is narrow, so the whole
+        # of it is here for a pointer and for a magnifier user (LWSM-1600). In
+        # the cell's description, not its name or the row's announcement: it
+        # changes every poll and must not re-announce (`PortCell`).
+        self._port.setToolTip(
+            _plain_tooltip(
+                f"{detail}\n{usage}" if detail and usage else detail or usage
+            )
+        )
+        self._port.setAccessibleDescription(usage)
         self.setAccessibleDescription(detail)
-        self._port.set_usage("" if row.usage is None else usage_text(row.usage))
+        self._port.set_usage(usage)
 
         # Signals blocked: this runs once a second from the poll, and the user's
         # own `currentIndexChanged` handler writes projects.json. Without the
