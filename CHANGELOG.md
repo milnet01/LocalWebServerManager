@@ -40,6 +40,7 @@ signaling per
 
 - **Hover a running row's port to read its whole CPU and memory figure, and the state column can shrink again.** The figure is cut short where the column is narrow; the tooltip now has all of it. (LWSM-1600)
 
+- **A very long unbroken line in a server's output can no longer stretch the output panel.** The message that quotes a found or copied line now shows at most the first part of it. (LWSM-1601)
 
 - **Settings save again when the settings file is near its size limit; before, every later change was refused.** (LWSM-1577)
 
