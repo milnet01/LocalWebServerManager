@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1620 -->
+<!-- ants-roadmap-id-high-water: LWSM=1621 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -16199,7 +16199,7 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   sibling.
   Lanes: core.
 
-- 🚧 [LWSM-1587] **Open reaches a token-guarded app through a link file the app keeps fresh.**
+- ✅ [LWSM-1587] **Open reaches a token-guarded app through a link file the app keeps fresh.**
   Pressless (PRESS-0496) refuses http://localhost:<port>/ and admits a
   browser only through a one-use link. Under LWSM_MANAGED=1 it opens no
   tab, so Open must use a fresh link. User chose 0.7.0 (2026-11-30);
@@ -16231,6 +16231,10 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   0.7.0. The service-run case (no LWSM_OPEN_URL_FILE in the unit
   drop-in) is LWSM-1619 in 0.8.0; user chose 2026-12-03 to narrow
   ADR-0006 to launcher-started servers for 0.7.0.
+  Shipped in 0.7.0 without the live check against Pressless 1.3.0, as
+  the user chose 2026-11-30: with no link file, Open uses the plain URL.
+  Still owed: Start then Open twice against real Pressless once its
+  1.3.0 is out.
   **Layman:** The Open button gets you into apps like Pressless that only accept a one-use secret link, without that secret going into the log.
   Kind: feature.
   Source: pressless-2026-11-30.
@@ -16413,46 +16417,6 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   Source: review-code-2026-11-15.
   Lanes: scanner, registry, settings, service, controller, logbuffer, update, mainwindow, placement, release.
 
-- 📋 [LWSM-1580] **A test worker deadlocked mid garbage collection in MainWindow.__init__, hanging the pre-push gate.**
-  Seen once, 2026-11-18, in the pre-push gate for LWSM-1550 (machine
-  load about 20; three other sessions' gates running). The same code
-  passed the full gate minutes before. Worker gw3 sat idle on a futex for
-  nine minutes in tests/test_mainwindow.py::
-  test_a_first_run_saves_only_the_ticked_projects (via rescan_window).
-  SIGABRT's faulthandler dump: the main thread was "Garbage-collecting"
-  with no Python frame above it, inside MainWindow.__init__ at
-  `self._notice_scroll.setWidget(notice_host)` (LWSM-1579's strip). The
-  only other thread, execnet's receiver, waited on xdist's TestQueue lock
-  in remote.py put(). Only two threads existed, so a C-level finalizer in
-  the GC likely waited on something the receiver thread held.
-  To find out: whether a PySide6 wrapper's destructor collected during
-  setWidget can block, and whether the suite should carry a per-test
-  timeout (it has none) so a hang fails with a name instead of freezing.
-  2026-11-18: the scoped review's lane 01 offers a lead, unconfirmed:
-  notice_host is built with no parent and filled before setWidget moves
-  the filled subtree under the styled window, unlike the rows host,
-  which moves empty. Building it with a parent, or calling setWidget
-  before adding the rows, would rule this code in or out.
-  2026-11-30, second sighting (gate for LWSM-1587): stopped at 97% for
-  80 min, all four workers idle on a futex, deaf to SIGTERM. No stack
-  taken (they were SIGKILLed before SIGABRT was tried) and the seed was
-  lost. Both reruns passed. Twice now, so the per-test timeout is worth
-  adding whatever the cause.
-  2026-11-30: the per-test deadline is in (fc95e5c, tests/conftest.py):
-  past 180 s faulthandler writes every thread's stack to
-  .pytest_cache/lwsm-deadline/ and exits the worker; xdist names the
-  test and the run's summary prints the stacks. Proved with a throwaway
-  test hanging on a lock under -n 2. The first full gate with it passed.
-  Still open: the cause. On the next sighting read the printed stacks;
-  the notice_host-without-parent lead above is untested.
-  2026-11-30: 15 rounds of tests/test_mainwindow.py (-n 4, gc
-  threshold 20) gave no hang. Left open for the next real sighting,
-  which the per-test deadline will now name.
-  **Layman:** Once, a test stopped forever instead of passing or failing, which froze a push until it was stopped by hand.
-  Kind: investigate.
-  Source: pre-push-hang-2026-11-18.
-  Lanes: tests, mainwindow.
-
 - ✅ [LWSM-1581] **The project list's scroll area is a tab stop with no name and, frameless, probably no visible focus ring.**
   Found next door while fixing the same defect in the notice strip
   (0db7ccf). MainWindow._scroll is a QScrollArea with
@@ -16619,7 +16583,7 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   Kind: doc.
   Source: lwsm-1584-2026-11-30.
 
-- 📋 [LWSM-1595] **Hiding the window from the tray icon counts as hidden in the tray.**
+- ✅ [LWSM-1595] **Hiding the window from the tray icon counts as hidden in the tray.**
   Review rows 15.1 (raw HIGH, calibrated MEDIUM), 15.2, 15.5, 15.6,
   01.2, 01.3. tray.py's Hide action and icon click call window.hide()
   directly, so _hidden_in_tray stays False: confirmations are raised
@@ -16630,98 +16594,127 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   leaves no tray all session), and a --hidden second launch still
   raises the running window. User chose 2026-12-03 to fix these in
   0.7.0.
+  Fixed in b61b9de (rows 15.1, 15.2, 15.5, 15.6, 01.2, 01.3): the tray
+  hides through close(); a missing tray is asked for again for up to 10
+  s; a --hidden second launch sends a quiet request. Red run: 9 failed
+  before the fix.
   **Layman:** Hiding the app from its tray icon now behaves the same as closing its window, so questions and the saved window position stay right.
   Kind: review-fix.
   Source: review-code-2026-12-03.
   Lanes: mainwindow, tray.
 
-- 📋 [LWSM-1596] **The start-at-login entry is recognised only when it is ours, and its changes are logged.**
+- ✅ [LWSM-1596] **The start-at-login entry is recognised only when it is ours, and its changes are logged.**
   Review rows 01.1, 01.4. autostart.is_enabled trusts any entry with
   the same file name, and a stale Exec left after the AppImage moves is
   never rewritten; writing and removing the entry are not logged,
   against design.md Observability. User chose 2026-12-03 to fix these
   in 0.7.0.
+  Fixed in 683f568 and c31f597 (rows 01.1, 01.4): our entry carries
+  X-LWSM-Login-Entry=true; a stale Exec is rewritten at AppImage
+  start-up; untick removes only our entry; writes and removals are
+  logged.
   **Layman:** Start when I log in keeps working after you move the AppImage, and the log says when it was turned on or off.
   Kind: review-fix.
   Source: review-code-2026-12-03.
   Lanes: autostart.
 
-- 📋 [LWSM-1597] **A background import or rescan no longer overwrites edits saved while it ran.**
+- ✅ [LWSM-1597] **A background import or rescan no longer overwrites edits saved while it ran.**
   Review rows 07.5, 12.1, 14.1 (three lanes independently). The import
   merge and set_records after a rescan write a snapshot taken before the
   work started, so a row edit or a confirmed port saved meanwhile is
   lost. Data loss: user chose 2026-12-03 to fix in 0.7.0.
+  Fixed in 1ecfb58 and 5d91a25 (rows 07.5, 12.1, 14.1): _apply_merge
+  carries over user fields and a confirmed port edited while either
+  merge ran. Red run plus two mutants, both red.
   **Layman:** Changes you make while a scan runs are kept.
   Kind: review-fix.
   Source: review-code-2026-12-03.
   Lanes: controller, mainwindow.
 
-- 📋 [LWSM-1598] **Preferences keeps your scan-folder edit when one folder is refused.**
+- ✅ [LWSM-1598] **Preferences keeps your scan-folder edit when one folder is refused.**
   Review row 16.1. settingsdialog accepts a scan root that
   save_scan_roots then refuses, and the whole roots edit is lost after
   Ok. Data loss: user chose 2026-12-03 to fix in 0.7.0.
+  Fixed in 3e533de (row 16.1): the dialog refuses a folder the roots
+  file cannot store, names it, and keeps the rest of the edit.
   **Layman:** If one folder you add to the scan list can't be used, the rest of your changes are kept and you are told which.
   Kind: review-fix.
   Source: review-code-2026-12-03.
   Lanes: settings.
 
-- 📋 [LWSM-1599] **A project list written by a newer version is not offered a rollback, and a restore's set-aside stays private.**
+- ✅ [LWSM-1599] **A project list written by a newer version is not offered a rollback, and a restore's set-aside stays private.**
   Review rows 02.1, 02.2. A newer schema_version raises a plain
   RegistryError, so the caller offers to restore a backup, rolling back
   the newer file. restore_backup's copyfile set-aside is created at the
   umask mode, and its undo paths can make it projects.json (INV-4). Data
   loss: user chose 2026-12-03 to fix in 0.7.0.
+  Fixed in 0a45e50 (rows 02.1, 02.2): RegistryNewer skips the restore
+  offer; the set-aside copy is created 0600.
   **Layman:** Opening an older copy of the app no longer offers to throw away a newer project list.
   Kind: review-fix.
   Source: review-code-2026-12-03.
   Lanes: registry.
 
-- 📋 [LWSM-1600] **The CPU and memory figure fits its column and can be read in full.**
+- ✅ [LWSM-1600] **The CPU and memory figure fits its column and can be read in full.**
   Review rows 11.1, 11.2. The state column's width is read from a
   QLabel sizeHint, which rises to the fixed width under the style sheet;
   the figure is elided with the full text in neither a tooltip nor the
   accessible name (design-accessibility). LWSM-1556's feature: user
   chose 2026-12-03 to fix in 0.7.0.
+  Fixed in f5eeb86 (rows 11.1, 11.2): the full figure is in the port
+  cell's tooltip and accessible description; the state column reads its
+  text width. 11.1's test passed on the old code too, so it guards
+  without a red run.
   **Layman:** When the CPU and memory figure is cut short, hovering shows all of it.
   Kind: review-fix.
   Source: review-code-2026-12-03.
   Lanes: mainwindow.
 
-- 📋 [LWSM-1601] **An output line with a very long word no longer widens the output panel's notice.**
+- ✅ [LWSM-1601] **An output line with a very long word no longer widens the output panel's notice.**
   Review row 08.1. The status notice embeds the whole untrusted line, up
   to 4096 characters, so an unbroken token widens the panel. LWSM-1557's
   feature: user chose 2026-12-03 to fix in 0.7.0.
+  Fixed in 28a0407 (row 08.1): the notice shows at most 240 characters
+  and cannot set the panel's width.
   **Layman:** A server printing a very long line can't stretch the output panel.
   Kind: review-fix.
   Source: review-code-2026-12-03.
   Lanes: logpanel.
 
-- 📋 [LWSM-1602] **Open hands a one-use link to the browser safely and reports a browser that cannot start.**
+- ✅ [LWSM-1602] **Open hands a one-use link to the browser safely and reports a browser that cannot start.**
   Review rows 10.1, 10.2, 10.3, in browsers.py and openlink.py
   (security detail kept in docs/private/reviews/review-code-2026-12-03/).
   Also: a Popen ValueError escapes the Open handler, and prepare goes on
   after a swallowed discard failure. LWSM-1587's feature: user chose
   2026-12-03 to fix in 0.7.0; the service-run case is filed for 0.8.0
   and ADR-0006 is narrowed to launcher-started servers.
+  Fixed in 21e4b02 (rows 10.2, 10.3); ADR-0006 item 1 narrowed to
+  launcher-started servers. Row 10.1 is recorded in ADR-0006 as an
+  accepted limit (URL on the browser's command line). Residual filed as
+  LWSM-1621.
   **Layman:** Opening a password-protected app is safer, and a browser that fails to start is reported.
   Kind: review-fix.
   Source: review-code-2026-12-03.
   Lanes: browsers, openlink.
 
-- 📋 [LWSM-1603] **If the app cannot restart itself after an update, it says so instead of quitting silently.**
+- ✅ [LWSM-1603] **If the app cannot restart itself after an update, it says so instead of quitting silently.**
   Review row 13.2. A failed relaunch after an installed update is only
   logged; the app quits and the user is told nothing. 0.7.0's updater
   theme: user chose 2026-12-03 to fix in 0.7.0.
+  Fixed in 1007eb8 (row 13.2): a failed relaunch shows a message, then
+  closes; spec LWSM-1548 section 6 amended.
   **Layman:** After an update, if the app can't reopen itself, you get a message instead of it just vanishing.
   Kind: review-fix.
   Source: review-code-2026-12-03.
   Lanes: mainwindow, update.
 
-- 📋 [LWSM-1604] **The npm start confirmation shows exactly the file it fingerprints.**
+- ✅ [LWSM-1604] **The npm start confirmation shows exactly the file it fingerprints.**
   Review row 05.1, in supervisor.py: the confirmation's fingerprint and
   the text shown come from separate reads. SECURITY.md names a
   confirmation that survives a change to its contents as in scope. User
   chose 2026-12-03: fix now, read once.
+  Fixed in 4e66820 (row 05.1): trust.launcher_confirmation returns the
+  fingerprint and the shown text from one read.
   **Layman:** What you approve before an npm project starts is exactly what runs.
   Kind: security.
   Source: review-code-2026-12-03.
@@ -17210,6 +17203,58 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: investigate.
   Source: review-code-2026-12-03.
   Lanes: controller.
+
+- 📋 [LWSM-1621] **Open reads a link file only from a directory prepare actually made fresh.**
+  Found while fixing review row 10.3 under LWSM-1602: prepare now
+  refuses to hand over a directory it could not clear, but
+  openlink.read_link reads link_dir(project) whatever prepare returned,
+  so a stale url file that survived a failed discard can still be read.
+  The link was already checked as loopback on the row's port, so the
+  effect is a refused spent token, not a leak.
+  **Layman:** Open never reuses an old, already-spent login link.
+  Kind: review-fix.
+  Source: close-findings-2026-12-03 (LWSM-1602 residual).
+  Lanes: openlink.
+
+- 📋 [LWSM-1580] **A test worker deadlocked mid garbage collection in MainWindow.__init__, hanging the pre-push gate.**
+  Seen once, 2026-11-18, in the pre-push gate for LWSM-1550 (machine
+  load about 20; three other sessions' gates running). The same code
+  passed the full gate minutes before. Worker gw3 sat idle on a futex for
+  nine minutes in tests/test_mainwindow.py::
+  test_a_first_run_saves_only_the_ticked_projects (via rescan_window).
+  SIGABRT's faulthandler dump: the main thread was "Garbage-collecting"
+  with no Python frame above it, inside MainWindow.__init__ at
+  `self._notice_scroll.setWidget(notice_host)` (LWSM-1579's strip). The
+  only other thread, execnet's receiver, waited on xdist's TestQueue lock
+  in remote.py put(). Only two threads existed, so a C-level finalizer in
+  the GC likely waited on something the receiver thread held.
+  To find out: whether a PySide6 wrapper's destructor collected during
+  setWidget can block, and whether the suite should carry a per-test
+  timeout (it has none) so a hang fails with a name instead of freezing.
+  2026-11-18: the scoped review's lane 01 offers a lead, unconfirmed:
+  notice_host is built with no parent and filled before setWidget moves
+  the filled subtree under the styled window, unlike the rows host,
+  which moves empty. Building it with a parent, or calling setWidget
+  before adding the rows, would rule this code in or out.
+  2026-11-30, second sighting (gate for LWSM-1587): stopped at 97% for
+  80 min, all four workers idle on a futex, deaf to SIGTERM. No stack
+  taken (they were SIGKILLed before SIGABRT was tried) and the seed was
+  lost. Both reruns passed. Twice now, so the per-test timeout is worth
+  adding whatever the cause.
+  2026-11-30: the per-test deadline is in (fc95e5c, tests/conftest.py):
+  past 180 s faulthandler writes every thread's stack to
+  .pytest_cache/lwsm-deadline/ and exits the worker; xdist names the
+  test and the run's summary prints the stacks. Proved with a throwaway
+  test hanging on a lock under -n 2. The first full gate with it passed.
+  Still open: the cause. On the next sighting read the printed stacks;
+  the notice_host-without-parent lead above is untested.
+  2026-11-30: 15 rounds of tests/test_mainwindow.py (-n 4, gc
+  threshold 20) gave no hang. Left open for the next real sighting,
+  which the per-test deadline will now name.
+  **Layman:** Once, a test stopped forever instead of passing or failing, which froze a push until it was stopped by hand.
+  Kind: investigate.
+  Source: pre-push-hang-2026-11-18.
+  Lanes: tests, mainwindow.
 
 ## 0.9.0 — Ready to translate
 
