@@ -1,0 +1,5 @@
+# Exact gitleaks fingerprints of matches verified not to be secrets
+# (~/.claude/standards/security.md § 2). One line per finding; never a path or rule.
+# The match below is the call passing the desktop's activation token, read
+# from the environment, to claim_single_instance; not a stored key (LWSM-1595).
+b61b9de5e52fa28460353d1cd37064b4d76ddc49:src/lwsm/__main__.py:generic-api-key:1042

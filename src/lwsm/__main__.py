@@ -1051,7 +1051,10 @@ def main(argv: list[str] | None = None) -> int:
     # `--hidden` asks a running copy to stay as it is: the login entry meeting
     # a copy already started must not raise its window (LWSM-1595).
     claim = claim_single_instance(
-        instance_socket_path(), activated, token, quiet=args.hidden
+        instance_socket_path(),
+        activated,
+        token,
+        quiet=args.hidden,
     )
     if not claim.primary:
         from lwsm.placement import on_wayland
