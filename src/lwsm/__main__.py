@@ -78,6 +78,7 @@ def build_window(
         ProjectsFile,
         RegistryError,
         RegistryMissing,
+        RegistryNewer,
         backup_saved_at,
         default_projects_path,
         load_projects,
@@ -129,7 +130,8 @@ def build_window(
         # path that never resolved has no backup to offer.
         saved_at = (
             None
-            if projects_path is None or isinstance(exc, RegistryMissing)
+            if projects_path is None
+            or isinstance(exc, (RegistryMissing, RegistryNewer))
             else backup_saved_at(projects_path)
         )
         ask = _ask_restore_dialog if ask_restore is None else ask_restore

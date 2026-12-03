@@ -2882,6 +2882,32 @@ def test_a_damaged_list_with_a_backup_restores_it_when_the_user_agrees(
 
 
 @pytest.mark.gui
+def test_a_list_from_a_newer_version_is_not_offered_a_restore(qtbot, tmp_path) -> None:
+    """LWSM-1599 (02.1). A projects.json with a newer schema_version raised a
+    plain RegistryError, so the startup offered a backup restore that would
+    roll the newer file back.
+
+    Dies on building the restore offer for any RegistryError.
+    """
+    projects = _damaged_with_backup(tmp_path)
+    projects.write_text('{"schema_version": 2, "projects": []}', encoding="utf-8")
+    asked: list = []
+
+    window, controller = build_window(
+        projects, ask_restore=lambda saved_at: asked.append(saved_at) or True
+    )
+    qtbot.addWidget(window)
+    try:
+        assert asked == []
+        assert projects.read_text(encoding="utf-8") == (
+            '{"schema_version": 2, "projects": []}'
+        )
+        assert not list(tmp_path.glob("projects.json.damaged-*"))
+    finally:
+        controller.stop()
+
+
+@pytest.mark.gui
 def test_the_restore_question_says_could_not_be_read_not_damaged(
     qtbot, monkeypatch
 ) -> None:

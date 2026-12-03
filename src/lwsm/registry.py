@@ -163,6 +163,16 @@ class RegistryError(ConfigFileError):
     """
 
 
+class RegistryNewer(RegistryError):
+    """The file was written by a NEWER version of this app.
+
+    A subclass, so every `except RegistryError` handler keeps working and the
+    write gate still refuses. The startup restore offer keys on it: the file
+    is not damaged, so restoring its backup would roll the newer file back
+    (LWSM-1599).
+    """
+
+
 class RegistryNotDurable(RegistryError):
     """The registry WAS written; the directory entry may not survive a crash.
 
@@ -752,15 +762,21 @@ def load_projects(path: Path) -> LoadResult:
 
     version = data.get("schema_version")
     if not _is_int(version) or version != SCHEMA_VERSION:
+        newer = _is_int(version) and version > SCHEMA_VERSION
         # quoted, not {version!r}, for the reason `_port_or_reason` records —
         # and this was the last call site still carrying the defect after
         # LWSM-1078 fixed name/path and LWSM-1102 fixed the port fields. It is
         # the worst of the three: this string is raised, so it reaches both the
         # log and the message banner with no per-reason bound anywhere in its path
         # (LWSM-1114).
-        raise RegistryError(
+        raise (RegistryNewer if newer else RegistryError)(
             f"{quoted(str(path))}: schema_version {quoted(version)} "
-            f"is not {SCHEMA_VERSION}; refusing to guess at its contents"
+            f"is not {SCHEMA_VERSION}"
+            + (
+                "; it was written by a newer version of this app, so it is left alone"
+                if newer
+                else "; refusing to guess at its contents"
+            )
         )
 
     projects = data.get("projects")
@@ -1266,6 +1282,17 @@ def _unused_name(path: Path, label: str) -> Path:
     return candidate
 
 
+def _copy_private(source: Path, target: Path) -> None:
+    """Copy `source` to a NEW `target` created with mode 0600 (LWSM-1599)."""
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with source.open("rb") as src, os.fdopen(fd, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+
+
 def _set_aside_if_edited(path: Path, expected: str | None) -> Path | None:
     """Copy `path` aside when its bytes are not the `expected` digest.
 
@@ -1413,7 +1440,9 @@ def restore_backup(path: Path) -> LoadResult:
             # A copy, not a rename: renamed away, a process death before the
             # write below leaves no file at `path`, which the next launch reads
             # as a first run (LWSM-1560).
-            shutil.copyfile(path, aside)
+            # Created private (0600) like every file this module writes, so
+            # an undo that renames it back keeps INV-4 (LWSM-1599).
+            _copy_private(path, aside)
             set_aside = aside
         write_atomically(path, saved, prefix=".projects-")
     except ConfigFileNotDurable:

@@ -36,6 +36,7 @@ signaling per
 
 ### Fixed
 
+- **A project list saved by a newer version is no longer offered a backup restore.** The restore would have rolled the newer list back; the app now says the list was written by a newer version and leaves it alone. The copy of a damaged list kept beside it is now private to you, like the list itself. (LWSM-1599)
 - **Pressing Tab no longer stops on an invisible spot between the toolbar and the first project.** (LWSM-1581)
 
 - **Hover a running row's port to read its whole CPU and memory figure, and the state column can shrink again.** The figure is cut short where the column is narrow; the tooltip now has all of it. (LWSM-1600)

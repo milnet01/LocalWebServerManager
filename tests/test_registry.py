@@ -3717,6 +3717,45 @@ def test_a_restore_refuses_a_symlinked_projects_file(tmp_path: Path) -> None:
     assert not list(tmp_path.glob("projects.json.damaged-*"))
 
 
+def test_a_newer_schema_version_raises_the_distinct_newer_error(
+    tmp_path: Path,
+) -> None:
+    """LWSM-1599 (02.1). A newer file raised a plain RegistryError, which the
+    startup could not tell from damage.
+
+    Dies on raising `RegistryError` for every wrong version.
+    """
+    newer = tmp_path / "n.json"
+    newer.write_text('{"schema_version": 2, "projects": []}', encoding="utf-8")
+    with pytest.raises(registry.RegistryNewer, match="newer version"):
+        load_projects(newer)
+    older = tmp_path / "o.json"
+    older.write_text('{"schema_version": 0, "projects": []}', encoding="utf-8")
+    with pytest.raises(RegistryError) as caught:
+        load_projects(older)
+    assert not isinstance(caught.value, registry.RegistryNewer)
+
+
+def test_the_set_aside_copy_is_private_even_under_a_loose_umask(
+    tmp_path: Path,
+) -> None:
+    """LWSM-1599 (02.2). The set-aside was copied at the umask mode, and an
+    undo renames it back to projects.json, breaking LWSM-1007 INV-4.
+
+    Dies on `shutil.copyfile` for the set-aside.
+    """
+    path, _raw = _startup_file(tmp_path)
+    save_projects(path, [], load=load_projects(path))
+    path.write_text("{ this is not json", encoding="utf-8")
+    old = os.umask(0o000)
+    try:
+        registry.restore_backup(path)
+    finally:
+        os.umask(old)
+    (aside,) = tmp_path.glob("projects.json.damaged-*")
+    assert stat.S_IMODE(aside.stat().st_mode) == 0o600
+
+
 def test_restoring_sets_the_damaged_file_aside_and_loads_the_backup(
     tmp_path: Path,
 ) -> None:
