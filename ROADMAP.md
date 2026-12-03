@@ -16727,7 +16727,7 @@ per-project actions, and a start time the app has learned.
 
 Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
 
-- 📋 [LWSM-1053] **P09: decide whether an unattended start may open a browser.**
+- ✅ [LWSM-1053] **P09: decide whether an unattended start may open a browser.**
   A sibling's launcher may open the user's browser on
   every start — project-e's does, unconditionally — so a managed
   start throws a browser window onto the screen nobody asked for.
@@ -16777,6 +16777,11 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   browser, where one is chosen. Option (c) as a no-op would have to
   replace that value, so deciding this item now means choosing between
   the two for a project that has a browser chosen.
+  User, 2026-12-03: option (b). A sibling may skip opening its own
+  browser under LWSM_MANAGED=1; ADR-0006 rule 3 is amended to allow it.
+  2026-12-03: no code or ADR change needed. ADR-0006 rule 3 already
+  allowed it (3e23c5b, under LWSM-1030). The private adoption prompt's
+  rule 6 now says the same.
   Lanes: core, docs.
 
 - 📋 [LWSM-1027] **P09: start-at-login, per project.**
