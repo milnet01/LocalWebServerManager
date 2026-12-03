@@ -319,7 +319,9 @@ def build_window(
             # Read from the desktop's own file each time, so a switch-off made
             # in the desktop's autostart settings shows here.
             start_at_login=(
-                None if login_entry is None else autostart.is_enabled(login_entry)
+                None
+                if login_entry is None or appimage is None
+                else autostart.is_enabled(login_entry, appimage)
             ),
             parent=window,
         )
@@ -411,7 +413,7 @@ def build_window(
         """Write or remove the entry, only when the switch changed it."""
         if login_entry is None or appimage is None or wanted is None:
             return
-        if wanted == autostart.is_enabled(login_entry):
+        if wanted == autostart.is_enabled(login_entry, appimage):
             return
         if wanted:
             autostart.enable(

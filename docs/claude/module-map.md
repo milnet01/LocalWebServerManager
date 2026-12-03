@@ -676,7 +676,10 @@ Added for LWSM-1548, the AppImage's self-update, contract in
 - **`src/lwsm/autostart.py`** — core, no Qt. Start when I log in
   (LWSM-1585): the XDG autostart entry, whose presence IS the setting, so
   nothing is kept in `settings.json`. Preferences offers the switch to an
-  AppImage only and writes the entry only when the switch changed. The entry
+  AppImage only and writes the entry only when the switch changed. `is_enabled`
+  takes the launcher: an entry whose `Exec` is not this AppImage's reads as off
+  (a stale path, or a file the user made), so ticking rewrites it (LWSM-1596).
+  `enable` and `disable` log to app.log. The entry
   runs the AppImage with `--hidden`; `main` then calls
   `MainWindow.start_in_tray` instead of showing the window, unless there is
   no tray or this is a first run, and the restore question brings it forward.

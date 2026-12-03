@@ -12,8 +12,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from lwsm.applog import get_logger
 from lwsm.configfile import ConfigFileError, quoted, write_atomically
 from lwsm.registry import default_projects_path
+
+log = get_logger(__name__)
 
 HIDDEN_OPTION = "--hidden"
 """The option the entry launches with: start in the tray, window hidden."""
@@ -37,8 +40,14 @@ def default_entry_path(desktop_file_name: str) -> Path:
     )
 
 
-def is_enabled(path: Path) -> bool:
-    """Whether the desktop will start the app at login from `path`.
+def is_enabled(path: Path, launcher: str) -> bool:
+    """Whether the desktop will start THIS app, from `launcher`, at login.
+
+    "Enabled" means the entry at `path` is ours: its `Exec` is exactly what
+    `entry_text` writes for `launcher`. A same-named file with another `Exec`
+    (one the user made, or ours from before the AppImage moved) is off, so
+    ticking the box rewrites it and unticking leaves a file that is not ours
+    alone (LWSM-1596).
 
     A file the desktop's own settings switched off — `Hidden=true`, or GNOME's
     `X-GNOME-Autostart-enabled=false` — is off, as the XDG autostart
@@ -48,14 +57,17 @@ def is_enabled(path: Path) -> bool:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
+    ours = False
     for line in text.splitlines():
-        key, _, value = line.partition("=")
-        key, value = key.strip(), value.strip().lower()
+        key, _, raw = line.partition("=")
+        key, value = key.strip(), raw.strip().lower()
         if key == "Hidden" and value == "true":
             return False
         if key == "X-GNOME-Autostart-enabled" and value == "false":
             return False
-    return True
+        if key == "Exec":
+            ours = raw.strip() == f"{exec_argument(launcher)} {HIDDEN_OPTION}"
+    return ours
 
 
 def exec_argument(launcher: str) -> str:
@@ -97,6 +109,7 @@ def enable(path: Path, launcher: str, name: str, icon: str) -> None:
         entry_text(launcher, name, icon).encode("utf-8"),
         prefix=_TEMPORARY_PREFIX,
     )
+    log.info("login entry written: %s (launcher %s)", path, launcher)
 
 
 def disable(path: Path) -> None:
@@ -107,3 +120,4 @@ def disable(path: Path) -> None:
         raise ConfigFileError(
             f"{quoted(str(path))}: could not be removed ({exc.strerror or exc})"
         ) from exc
+    log.info("login entry removed: %s", path)

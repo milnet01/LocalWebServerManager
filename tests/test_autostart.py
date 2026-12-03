@@ -76,17 +76,17 @@ def test_a_control_character_in_the_path_is_refused() -> None:
 
 def test_enable_then_disable_round_trips(tmp_path: Path) -> None:
     path = tmp_path / "autostart" / f"{NAME}.desktop"
-    assert not autostart.is_enabled(path)
+    assert not autostart.is_enabled(path, "/x/LWSM.AppImage")
 
     autostart.enable(path, "/x/LWSM.AppImage", "Local Web Server Manager", NAME)
-    assert autostart.is_enabled(path)
+    assert autostart.is_enabled(path, "/x/LWSM.AppImage")
     text = path.read_text(encoding="utf-8")
     assert text.startswith("[Desktop Entry]\n")
     assert "Type=Application\n" in text
 
     autostart.disable(path)
     assert not path.exists()
-    assert not autostart.is_enabled(path)
+    assert not autostart.is_enabled(path, "/x/LWSM.AppImage")
     autostart.disable(path)  # already gone is not an error
 
 
@@ -97,5 +97,36 @@ def test_an_entry_the_desktop_switched_off_reads_as_off(
     tmp_path: Path, line: str
 ) -> None:
     path = tmp_path / f"{NAME}.desktop"
-    path.write_text(f"[Desktop Entry]\nType=Application\n{line}\n", encoding="utf-8")
-    assert not autostart.is_enabled(path)
+    path.write_text(
+        autostart.entry_text("/x/LWSM.AppImage", "L", NAME) + f"{line}\n",
+        encoding="utf-8",
+    )
+    assert not autostart.is_enabled(path, "/x/LWSM.AppImage")
+
+
+def test_an_entry_naming_another_launcher_is_not_ours_to_call_enabled(
+    tmp_path: Path,
+) -> None:
+    """LWSM-1596 (review 01.1): a stale Exec after the AppImage moved, or a
+    same-named file the user made, reads as off, so ticking the box rewrites it."""
+    path = tmp_path / f"{NAME}.desktop"
+    autostart.enable(path, "/old/LWSM-1.AppImage", "Local Web Server Manager", NAME)
+    assert not autostart.is_enabled(path, "/new/LWSM-2.AppImage")
+
+    path.write_text(
+        "[Desktop Entry]\nType=Application\nExec=/usr/bin/other\n", encoding="utf-8"
+    )
+    assert not autostart.is_enabled(path, "/new/LWSM-2.AppImage")
+
+    autostart.enable(path, "/new/LWSM-2.AppImage", "Local Web Server Manager", NAME)
+    assert autostart.is_enabled(path, "/new/LWSM-2.AppImage")
+
+
+def test_enable_and_disable_are_logged(tmp_path: Path, caplog) -> None:
+    """LWSM-1596 (review 01.4): design.md § Observability — every config write."""
+    path = tmp_path / f"{NAME}.desktop"
+    with caplog.at_level("INFO", logger="lwsm.autostart"):
+        autostart.enable(path, "/x/LWSM.AppImage", "Local Web Server Manager", NAME)
+        autostart.disable(path)
+    text = caplog.text
+    assert "written" in text and "removed" in text and str(path) in text

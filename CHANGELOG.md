@@ -42,6 +42,8 @@ signaling per
 
 - **Servers and browsers the app starts no longer inherit the used-up launch token it was opened with.** (LWSM-1577)
 
+- **Start when I log in now notices a login entry that points somewhere else.** If you move or rename the AppImage, or another file of the same name was there, the box reads unticked, and ticking it rewrites the entry to this AppImage. Adding or removing the entry is now written to the app's log. (LWSM-1596)
+
 ## [0.6.1] - 2026-11-18
 
 **Theme:** The updater, tried for real
