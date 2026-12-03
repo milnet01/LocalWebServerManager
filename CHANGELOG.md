@@ -25,7 +25,7 @@ signaling per
 
 - **The app has a tray icon.** Closing the window now tucks the app into the system tray, where it keeps watching your projects. Click the icon, or choose Show window from its menu, to bring the window back; opening the app again from the menu does the same. To close the app for good, choose Quit from the tray menu or from the File menu. The first time you close the window, a notification says the app is still running and how to get it back. The icon's tooltip says how many projects are running. On a desktop with no system tray, closing the window still closes the app. (LWSM-1017)
 - **Stop all, and pick up where you left off.** A Stop all button, beside Rescan and in the tray menu, stops every server the app runs after one question that names them. Servers the app did not start are named as left running; each keeps its own Stop. When the app opens and servers it left running last time have stopped, after a restart for example, it lists them and asks whether to start them again. Nothing starts unless you say yes. (LWSM-1035)
-- **Start when you log in.** In Preferences, tick "Start when I log in, waiting in the tray", and the app starts by itself each time you log in. It waits in the tray with its window closed. If servers it left running last time have stopped, the window opens and asks whether to start them again. Untick the box to stop it starting at login. The box is offered when you run the AppImage. (LWSM-1585)
+- **Start when you log in.** In Preferences, tick "Start when I log in, waiting in the tray", and the app starts by itself each time you log in. It waits in the tray with its window closed. If servers it left running last time have stopped, the window opens and asks whether to start them again. Untick the box to stop it starting at login. The box is offered when you run the AppImage. If you move the AppImage, the app points its login entry at the new place the next time you open it. (LWSM-1585, LWSM-1596)
 - **Each running project shows how hard its server is working.** Right after the port, a running row shows its server's CPU and memory, such as "CPU 3% · 142 MB", updated each time the app checks your projects, so a runaway server stands out. 100% CPU means one processor core kept busy. The figure covers the server and every process it started. The window is a little wider to make room for it. (LWSM-1556)
 - **Find a word in a server's output, and copy its last error.** The output panel has a Find box: press Enter to jump to the first match, then F3 for the next and Shift+F3 for the one before. The match is highlighted, brought into view and given the focus, so a screen magnifier follows it. Copy last error puts the latest error line on the clipboard. (LWSM-1557)
 
@@ -52,6 +52,8 @@ signaling per
 - **Open says "Could not open a browser" when the chosen browser's menu entry is malformed, instead of doing nothing.** (LWSM-1602)
 
 - **A change you make to a project while a profile is being imported is no longer undone when the import finishes.** (LWSM-1597)
+
+- **Preferences no longer loses your scan-folder changes over one folder it cannot keep.** A folder whose name starts or ends with a space, or holds a line break, used to be accepted and then made the whole list fail to save. Adding it now shows a message naming the folder, and the rest of your edits are kept. (LWSM-1598)
 
 ### Security
 

@@ -520,7 +520,9 @@ Added at P04 (LWSM-1018). **No spec** — build-first, per § Review cadence:
   the log panel's error markers, applied through
   `MainWindow.set_error_markers`; `accept` refuses a list
   `settings.error_marker_problem` names a problem in, so nothing saved is
-  thrown out at the next start.
+  thrown out at the next start. `_add_root` likewise refuses, with the folder
+  named, a root `scanroots.scan_root_problem` says the file cannot store
+  (LWSM-1598).
   **The dialog owns no I/O** — it is handed values and returns values, and
   `build_window` is the only scope where both config files and both live
   objects are in reach, which is what the `open_settings` seam was left for
@@ -681,7 +683,12 @@ Added for LWSM-1548, the AppImage's self-update, contract in
 - **`src/lwsm/autostart.py`** — core, no Qt. Start when I log in
   (LWSM-1585): the XDG autostart entry, whose presence IS the setting, so
   nothing is kept in `settings.json`. Preferences offers the switch to an
-  AppImage only and writes the entry only when the switch changed. The entry
+  AppImage only and writes the entry only when the switch changed. `is_enabled`
+  means "carries our `X-LWSM-Login-Entry` marker and is not switched off", so a
+  same-named file of the user's is not ours and `disable` leaves it alone;
+  `refresh` runs at AppImage start-up and rewrites our enabled entry when its
+  `Exec` names another path, so moving the AppImage keeps login start working
+  (LWSM-1596). `enable` and `disable` log to app.log. The entry
   runs the AppImage with `--hidden`; `main` then calls
   `MainWindow.start_in_tray` instead of showing the window, unless this is a
   first run, and the restore question brings it forward. With no tray yet the

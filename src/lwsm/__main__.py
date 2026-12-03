@@ -289,6 +289,16 @@ def build_window(
             login_entry = autostart.default_entry_path(DESKTOP_FILE_NAME)
         except RegistryError as exc:
             log.warning("no start-at-login entry: %s", exc)
+        else:
+            # The AppImage may have moved since the user ticked the box: keep
+            # the entry working rather than letting login start fail silently
+            # (LWSM-1596).
+            try:
+                autostart.refresh(
+                    login_entry, appimage, "Local Web Server Manager", DESKTOP_FILE_NAME
+                )
+            except (ConfigFileError, OSError) as exc:
+                log.warning("could not refresh the start-at-login entry: %s", exc)
 
     def open_settings() -> None:
         """Preferences (LWSM-1018), applied without a restart.

@@ -61,6 +61,7 @@ from PySide6.QtWidgets import (
 )
 
 from lwsm.mainwindow import MIN_TARGET_PX
+from lwsm.scanroots import scan_root_problem
 from lwsm.settings import (
     DEFAULT_ERROR_MARKERS,
     MAX_ERROR_MARKER_CHARS,
@@ -214,6 +215,10 @@ class SettingsDialog(QDialog):
         )
         self._markers.setMinimumWidth(MIN_TARGET_PX)
         # Says what Ok refused, beside the box it is about; hidden until then.
+        self._roots_problem = QLabel()
+        self._roots_problem.setTextFormat(Qt.TextFormat.PlainText)
+        self._roots_problem.setWordWrap(True)
+        self._roots_problem.hide()
         self._markers_problem = QLabel()
         self._markers_problem.setTextFormat(Qt.TextFormat.PlainText)
         self._markers_problem.setWordWrap(True)
@@ -265,6 +270,7 @@ class SettingsDialog(QDialog):
 
         roots_column = QVBoxLayout()
         roots_column.addWidget(self._roots)
+        roots_column.addWidget(self._roots_problem)
         roots_column.addLayout(buttons)
 
         form = QFormLayout()
@@ -371,6 +377,23 @@ class SettingsDialog(QDialog):
         # into one they may not recognise, and `scanner.scan` already resolves
         # for its own containment test.
         existing = {self._roots.item(row).text() for row in range(self._roots.count())}
+        # Refused here, with the folder named: accepted, `save_scan_roots`
+        # would refuse it after Ok and the whole roots edit would be lost
+        # (LWSM-1598).
+        problem = scan_root_problem(Path(chosen))
+        if problem is not None:
+            text = (
+                QCoreApplication.translate("SettingsDialog", "%1 was not added: %2.")
+                .replace("%1", repr(chosen))
+                .replace("%2", problem)
+            )
+            self._roots_problem.setText(text)
+            self._roots_problem.show()
+            QAccessible.updateAccessibility(
+                QAccessibleAnnouncementEvent(self._roots, text)
+            )
+            return
+        self._roots_problem.hide()
         if chosen not in existing:
             self._roots.addItem(chosen)
 

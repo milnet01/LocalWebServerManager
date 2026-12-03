@@ -517,3 +517,26 @@ def test_the_login_switch_comes_back_as_it_went_in_and_as_toggled(
     assert (
         len(keyboard_focus_order(dialog)) == len(keyboard_focus_order(build(qtbot))) + 1
     )
+
+
+def test_a_folder_the_scan_roots_file_cannot_store_is_refused_when_added(
+    qtbot,
+) -> None:
+    """LWSM-1598 (review 16.1): accepted here, `save_scan_roots` refused it and
+    the whole roots edit was lost after Ok. Refused at the chooser instead, with
+    the folder named, so the rest of the edit survives."""
+    folders = iter(["/srv/ok", "/srv/bad ", "/srv/two"])
+    dialog = build(qtbot, roots=("/srv/one",), chooser=lambda: next(folders))
+    dialog.show()
+
+    dialog._add_root()
+    assert not dialog._roots_problem.isVisible()
+
+    dialog._add_root()
+    assert dialog.values()[0] == (Path("/srv/one"), Path("/srv/ok"))
+    assert dialog._roots_problem.isVisible()
+    assert "/srv/bad " in dialog._roots_problem.text()
+
+    dialog._add_root()
+    assert not dialog._roots_problem.isVisible()
+    assert dialog.values()[0][-1] == Path("/srv/two")
