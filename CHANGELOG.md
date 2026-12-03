@@ -21,6 +21,10 @@ signaling per
 
 ## [Unreleased]
 
+### Added
+
+- **Start a project when you log in.** Right-click a project and tick "Start when I log in". When the app starts at login, it starts each ticked project that is not already running, with no questions. If the project's start script still needs your OK, the app asks when you tick the box, so login stays quiet. A script that has changed since is not run at login: its row says why, and a tray note names the projects that did not start. Ticked projects are not asked about again in the "start last session's servers?" question. (LWSM-1027)
+
 ## [0.7.0] - 2026-12-03
 
 **Theme:** Updates you can read, and a tray

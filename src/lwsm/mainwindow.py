@@ -403,6 +403,14 @@ def _code_point_escape(char: str) -> str:
 _ESCAPE_TOKEN = re.compile(r"\\(?:u[0-9a-f]{4}|U[0-9a-f]{8}|s\{\d+\}|[rnt])")
 
 
+def login_missed_text(names: tuple[str, ...]) -> str:
+    """The one sentence naming what a login launch did not start (LWSM-1027);
+    the banner and the tray both say it."""
+    return QCoreApplication.translate(
+        "ProjectRow", "Not started when you logged in: %1. Each one's row says why."
+    ).replace("%1", ", ".join(display_text(name) for name in names))
+
+
 def _name_lines(names: list[str]) -> str:
     """Project names, one per line and indented, each unable to forge a line."""
     return "\n".join(f"  {_no_layout_forgery(name)}" for name in names)
@@ -1270,6 +1278,10 @@ class ProjectRow(QFrame):
         self.health_action = QAction(self)
         self.health_action.setCheckable(True)
         self.addAction(self.health_action)
+        # LWSM-1027: started by a login launch. Checkable for the same reason.
+        self.login_action = QAction(self)
+        self.login_action.setCheckable(True)
+        self.addAction(self.login_action)
         self.health_page_action = QAction(self)
         self.addAction(self.health_page_action)
         # LWSM-1014: the port the app passes as `PORT`. The conflict warning
@@ -2262,6 +2274,10 @@ class ProjectRow(QFrame):
         # `setChecked` emits `toggled`, never `triggered`, which is the one the
         # window connects: a poll cannot write the registry through this.
         self.health_action.setChecked(row.health_check)
+        self.login_action.setText(
+            QCoreApplication.translate("ProjectRow", "Start when I &log in")
+        )
+        self.login_action.setChecked(row.start_at_login)
         self.health_page_action.setText(
             QCoreApplication.translate("ProjectRow", "Change the page it &checks…")
         )
@@ -2997,6 +3013,12 @@ class MainWindow(QMainWindow):
         controller.action_done.connect(self._report_done)
         controller.confirmation_required.connect(self._ask_to_trust)
         controller.confirmed_ports_changed.connect(self._save_confirmed_ports)
+        controller.login_start_missed.connect(self._say_login_missed)
+
+    def _say_login_missed(self, names: object) -> None:
+        """Name in the banner what a login launch did not start (LWSM-1027)."""
+        if isinstance(names, tuple) and names:
+            self.set_status_message(login_missed_text(names))
 
     def _build_menus(self) -> None:
         """The bar every later item hangs off (LWSM-1146).
@@ -4703,10 +4725,16 @@ class MainWindow(QMainWindow):
         box.setDefaultButton(QMessageBox.StandardButton.Yes)
         return _answered(box) == QMessageBox.StandardButton.Yes
 
-    def _ask_to_trust(self, project: Path, refusal: object) -> None:
+    def _trust_question(
+        self, project: Path, refusal: object
+    ) -> tuple[str, tuple[str, ...], tuple[tuple[str, str], ...], str] | None:
+        """What ADR-0003's confirmation shows for `refusal`: the launcher, the
+        argv, the npm material and the fingerprint a yes binds to.
+
+        None when there is no launcher to show, which it says in the banner.
+        """
         resolved = getattr(refusal, "resolved", None)
         argv = getattr(refusal, "argv", ())
-        fingerprint = getattr(refusal, "fingerprint", "")
         # Parenthesised, and that is the whole defect (LWSM-1261): a conditional
         # expression binds looser than `or`, so the unparenthesised form read
         # `(resolved or argv[0]) if argv else ""` and an empty argv threw away a
@@ -4723,8 +4751,15 @@ class MainWindow(QMainWindow):
                     "%1 was not started: there is no launcher to show you",
                 ).replace("%1", display_text(project.name))
             )
-            return
+            return None
         npm_shown = getattr(refusal, "npm_shown", ())
+        return launcher, argv, npm_shown, getattr(refusal, "fingerprint", "")
+
+    def _ask_to_trust(self, project: Path, refusal: object) -> None:
+        question = self._trust_question(project, refusal)
+        if question is None:
+            return
+        launcher, argv, npm_shown, fingerprint = question
         self._show_before_asking()
         if self._confirm(project, launcher, argv, npm_shown):
             self._controller.confirm_and_start(project, fingerprint)
@@ -5256,6 +5291,55 @@ class MainWindow(QMainWindow):
             else QCoreApplication.translate("ProjectRow", "%1: the site is not checked")
         ).replace("%1", name)
         self.set_status_message(self._write_records(records, message, "health check"))
+
+    def set_project_start_at_login(self, path: Path, on: bool) -> None:
+        """Have one project start, or not, when the app starts at login
+        (LWSM-1027).
+
+        Turning it on asks ADR-0003's question first, if the launcher still
+        needs it, so a login start never has to: nobody is there to answer
+        it. A no, or a launcher that could never start, leaves it off.
+        """
+        name = self._name_at(path)
+        if on:
+            check = self._controller.launcher_check(path)
+            if isinstance(check, str):
+                self._untick_login(path)
+                self._report_failure(path, check)
+                return
+            if check is not None:
+                question = self._trust_question(path, check)
+                if question is None:
+                    self._untick_login(path)
+                    return
+                launcher, argv, npm_shown, fingerprint = question
+                if not self._confirm(path, launcher, argv, npm_shown):
+                    self._untick_login(path)
+                    self.set_status_message(
+                        QCoreApplication.translate(
+                            "ProjectRow", "%1 will not start when you log in"
+                        ).replace("%1", name)
+                    )
+                    return
+                self._controller.confirm_trust(path, fingerprint)
+        records = [
+            replace(record, start_at_login=on) if record.path == path else record
+            for record in self._controller.records()
+        ]
+        message = (
+            QCoreApplication.translate("ProjectRow", "%1 will start when you log in")
+            if on
+            else QCoreApplication.translate(
+                "ProjectRow", "%1 will not start when you log in"
+            )
+        ).replace("%1", name)
+        self.set_status_message(self._write_records(records, message, "start at login"))
+
+    def _untick_login(self, path: Path) -> None:
+        """Put the menu's tick back: `triggered` flipped it before we refused."""
+        row = self._rows.get(path)
+        if row is not None:
+            row.login_action.setChecked(False)
 
     def change_health_page(self, path: Path) -> None:
         """Ask for the page the health check requests, and save it (§ 4.4).
@@ -5935,6 +6019,11 @@ class MainWindow(QMainWindow):
                 )
                 widget.health_page_action.triggered.connect(
                     lambda _checked=False, p=path: self.change_health_page(p)
+                )
+                widget.login_action.triggered.connect(
+                    lambda checked=False, p=path: self.set_project_start_at_login(
+                        p, checked
+                    )
                 )
                 widget.change_port_action.triggered.connect(
                     lambda _checked=False, p=path: self.change_port(p)

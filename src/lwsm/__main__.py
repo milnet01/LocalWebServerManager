@@ -1144,6 +1144,10 @@ def main(argv: list[str] | None = None) -> int:
         app.setQuitOnLastWindowClosed(False)
         window.set_hides_to_tray(True)
         window.first_hidden_to_tray.connect(tray.say_still_running)
+        controller.login_start_missed.connect(tray.say_login_missed)
+        # A tray that registered after the first poll missed the signal.
+        if controller.login_missed:
+            tray.say_login_missed(controller.login_missed)
         return True
 
     has_tray = try_tray()
@@ -1153,6 +1157,9 @@ def main(argv: list[str] | None = None) -> int:
     start_hidden = args.hidden and not window.is_first_run()
     if start_hidden:
         window.start_in_tray()
+        # A login launch starts what the user ticked (LWSM-1027). In time: the
+        # first poll's answer waits for the event loop, which `exec` starts.
+        controller.request_login_starts()
     # Queued, so the window is on screen before the first-run scan and its
     # dialog (LWSM-1008). A timer object rather than `singleShot`, so it can be
     # stopped below: one still pending when `main` returns must not fire later.

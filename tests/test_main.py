@@ -3436,6 +3436,13 @@ def test_main_hidden_starts_in_the_tray_only_where_there_is_one(
         return built
 
     monkeypatch.setattr(entry, "build_window", capture)
+    # LWSM-1027: a login launch, and only one, starts the ticked projects.
+    login_offers: list[int] = []
+    from lwsm.controller import ProjectController
+
+    monkeypatch.setattr(
+        ProjectController, "request_login_starts", lambda _self: login_offers.append(1)
+    )
     seen: dict[str, object] = {}
 
     def run_loop(_app: QApplication) -> int:
@@ -3456,6 +3463,7 @@ def test_main_hidden_starts_in_the_tray_only_where_there_is_one(
 
     assert seen["visible"] is shown
     assert seen["hidden_in_tray"] is (not shown)
+    assert login_offers == ([1] if hidden else [])
 
 
 def _main_with_a_late_tray(

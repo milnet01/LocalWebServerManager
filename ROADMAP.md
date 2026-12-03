@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1622 -->
+<!-- ants-roadmap-id-high-water: LWSM=1623 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -16784,7 +16784,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   rule 6 now says the same.
   Lanes: core, docs.
 
-- 📋 [LWSM-1027] **P09: start-at-login, per project.**
+- 🚧 [LWSM-1027] **P09: start-at-login, per project.**
   A
   per-project *start automatically* flag, plus an autostart
   `.desktop` entry for the manager itself, so the chosen projects
@@ -16808,6 +16808,22 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   as LWSM-1585 (0.7.0), at the user's request. This item keeps the
   per-project flag and retiring the sibling trays; that retirement is
   where sibling sessions get involved.
+  User, 2026-12-03: a "Start when I log in" tick-box in each project's
+  menu. Ticking it asks the launcher trust question then, so login stays
+  quiet; a launcher not confirmed at login (never confirmed, or changed)
+  is skipped with a tray message, never confirmed unattended. Only a
+  --hidden (login) launch starts ticked projects, and only those the
+  first poll reads stopped; they are not also put in the restore offer.
+  Retiring the sibling trays waits on LWSM-1029.
+  2026-12-03: the per-project flag is built. Each project's menu has
+  "Start when I log in"; a --hidden launch starts each ticked project
+  the first poll reads stopped, unattended. Ticking asks ADR-0003's
+  question and refuses a port another project claims. A launcher
+  unconfirmed at login is refused on its row, and the banner and tray
+  name what did not start. Still open: the live check (log out and in
+  with a ticked project), and retiring the sibling trays, which waits on
+  LWSM-1029. Untested: __main__'s replay of the notice to a tray that
+  registers after the first poll.
   Lanes: ui, core, tests.
 
 - 📋 [LWSM-1042] **P09: crash-loop guard.**
@@ -17272,6 +17288,16 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: chore.
   Source: user-request-2026-12-03 (0.7.0 release pre-flight warnings).
   Lanes: ci.
+
+- 📋 [LWSM-1623] **Two entries in a project's menu share the shortcut letter A.**
+  "&Ask before starting again" and "Check that the site &answers"
+  both use A as their mnemonic in ProjectRow's context menu, so the
+  key cycles between them instead of choosing. Found while picking
+  LWSM-1027's letter; not changed there.
+  Lanes: ui.
+  **Layman:** In a project's right-click menu, pressing A cannot pick one entry, because two entries use that letter.
+  Kind: accessibility.
+  Source: in-session-2026-12-03.
 
 ## 0.9.0 — Ready to translate
 

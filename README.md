@@ -74,6 +74,12 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
   Preferences** has **Start when I log in, waiting in the tray**.
   Tick it and the app starts with your desktop session, its window
   hidden in the tray.
+- **Start a project when you log in.** Right-click a project and
+  tick **Start when I log in**. When the app starts at login, it
+  starts each ticked project that is not already running. If its
+  start script still needs your OK, you are asked when you tick
+  the box, never at login. A script that changes later is skipped
+  at login, and a tray note names the projects that did not start.
 - **Eight colour themes**, including two high-contrast ones, and
   it starts dark. Your choice is remembered.
 - **Built to be readable.** Text scales with your system setting,

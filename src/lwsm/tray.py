@@ -22,6 +22,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
 from lwsm.controller import RUNNING_STATES, ProjectController
+from lwsm.mainwindow import login_missed_text
 
 
 class Tray(QObject):
@@ -103,6 +104,15 @@ class Tray(QObject):
                 "the icon's menu to close it.",
             ),
         )
+
+    def say_login_missed(self, names: object) -> None:
+        """Name what a login launch did not start (LWSM-1027): the window is
+        hidden at login, so its banner alone would go unseen."""
+        if isinstance(names, tuple) and names:
+            self.icon.showMessage(
+                QCoreApplication.translate("ProjectRow", "Some projects did not start"),
+                login_missed_text(names),
+            )
 
     def _sync_actions(self) -> None:
         """Offer only the entry that would change something."""

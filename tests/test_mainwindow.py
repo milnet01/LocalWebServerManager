@@ -11678,6 +11678,114 @@ def test_the_menu_turns_the_health_check_on_and_off(qtbot, built, tmp_path) -> N
     assert controller.records()[0] == record("a", 3000)
 
 
+# --- LWSM-1027: start at login, per project -----------------------------------
+
+
+def login_window(qtbot, built, tmp_path, monkeypatch, check, answer=True):
+    """A writable window whose launcher check and trust question are faked."""
+    saves: list = []
+    window, controller = browser_window(
+        qtbot, built, tmp_path, [record("a", 3000), record("b", 3001)], saves
+    )
+    asked: list[tuple] = []
+    trusted: list[tuple[Path, str]] = []
+    monkeypatch.setattr(controller, "launcher_check", lambda path: check)
+    monkeypatch.setattr(
+        controller, "confirm_trust", lambda path, fp: trusted.append((path, fp))
+    )
+
+    def confirm(*args: object) -> bool:
+        asked.append(args)
+        return answer
+
+    monkeypatch.setattr(window, "_confirm", confirm)
+    return window, controller, saves, asked, trusted
+
+
+def ticked(saves) -> list[list[bool]]:
+    return [[r.start_at_login for r in records] for _path, records, _load in saves]
+
+
+def test_ticking_a_confirmed_project_saves_it_without_asking(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    window, controller, saves, asked, _trusted = login_window(
+        qtbot, built, tmp_path, monkeypatch, check=None
+    )
+
+    row_named(window, "b").login_action.trigger()
+
+    assert asked == []
+    assert ticked(saves) == [[False, True]]
+    assert row_named(window, "b").login_action.isChecked()
+    assert "b will start when you log in" in window._banner_text.text()
+
+    row_named(window, "b").login_action.trigger()
+    assert ticked(saves)[-1] == [False, False]
+
+
+def test_ticking_asks_about_an_unconfirmed_launcher_and_a_yes_trusts_it(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    refusal = Refusal(
+        resolved="/srv/b/start.sh", argv=("./start.sh",), fingerprint="fp9"
+    )
+    window, _controller, saves, asked, trusted = login_window(
+        qtbot, built, tmp_path, monkeypatch, check=refusal
+    )
+
+    row_named(window, "b").login_action.trigger()
+
+    assert [args[1] for args in asked] == ["/srv/b/start.sh"]
+    assert trusted == [(Path("/srv/b"), "fp9")]
+    assert ticked(saves) == [[False, True]]
+
+
+def test_a_no_to_the_question_leaves_it_off_and_trusts_nothing(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    refusal = Refusal(resolved="/srv/b/start.sh", argv=("./start.sh",))
+    window, _controller, saves, asked, trusted = login_window(
+        qtbot, built, tmp_path, monkeypatch, check=refusal, answer=False
+    )
+
+    row_named(window, "b").login_action.trigger()
+
+    assert len(asked) == 1
+    assert trusted == []
+    assert saves == []
+    assert not row_named(window, "b").login_action.isChecked()
+    assert "b will not start when you log in" in window._banner_text.text()
+
+
+def test_a_launcher_that_could_never_start_is_not_ticked(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    window, _controller, saves, asked, _trusted = login_window(
+        qtbot, built, tmp_path, monkeypatch, check="b has no launcher recorded"
+    )
+
+    row_named(window, "b").login_action.trigger()
+
+    assert asked == []
+    assert saves == []
+    assert not row_named(window, "b").login_action.isChecked()
+    error = row_named(window, "b")._error
+    assert error is not None and error.text() == "b has no launcher recorded"
+
+
+def test_what_a_login_launch_missed_is_named_in_the_banner(
+    qtbot, built, tmp_path
+) -> None:
+    window, controller = browser_window(qtbot, built, tmp_path, [record("a", 3000)])
+
+    controller.login_start_missed.emit(("a", "b"))
+
+    assert window._banner_text.text() == (
+        "Not started when you logged in: a, b. Each one's row says why."
+    )
+
+
 @pytest.mark.parametrize(
     ("typed", "stored", "saved"),
     [

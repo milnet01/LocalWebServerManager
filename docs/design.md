@@ -827,7 +827,7 @@ deliberately not JSON:
   one record per project (path, display name, launcher, declared
   port, port override, `confirmed_port`, runtime kind, hidden
   flag, notes, `actions`, `browser` (a desktop-entry id),
-  `added` timestamp), plus a
+  `start_at_login` (LWSM-1027), `added` timestamp), plus a
   `schema_version`. The `added` timestamp is what breaks a
   duplicate-port tie (ADR-0005).
 - `projects.json.bak` beside it — the registry as it was when the

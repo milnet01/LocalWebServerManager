@@ -39,7 +39,7 @@ from lwsm.supervisor import (
     StopOutcome,
     Supervisor,
 )
-from lwsm.trust import LauncherUntrusted, launcher_fingerprint
+from lwsm.trust import LauncherRefused, LauncherUntrusted, launcher_fingerprint
 from lwsm.usage import Usage
 
 pytestmark = pytest.mark.gui
@@ -1507,6 +1507,8 @@ class FakeSupervisor:
         self.done_immediately = False
         # What `stop_async` raises, as a torn-down executor does (LWSM-1527).
         self.stop_refusal: Exception | None = None
+        # What `check_launcher` raises (LWSM-1027).
+        self.launcher_refusal: Exception | None = None
 
     def start(self, project, name, argv, port, browser=None):
         if self.refusal is not None:
@@ -1515,6 +1517,10 @@ class FakeSupervisor:
         self.browsers.append(browser)
         self._running[project] = object()
         return self._running[project]
+
+    def check_launcher(self, resolved_project, argv):
+        if self.launcher_refusal is not None:
+            raise self.launcher_refusal
 
     def stop_async(self, project):
         if self.stop_refusal is not None:
@@ -5423,6 +5429,149 @@ def test_nothing_is_offered_when_nothing_was_left(qtbot, controllers) -> None:
     drain(qtbot, controller, probe, 1)
 
     assert offers == []
+
+
+# --- LWSM-1027: start at login, per project -----------------------------------
+
+
+def at_login(name: str, port: int | None = 5005) -> ProjectRecord:
+    return replace(startable(name, port), start_at_login=True)
+
+
+def test_a_login_launch_starts_only_ticked_projects_the_first_poll_reads_stopped(
+    qtbot, controllers
+) -> None:
+    """Ticked and stopped: started. Ticked but already answering on its port:
+    left alone. Not ticked: left alone. Once, by the first poll only."""
+    supervisor = FakeSupervisor()
+    probe = FakeProbe(5006)
+    records = [
+        at_login("a"),
+        at_login("b", 5006),
+        startable("c", 5007),
+        at_login("d", 5008),
+    ]
+    controller = supervised(controllers, records, probe, supervisor)
+    controller.request_login_starts()
+
+    drain(qtbot, controller, probe, 2)
+
+    assert [started[0] for started in supervisor.started] == [
+        Path("/srv/a"),
+        Path("/srv/d"),
+    ]
+
+
+def test_a_launch_not_at_login_starts_nothing(qtbot, controllers) -> None:
+    supervisor = FakeSupervisor()
+    probe = FakeProbe()
+    controller = supervised(controllers, [at_login("a")], probe, supervisor)
+
+    drain(qtbot, controller, probe, 2)
+
+    assert supervisor.started == []
+
+
+def test_a_login_start_never_asks_about_an_unconfirmed_launcher(
+    qtbot, controllers
+) -> None:
+    """Nobody is there to answer at login: the row says why, the missed
+    project is named once, and nothing is confirmed on the user's behalf."""
+    refusal = LauncherUntrusted(Path("/srv/a/start.sh"), ("./start.sh",), "abc123")
+    supervisor = FakeSupervisor(refusal=refusal)
+    probe = FakeProbe()
+    controller = supervised(controllers, [at_login("a")], probe, supervisor)
+    asked: list[object] = []
+    controller.confirmation_required.connect(lambda p, r: asked.append(p))
+    failures: list[tuple[Path, str]] = []
+    controller.action_failed.connect(lambda path, text: failures.append((path, text)))
+    missed: list[object] = []
+    controller.login_start_missed.connect(missed.append)
+    controller.request_login_starts()
+
+    drain(qtbot, controller, probe, 2)
+
+    assert asked == []
+    assert supervisor.trust.confirmed == []
+    assert [path for path, _text in failures] == [Path("/srv/a")]
+    assert "press Start" in failures[0][1]
+    assert missed == [("a",)]
+    assert controller.login_missed == ("a",), "kept for a tray that comes later"
+
+
+def test_a_login_start_is_not_also_offered_for_restore(qtbot, controllers) -> None:
+    """What a login launch tried is not asked about a second time; the rest of
+    what the last session left still is."""
+    supervisor = FakeSupervisor()
+    probe = FakeProbe()
+    controller = supervised(
+        controllers, [at_login("a"), startable("b", 5006)], probe, supervisor
+    )
+    offers: list[object] = []
+    controller.restore_offered.connect(offers.append)
+    controller.offer_restore([Path("/srv/a"), Path("/srv/b")])
+    controller.request_login_starts()
+
+    drain(qtbot, controller, probe, 1)
+
+    assert offers == [(Path("/srv/b"),)]
+
+
+@pytest.mark.parametrize(
+    ("refusal", "expected"),
+    [
+        (None, None),
+        (LauncherUntrusted(Path("/srv/a/start.sh"), ("./start.sh",), "f"), "refusal"),
+        (LauncherRefused("start.sh is unreadable"), "start.sh is unreadable"),
+    ],
+)
+def test_launcher_check_says_what_ticking_must_settle(
+    controllers, refusal, expected
+) -> None:
+    supervisor = FakeSupervisor()
+    supervisor.launcher_refusal = refusal
+    controller = supervised(controllers, [startable("a")], FakeProbe(), supervisor)
+
+    answer = controller.launcher_check(Path("/srv/a"))
+
+    if expected == "refusal":
+        assert answer is refusal
+    elif expected is None:
+        assert answer is None
+    else:
+        assert isinstance(answer, str) and expected in answer
+
+
+def test_launcher_check_refuses_a_port_another_project_claims(controllers) -> None:
+    """A tick must not promise a start every login would refuse (ADR-0005)."""
+    controller = supervised(
+        controllers, [startable("a"), startable("b")], FakeProbe(), FakeSupervisor()
+    )
+
+    answer = controller.launcher_check(Path("/srv/b"))
+
+    assert isinstance(answer, str) and "claimed by a" in answer
+
+
+def test_launcher_check_reports_an_unexpected_error_instead_of_raising(
+    controllers,
+) -> None:
+    supervisor = FakeSupervisor()
+    supervisor.launcher_refusal = RuntimeError("boom")
+    controller = supervised(controllers, [startable("a")], FakeProbe(), supervisor)
+
+    answer = controller.launcher_check(Path("/srv/a"))
+
+    assert isinstance(answer, str) and "boom" in answer
+
+
+def test_launcher_check_refuses_a_project_with_no_launcher(controllers) -> None:
+    record_ = replace(startable("a"), argv=())
+    controller = supervised(controllers, [record_], FakeProbe(), FakeSupervisor())
+
+    answer = controller.launcher_check(Path("/srv/a"))
+
+    assert isinstance(answer, str) and "Rescan" in answer
 
 
 def test_stop_all_stops_what_the_app_runs_and_leaves_the_rest(

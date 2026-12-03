@@ -226,3 +226,22 @@ def test_the_still_running_notice_says_how_to_get_back(qtbot, monkeypatch) -> No
     title, text = sent[0]
     assert title == "Still running in the tray"
     assert "Click its tray icon" in text and "Quit" in text
+
+
+def test_the_login_notice_names_what_did_not_start(qtbot, monkeypatch) -> None:
+    """LWSM-1027: the window is hidden at login, so the tray says it."""
+    built = build(qtbot)
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        built.tray.icon, "showMessage", lambda title, text: sent.append((title, text))
+    )
+
+    built.tray.say_login_missed(())
+    built.tray.say_login_missed(("a", "b"))
+
+    assert sent == [
+        (
+            "Some projects did not start",
+            "Not started when you logged in: a, b. Each one's row says why.",
+        )
+    ]

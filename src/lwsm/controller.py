@@ -53,7 +53,7 @@ from lwsm.supervisor import (
     PortAlreadyBound,
     StopOutcome,
 )
-from lwsm.trust import LauncherUntrusted, SupervisorError
+from lwsm.trust import LauncherRefused, LauncherUntrusted, SupervisorError
 from lwsm.usage import Usage, UsageSampler
 
 log = logging.getLogger(__name__)
@@ -346,6 +346,8 @@ class SupportsSupervision(Protocol):
         browser: str | None = None,
     ) -> ManagedProcess: ...
 
+    def check_launcher(self, resolved_project: Path, argv: tuple[str, ...]) -> None: ...
+
     def stop_async(self, project: Path) -> Future[StopOutcome]: ...
 
     def running(self) -> Collection[Path]: ...
@@ -484,6 +486,8 @@ class RowView:
     health_check: bool = False
     health_path: str = "/"
     health: HealthAnswer | None = None
+    # Started by a login launch (LWSM-1027).
+    start_at_login: bool = False
     # Seconds since this row began reading `starting`, while it does; None
     # otherwise. ADR-0004 § Slowness is not failure: `starting` has no deadline
     # "and the UI shows the elapsed time" (LWSM-1402).
@@ -1127,6 +1131,11 @@ class ProjectController(QObject):
     # stopped, in list order (LWSM-1035). Emitted once, and only when there is
     # at least one; the window asks before anything starts.
     restore_offered = Signal(object)  # tuple[Path, ...]
+    # The projects a login launch meant to start and `start_project` refused at
+    # once, by name, in list order (LWSM-1027). A start that begins and fails
+    # later shows only on its row. Each row already carries its reason through
+    # `action_failed`; this is the one notice a hidden window can still give.
+    login_start_missed = Signal(object)  # tuple[str, ...]
 
     def __init__(
         self,
@@ -1179,6 +1188,10 @@ class ProjectController(QObject):
         self._restarting: set[Path] = set()
         # What `offer_restore` was handed, until the first poll answers it.
         self._restore_pending: frozenset[Path] = frozenset()
+        # Set by `request_login_starts`, until the first poll answers it.
+        self._login_pending = False
+        # What the login starts missed, kept for a tray that appears later.
+        self.login_missed: tuple[str, ...] = ()
         # Recomputed from each snapshot by `_managed_paths`. Empty until the
         # first poll completes, which is the honest answer: nothing has looked
         # at the socket table yet, so nothing is known to be ours.
@@ -1345,6 +1358,7 @@ class ProjectController(QObject):
             health_check=record.health_check,
             health_path=_health_page(record),
             health=self._health_shown(record),
+            start_at_login=record.start_at_login,
         )
 
     def _usage_of(self, path: Path, status: ProjectStatus) -> Usage | None:
@@ -1571,6 +1585,30 @@ class ProjectController(QObject):
             *OVERRIDE_PORT_RANGE,
         )
 
+    def _claim_refusal(self, record: ProjectRecord) -> str | None:
+        """Why `record` may not start because another record claims its port.
+
+        ADR-0005: "every later claimant is marked *port claimed by <other
+        project>* and its Start is refused with that message until the user
+        re-ports one of them. No silent winner, and no state where two rows
+        both claim to own one port."
+
+        Checked here and not in the supervisor, whose pre-flight asks a
+        different question: it probes the live socket, so it fires only when
+        the other project is already running — which is precisely not the
+        state this rule is about. Two projects configured on one port, neither
+        running, is the case the ADR describes, and the records are the only
+        evidence for it (LWSM-1205).
+        """
+        claimant = self._port_claimed_by(record)
+        if claimant is None:
+            return None
+        return (
+            f"{display_text(record.name)}: port {record.effective_port} "
+            f"is claimed by {display_text(claimant.name)} — change one of "
+            "their ports first"
+        )
+
     def _port_claimed_by(self, record: ProjectRecord) -> ProjectRecord | None:
         """The project that registered this record's port first, if any.
 
@@ -1592,13 +1630,17 @@ class ProjectController(QObject):
 
     # -- the buttons -----------------------------------------------------
 
-    def start_project(self, path: Path) -> None:
-        """Spawn, and show `starting` immediately.
+    def start_project(self, path: Path, *, unattended: bool = False) -> bool:
+        """Spawn, and show `starting` immediately. True when a start began.
 
         The overlay is set only on a spawn that actually happened: marking a
         project `starting` and then reporting a refusal would leave the row
         claiming a transition nothing began, which the poll could not correct
         because `starting` is not a state probing can disagree with.
+
+        `unattended` is a login start (LWSM-1027): a launcher the user has not
+        confirmed is refused on the row rather than asked about, since nobody
+        is there to answer and the window must not jump up at login.
         """
         record = self._record(path)
         if record is None or self._supervisor is None:
@@ -1606,27 +1648,11 @@ class ProjectController(QObject):
                 path,
                 f"cannot start {display_text(path.name)}: nothing to start it with",
             )
-            return
-        claimant = self._port_claimed_by(record)
-        if claimant is not None:
-            # ADR-0005: "every later claimant is marked *port claimed by
-            # <other project>* and its Start is refused with that message
-            # until the user re-ports one of them. No silent winner, and no
-            # state where two rows both claim to own one port."
-            #
-            # Checked HERE and not in the supervisor, whose pre-flight asks a
-            # different question: it probes the live socket, so it fires only
-            # when the other project is already running — which is precisely
-            # not the state this rule is about. Two projects configured on one
-            # port, neither running, is the case the ADR describes, and the
-            # records are the only evidence for it (LWSM-1205).
-            self.action_failed.emit(
-                path,
-                f"{display_text(record.name)}: port {record.effective_port} "
-                f"is claimed by {display_text(claimant.name)} — change one of "
-                "their ports first",
-            )
-            return
+            return False
+        claimed = self._claim_refusal(record)
+        if claimed is not None:
+            self.action_failed.emit(path, claimed)
+            return False
         # A record the scanner bound to a unit is service-managed even before
         # this session has seen it running (LWSM-1028): its `argv` is empty by
         # design, so without this it would read as having no launcher.
@@ -1640,7 +1666,7 @@ class ProjectController(QObject):
             # recorded at all.
             self._set_overlay(path, ProjectStatus.STARTING, service=True)
             self._run_service_verb(path, "start", unit, adopted=unit != record.unit)
-            return
+            return True
         if not record.argv:
             # An honest refusal rather than a guess. The launcher is a detected
             # field, so the answer is a rescan, and saying so is more use than
@@ -1650,7 +1676,7 @@ class ProjectController(QObject):
                 f"{display_text(record.name)} has no launcher recorded — "
                 "run Rescan first",
             )
-            return
+            return False
         chosen = browsers.by_id(self._browsers, record.browser)
         try:
             self._supervisor.start(
@@ -1661,28 +1687,35 @@ class ProjectController(QObject):
                 browser=None if chosen is None else browsers.browser_variable(chosen),
             )
         except LauncherUntrusted as refusal:
+            if unattended:
+                self.action_failed.emit(
+                    path,
+                    f"{display_text(record.name)} was not started at login: "
+                    "its launcher is new or has changed — press Start to see it",
+                )
+                return False
             # Not a failure: the user has simply not been asked yet. The window
             # shows what would run and calls back in.
             self.confirmation_required.emit(path, refusal)
-            return
+            return False
         except PortAlreadyBound as refusal:
             self.action_failed.emit(
                 path, _port_conflict(display_text(record.name), refusal)
             )
             self.port_taken.emit(path)
-            return
+            return False
         except SupervisorError as exc:
             self.action_failed.emit(
                 path, f"{display_text(record.name)}: {display_text(str(exc))}"
             )
-            return
+            return False
         except OSError as exc:
             # The log file could not be opened. Distinct from SupervisorError
             # because it is about this machine rather than about the project.
             self.action_failed.emit(
                 path, f"{display_text(record.name)}: {display_text(str(exc))}"
             )
-            return
+            return False
         except Exception as exc:
             # Anything else would escape a slot Qt invoked, a click or a
             # restart's `_on_stopped`, which PySide6 swallows: the user would
@@ -1691,8 +1724,9 @@ class ProjectController(QObject):
             self.action_failed.emit(
                 path, f"{display_text(record.name)}: {display_text(str(exc))}"
             )
-            return
+            return False
         self._set_overlay(path, ProjectStatus.STARTING)
+        return True
 
     def stop_project(
         self, path: Path, *, disclosed_holder: HolderIdentity | None = None
@@ -1802,13 +1836,89 @@ class ProjectController(QObject):
         """
         self._restore_pending = frozenset(paths)
 
-    def _restorable(self, statuses: dict[Path, ProjectStatus]) -> tuple[Path, ...]:
+    def _restorable(
+        self, statuses: dict[Path, ProjectStatus], starting: tuple[Path, ...]
+    ) -> tuple[Path, ...]:
         return tuple(
             record.path
             for record in self._records
             if record.path in self._restore_pending
+            and record.path not in starting
             and statuses.get(record.path) is ProjectStatus.STOPPED
         )
+
+    def request_login_starts(self) -> None:
+        """Start, after the first poll, each project marked start-at-login.
+
+        Called for a login launch only (LWSM-1027). Only what the first poll
+        reads `stopped` is started: one already answering on its port, ours or
+        not, needs no start. Each start is unattended, so nothing is asked.
+        """
+        self._login_pending = True
+
+    def _start_at_login(self, statuses: dict[Path, ProjectStatus]) -> tuple[Path, ...]:
+        """Start what `request_login_starts` promised; return what was tried.
+
+        What was tried leaves the restore offer, started or not: a login start
+        that failed has its reason on its row, and asking again would put a
+        second question over it.
+        """
+        tried = [
+            record
+            for record in self._records
+            if record.start_at_login
+            and statuses.get(record.path) is ProjectStatus.STOPPED
+        ]
+        missed = tuple(
+            record.name
+            for record in tried
+            if not self.start_project(record.path, unattended=True)
+        )
+        if missed:
+            self.login_missed = missed
+            self.login_start_missed.emit(missed)
+        return tuple(record.path for record in tried)
+
+    def launcher_check(self, path: Path) -> LauncherUntrusted | str | None:
+        """What must be settled before a login start of `path` can run unasked.
+
+        None: nothing — the launcher is confirmed, or systemd starts the
+        project. A `LauncherUntrusted`: the question to ask now, while the user
+        is here (LWSM-1027). A string: why a login start would be refused, to
+        show — `start_project`'s refusals that do not depend on what is running
+        at the time, so a tick never promises a start that cannot happen.
+        """
+        record = self._record(path)
+        if record is None or self._supervisor is None:
+            return f"cannot start {display_text(path.name)}: nothing to start it with"
+        claimed = self._claim_refusal(record)
+        if claimed is not None:
+            return claimed
+        if self._adopted_unit(path) or record.unit:
+            return None
+        if not record.argv:
+            return (
+                f"{display_text(record.name)} has no launcher recorded — "
+                "run Rescan first"
+            )
+        try:
+            self._supervisor.check_launcher(record.path.resolve(), tuple(record.argv))
+        except LauncherUntrusted as refusal:
+            return refusal
+        except (LauncherRefused, OSError) as exc:
+            return f"{display_text(record.name)}: {display_text(str(exc))}"
+        except Exception as exc:
+            # The caller is a menu slot, where PySide6 would swallow it and
+            # leave the box ticked with nothing said (`start_project`'s
+            # LWSM-1454 reason).
+            log.warning("checking the launcher of %s raised", path, exc_info=True)
+            return f"{display_text(record.name)}: {display_text(str(exc))}"
+        return None
+
+    def confirm_trust(self, path: Path, fingerprint: str) -> None:
+        """The user has seen the resolved path and argv, and said yes."""
+        if self._supervisor is not None:
+            self._supervisor.trust.confirm(path, fingerprint)
 
     def stop_all_split(self) -> tuple[list[RowView], list[RowView]]:
         """What Stop all would stop, and what it would leave running.
@@ -1833,7 +1943,7 @@ class ProjectController(QObject):
         """The user has seen the resolved path and argv, and said yes."""
         if self._supervisor is None:
             return
-        self._supervisor.trust.confirm(path, fingerprint)
+        self.confirm_trust(path, fingerprint)
         self.start_project(path)
 
     def forget_trust(self, path: Path) -> str | None:
@@ -2619,9 +2729,14 @@ class ProjectController(QObject):
         self._reaped.clear()
         if confirmed:
             self.confirmed_ports_changed.emit()
+        starting: tuple[Path, ...] = ()
+        if self._login_pending:
+            # Like the restore offer below, answered once by the first poll.
+            self._login_pending = False
+            starting = self._start_at_login(statuses)
         if self._restore_pending:
             # The first poll answers the offer, whatever it finds.
-            restorable = self._restorable(statuses)
+            restorable = self._restorable(statuses, starting)
             self._restore_pending = frozenset()
             if restorable:
                 self.restore_offered.emit(restorable)

@@ -692,7 +692,14 @@ Added for LWSM-1548, the AppImage's self-update, contract in
   runs the AppImage with `--hidden`; `main` then calls
   `MainWindow.start_in_tray` instead of showing the window, unless this is a
   first run, and the restore question brings it forward. With no tray yet the
-  window is shown once `TRAY_WAIT_MS` passes without one. A `--hidden` launch
+  window is shown once `TRAY_WAIT_MS` passes without one. It also calls
+  `ProjectController.request_login_starts`: the first poll starts, unattended,
+  each `start_at_login` project it reads stopped, and leaves those out of the
+  restore question (LWSM-1027). An unattended start refuses an unconfirmed
+  launcher on its row instead of asking; ADR-0003's question is asked when the
+  box is ticked (`MainWindow.set_project_start_at_login`, through
+  `Supervisor.check_launcher`). `login_start_missed` names what did not start,
+  in the banner and in `Tray.say_login_missed`. A `--hidden` launch
   that finds a copy running sends `QUIET_REQUEST`, which leaves that copy's
   window where it is (LWSM-1595).
 - **`src/lwsm/usage.py`** — core, no Qt. `UsageSampler` sums CPU (100 % is
