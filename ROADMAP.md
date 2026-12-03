@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1621 -->
+<!-- ants-roadmap-id-high-water: LWSM=1622 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17255,6 +17255,18 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: investigate.
   Source: pre-push-hang-2026-11-18.
   Lanes: tests, mainwindow.
+
+- 📋 [LWSM-1622] **Bump the shellcheck, uv and Python pins the release pre-flight reports as behind.**
+  local-release.sh 0.7.0 warned, 2026-12-03: SHELLCHECK_VERSION 0.11.0
+  (0.12.0 out), UV_VERSION 0.13.10 (0.13.12 out), .python-version
+  3.13.16 (3.13.18 uv can install). shellcheck and uv are machine-wide
+  tools other projects share: ask before swapping them (as LWSM-1414
+  did for uv). User chose 2026-12-03 to file this for 0.8.0 rather
+  than bump before the release.
+  **Layman:** Keep the project's build tools up to date.
+  Kind: chore.
+  Source: user-request-2026-12-03 (0.7.0 release pre-flight warnings).
+  Lanes: ci.
 
 ## 0.9.0 — Ready to translate
 
