@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1594 -->
+<!-- ants-roadmap-id-high-water: LWSM=1620 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -15650,6 +15650,10 @@ decided, is the last packaging item (added 2026-11-11).
   2026-11-14: point 2 shipped in 75f4c9d (`gh release upload --clobber`;
   docs/claude/release.md says to sign again after a re-run). Point 1,
   the job split, is LWSM-1550; no code changed for it here.
+  review-code-2026-12-03 row 18.1 (a Release re-run clobbers the
+  AppImage and leaves the old .sig) is this item's decided trade-off:
+  docs/claude/release.md says to run sign-release.py publish again after
+  a re-run. No change.
   **Layman:** The release workflow holds the power to change a release for longer than it needs, and cannot redo a half-finished upload.
   Kind: security.
   Source: review-code-2026-11-10.
@@ -16223,6 +16227,10 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   token app on a private display. Still owed before it ships: Start then
   Open twice against real Pressless 1.3.0 (its side is ac4364c, not yet
   released).
+  review-code-2026-12-03: rows 10.1-10.3 are fixed under LWSM-1602 in
+  0.7.0. The service-run case (no LWSM_OPEN_URL_FILE in the unit
+  drop-in) is LWSM-1619 in 0.8.0; user chose 2026-12-03 to narrow
+  ADR-0006 to launcher-started servers for 0.7.0.
   **Layman:** The Open button gets you into apps like Pressless that only accept a one-use secret link, without that secret going into the log.
   Kind: feature.
   Source: pressless-2026-11-30.
@@ -16611,6 +16619,114 @@ The user chose (2026-11-30) to build the remaining planned items before releasin
   Kind: doc.
   Source: lwsm-1584-2026-11-30.
 
+- 📋 [LWSM-1595] **Hiding the window from the tray icon counts as hidden in the tray.**
+  Review rows 15.1 (raw HIGH, calibrated MEDIUM), 15.2, 15.5, 15.6,
+  01.2, 01.3. tray.py's Hide action and icon click call window.hide()
+  directly, so _hidden_in_tray stays False: confirmations are raised
+  with no window under them, and Quit saves geometry from a hidden
+  window. Also: the KWin retry can place a window never shown
+  (start_in_tray), request_quit's docstring promises a save closeEvent
+  skips, tray availability is checked once at start (a login race
+  leaves no tray all session), and a --hidden second launch still
+  raises the running window. User chose 2026-12-03 to fix these in
+  0.7.0.
+  **Layman:** Hiding the app from its tray icon now behaves the same as closing its window, so questions and the saved window position stay right.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: mainwindow, tray.
+
+- 📋 [LWSM-1596] **The start-at-login entry is recognised only when it is ours, and its changes are logged.**
+  Review rows 01.1, 01.4. autostart.is_enabled trusts any entry with
+  the same file name, and a stale Exec left after the AppImage moves is
+  never rewritten; writing and removing the entry are not logged,
+  against design.md Observability. User chose 2026-12-03 to fix these
+  in 0.7.0.
+  **Layman:** Start when I log in keeps working after you move the AppImage, and the log says when it was turned on or off.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: autostart.
+
+- 📋 [LWSM-1597] **A background import or rescan no longer overwrites edits saved while it ran.**
+  Review rows 07.5, 12.1, 14.1 (three lanes independently). The import
+  merge and set_records after a rescan write a snapshot taken before the
+  work started, so a row edit or a confirmed port saved meanwhile is
+  lost. Data loss: user chose 2026-12-03 to fix in 0.7.0.
+  **Layman:** Changes you make while a scan runs are kept.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: controller, mainwindow.
+
+- 📋 [LWSM-1598] **Preferences keeps your scan-folder edit when one folder is refused.**
+  Review row 16.1. settingsdialog accepts a scan root that
+  save_scan_roots then refuses, and the whole roots edit is lost after
+  Ok. Data loss: user chose 2026-12-03 to fix in 0.7.0.
+  **Layman:** If one folder you add to the scan list can't be used, the rest of your changes are kept and you are told which.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: settings.
+
+- 📋 [LWSM-1599] **A project list written by a newer version is not offered a rollback, and a restore's set-aside stays private.**
+  Review rows 02.1, 02.2. A newer schema_version raises a plain
+  RegistryError, so the caller offers to restore a backup, rolling back
+  the newer file. restore_backup's copyfile set-aside is created at the
+  umask mode, and its undo paths can make it projects.json (INV-4). Data
+  loss: user chose 2026-12-03 to fix in 0.7.0.
+  **Layman:** Opening an older copy of the app no longer offers to throw away a newer project list.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: registry.
+
+- 📋 [LWSM-1600] **The CPU and memory figure fits its column and can be read in full.**
+  Review rows 11.1, 11.2. The state column's width is read from a
+  QLabel sizeHint, which rises to the fixed width under the style sheet;
+  the figure is elided with the full text in neither a tooltip nor the
+  accessible name (design-accessibility). LWSM-1556's feature: user
+  chose 2026-12-03 to fix in 0.7.0.
+  **Layman:** When the CPU and memory figure is cut short, hovering shows all of it.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: mainwindow.
+
+- 📋 [LWSM-1601] **An output line with a very long word no longer widens the output panel's notice.**
+  Review row 08.1. The status notice embeds the whole untrusted line, up
+  to 4096 characters, so an unbroken token widens the panel. LWSM-1557's
+  feature: user chose 2026-12-03 to fix in 0.7.0.
+  **Layman:** A server printing a very long line can't stretch the output panel.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: logpanel.
+
+- 📋 [LWSM-1602] **Open hands a one-use link to the browser safely and reports a browser that cannot start.**
+  Review rows 10.1, 10.2, 10.3, in browsers.py and openlink.py
+  (security detail kept in docs/private/reviews/review-code-2026-12-03/).
+  Also: a Popen ValueError escapes the Open handler, and prepare goes on
+  after a swallowed discard failure. LWSM-1587's feature: user chose
+  2026-12-03 to fix in 0.7.0; the service-run case is filed for 0.8.0
+  and ADR-0006 is narrowed to launcher-started servers.
+  **Layman:** Opening a password-protected app is safer, and a browser that fails to start is reported.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: browsers, openlink.
+
+- 📋 [LWSM-1603] **If the app cannot restart itself after an update, it says so instead of quitting silently.**
+  Review row 13.2. A failed relaunch after an installed update is only
+  logged; the app quits and the user is told nothing. 0.7.0's updater
+  theme: user chose 2026-12-03 to fix in 0.7.0.
+  **Layman:** After an update, if the app can't reopen itself, you get a message instead of it just vanishing.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: mainwindow, update.
+
+- 📋 [LWSM-1604] **The npm start confirmation shows exactly the file it fingerprints.**
+  Review row 05.1, in supervisor.py: the confirmation's fingerprint and
+  the text shown come from separate reads. SECURITY.md names a
+  confirmation that survives a change to its contents as in scope. User
+  chose 2026-12-03: fix now, read once.
+  **Layman:** What you approve before an npm project starts is exactly what runs.
+  Kind: security.
+  Source: review-code-2026-12-03.
+  Lanes: supervisor, trust.
+
 ## 0.8.0 — Runs without being watched
 
 Projects that start at login, a guard against a server that keeps crashing,
@@ -16869,6 +16985,12 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   blocks the poll worker. Needs a design: a worker thread with a hard
   cap, or skipping paths outside the project's own parent. Not fixed in
   0.7.0 because both fixes change how the scan and poll threads work.
+  review-code-2026-12-03 found two more: row 03.3 (the same hung-mount
+  scan deadline, already this item's) and row 14.2 (mainwindow.py
+  forget_trust resolves the project path and writes trust.json on the
+  GUI thread, so a dead mount freezes the window). Queued here rather
+  than fixed in 0.7.0: same design question, outside the user's
+  2026-12-03 scope.
   **Layman:** If a network drive stops answering, a scan or the status check can freeze instead of giving up.
   Kind: review-fix.
   Source: review-code-2026-11-15, via LWSM-1577.
@@ -16925,6 +17047,170 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-11-15, via LWSM-1577.
   Lanes: service, controller.
 
+- 📋 [LWSM-1605] **An error in a background step is reported to the user instead of freezing statuses or vanishing.**
+  Review rows 07.1, 07.3, 07.4, 13.3. An exception in
+  _settle_start_unobserved leaves _in_flight set and stalls the poll;
+  _on_snapshot is unguarded, so a raise freezes statuses after
+  announcing recovery; a trust-store save failure escapes
+  confirm_and_start's slot; start_rescan drops the caller's note when a
+  scan is in flight. Not fixed in 0.7.0: older code, outside the user's
+  2026-12-03 scope (new features plus data loss).
+  **Layman:** If something goes wrong behind the scenes, the app tells you instead of quietly stopping updates.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: controller, mainwindow.
+
+- 📋 [LWSM-1606] **The controller adopts a systemd unit only when its ownership check passes.**
+  Review row 07.2, controller.py, a trust-boundary class (detail in
+  docs/private/reviews/review-code-2026-12-03/). Queued to 0.8.0 under
+  the user's 2026-12-03 scope.
+  **Layman:** The app is stricter about which background services it treats as its own.
+  Kind: security.
+  Source: review-code-2026-12-03.
+  Lanes: controller.
+
+- 📋 [LWSM-1607] **Docstrings that promise a raise or a no-raise match what the code does.**
+  Review rows 05.3 (supervisor.start's OSError, which controller.py's
+  except OSError branch relies on), 06.4 (service set_drop_in /
+  clear_drop_in say never raises; Path.home() can), 06.5 (clear_drop_in
+  omits the clear after a rejected verb), 09.4 (UpdateInstaller detail),
+  17.5 (derive_state_tokens accent checks). 05.3 has a code consequence;
+  the rest are doc fixes.
+  **Layman:** Code comments about what can go wrong are corrected so they match the code.
+  Kind: doc-fix.
+  Source: review-code-2026-12-03.
+  Lanes: supervisor, service, update, tools.
+
+- 📋 [LWSM-1608] **Untrusted output text is cleaned in the right order and blank-looking fillers cannot widen a row.**
+  Review rows 08.3 (a quiet flush turns each slow CR progress update
+  into a ring line, evicting earlier errors), 08.4 (CR split before
+  escape removal shows OSC/DCS payload tails), 11.3 (the space-run guard
+  covers Zs only; U+3164, U+FFA0, U+115F, U+2800 still widen).
+  **Layman:** Odd characters in a server's output or a project's name can no longer hide text or stretch a row.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: logbuffer, mainwindow.
+
+- 📋 [LWSM-1609] **The scanner's helper lookups and import walk resist a crafted project.**
+  Review rows 03.1 (scanner.py, a PATH-lookup class; calibrated LOW:
+  needs a relative entry in the user's own PATH; detail private) and
+  03.2 (the import walk follows imports inside Python docstrings, unlike
+  _scan_source).
+  **Layman:** Scanning a project you downloaded is a little safer.
+  Kind: security.
+  Source: review-code-2026-12-03.
+  Lanes: scanner.
+
+- 📋 [LWSM-1610] **Stopping a stranger's process tree refuses system processes, and an empty executable path is not read as the project.**
+  Review rows 06.2 (foreign tree stop refuses only its own lineage, not
+  PID 1 or the user's systemd manager, unlike SESSION's rule) and 06.3
+  (looks_like resolves an empty exe to the app's own cwd).
+  **Layman:** Stop can never reach the system's own core processes.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: foreign.
+
+- 📋 [LWSM-1611] **started.json bounds and records stay consistent with ADR-0002 and a quick Stop.**
+  Review rows 04.2 (a started.json port is accepted in 1-65535 where
+  ADR-0002 bounds PORT to 1024-65535) and 05.2 (the entry is published
+  before _record, so a Stop in the gap leaves a stale entry).
+  **Layman:** The app's record of what it started stays accurate after a very quick Stop.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: stores, supervisor.
+
+- 📋 [LWSM-1612] **The port boxes announce an empty Enter and show the port in local digits.**
+  Review rows 16.2 (Enter on an empty or invalid port announces
+  nothing: returnPressed needs Acceptable input) and 16.4 (first-run
+  port in ASCII digits while the count uses locale digits; the port
+  lookup half is LWSM-1478's).
+  **Layman:** Pressing Enter in an empty port box says why nothing happened.
+  Kind: accessibility.
+  Source: review-code-2026-12-03.
+  Lanes: dialogs.
+
+- 📋 [LWSM-1613] **Theme palette roles, the theme menu, the export folder and the trust prompt's argv are corrected.**
+  Review rows 12.2 (Link, LinkVisited and Accent palette roles never set
+  from tokens, so no contrast floor holds them), 12.3 (an unknown stored
+  theme id ticks no menu entry), 12.4 (the export dialog defaults to the
+  process cwd, possibly a sibling project, against O3), 13.1 (the trust
+  prompt clips each argument at 120 characters where ADR-0003 asks for
+  the exact argv).
+  **Layman:** Links meet the theme's contrast, the Theme menu always shows a tick, and the start confirmation shows the full command.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: theme, mainwindow.
+
+- 📋 [LWSM-1614] **The release and developer scripts close their review findings.**
+  Review rows 09.1 (sign-release.py, an asset-binding class; calibrated
+  LOW), 17.1 (the pre-push hook, a developer-side class; calibrated
+  LOW), 17.2 (an ERR trap in a command substitution prints FAILED and
+  the gate continues), 17.3 (CONTRIBUTING.md says the app does not run
+  yet), 17.4 (install-desktop-entry.sh refuses only newline), 18.2 (no
+  check the bundle carries Qt's TLS backend), 18.3 (a comment says only
+  the build reaches the network), 18.4 (a failed worktree add leaves its
+  mktemp dir in .git). Details private.
+  **Layman:** Behind-the-scenes fixes to how releases are built and checked.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: release, ci.
+
+- 📋 [LWSM-1615] **An interrupted update leaves no large temporary file, and verification stays within its memory cap.**
+  Review rows 09.2 (signed_message copies the 256 MiB download, about
+  twice the cap spec section 13 states) and 09.3 (a killed write leaves
+  a hidden .lwsm-update-* file beside the AppImage; nothing sweeps it).
+  **Layman:** A broken-off update no longer leaves a big hidden file behind.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: update.
+
+- 📋 [LWSM-1616] **The remembered window size and the KWin retry work on the target screen and on Wayland.**
+  Review rows 15.3 (the remembered size is bounded to the screen the
+  window first appears on, so it shrinks for good) and 15.4 (the
+  moved-since-placement guard relies on moveEvent, which Wayland likely
+  never delivers).
+  **Layman:** The window stops shrinking when it opens on a different screen.
+  Kind: review-fix.
+  Source: review-code-2026-12-03.
+  Lanes: mainwindow, placement.
+
+- 📋 [LWSM-1617] **Edit-detecting saves stop reading every .edited-* set-aside.**
+  Review row 02.3, the read-cost half: every edit-detecting save reads
+  all .edited-* files. The eviction half stays dismissed (user kept
+  every copy, close-findings-2026-11-15 row 02.2).
+  **Layman:** Saving stays quick even after many edits.
+  Kind: perf.
+  Source: review-code-2026-12-03.
+  Lanes: registry.
+
+- 📋 [LWSM-1618] **One helper creates the app's private folders.**
+  Refactoring pass, 0.7.0 big review: the 0700 parent-walk is copied in
+  applog.py (prepare_state_dir) and configfile.py; placement.py's comment
+  already points at applog's as the one copy. Merge into one helper.
+  **Layman:** Tidy-up: one piece of code instead of two copies.
+  Kind: refactor.
+  Source: review-code-2026-12-03.
+  Lanes: applog, configfile.
+
+- 📋 [LWSM-1619] **A token-guarded app run as a user service also gets a link file for Open.**
+  Review lane 10's open question, confirmed: service.py writes
+  Environment=LWSM_MANAGED=1 into the unit drop-in and no
+  LWSM_OPEN_URL_FILE. User chose 2026-12-03: 0.8.0; ADR-0006 is narrowed
+  to launcher-started servers for 0.7.0. Follows LWSM-1587.
+  **Layman:** Open also works for password-protected apps that run as a background service.
+  Kind: feature.
+  Source: review-code-2026-12-03.
+  Lanes: service, openlink.
+
+- 📋 [LWSM-1620] **Decide whether hidden projects are polled, and make ADR-0005 and the controller agree.**
+  Review lane 07's open question 2: ADR-0005 says hidden projects are
+  not polled; the controller classifies hidden records and health-checks
+  their ports. Decide which side is right, then fix that one.
+  **Layman:** Settle whether hidden projects are still checked in the background.
+  Kind: investigate.
+  Source: review-code-2026-12-03.
+  Lanes: controller.
+
 ## 0.9.0 — Ready to translate
 
 Every sentence the app shows becomes reachable by a translator, the app can load
@@ -16972,6 +17258,9 @@ on it.
   mainwindow.py:2725, whose exemption comment (theme.py:61-62) cites
   another project's rule (lane-10); __main__.py:126-130, :361, :364
   banner notice and prefixes (lane-11). Window-side slips are LWSM-1531.
+  review-code-2026-12-03 rows 07.6 (controller action_failed messages
+  are fixed English) and 16.3 (the port lookup answer uses ASCII digits
+  and untranslated English) are this item's work; not fixed separately.
   **Layman:** Some messages the app shows are written in parts of the code that a future translation would never see, so they would stay in English.
   Kind: review-fix.
   Source: review-code-2026-11-04.
