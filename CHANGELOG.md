@@ -49,6 +49,12 @@ signaling per
 
 - **If the app installs an update but cannot reopen itself, it now says so and asks you to open it again, instead of just closing.** (LWSM-1603)
 
+- **Open says "Could not open a browser" when the chosen browser's menu entry is malformed, instead of doing nothing.** (LWSM-1602)
+
+### Security
+
+- **The question asked before an untrusted `npm run` project starts now approves exactly the scripts it shows.** Before, a file changed at the wrong moment could make it show one script and approve another. (LWSM-1604)
+
 ## [0.6.1] - 2026-11-18
 
 **Theme:** The updater, tried for real

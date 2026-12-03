@@ -72,8 +72,8 @@ class LauncherUntrusted(SupervisorError):
 def is_npm_run(argv: tuple[str, ...]) -> bool:
     """`npm run <script>` — the one supported shape that names no file.
 
-    Stated once because two callers need it and they must agree: `npm_material`
-    hashes the manifest string this shape executes, and `start()` refuses any
+    Stated once because two callers need it and they must agree: `_npm_parts`
+    reads the manifest string this shape executes, and `start()` refuses any
     other shape that names no launcher (LWSM-1228). A second copy that drifted
     would either hash nothing or refuse a launcher that works.
     """
@@ -108,7 +108,7 @@ def launcher_path(project: Path, argv: tuple[str, ...]) -> Path | None:
         return None
     if "/" in argv[0]:
         return _as_written(project, argv[0])
-    # npm's arguments are subcommands, never files — `npm_material` below is
+    # npm's arguments are subcommands, never files — `_npm_material` below is
     # what covers its content. Named explicitly because a *two*-element
     # `npm run` otherwise matches the interpreter shape below on length alone,
     # and a project holding a file called `run` would then have the trust gate
@@ -325,12 +325,26 @@ def _refuse_replaceable_directory(directory: Path) -> None:
 
 
 def launcher_fingerprint(project: Path, argv: tuple[str, ...]) -> str:
-    """What a confirmation is bound to: the exact argv, plus the launcher's bytes.
+    """What a confirmation is bound to: `launcher_confirmation`'s fingerprint."""
+    return launcher_confirmation(project, argv)[0]
 
-    Both halves are load-bearing. Content alone would let a confirmed
-    `npm run dev` authorise `npm run deploy`, which reads the same file. Argv
-    alone would let `./start.sh` be rewritten after confirmation, which is the
-    re-arm ADR-0003 asks for and ADR-0005's merge already detects as *Changed*.
+
+def launcher_confirmation(
+    project: Path, argv: tuple[str, ...]
+) -> tuple[str, tuple[tuple[str, str], ...]]:
+    """The fingerprint a confirmation is bound to, and what its dialog shows.
+
+    The fingerprint is the exact argv, plus the launcher's bytes. What is shown
+    is `_npm_shown`'s pairs for `npm run <name>`, empty for any other shape or
+    where the `npm` material could not be read. Both come from ONE read of
+    `package.json` and `.npmrc`: from two, a file rewritten between them had
+    the user confirm a script they were never shown (LWSM-1604).
+
+    Both halves of the fingerprint are load-bearing. Content alone would let a
+    confirmed `npm run dev` authorise `npm run deploy`, which reads the same
+    file. Argv alone would let `./start.sh` be rewritten after confirmation,
+    which is the re-arm ADR-0003 asks for and ADR-0005's merge already detects
+    as *Changed*.
     """
     digest = hashlib.sha256()
     for argument in argv:
@@ -354,19 +368,23 @@ def launcher_fingerprint(project: Path, argv: tuple[str, ...]) -> str:
     if content is not None:
         digest.update(b"\0content\0")
         digest.update(content)
-        return digest.hexdigest()
+        return digest.hexdigest(), ()
 
-    material = npm_material(project, argv)
-    if material is not None:
+    parts = _npm_parts(project, argv)
+    if parts is not None:
         digest.update(b"\0npm-script\0")
-        digest.update(material)
-        return digest.hexdigest()
+        digest.update(_npm_material(parts))
+        return digest.hexdigest(), _npm_shown(parts)
 
     digest.update(b"\0nofile\0")
-    return digest.hexdigest()
+    return digest.hexdigest(), ()
 
 
-def npm_material(project: Path, argv: tuple[str, ...]) -> bytes | None:
+_NpmParts = tuple[tuple[tuple[str, str | None], ...], bytes | None]
+"""`_npm_parts`' reading: the three scripts in run order, and the `.npmrc` bytes."""
+
+
+def _npm_material(parts: _NpmParts) -> bytes:
     """Everything an `npm run <name>` argv runs that lives in the project.
 
     That is three `scripts` strings, not one — npm runs `pre<name>` and
@@ -397,13 +415,10 @@ def npm_material(project: Path, argv: tuple[str, ...]) -> bytes | None:
     Strings are encoded with `surrogatepass`: a JSON `"\\ud800"` decodes to a
     lone surrogate, which `surrogateescape` raises on (LWSM-1367).
 
-    Every failure here returns `None`, and `start()` refuses an `npm run` shape
-    that has none, so an unreadable script is never a state the user can
+    A failed read is `_npm_parts`' `None`, and `start()` refuses an `npm run`
+    shape that has none, so an unreadable script is never a state the user can
     confirm (LWSM-1364).
     """
-    parts = _npm_parts(project, argv)
-    if parts is None:
-        return None
     scripts, config = parts
 
     # Length-prefixed, because a JSON string may hold `\0` and the marker text:
@@ -422,19 +437,11 @@ def npm_material(project: Path, argv: tuple[str, ...]) -> bytes | None:
     return material + framed(b"npmrc", config)
 
 
-def npm_shown(project: Path, argv: tuple[str, ...]) -> tuple[tuple[str, str], ...]:
+def _npm_shown(parts: _NpmParts) -> tuple[tuple[str, str], ...]:
     """What the trust dialog shows for `npm run <name>`: each script npm will
-    run, then each line of the project's `.npmrc`, as (label, text) pairs.
-
-    Built by the same function `npm_material` hashes from (`_npm_parts`), in a
-    separate read: a file that changes between the two only re-arms the gate
-    (LWSM-1365). Empty for
-    any other shape, or where the material could not be read — `start()` has
-    already refused that case.
+    run, then each line of the project's `.npmrc`, as (label, text) pairs
+    (LWSM-1365), from the same reading `_npm_material` hashes.
     """
-    parts = _npm_parts(project, argv)
-    if parts is None:
-        return ()
     scripts, config = parts
     shown = [(key, value) for key, value in scripts if value is not None]
     if config is not None:
@@ -443,9 +450,7 @@ def npm_shown(project: Path, argv: tuple[str, ...]) -> tuple[tuple[str, str], ..
     return tuple(shown)
 
 
-def _npm_parts(
-    project: Path, argv: tuple[str, ...]
-) -> tuple[tuple[tuple[str, str | None], ...], bytes | None] | None:
+def _npm_parts(project: Path, argv: tuple[str, ...]) -> _NpmParts | None:
     """The three scripts in run order, each `None` where absent, and the
     `.npmrc` bytes, `None` where there is none. `None` overall when any of it
     cannot be read, or the named script itself is missing.

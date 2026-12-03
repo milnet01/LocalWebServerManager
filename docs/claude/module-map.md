@@ -485,8 +485,9 @@ built under § Review cadence's build-first default:
   which is what makes stop() idempotent.
 - **`src/lwsm/trust.py`** — core, no Qt at all. The trust gate, apart from the
   module that spawns: `validate_launcher` (the refusals no confirmation can
-  lift), `launcher_fingerprint` and the `npm run` material it hashes
-  (`npm_material`, `npm_shown`), `launcher_path` (which file an argv names),
+  lift), `launcher_confirmation` (the fingerprint and, for `npm run`, the
+  dialog's text, from one read; `launcher_fingerprint` is its first half),
+  `launcher_path` (which file an argv names),
   `bounded_regular_bytes` (the one capped read of a launcher, `package.json`
   or `.npmrc`), and the refusals `LauncherRefused` / `LauncherUntrusted`.
   Their root, `SupervisorError`, is defined here so `supervisor.py` can import

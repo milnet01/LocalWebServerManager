@@ -94,6 +94,11 @@ def prepare(project: Path) -> Path | None:
         for path in (directory.parent.parent, directory.parent):
             _private_dir(path)
         discard(project)
+        # `discard` logs its own failure; what it left may hold a stale link.
+        if os.path.lexists(directory):
+            raise OSError(
+                errno.EEXIST, "an earlier link was not removed", str(directory)
+            )
         _private_dir(directory)
     except OSError as exc:
         log.warning("no Open link file for %s: %s", project, exc)

@@ -146,3 +146,21 @@ def test_a_fifo_does_not_block_the_read() -> None:
     path = openlink.prepare(PROJECT)
     os.mkfifo(path)
     assert openlink.read_link(PROJECT, 8611) is None
+
+
+def test_prepare_gives_no_file_when_the_old_directory_could_not_be_removed(
+    monkeypatch, caplog
+) -> None:
+    """LWSM-1602. `discard` logs and swallows its own failure, so `prepare`
+    went on to accept the half-removed directory and hand it out, stale link
+    and all. A directory that is still there after `discard` means no file.
+    """
+    write_link("http://localhost:8611/?token=old")
+
+    def refuse(path, *args, **kwargs):
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(openlink.shutil, "rmtree", refuse)
+
+    assert openlink.prepare(PROJECT) is None
+    assert "could not remove" in caplog.text

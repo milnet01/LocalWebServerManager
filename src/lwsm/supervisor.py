@@ -57,10 +57,8 @@ from lwsm.trust import (
     SupervisorError,
     bounded_regular_bytes,
     is_npm_run,
-    launcher_fingerprint,
+    launcher_confirmation,
     launcher_path,
-    npm_material,
-    npm_shown,
     validate_launcher,
 )
 
@@ -724,14 +722,6 @@ class Supervisor:
                 # npm reads it too, and it changes what runs (LWSM-1363).
                 if os.path.lexists(resolved_project / ".npmrc"):
                     validate_launcher(resolved_project, resolved_project / ".npmrc")
-                # Unreadable is refused, never offered: as a fingerprint it was
-                # a constant, so one confirmation covered whatever the manifest
-                # said afterwards (LWSM-1364).
-                if npm_material(resolved_project, argv) is None:
-                    raise LauncherRefused(
-                        f"package.json has no readable `{argv[2]}` script, or "
-                        "a script or .npmrc around it could not be read"
-                    )
             else:
                 # Neither a file we can check nor the one shape whose content
                 # lives in `package.json`. `bash -x start.sh` and
@@ -747,11 +737,20 @@ class Supervisor:
                     "cannot check: it names no file inside the project and "
                     "is not `npm run <script>`"
                 )
-            fingerprint = launcher_fingerprint(resolved_project, argv)
-            if not self.trust.is_confirmed(resolved_project, fingerprint):
-                raise LauncherUntrusted(
-                    launcher, argv, fingerprint, npm_shown(resolved_project, argv)
+            # One read for both, so what the dialog shows is exactly what the
+            # confirmation binds to (LWSM-1604).
+            fingerprint, npm_shown = launcher_confirmation(resolved_project, argv)
+            # Unreadable `npm` material is refused, never offered: as a
+            # fingerprint it was a constant, so one confirmation covered
+            # whatever the manifest said afterwards (LWSM-1364). Every reading
+            # shows at least the named script, so empty means none.
+            if launcher is None and not npm_shown:
+                raise LauncherRefused(
+                    f"package.json has no readable `{argv[2]}` script, or "
+                    "a script or .npmrc around it could not be read"
                 )
+            if not self.trust.is_confirmed(resolved_project, fingerprint):
+                raise LauncherUntrusted(launcher, argv, fingerprint, npm_shown)
 
             log_path = self.log_path_for(resolved_project, name)
             fd = self._open_log(log_path)

@@ -87,7 +87,8 @@ the manager's Open, which goes to `http://localhost:<port>/`, is
 refused. The app hands the manager a fresh link through a file,
 never through stdout, which the manager keeps as a log.
 
-1. With `LWSM_MANAGED=1` the manager also sets
+1. With `LWSM_MANAGED=1`, for a server it starts through its
+   launcher (not a systemd user service), the manager also sets
    `LWSM_OPEN_URL_FILE` to an absolute path inside a per-project
    directory it creates, mode 0700, under `$XDG_RUNTIME_DIR/lwsm/`.
    The path is derived from the project, so a relaunched manager
@@ -106,7 +107,11 @@ An app should write only when `LWSM_MANAGED` is `1`, the path is
 absolute, and the directory exists, belongs to the user and has
 mode 0700. The secret's protection is those modes, never the
 variable, and `LWSM_MANAGED` still grants nothing. The manager
-never logs the file's contents.
+never logs the file's contents. Open passes the URL on the
+browser's command line, which another local user can read through
+`/proc` while the browser starts; accepted, because a browser
+takes a URL no other way that works for every install, and the
+link is spent on first use.
 
 ## Consequences
 
