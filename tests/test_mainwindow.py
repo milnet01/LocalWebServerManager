@@ -12286,20 +12286,52 @@ def test_an_installed_update_relaunches_and_closes(
     assert not window.isVisible()
 
 
-def test_a_relaunch_that_cannot_start_still_closes(
+def test_a_relaunch_that_cannot_start_says_so_and_still_closes(
     qtbot, built, release_key, monkeypatch
 ) -> None:
+    """The new file is installed, so closing is still right, but the app must
+    not simply vanish: the user is told to open it again (LWSM-1603, review
+    row 13.2). Told while the window is still there to read it over."""
+    from PySide6.QtWidgets import QMessageBox
+
     def refuse(_target) -> None:
         raise OSError(2, "No such file or directory: '/bin/sh'")
 
     monkeypatch.setattr(update, "relaunch", refuse)
+    told: list[tuple[str, bool]] = []
+
+    def capture(box: QMessageBox) -> int:
+        told.append((box.text(), window.isVisible()))
+        return QMessageBox.StandardButton.Ok
+
+    monkeypatch.setattr(QMessageBox, "exec", capture)
     window = _update_window(qtbot, built, check_on_start=False)
     window.show()
     qtbot.waitExposed(window)
     _offer(window, (0, 6, 0))
     window._on_update_installed(Path("/apps/x.AppImage"))
 
+    assert len(told) == 1, "a relaunch that could not start was not reported"
+    text, shown = told[0]
+    assert "open" in text.lower() and "again" in text.lower(), text
+    assert shown, "the message was raised with the window already gone"
     assert not window.isVisible()
+
+
+def test_a_relaunch_that_starts_says_nothing(
+    qtbot, built, release_key, monkeypatch
+) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    monkeypatch.setattr(update, "relaunch", lambda _target: None)
+    told: list[str] = []
+    monkeypatch.setattr(QMessageBox, "exec", lambda box: told.append(box.text()) or 0)
+    window = _update_window(qtbot, built, check_on_start=False)
+    window.show()
+    qtbot.waitExposed(window)
+    window._on_update_installed(Path("/apps/x.AppImage"))
+
+    assert told == []
 
 
 def test_an_installed_update_quits_even_with_a_tray(qtbot, built, monkeypatch) -> None:

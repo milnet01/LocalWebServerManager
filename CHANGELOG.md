@@ -42,6 +42,8 @@ signaling per
 
 - **Servers and browsers the app starts no longer inherit the used-up launch token it was opened with.** (LWSM-1577)
 
+- **If the app installs an update but cannot reopen itself, it now says so and asks you to open it again, instead of just closing.** (LWSM-1603)
+
 ## [0.6.1] - 2026-11-18
 
 **Theme:** The updater, tried for real
