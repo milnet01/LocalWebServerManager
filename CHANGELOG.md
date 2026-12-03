@@ -42,6 +42,8 @@ signaling per
 
 - **Servers and browsers the app starts no longer inherit the used-up launch token it was opened with.** (LWSM-1577)
 
+- **A change you make to a project while a profile is being imported is no longer undone when the import finishes.** (LWSM-1597)
+
 ## [0.6.1] - 2026-11-18
 
 **Theme:** The updater, tried for real
