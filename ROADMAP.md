@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1625 -->
+<!-- ants-roadmap-id-high-water: LWSM=1626 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17330,6 +17330,12 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
 - 📋 [LWSM-1625] **design.md § Components still gives the main window a detail pane it never grew.**
   The MainWindow bullet says the list sits beside 'a detail pane for the selected project'. LWSM-1029's spec § 3 records that the app has no detail pane (custom actions went into the row's menu instead). Correct the bullet to what the window is.
   **Layman:** A design document describes a side panel the app does not have.
+  Kind: doc-fix.
+  Source: found-during-LWSM-1029-build-2026-12-04.
+
+- 📋 [LWSM-1626] **README's "What is not there yet" still says projects cannot start at login.**
+  LWSM-1027 built starting projects at login. Correct the README's list once the user's live log-in check of LWSM-1027 passes, so the README never claims an untried feature.
+  **Layman:** The README says a feature is missing that LWSM-1027 has since added.
   Kind: doc-fix.
   Source: found-during-LWSM-1029-build-2026-12-04.
 
