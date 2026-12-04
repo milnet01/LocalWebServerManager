@@ -816,9 +816,11 @@ def announcements(monkeypatch):
 
     raised: list[object] = []
 
-    class CountingAccessible:
-        Event = QAccessible.Event
-
+    # A subclass, so what the window also reaches through this name — its
+    # factory's `installFactory` and `Role` — is the real thing. A bare class
+    # failed whichever test built the first window, or ran the first factory
+    # call, under this fixture.
+    class CountingAccessible(QAccessible):
         @staticmethod
         def updateAccessibility(event) -> None:
             if event.type() == QAccessible.Event.NameChanged:

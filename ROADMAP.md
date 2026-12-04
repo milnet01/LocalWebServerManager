@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1623 -->
+<!-- ants-roadmap-id-high-water: LWSM=1625 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17317,6 +17317,18 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   **Layman:** In a project's right-click menu, pressing A cannot pick one entry, because two entries use that letter.
   Kind: accessibility.
   Source: in-session-2026-12-03.
+
+- ✅ [LWSM-1624] **The accessibility-announcement test fixture failed whichever test built the first window under it.**
+  tests/test_mainwindow.py's `announcements` fixture replaced mainwindow's `QAccessible` with a bare class carrying only `Event`. The window also reaches `installFactory` and `Role` through that name (LWSM-1348), so the test that built the first window, or made the first factory call, under the fixture raised AttributeError. Seen 2026-12-04 on unchanged HEAD 166bda3: `test_the_figure_is_neither_a_child_nor_announced` failed in the full suite and alone. Fixed by making the fake a subclass of `QAccessible`.
+  **Layman:** A test helper stood in for part of Qt too crudely, so a few accessibility tests failed depending on run order.
+  Kind: fix.
+  Source: found-during-LWSM-1029-build-2026-12-04.
+
+- 📋 [LWSM-1625] **design.md § Components still gives the main window a detail pane it never grew.**
+  The MainWindow bullet says the list sits beside 'a detail pane for the selected project'. LWSM-1029's spec § 3 records that the app has no detail pane (custom actions went into the row's menu instead). Correct the bullet to what the window is.
+  **Layman:** A design document describes a side panel the app does not have.
+  Kind: doc-fix.
+  Source: found-during-LWSM-1029-build-2026-12-04.
 
 ## 0.9.0 — Ready to translate
 
