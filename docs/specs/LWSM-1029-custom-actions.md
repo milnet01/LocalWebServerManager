@@ -91,7 +91,7 @@ Each element of a record's `actions` list is one JSON object:
 A project holds at most **10** actions (`MAX_ACTIONS`). `schema_version` stays
 `1` and storage stays opaque, per `LWSM-1007-registry-persistence.md` § 4.2:
 `registry.py` is unchanged, and validation is the new module's job (§ 4.2).
-A key not in the table is ignored and kept. An element beyond the tenth is
+A key not in the table is ignored, and kept while its action is not edited. An element beyond the tenth is
 invalid with a reason, and kept.
 
 ### 4.2 Reading it — `src/lwsm/actions.py`
@@ -104,11 +104,11 @@ MAX_ACTIONS = 10
 ACTION_TIMEOUT_SECONDS = 60.0
 
 @dataclass(frozen=True)
-class OpenFile:   label: str; path: str; needs_server: bool
+class OpenFile:   label: str; path: str; needs_server: bool; stored: str = ""
 @dataclass(frozen=True)
-class OpenUrl:    label: str; url: str; with_port: bool; needs_server: bool
+class OpenUrl:    label: str; url: str; with_port: bool; needs_server: bool; stored: str = ""
 @dataclass(frozen=True)
-class RunCommand: label: str; argv: tuple[str, ...]; needs_server: bool
+class RunCommand: label: str; argv: tuple[str, ...]; needs_server: bool; stored: str = ""
 @dataclass(frozen=True)
 class Broken:     stored: str; reason: str
 
@@ -128,10 +128,15 @@ def resolve_file(project: Path, action: OpenFile) -> Path:
 
 def build_url(action: OpenUrl, port: int | None) -> QUrl:
     """§ 4.3; raises `ActionRefused`."""
+
+def command_fingerprint(project: Path, argv: tuple[str, ...]) -> str:
+    """§ 4.7."""
 ```
 
-A parsed action keeps the unknown keys of its stored object and `store`
-writes them back, so an unedited save changes nothing (INV-2).
+`parse` sets `stored` to the element's text as read, and `store` writes a
+non-empty `stored` unchanged, so an unedited save changes nothing (INV-2).
+An action the window built or edited has `stored` empty and is written from
+its fields alone.
 
 `parse` checks only the stored shape (§ 4.1's table and § 4.3's URL rules).
 What can change between a save and a click (a file appearing, a port moving)
@@ -143,7 +148,9 @@ The URL is parsed with `QUrl(url, QUrl.ParsingMode.StrictMode)` and must be
 valid, with scheme `http` or `https`, a non-empty host, and no user name or
 password. With `with_port`, it must carry no port of its own, and
 `build_url` calls `QUrl.setPort` with the row's `RowView.open_port`, the
-port Open uses. No string is ever substituted into the text. With no port to
+port Open uses. On a row whose holder is not `managed`, the entry first asks
+Open's disclosure question and opens nothing if the row changed meanwhile, as
+`MainWindow._open_project` does (LWSM-1445). No string is ever substituted into the text. With no port to
 use, the entry is disabled (§ 4.5) and `build_url` refuses.
 
 ### 4.4 `open_file`
@@ -163,20 +170,17 @@ action, in stored order, then *Custom actions…*. Each entry:
 
 - has the label as its text, with every `&` doubled so a label never
   creates a mnemonic (LWSM-1623's class);
-- has a status tip saying what it does, which the main window's status bar
-  shows when the entry is highlighted by mouse or keyboard:
-  *Opens prompts.md*, *Opens http://localhost:8080/admin*,
-  *Runs: python3 refresh.py* (`shlex.join`);
-- is disabled when `needs_server` holds and the row's status is not in
+- is disabled when `actions.needs_server(action)` holds and the row's status is not in
   `RUNNING_STATES`, when `with_port` holds and `open_port` is `None`, or,
   for a command, while that project has one running.
 
-Entries are rebuilt by `ProjectRow.update_from` only when the parsed actions
-change, so an open menu is not rebuilt under the user each poll.
+`RowView` gains `actions`, the record's stored strings, and `action_running`.
+`ProjectRow.update_from` rebuilds the entries only when `actions` changes, so
+an open menu is not rebuilt under the user each poll.
 
 ### 4.6 Running a command — `supervisor.py`, `controller.py`
 
-`Supervisor.run_action(project, name, argv, port, browser) -> ActionRun`
+`Supervisor.run_action(project, name, label, argv, port, browser) -> ActionRun`
 spawns `argv` with `_spawn`'s settings: `cwd` the project,
 `build_child_env(port, browser=browser)` (so `PORT` and `LWSM_MANAGED` are
 set as for a launcher), stdin from `/dev/null`, `start_new_session=True`,
@@ -194,9 +198,12 @@ A waiter thread waits up to `ACTION_TIMEOUT_SECONDS`; past it, the group gets
 `KILL_TIMEOUT_SECONDS`: a command is a task asked for now, not a service
 (`design.md` § Custom project actions; contrast ADR-0003).
 
-`ProjectController.run_action(path, index)` refuses while `path` is in its
-new `_action_running: set[Path]`, checks the command's trust (§ 4.7), then
-starts the run and adds the path. Completion reaches the GUI thread as a
+`ProjectController.run_action(path, index)`, where `index` is the action's
+position in `actions.parse(record.actions)` with `Broken` entries counted,
+refuses while `path` is in its new `_action_running: set[Path]`. It then
+checks the command's trust (§ 4.7): an unconfirmed one emits a new
+`command_confirmation_required(path, index, fingerprint)` signal and starts
+nothing. Otherwise it starts the run and adds the path. Completion reaches the GUI thread as a
 queued signal carrying `(path, label, outcome)`; the slot removes the path,
 emits `projects_changed`, and the window shows a status message:
 *Refresh stats now finished*, or *Refresh stats now failed (exit 3)* /
@@ -205,9 +212,12 @@ A running command never changes the row's state word.
 
 ### 4.7 Confirming a command — `stores.TrustStore`
 
-The fingerprint is `trust.launcher_confirmation(project, argv)[0]`: the exact
-argv plus the bytes of a file in the project it names, as for a launcher, so
-a script edited after confirmation asks again. `trust.json` gains one key:
+The fingerprint is `actions.command_fingerprint(project, argv)`: a SHA-256
+over the exact argv plus the bytes, read by `trust.bounded_regular_bytes`, of
+every argument that names a regular file inside the project. So a script
+edited after confirmation asks again. `trust.launcher_confirmation` is not
+reused: it hashes a named script only for `./script` and `<interpreter> <file>`, so
+`python3 refresh.py --all` would be bound to its argv alone. `trust.json` gains one key:
 
 ```json
 {"schema_version": 1, "confirmed": {...},
@@ -221,14 +231,16 @@ store's lock, with `_load`'s refusals: a bad entry is dropped with a reason
 and trusts nothing. *Forget trust* on the row (`forget_trust_action`) clears
 both keys for that project.
 
-Saving the window confirms every command in it. A click on an unconfirmed
+Saving the window confirms each command added or changed in it. A click on an unconfirmed
 command shows a modal question naming the project and the `shlex.join` of the
-argv, with **Run** and **Cancel**, Cancel the default. **Run** confirms and runs.
+argv, with **Run** and **Cancel**, Cancel the default. **Run** confirms and calls `run_action` again.
 
 ### 4.8 The window — `src/lwsm/actionsdialog.py`
 
 `ActionsDialog(QDialog)`, modal, opened from *Custom actions…*. A list of the
-project's actions (a `Broken` one shows as *Not usable: <reason>*), with
+project's actions, each with what it does (*Opens prompts.md*,
+*Runs: python3 refresh.py*, by `shlex.join`), and a `Broken` one as
+*Not usable: <reason>*, with
 **Add…**, **Edit…**, **Remove**, **Move up**, **Move down**, and **Save** /
 **Cancel**. **Add…** and **Edit…** open a form: *Label*; *What it does*
 (*Open a file* / *Open a web page* / *Run a command*); then, by kind, *File*
@@ -238,7 +250,7 @@ with `shlex.join`); and *Only when the project is running*. The form refuses
 **OK** with the reason `actions.parse` gives, shown under the field.
 
 **Save** writes through `MainWindow._write_records` with
-`replace(record, actions=actions.store(...))`, then confirms the commands.
+`replace(record, actions=actions.store(...))`, then confirms the commands added or changed in it.
 **Cancel** writes nothing. Every control is reachable by keyboard and follows
 `design-accessibility.md`'s check table.
 
@@ -260,8 +272,9 @@ with `shlex.join`); and *Only when the project is running*. The form refuses
   dropped by a save that did not touch it.
 
 - **INV-3** — No string is substituted into a URL: with `with_port`, the port
-  comes only from `QUrl.setPort`, and a stored URL already carrying a port,
-  user info, or a scheme other than `http`/`https` is refused.
+  comes only from `QUrl.setPort`, and a stored URL carrying user info or a
+  scheme other than `http`/`https` is refused, as is one carrying a port
+  when `with_port` is set.
   *Test:* `tests/test_actions.py`.
   *Breaks when:* `"http://localhost:0@evil.example/"` or
   `"http://localhost:8080/"` with `with_port` parses as valid, or
@@ -309,7 +322,8 @@ with `shlex.join`); and *Only when the project is running*. The form refuses
   never starts without the user's **Run**; Cancel, Escape and closing the
   question all start nothing and confirm nothing.
   *Test:* `tests/test_mainwindow.py` with `trust.json` edited to drop the
-  fingerprint, and with the script's bytes changed after confirming.
+  fingerprint, and with the script's bytes changed after confirming a
+  three-argument command that names it.
   *Breaks when:* the child starts, or the fingerprint is saved, without **Run**.
 
 - **INV-10** — `trust.json`'s `commands` key is read with `_load`'s
@@ -383,8 +397,8 @@ PID, never by pattern (`CLAUDE.md` § Hard rule).
   first click; the user chose to ask (§ 3).
 - **Reusing `check_launcher` for commands** — it refuses any argv that names
   no project file and is not `npm run`, which rules out commands like
-  `python3 refresh.py` that the user writes themselves. Its fingerprint is
-  reused instead.
+  `python3 refresh.py --all` that the user writes themselves. Its fingerprint
+  is not reused either (§ 4.7).
 - **Validating in `registry.py` and dropping bad actions on load** — that
   erases what the user wrote on the next save, which the field's opaque
   storage exists to prevent.
@@ -409,12 +423,13 @@ PID, never by pattern (`CLAUDE.md` § Hard rule).
 | INV-11 | `tests/test_registry.py` import tests; `tests/test_scanner.py` |
 | INV-13 | `tests/test_actionsdialog.py` |
 | `actions.py` imports no `QtWidgets` | `tests/test_layering.py` |
-| The status tip is readable under the magnifier | **nothing** — a live check by the user |
 
 ## 11. Cross-doc impact
 
 - `docs/design.md` § Custom project actions: menu not detail pane, no tray,
-  `with_port` not `{port}`, fixed limit, the confirmation.
+  `with_port` not `{port}`, fixed limit, the confirmation, and what an action
+  runs shown in the window's list (§ 4.8) rather than in a tooltip and
+  accessible description.
 - `docs/specs/LWSM-1007-registry-persistence.md` § 4.2 and its § Out of scope:
   point at this spec for the schema.
 - `docs/claude/module-map.md`: `actions.py`, `actionsdialog.py`.
