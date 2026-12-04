@@ -3819,3 +3819,13 @@ def test_a_symlinked_env_file_is_refused(tmp_path: Path) -> None:
 
     assert by_name(result)["web"].port is None
     assert any(".env cannot be read" in reason for reason in result.skipped)
+
+
+def test_a_scan_never_brings_actions() -> None:
+    """INV-11 of LWSM-1029: custom actions are the user's, never a scan's.
+
+    `registry.NEVER_IMPORTED_FIELDS` holds the import half; this holds the
+    scan half, which nothing tested."""
+    assert "actions" not in {
+        field.name for field in dataclasses.fields(DetectedProject)
+    }

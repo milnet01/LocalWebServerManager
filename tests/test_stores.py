@@ -111,3 +111,107 @@ def test_a_port_outside_the_range_drops_the_entry(tmp_path: Path) -> None:
     )
 
     assert [e.name for e in StartedStore(path).entries()] == ["c"]
+
+
+# --- LWSM-1029 INV-10: confirmed commands, under _load's discipline -----------
+
+OTHER = "b" * 64
+
+
+def _trust_file(tmp_path: Path, commands: object, confirmed: object = None) -> Path:
+    path = tmp_path / "trust.json"
+    document: dict[str, object] = {
+        "schema_version": 1,
+        "confirmed": {"/srv/a": FINGERPRINT} if confirmed is None else confirmed,
+    }
+    if commands is not None:
+        document["commands"] = commands
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return path
+
+
+def test_a_confirmed_command_is_read_back(tmp_path: Path) -> None:
+    """INV-10 of LWSM-1029: written by one store, read by the next."""
+    path = tmp_path / "trust.json"
+    TrustStore(path).confirm_command(Path("/srv/a"), FINGERPRINT)
+
+    reread = TrustStore(path)
+
+    assert reread.is_command_confirmed(Path("/srv/a"), FINGERPRINT)
+    assert not reread.is_command_confirmed(Path("/srv/a"), OTHER)
+    assert not reread.is_command_confirmed(Path("/srv/b"), FINGERPRINT)
+
+
+def test_malformed_command_entries_confirm_nothing(tmp_path: Path) -> None:
+    """INV-10 of LWSM-1029: non-hex, short and non-string fingerprints, a
+    relative path and a non-list value are each dropped with a reason."""
+    path = _trust_file(
+        tmp_path,
+        {
+            "/srv/a": ["z" * 64, "a" * 63, 7, OTHER],
+            "relative": [FINGERPRINT],
+            "/srv/c": FINGERPRINT,
+        },
+    )
+
+    store = TrustStore(path)
+
+    assert store.is_command_confirmed(Path("/srv/a"), OTHER)
+    for bad in ("z" * 64, "a" * 63):
+        assert not store.is_command_confirmed(Path("/srv/a"), bad)
+    assert not store.is_command_confirmed(Path("/srv/c"), FINGERPRINT)
+    assert len(store.reasons) >= 4, store.reasons
+
+
+def test_a_commands_value_that_is_not_an_object_keeps_the_launchers(
+    tmp_path: Path,
+) -> None:
+    """INV-10: a bad `commands` key costs commands, never launchers."""
+    store = TrustStore(_trust_file(tmp_path, ["not", "an", "object"]))
+
+    assert store.is_confirmed(Path("/srv/a"), FINGERPRINT)
+    assert store.reasons
+
+
+def test_writing_commands_keeps_every_launcher_confirmation(tmp_path: Path) -> None:
+    """INV-10 of LWSM-1029: a save by this build keeps `confirmed` unchanged."""
+    confirmed = {"/srv/a": FINGERPRINT, "/srv/b": OTHER}
+    path = _trust_file(tmp_path, None, confirmed)
+
+    TrustStore(path).confirm_command(Path("/srv/c"), FINGERPRINT)
+
+    assert json.loads(path.read_text(encoding="utf-8"))["confirmed"] == confirmed
+
+
+def test_a_file_with_no_commands_key_still_loads(tmp_path: Path) -> None:
+    """An older build's file: launchers kept, no reason given."""
+    store = TrustStore(_trust_file(tmp_path, None))
+
+    assert store.is_confirmed(Path("/srv/a"), FINGERPRINT)
+    assert store.reasons == []
+
+
+def test_at_most_64_commands_per_project_oldest_dropped(tmp_path: Path) -> None:
+    """§ 4.7: the oldest fingerprint goes first."""
+    store = TrustStore(tmp_path / "trust.json")
+    prints = [f"{n:064x}" for n in range(65)]
+    for fingerprint in prints:
+        store.confirm_command(Path("/srv/a"), fingerprint)
+
+    reread = TrustStore(tmp_path / "trust.json")
+
+    assert not reread.is_command_confirmed(Path("/srv/a"), prints[0])
+    assert all(reread.is_command_confirmed(Path("/srv/a"), p) for p in prints[1:])
+
+
+def test_forgetting_trust_clears_commands_too(tmp_path: Path) -> None:
+    """§ 4.7: *Forget trust* clears both keys for the project."""
+    store = TrustStore(_trust_file(tmp_path, {"/srv/a": [OTHER]}))
+
+    store.revoke(Path("/srv/a"))
+
+    assert not store.is_confirmed(Path("/srv/a"), FINGERPRINT)
+    assert not store.is_command_confirmed(Path("/srv/a"), OTHER)
+    assert not TrustStore(tmp_path / "trust.json").is_command_confirmed(
+        Path("/srv/a"), OTHER
+    )

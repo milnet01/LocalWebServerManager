@@ -1,0 +1,431 @@
+"""The *Custom actions…* window: a project's own menu entries (LWSM-1029 § 4.8).
+
+UI module. It edits a list of `actions.Action` and `actions.Broken` entries
+and hands it back; `MainWindow.edit_custom_actions` saves it and confirms the
+commands added or changed here. Every rule about what an entry may be is
+`actions.parse`'s, which the form asks before it accepts.
+"""
+
+from __future__ import annotations
+
+import json
+import shlex
+from collections.abc import Sequence
+from dataclasses import replace
+from pathlib import Path
+
+from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QPushButton,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from lwsm import actions
+from lwsm.actions import MAX_ACTIONS, Action, Broken, OpenFile, OpenUrl
+from lwsm.configfile import display_text
+
+
+def _named[W: QWidget](widget: W, text: str) -> W:
+    """The accessible name is the visible text without its mnemonic."""
+    widget.setAccessibleName(text.replace("&", ""))
+    return widget
+
+
+class ActionsDialog(QDialog):
+    """A project's custom actions: listed, added, edited, reordered, removed."""
+
+    def __init__(
+        self,
+        project: Path,
+        name: str,
+        current: Sequence[Action | Broken],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._project = project
+        self._actions: list[Action | Broken] = list(current)
+        self.setModal(True)
+        self.setWindowTitle(
+            QCoreApplication.translate(
+                "ActionsDialog", "Custom actions for %1"
+            ).replace("%1", display_text(name))
+        )
+
+        self._list = QListWidget(self)
+        _named(
+            self._list, QCoreApplication.translate("ActionsDialog", "Custom actions")
+        )
+        self._list.currentRowChanged.connect(lambda _row: self._sync_buttons())
+        self._list.itemActivated.connect(lambda _item: self.edit_selected())
+
+        self.add_button = _named(
+            QPushButton(QCoreApplication.translate("ActionsDialog", "&Add…"), self),
+            QCoreApplication.translate("ActionsDialog", "&Add…"),
+        )
+        self.edit_button = _named(
+            QPushButton(QCoreApplication.translate("ActionsDialog", "&Edit…"), self),
+            QCoreApplication.translate("ActionsDialog", "&Edit…"),
+        )
+        self.remove_button = _named(
+            QPushButton(QCoreApplication.translate("ActionsDialog", "&Remove"), self),
+            QCoreApplication.translate("ActionsDialog", "&Remove"),
+        )
+        self.up_button = _named(
+            QPushButton(QCoreApplication.translate("ActionsDialog", "Move &up"), self),
+            QCoreApplication.translate("ActionsDialog", "Move &up"),
+        )
+        self.down_button = _named(
+            QPushButton(
+                QCoreApplication.translate("ActionsDialog", "Move &down"), self
+            ),
+            QCoreApplication.translate("ActionsDialog", "Move &down"),
+        )
+        self.add_button.clicked.connect(self.add)
+        self.edit_button.clicked.connect(self.edit_selected)
+        self.remove_button.clicked.connect(self.remove_selected)
+        self.up_button.clicked.connect(lambda: self.move_selected(-1))
+        self.down_button.clicked.connect(lambda: self.move_selected(1))
+
+        buttons = QVBoxLayout()
+        for button in (
+            self.add_button,
+            self.edit_button,
+            self.remove_button,
+            self.up_button,
+            self.down_button,
+        ):
+            buttons.addWidget(button)
+        buttons.addStretch(1)
+        across = QHBoxLayout()
+        across.addWidget(self._list, 1)
+        across.addLayout(buttons)
+
+        self._box = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save
+            | QDialogButtonBox.StandardButton.Cancel,
+            self,
+        )
+        for button in self._box.buttons():
+            button.setAccessibleName(button.text().replace("&", ""))
+        self._box.accepted.connect(self.accept)
+        self._box.rejected.connect(self.reject)
+
+        layout = QVBoxLayout(self)
+        layout.addLayout(across)
+        layout.addWidget(self._box)
+        self._refresh(0 if self._actions else None)
+
+    def edited_entries(self) -> tuple[Action | Broken, ...]:
+        """The list as it stands, in order: what Save writes."""
+        return tuple(self._actions)
+
+    # -- the list ------------------------------------------------------------
+
+    def _refresh(self, select: int | None) -> None:
+        self._list.clear()
+        for entry in self._actions:
+            self._list.addItem(display_text(_described(entry)))
+        if select is not None and self._actions:
+            self._list.setCurrentRow(max(0, min(select, len(self._actions) - 1)))
+        self._sync_buttons()
+
+    def _selected(self) -> int | None:
+        row = self._list.currentRow()
+        return row if 0 <= row < len(self._actions) else None
+
+    def _sync_buttons(self) -> None:
+        index = self._selected()
+        chosen = index is not None
+        self.add_button.setEnabled(len(self._actions) < MAX_ACTIONS)
+        self.edit_button.setEnabled(
+            chosen and not isinstance(self._actions[index], Broken)  # type: ignore[index]
+        )
+        self.remove_button.setEnabled(chosen)
+        self.up_button.setEnabled(chosen and index > 0)  # type: ignore[operator]
+        self.down_button.setEnabled(
+            chosen and index < len(self._actions) - 1  # type: ignore[operator]
+        )
+
+    def add(self) -> None:
+        action = self.open_form(None)
+        if action is not None:
+            self._actions.append(action)
+            self._refresh(len(self._actions) - 1)
+
+    def edit_selected(self) -> None:
+        index = self._selected()
+        current = None if index is None else self._actions[index]
+        if index is None or current is None or isinstance(current, Broken):
+            return
+        action = self.open_form(current)
+        if action is not None:
+            self._actions[index] = action
+            self._refresh(index)
+
+    def remove_selected(self) -> None:
+        index = self._selected()
+        if index is not None:
+            del self._actions[index]
+            self._refresh(index)
+
+    def move_selected(self, delta: int) -> None:
+        index = self._selected()
+        if index is None or not 0 <= index + delta < len(self._actions):
+            return
+        moved = self._actions
+        moved[index], moved[index + delta] = moved[index + delta], moved[index]
+        self._refresh(index + delta)
+
+    def open_form(self, current: Action | None) -> Action | None:
+        """The *Add…* / *Edit…* form, modal; the new action, or None."""
+        form = ActionForm(self._project, current, self)
+        try:
+            accepted = form.exec() == QDialog.DialogCode.Accepted
+            return form.result_action() if accepted else None
+        finally:
+            form.deleteLater()
+
+
+def _described(entry: Action | Broken) -> str:
+    """One line saying what an entry does: the menu has no hover text, so the
+    window is where a user reads what an entry will run (spec § 4.8)."""
+    if isinstance(entry, Broken):
+        return QCoreApplication.translate("ActionsDialog", "Not usable: %1").replace(
+            "%1", entry.reason
+        )
+    if isinstance(entry, OpenFile):
+        what = QCoreApplication.translate("ActionsDialog", "Opens %1")
+        shown = entry.path
+    elif isinstance(entry, OpenUrl):
+        if entry.with_port:
+            what = QCoreApplication.translate(
+                "ActionsDialog", "Opens %1 on the project's port"
+            )
+        else:
+            what = QCoreApplication.translate("ActionsDialog", "Opens %1")
+        shown = entry.url
+    else:
+        what = QCoreApplication.translate("ActionsDialog", "Runs: %1")
+        shown = shlex.join(entry.argv)
+    return f"{entry.label} — {what.replace('%1', shown)}"
+
+
+class ActionForm(QDialog):
+    """One action's fields. **OK** is refused with `actions.parse`'s reason."""
+
+    def __init__(
+        self, project: Path, current: Action | None, parent: QWidget | None = None
+    ) -> None:
+        super().__init__(parent)
+        self._project = project
+        self._result: Action | None = None
+        self.setModal(True)
+        self.setWindowTitle(
+            QCoreApplication.translate("ActionsDialog", "Edit action")
+            if current
+            else QCoreApplication.translate("ActionsDialog", "Add action")
+        )
+
+        self.label_edit = _named(
+            QLineEdit(self), QCoreApplication.translate("ActionsDialog", "&Label")
+        )
+        self.kind_box = _named(
+            QComboBox(self),
+            QCoreApplication.translate("ActionsDialog", "&What it does"),
+        )
+
+        self.file_edit = _named(
+            QLineEdit(self), QCoreApplication.translate("ActionsDialog", "&File")
+        )
+        self.browse_button = _named(
+            QPushButton(QCoreApplication.translate("ActionsDialog", "&Browse…"), self),
+            QCoreApplication.translate("ActionsDialog", "&Browse…"),
+        )
+        self.browse_button.clicked.connect(self._browse)
+        file_page = QWidget(self)
+        file_row = QHBoxLayout(file_page)
+        file_row.setContentsMargins(0, 0, 0, 0)
+        file_row.addWidget(self.file_edit, 1)
+        file_row.addWidget(self.browse_button)
+
+        self.url_edit = _named(
+            QLineEdit(self), QCoreApplication.translate("ActionsDialog", "Web &address")
+        )
+        self.with_port_box = _named(
+            QCheckBox(
+                QCoreApplication.translate("ActionsDialog", "Use the project's &port"),
+                self,
+            ),
+            QCoreApplication.translate("ActionsDialog", "Use the project's &port"),
+        )
+        url_page = QWidget(self)
+        url_rows = QVBoxLayout(url_page)
+        url_rows.setContentsMargins(0, 0, 0, 0)
+        url_rows.addWidget(self.url_edit)
+        url_rows.addWidget(self.with_port_box)
+
+        self.command_edit = _named(
+            QLineEdit(self), QCoreApplication.translate("ActionsDialog", "&Command")
+        )
+
+        # One tuple orders the choice and its page, each choice carrying its
+        # `kind` as data, so the form cannot map a choice to another's fields.
+        self._pages = QStackedWidget(self)
+        for kind, text, page in (
+            (
+                "open_file",
+                QCoreApplication.translate("ActionsDialog", "Open a file"),
+                file_page,
+            ),
+            (
+                "open_url",
+                QCoreApplication.translate("ActionsDialog", "Open a web page"),
+                url_page,
+            ),
+            (
+                "run_command",
+                QCoreApplication.translate("ActionsDialog", "Run a command"),
+                self.command_edit,
+            ),
+        ):
+            self.kind_box.addItem(text, kind)
+            self._pages.addWidget(page)
+        self.kind_box.currentIndexChanged.connect(self._pages.setCurrentIndex)
+
+        self.needs_server_box = _named(
+            QCheckBox(
+                QCoreApplication.translate(
+                    "ActionsDialog", "Only when the project is &running"
+                ),
+                self,
+            ),
+            QCoreApplication.translate(
+                "ActionsDialog", "Only when the project is &running"
+            ),
+        )
+        # Where OK's refusal is shown, under the fields.
+        self.error_label = QLabel(self)
+        self.error_label.setWordWrap(True)
+
+        form = QFormLayout()
+        self._label_label = QLabel(
+            QCoreApplication.translate("ActionsDialog", "&Label"), self
+        )
+        self._label_label.setBuddy(self.label_edit)
+        self._kind_label = QLabel(
+            QCoreApplication.translate("ActionsDialog", "&What it does"), self
+        )
+        self._kind_label.setBuddy(self.kind_box)
+        form.addRow(self._label_label, self.label_edit)
+        form.addRow(self._kind_label, self.kind_box)
+        form.addRow(self._pages)
+        form.addRow(self.needs_server_box)
+
+        self._box = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
+            self,
+        )
+        for button in self._box.buttons():
+            button.setAccessibleName(button.text().replace("&", ""))
+        self._box.accepted.connect(self.try_accept)
+        self._box.rejected.connect(self.reject)
+
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(self.error_label)
+        layout.addWidget(self._box)
+        self._fill(current)
+
+    def _fill(self, current: Action | None) -> None:
+        if current is None:
+            return
+        self.label_edit.setText(current.label)
+        self.needs_server_box.setChecked(current.needs_server)
+        if isinstance(current, OpenFile):
+            kind = "open_file"
+            self.file_edit.setText(current.path)
+        elif isinstance(current, OpenUrl):
+            kind = "open_url"
+            self.url_edit.setText(current.url)
+            self.with_port_box.setChecked(current.with_port)
+        else:
+            kind = "run_command"
+            self.command_edit.setText(shlex.join(current.argv))
+        self.kind_box.setCurrentIndex(self.kind_box.findData(kind))
+
+    def _browse(self) -> None:
+        chosen, _filter = QFileDialog.getOpenFileName(
+            self,
+            QCoreApplication.translate("ActionsDialog", "Choose a file"),
+            str(self._project),
+        )
+        if chosen:
+            path = Path(chosen)
+            shown = (
+                path.relative_to(self._project)
+                if path.is_relative_to(self._project)
+                else path
+            )
+            self.file_edit.setText(str(shown))
+
+    def _candidate(self) -> dict[str, object]:
+        kind = self.kind_box.currentData()
+        fields: dict[str, object] = {
+            "label": self.label_edit.text(),
+            "kind": kind,
+            "needs_server": self.needs_server_box.isChecked(),
+        }
+        if kind == "open_file":
+            fields["path"] = self.file_edit.text()
+        elif kind == "open_url":
+            fields["url"] = self.url_edit.text().strip()
+            fields["with_port"] = self.with_port_box.isChecked()
+        else:
+            try:
+                fields["argv"] = shlex.split(self.command_edit.text())
+            except ValueError as exc:
+                raise _Refused(
+                    QCoreApplication.translate(
+                        "ActionsDialog", "The command cannot be read: %1"
+                    ).replace("%1", str(exc))
+                ) from None
+        return fields
+
+    def try_accept(self) -> None:
+        """OK: accept only what `actions.parse` accepts, else show its reason."""
+        try:
+            fields = self._candidate()
+        except _Refused as refusal:
+            self.error_label.setText(str(refusal))
+            return
+        (parsed,) = actions.parse((json.dumps(fields),))
+        if isinstance(parsed, Broken):
+            self.error_label.setText(
+                QCoreApplication.translate("ActionsDialog", "Not saved: %1").replace(
+                    "%1", parsed.reason
+                )
+            )
+            return
+        # Empty `stored` marks it edited: written from its fields, and its
+        # command confirmed on Save (spec § 4.7).
+        self._result = replace(parsed, stored="")
+        self.accept()
+
+    def result_action(self) -> Action | None:
+        return self._result
+
+
+class _Refused(Exception):
+    pass

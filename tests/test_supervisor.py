@@ -4451,3 +4451,199 @@ def test_adoption_removes_the_link_directory_of_a_server_that_is_gone(
     assert second.adopt() == frozenset()
     assert not directory.exists()
     second.close()
+
+
+# --------------------------------------------------------------------------
+# LWSM-1029 — custom commands: INV-5, INV-6, INV-7
+# --------------------------------------------------------------------------
+
+
+class _Done:
+    """Collects `run_action`'s completion, which arrives on its watcher thread."""
+
+    def __init__(self) -> None:
+        self.event = threading.Event()
+        self.outcome = None
+
+    def __call__(self, outcome) -> None:
+        self.outcome = outcome
+        self.event.set()
+
+
+def _gone(pid: int) -> bool:
+    try:
+        return psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return True
+
+
+@pytest.mark.integration
+def test_a_command_runs_in_the_project_with_the_child_env_and_logs_there(
+    supervisor: Supervisor, project: Path, monkeypatch
+) -> None:
+    """INV-5 of LWSM-1029: cwd, own session, `build_child_env`, the log."""
+    monkeypatch.setenv("LWSM_TEST_SECRET", "leaked")
+    script = project / "report.py"
+    script.write_text(
+        textwrap.dedent("""
+            import os
+            print("cwd", os.getcwd())
+            print("leader", os.getsid(0) == os.getpid())
+            print("port", os.environ.get("PORT"))
+            print("secret", os.environ.get("LWSM_TEST_SECRET"))
+        """),
+        encoding="utf-8",
+    )
+    done = _Done()
+
+    supervisor.run_action(
+        project,
+        "demo",
+        "Report",
+        (sys.executable, "report.py"),
+        5123,
+        timeout=30,
+        on_done=done,
+    )
+
+    assert done.event.wait(30), "the command never finished"
+    assert done.outcome.exit_code == 0
+    log_text = supervisor.log_path_for(project, "demo").read_text(encoding="utf-8")
+    assert f"cwd {project.resolve()}" in log_text
+    assert "leader True" in log_text
+    assert "port 5123" in log_text
+    assert "secret None" in log_text
+    assert "--- Report: started ---" in log_text
+    assert "--- Report: finished (exit 0) ---" in log_text
+
+
+@pytest.mark.integration
+def test_a_command_that_fails_to_start_raises_and_leaves_no_run(
+    supervisor: Supervisor, project: Path
+) -> None:
+    """§ 6: `argv[0]` not found is reported, and nothing is left running."""
+    with pytest.raises(OSError):
+        supervisor.run_action(
+            project,
+            "demo",
+            "Nope",
+            ("no-such-command-lwsm",),
+            None,
+            timeout=30,
+            on_done=_Done(),
+        )
+    assert not supervisor.action_running(project)
+
+
+_STUBBORN = """
+import os, pathlib, signal, subprocess, sys, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+IGNORE = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN)"
+child = subprocess.Popen([sys.executable, "-c", IGNORE + "; time.sleep(120)"])
+pathlib.Path("pids").write_text(f"{os.getpid()} {child.pid}")
+time.sleep(120)
+"""
+
+
+def _stubborn(project: Path) -> tuple[str, ...]:
+    (project / "stubborn.py").write_text(_STUBBORN, encoding="utf-8")
+    return (sys.executable, "stubborn.py")
+
+
+def _pids(project: Path) -> list[int]:
+    assert wait_until(lambda: (project / "pids").exists()), "the command never started"
+    return [int(pid) for pid in (project / "pids").read_text().split()]
+
+
+@pytest.mark.integration
+def test_a_command_past_its_limit_is_stopped_as_a_group(
+    supervisor: Supervisor, project: Path, monkeypatch
+) -> None:
+    """INV-6 of LWSM-1029: SIGTERM ignored, a grandchild spawned, both gone."""
+    monkeypatch.setattr(supervisor_module, "GRACE_SECONDS", 0.3)
+    done = _Done()
+
+    supervisor.run_action(
+        project, "demo", "Slow", _stubborn(project), None, timeout=1.0, on_done=done
+    )
+    pids = _pids(project)
+
+    assert done.event.wait(30), "the command was never stopped"
+    assert done.outcome.timed_out
+    assert all(wait_until(lambda pid=pid: _gone(pid)) for pid in pids), pids
+    log_text = supervisor.log_path_for(project, "demo").read_text(encoding="utf-8")
+    assert "--- Slow: stopped after 1 s ---" in log_text
+
+
+@pytest.mark.integration
+def test_close_stops_commands_and_leaves_servers_running(
+    tmp_path: Path, project: Path
+) -> None:
+    """INV-6 of LWSM-1029: Quit stops a command; ADR-0003 keeps the server."""
+    sup = Supervisor(probe=FakeProbe(), log_dir=tmp_path / "logs")
+    server_dir = tmp_path / "server"
+    server_dir.mkdir()
+    write_launcher(server_dir, "sleep 120 &\ntouch ready\nwait\n")
+    sup.trust.confirm(
+        server_dir, launcher_fingerprint(server_dir.resolve(), ("./start.sh",))
+    )
+    server = sup.start(server_dir, "server", ["./start.sh"], None)
+    await_ready(server_dir)
+    done = _Done()
+    sup.run_action(
+        project, "demo", "Slow", _stubborn(project), None, timeout=60, on_done=done
+    )
+    pids = _pids(project)
+    try:
+        sup.close()
+
+        assert done.event.is_set(), (
+            "close returned with the command's watcher still running"
+        )
+        assert all(wait_until(lambda pid=pid: _gone(pid)) for pid in pids), pids
+        assert server.handle.is_running(), "close stopped a server"
+    finally:
+        with contextlib.suppress(psutil.Error):
+            for proc in [server.handle, *server.handle.children(recursive=True)]:
+                proc.kill()
+        server.popen.wait(timeout=5)
+
+
+@pytest.mark.integration
+def test_a_command_is_never_the_project_s_server(
+    supervisor: Supervisor, project: Path
+) -> None:
+    """INV-7 of LWSM-1029: not in `running()`, and Stop does not signal it."""
+    done = _Done()
+    supervisor.run_action(
+        project, "demo", "Slow", _stubborn(project), None, timeout=60, on_done=done
+    )
+    pids = _pids(project)
+
+    assert project.resolve() not in supervisor.running()
+    assert supervisor.action_running(project)
+    assert supervisor.stop(project) == StopOutcome()
+    assert not any(_gone(pid) for pid in pids), "Stop signalled the command"
+    supervisor.close()
+    assert done.event.is_set()
+
+
+@pytest.mark.integration
+def test_a_second_command_for_one_project_is_refused(
+    supervisor: Supervisor, project: Path
+) -> None:
+    """§ 3: one command at a time per project, held by the supervisor too."""
+    supervisor.run_action(
+        project, "demo", "Slow", _stubborn(project), None, timeout=60, on_done=_Done()
+    )
+    _pids(project)
+    with pytest.raises(AlreadyRunning):
+        supervisor.run_action(
+            project,
+            "demo",
+            "Again",
+            (sys.executable, "-c", "pass"),
+            None,
+            timeout=60,
+            on_done=_Done(),
+        )

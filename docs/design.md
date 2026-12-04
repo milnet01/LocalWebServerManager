@@ -534,14 +534,16 @@ would be absurd, and dropping them would make the manager a
 downgrade from the trays it replaces.
 
 So the registry stores an optional **`actions`** list per
-project, rendered as buttons in the detail pane. Each action is a label plus one of
-three kinds:
+project, shown as entries in the project's right-click menu (the
+user, 2026-12-04; the tray keeps no per-project menu). Each action
+is a label plus one of three kinds; the stored shape is
+[LWSM-1029 § 4.1](specs/LWSM-1029-custom-actions.md#41-the-stored-shape--projectsjson):
 
 | Kind | Meaning | Covers |
 |---|---|---|
 | `open_file` | open a path in the desktop's default handler | “open this project's notes file” |
-| `open_url` | open a URL, with `{port}` substituted for the bound port | project-specific pages beyond the root |
-| `run_command` | run an argument vector in the project directory, show its output in the log panel | “refresh this project's data now” |
+| `open_url` | open a URL, with the project's port set on it when `with_port` is ticked | project-specific pages beyond the root |
+| `run_command` | run an argument vector in the project directory, its output in the project's log | “refresh this project's data now” |
 
 Rules that keep this from becoming a security hole or a support
 burden:
@@ -554,55 +556,45 @@ burden:
   structurally has no `actions` field, so no future merge can
   promote scanned content into an executable one by forgetting.
 - **`open_url` is parsed, not concatenated.** `QUrl`, scheme
-  restricted to `http`/`https`, and the port set via
-  `QUrl.setPort()` after validating it as an integer in 1–65535.
-  Substituting `{port}` into a string before parsing turns a
-  non-integer into `http://localhost:0@evil.example/`.
+  restricted to `http`/`https`, no user name or password, and the
+  port set via `QUrl.setPort()`. Substituting a port into a string
+  before parsing turns a bad value into
+  `http://localhost:0@evil.example/`. A `with_port` page on a server
+  the app did not start asks Open's disclosure question first.
 - **`open_file` stays inside the project** — canonicalised and
-  `commonpath`-checked — and refuses `.desktop` files and anything
+  `commonpath`-checked — and refuses desktop entries and anything
   with the execute bit. `QDesktopServices.openUrl` *launches* those
   rather than displaying them, and a `.desktop` file is exactly
   what a hostile repo ships.
-- **`run_command` argv is validated on load** as a non-empty list
-  of strings, and rejected with a named error rather than dropped
-  silently. The resolved argv appears in the button's tooltip and
-  accessible description, which is item 1 of § O8 for that button;
-  the other three still apply.
-- `run_command` uses an **argument vector**, never a shell
+- **`run_command` uses an argument vector**, never a shell
   string, per `docs/standards/coding-overrides.md § O4`.
-- **`run_command` has a lifetime, not just a launch.** It is owned
-  by the `Supervisor` like any other child, in its own session; it
-  is subject to a **60-second default timeout** (settings-backed)
-  after which it is signalled like a stop; a second invocation is
-  refused while one is in flight, a flag the `ProjectController`
-  owns and drops on quit like any other runtime state; its output
-  is capped by § Detection rules' per-line limit; it inherits the
-  same environment a launcher gets, `PORT` and `LWSM_MANAGED`
-  included, so a command sees the project the way the server does;
-  and it is killed on app quit —
-  unlike a server, which deliberately survives (ADR-0003). A
-  command is a task the user asked for now, not a service.
+- **A command not confirmed in this app asks once** before it
+  runs, naming the project and the exact command. Saving it in the
+  *Custom actions…* window confirms it; a command that arrived any
+  other way, or whose script changed since, asks. The confirmations
+  live in `trust.json` (§ Persistence).
+- **`run_command` has a lifetime, not just a launch.** It runs in
+  its own session and is stopped as a group after a fixed
+  **60 seconds**; a second command of the same project is refused
+  while one runs; it gets the same environment a launcher gets,
+  `PORT` and `LWSM_MANAGED` included; and it is stopped on app
+  quit — unlike a server, which deliberately survives (ADR-0003). A
+  command is a task the user asked for now, not a service, so it
+  takes no systemd scope.
 - An action is disabled while the project is not running only if
   it is marked as requiring the server; the default is that it
   always works, because opening a notes file has nothing to do with
-  a running server. **An `open_url` whose URL contains `{port}` is
-  implicitly server-requiring** — there is no bound port to
-  substitute otherwise, and substituting a stale one would open
-  the wrong thing.
+  a running server. **A `with_port` page is implicitly
+  server-requiring**: there is no port to set otherwise.
 - **Output has a home even when no server is running.** A
-  project's `LogBuffer` and its on-disk log exist for the project,
-  not for one launch, so a `run_command` on a stopped or
-  `running (foreign)` project writes to them exactly as a launcher
-  would. Failure surfaces
-  there like any other output. Nothing about a custom action can
-  leave the project in a state the status poll cannot describe —
-  a running command is not a project state, and never changes the
-  row's state word.
-- **Authoring happens on the row, not in a dialog.** Actions are
-  edited in the selected project's detail pane, alongside the
-  launcher and port overrides that § Detection rules measure 4
-  already puts there. The `SettingsDialog` owns app-wide settings;
-  per-project configuration belongs next to the project.
+  command writes to the project's on-disk log, between two marker
+  lines, exactly as a launcher would. A running command is not a
+  project state and never changes the row's state word.
+- **Authoring happens in a small per-project window**, *Custom
+  actions…*, opened from the same menu. It lists what each action
+  does, since a menu entry has no hover text here, and names an
+  action the file holds that cannot be used, with its reason. That
+  action is kept on save, never erased.
 
 ## Look and feel
 
@@ -856,7 +848,8 @@ deliberately not JSON:
   `schema_version` on the same terms.
 - `~/.config/localwebservermanager/trust.json` — which launchers
   the user confirmed at ADR-0003's trust gate: the resolved project
-  path and the launcher fingerprint confirmed for it, plus a
+  path and the launcher fingerprint confirmed for it, the custom
+  commands confirmed for it under `commands` (LWSM-1029), plus a
   `schema_version`. Written 0600 (LWSM-1046). **Anything it cannot
   read is trusted nothing**, so losing or corrupting it only means
   being asked again — which is why a newer schema is refused rather
@@ -895,11 +888,12 @@ It is user-authored by definition — the Scanner cannot produce it
 trusted**, and ADR-0007 is the precedent: it treats the equally
 hand-editable `settings.json` as input to be type-parsed before
 use, because a hand-editable file is also an attacker-editable
-one. So `actions` is validated on load exactly as geometry is —
+one. So `actions` is validated before use (`actions.parse`) —
 argv must be a non-empty list of strings, `open_url` must parse as
 `http`/`https`, `open_file` must resolve inside the project — and
-a record failing any of those is rejected with a named error
-rather than executed. What the file's user-authored status buys is
+an action failing any of those is left out of the menu and named
+in the *Custom actions…* window, never run. It is kept as written,
+so a save cannot erase what the user wrote. What the file's user-authored status buys is
 narrower than trust: it is why the Scanner may never write an
 `actions` entry, not a reason to skip validating one.
 

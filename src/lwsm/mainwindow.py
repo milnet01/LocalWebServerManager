@@ -13,6 +13,7 @@ from __future__ import annotations
 import itertools
 import os
 import re
+import shlex
 import time
 import unicodedata
 from collections.abc import Callable, Sequence
@@ -95,6 +96,8 @@ from lwsm import (
     scanner,
     update,
 )
+from lwsm import actions as project_actions
+from lwsm.actionsdialog import ActionsDialog
 from lwsm.configfile import ConfigFileError, display_text, quoted
 from lwsm.controller import (
     RUNNING_STATES,
@@ -124,6 +127,7 @@ from lwsm.settings import (
     TEXT_SIZE_STEPS,
     SettingsNotDurable,
 )
+from lwsm.supervisor import ActionOutcome
 from lwsm.theme import (
     DEFAULT_THEME,
     FOLLOW_SYSTEM,
@@ -132,6 +136,7 @@ from lwsm.theme import (
     resolve_theme_id,
     theme_for_id,
 )
+from lwsm.trust import LauncherRefused
 from lwsm.usage import Usage
 
 log = applog.get_logger(__name__)
@@ -1230,6 +1235,10 @@ class ProjectRow(QFrame):
     controller's change-detection achieves at the signal level.
     """
 
+    # A custom menu entry was chosen: its index among the stored actions,
+    # `Broken` ones counted (LWSM-1029 § 4.6).
+    custom_action_triggered = Signal(int)
+
     def __init__(
         self,
         row: RowView,
@@ -1288,6 +1297,15 @@ class ProjectRow(QFrame):
         # offers the same action as a button (`offer_port_change`).
         self.change_port_action = QAction(self)
         self.addAction(self.change_port_action)
+        # LWSM-1029: the project's own entries, after a separator, then the
+        # window that edits them. The entries are inserted before
+        # `custom_actions_action` by `_sync_custom_entries`.
+        separator = QAction(self)
+        separator.setSeparator(True)
+        self.addAction(separator)
+        self.custom_actions_action = QAction(self)
+        self.addAction(self.custom_actions_action)
+        self._custom_entries: list[tuple[QAction, project_actions.Action]] = []
 
         # Two layouts, not one: the cells and controls across, and the failure
         # message under them (LWSM-1032). A message beside the controls would
@@ -1411,6 +1429,46 @@ class ProjectRow(QFrame):
 
         self._apply_text_metrics()
         self.update_from(row)
+
+    def custom_entries(self) -> list[QAction]:
+        """The project's own menu entries, in menu order (LWSM-1029)."""
+        return [entry for entry, _action in self._custom_entries]
+
+    def _sync_custom_entries(self, previous: RowView | None, row: RowView) -> None:
+        """Rebuild the entries only when the stored actions changed, so a menu
+        open under a poll is not rebuilt under the user; enable each by § 4.5.
+        """
+        if previous is None or previous.actions != row.actions:
+            for entry, _action in self._custom_entries:
+                self.removeAction(entry)
+                entry.deleteLater()
+            self._custom_entries = []
+            for index, action in enumerate(project_actions.parse(row.actions)):
+                if isinstance(action, project_actions.Broken):
+                    continue
+                # Doubled, so a label never creates a mnemonic (LWSM-1623).
+                entry = QAction(action.label.replace("&", "&&"), self)
+                entry.triggered.connect(
+                    lambda _checked=False, i=index: self.custom_action_triggered.emit(i)
+                )
+                self.insertAction(self.custom_actions_action, entry)
+                self._custom_entries.append((entry, action))
+        running = row.status in RUNNING_STATES
+        for entry, action in self._custom_entries:
+            entry.setEnabled(
+                not (
+                    (project_actions.needs_server(action) and not running)
+                    or (
+                        isinstance(action, project_actions.OpenUrl)
+                        and action.with_port
+                        and row.open_port is None
+                    )
+                    or (
+                        isinstance(action, project_actions.RunCommand)
+                        and row.action_running
+                    )
+                )
+            )
 
     def _apply_text_metrics(self) -> None:
         """Sizes from the text metric, never a pixel constant (`§ O7`).
@@ -2284,6 +2342,10 @@ class ProjectRow(QFrame):
         self.change_port_action.setText(
             QCoreApplication.translate("ProjectRow", "Change the &port…")
         )
+        self.custom_actions_action.setText(
+            QCoreApplication.translate("ProjectRow", "Custom ac&tions…")
+        )
+        self._sync_custom_entries(previous, row)
         self._label_port_button()
         self.show_output_action.setText(
             QCoreApplication.translate("ProjectRow", "View &output")
@@ -2542,6 +2604,12 @@ class MainWindow(QMainWindow):
         save_tray_notice_shown: Callable[[bool], None] | None = None,
         ask_restore: Callable[[list[str]], bool] | None = None,
         confirm_stop_all: Callable[[list[str], list[str]], bool] | None = None,
+        confirm_command: Callable[[Path, tuple[str, ...]], bool] | None = None,
+        edit_actions: Callable[
+            [Path, str, tuple[project_actions.Action | project_actions.Broken, ...]],
+            tuple[project_actions.Action | project_actions.Broken, ...] | None,
+        ]
+        | None = None,
     ) -> None:
         super().__init__(parent)
         self._controller = controller
@@ -2573,6 +2641,16 @@ class MainWindow(QMainWindow):
         # in a test blocks the event loop with nothing to click it, which is a
         # hang rather than a failure.
         self._confirm = confirm if confirm is not None else self._confirm_dialog
+        # LWSM-1029's two modals, injected for `confirm`'s reason: the question
+        # before an unconfirmed command, and the Custom actions window.
+        self._confirm_command = (
+            confirm_command
+            if confirm_command is not None
+            else self._confirm_command_dialog
+        )
+        self._edit_actions = (
+            edit_actions if edit_actions is not None else self._edit_actions_dialog
+        )
         # ADR-0004's disclosure, injected for `confirm`'s reason. A separate
         # seam rather than a second use of that one: the trust gate asks "may
         # this launcher run?" about a file in the project, and this asks "is
@@ -3012,6 +3090,8 @@ class MainWindow(QMainWindow):
         controller.port_taken.connect(self._offer_port_change)
         controller.action_done.connect(self._report_done)
         controller.confirmation_required.connect(self._ask_to_trust)
+        controller.command_confirmation_required.connect(self._ask_to_run_command)
+        controller.command_finished.connect(self._report_command)
         controller.confirmed_ports_changed.connect(self._save_confirmed_ports)
         controller.login_start_missed.connect(self._say_login_missed)
 
@@ -5123,39 +5203,10 @@ class MainWindow(QMainWindow):
         value cached when the button was created: a rescan or an override can
         move it, and opening a stale port is the confidently-wrong failure
         ADR-0003 records a sibling project having shipped.
-
-        After a disclosure the row must still be the one shown: running, on
-        the same port, with the same holder. The dialog is modal and polls run
-        under it, so otherwise the browser opened on whatever bound the port
-        meanwhile, ADR-0004's localhost-phishing case (LWSM-1445).
         """
-        before = self._controller.row(path)
-        disclosing = (
-            before is not None
-            and not before.managed
-            and before.status in RUNNING_STATES
-        )
-        shown = self._shown_holder(path) if disclosing else None
-        if not self._may_act_on(path):
+        proceed, view = self._disclosed_row(path)
+        if not proceed:
             return
-        view = self._controller.row(path)
-        if disclosing and before is not None:
-            if self._controller.holder_changed(path, shown):
-                return  # the controller has said why, as for Stop and Restart
-            if (
-                view is None
-                or view.status not in RUNNING_STATES
-                or view.open_port != before.open_port
-                or (shown is None and view.holder_pid is not None)
-            ):
-                self.set_status_message(
-                    QCoreApplication.translate(
-                        "ProjectRow",
-                        "%1 changed while you were deciding — nothing was "
-                        "opened; try again",
-                    ).replace("%1", display_text(path.name))
-                )
-                return
         if view is None or view.open_port is None:
             wrong_port = (
                 view is not None and view.status is ProjectStatus.RUNNING_WRONG_PORT
@@ -5181,6 +5232,50 @@ class MainWindow(QMainWindow):
             link = openlink.read_link(path, view.open_port)
             if link is not None:
                 url = QUrl(link)
+        self._open_in_browser(path, view, url)
+
+    def _disclosed_row(self, path: Path) -> tuple[bool, RowView | None]:
+        """The row to open a page of the project's on, after ADR-0004's
+        disclosure where one is owed. `(False, None)` when nothing may open,
+        the user having been told why.
+
+        After a disclosure the row must still be the one shown: running, on
+        the same port, with the same holder. The dialog is modal and polls run
+        under it, so otherwise the browser opened on whatever bound the port
+        meanwhile, ADR-0004's localhost-phishing case (LWSM-1445). Open and a
+        custom page on the project's port both ask it (LWSM-1029 § 4.3).
+        """
+        before = self._controller.row(path)
+        disclosing = (
+            before is not None
+            and not before.managed
+            and before.status in RUNNING_STATES
+        )
+        shown = self._shown_holder(path) if disclosing else None
+        if not self._may_act_on(path):
+            return False, None
+        view = self._controller.row(path)
+        if disclosing and before is not None:
+            if self._controller.holder_changed(path, shown):
+                return False, None  # the controller has said why, as for Stop
+            if (
+                view is None
+                or view.status not in RUNNING_STATES
+                or view.open_port != before.open_port
+                or (shown is None and view.holder_pid is not None)
+            ):
+                self.set_status_message(
+                    QCoreApplication.translate(
+                        "ProjectRow",
+                        "%1 changed while you were deciding — nothing was "
+                        "opened; try again",
+                    ).replace("%1", display_text(path.name))
+                )
+                return False, None
+        return True, view
+
+    def _open_in_browser(self, path: Path, view: RowView, url: QUrl) -> None:
+        """Open `url` in the browser this project's Open uses (LWSM-1187)."""
         chosen = browsers.by_id(self._browsers, view.browser)
         if chosen is None:
             if view.browser is not None:
@@ -5455,6 +5550,184 @@ class MainWindow(QMainWindow):
         )
         return text if accepted else None
 
+    # -- custom actions (LWSM-1029) ----------------------------------------
+
+    def run_custom_action(self, path: Path, index: int) -> None:
+        """One of the project's own menu entries was chosen (§§ 4.3, 4.4, 4.6).
+
+        `index` counts every stored element, `Broken` ones included.
+        """
+        record = self._record_at(path)
+        action = None if record is None else project_actions.at(record.actions, index)
+        if isinstance(action, project_actions.RunCommand):
+            self._controller.run_action(path, index)
+            return
+        try:
+            if isinstance(action, project_actions.OpenFile):
+                # The resolved path is what opens, so a symlink swapped after
+                # the check reaches nothing the check did not see (INV-4).
+                target = project_actions.resolve_file(path, action)
+                if not self._open_url(QUrl.fromLocalFile(str(target))):
+                    self.set_status_message(
+                        QCoreApplication.translate(
+                            "ProjectRow", "Nothing on this desktop could open %1"
+                        ).replace("%1", display_text(str(target)))
+                    )
+                return
+            if isinstance(action, project_actions.OpenUrl):
+                self._open_custom_page(path, action)
+                return
+        except project_actions.ActionRefused as refusal:
+            self.set_status_message(
+                _filled(
+                    QCoreApplication.translate(
+                        "ProjectRow", "%1: nothing was opened — %2"
+                    ),
+                    self._name_at(path),
+                    display_text(str(refusal)),
+                )
+            )
+            return
+        self.set_status_message(
+            QCoreApplication.translate(
+                "ProjectRow", "%1: that menu entry has changed; open the menu again"
+            ).replace("%1", self._name_at(path))
+        )
+
+    def _open_custom_page(self, path: Path, action: project_actions.OpenUrl) -> None:
+        """A page entry. On the project's port it goes through Open's
+        disclosure first, since it is the same server (§ 4.3)."""
+        if action.with_port:
+            proceed, view = self._disclosed_row(path)
+            if not proceed:
+                return
+            port = None if view is None else view.open_port
+        else:
+            view, port = self._controller.row(path), None
+        url = project_actions.build_url(action, port)
+        if view is not None:
+            self._open_in_browser(path, view, url)
+
+    def _ask_to_run_command(self, path: Path, index: int, fingerprint: str) -> None:
+        """A command not confirmed here: ask, and on Run confirm and run (§ 4.7)."""
+        record = self._record_at(path)
+        action = None if record is None else project_actions.at(record.actions, index)
+        if not isinstance(action, project_actions.RunCommand):
+            return
+        self._show_before_asking()
+        if not self._confirm_command(path, action.argv):
+            self.set_status_message(
+                QCoreApplication.translate("ProjectRow", "%1 was not run").replace(
+                    "%1", display_text(action.label)
+                )
+            )
+            return
+        self._controller.confirm_command(path, fingerprint)
+        self._controller.run_action(path, index)
+
+    def _command_question(
+        self, path: Path, argv: tuple[str, ...]
+    ) -> tuple[QMessageBox, QPushButton]:
+        """The question, and its Run button. Cancel is the default, and what
+        Escape and closing it answer (INV-9)."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setWindowTitle(
+            QCoreApplication.translate("ProjectRow", "Run this command?")
+        )
+        box.setText(
+            _filled(
+                QCoreApplication.translate(
+                    "ProjectRow",
+                    "%1 has a command that has not been run from here before, "
+                    "or that has changed since.\n\nThis will run, in the "
+                    "project's folder:\n%2",
+                ),
+                _no_layout_forgery(path.name),
+                # `shlex.join`: two arguments never read as one (LWSM-1282).
+                _no_layout_forgery(shlex.join(argv)),
+            )
+        )
+        run = box.addButton(
+            QCoreApplication.translate("ProjectRow", "&Run"),
+            QMessageBox.ButtonRole.AcceptRole,
+        )
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        return box, run
+
+    def _confirm_command_dialog(self, path: Path, argv: tuple[str, ...]) -> bool:
+        box, run = self._command_question(path, argv)
+        _answered(box)
+        return box.clickedButton() is run
+
+    def _report_command(self, path: Path, label: str, outcome: object) -> None:
+        """Say how a command ended (§ 4.6). Its output is in the project's log."""
+        if not isinstance(outcome, ActionOutcome) or outcome.closed:
+            return
+        shown = display_text(label)
+        if outcome.timed_out:
+            text = _filled(
+                QCoreApplication.translate(
+                    "ProjectRow", "%1 was stopped after %2 seconds"
+                ),
+                shown,
+                str(int(project_actions.ACTION_TIMEOUT_SECONDS)),
+            )
+        elif outcome.exit_code == 0:
+            text = QCoreApplication.translate("ProjectRow", "%1 finished").replace(
+                "%1", shown
+            )
+        else:
+            text = _filled(
+                QCoreApplication.translate("ProjectRow", "%1 failed (exit %2)"),
+                shown,
+                "?" if outcome.exit_code is None else str(outcome.exit_code),
+            )
+        self.set_status_message(text)
+
+    def edit_custom_actions(self, path: Path) -> None:
+        """Open the Custom actions window, save what it returns, and confirm
+        each command added or changed in it (§§ 4.7, 4.8)."""
+        record = self._record_at(path)
+        if record is None:
+            return
+        name = self._name_at(path)
+        chosen = self._edit_actions(path, name, project_actions.parse(record.actions))
+        if chosen is None:
+            return
+        records = [
+            replace(each, actions=project_actions.store(chosen))
+            if each.path == path
+            else each
+            for each in self._controller.records()
+        ]
+        message = QCoreApplication.translate(
+            "ProjectRow", "Custom actions for %1 saved"
+        ).replace("%1", name)
+        self.set_status_message(self._write_records(records, message, "custom actions"))
+        for action in chosen:
+            # Empty `stored`: added or edited in the window just now.
+            if isinstance(action, project_actions.RunCommand) and not action.stored:
+                try:
+                    fingerprint = project_actions.command_fingerprint(path, action.argv)
+                except (LauncherRefused, OSError):
+                    continue  # its click is refused and says why
+                self._controller.confirm_command(path, fingerprint)
+
+    def _edit_actions_dialog(
+        self,
+        path: Path,
+        name: str,
+        current: tuple[project_actions.Action | project_actions.Broken, ...],
+    ) -> tuple[project_actions.Action | project_actions.Broken, ...] | None:
+        self._show_before_asking()
+        dialog = ActionsDialog(path, name, current, self)
+        accepted = _answered(dialog) == QDialog.DialogCode.Accepted
+        return dialog.edited_entries() if accepted else None
+
     def _record_at(self, path: Path) -> ProjectRecord | None:
         return next((r for r in self._controller.records() if r.path == path), None)
 
@@ -5502,7 +5775,7 @@ class MainWindow(QMainWindow):
         """Withdraw the user's "yes, run it" for one project (LWSM-1319).
 
         The next Start shows the confirmation again, with the resolved path and
-        the exact command, as it did the first time.
+        the exact command, as it did the first time; so does each custom command.
 
         Only a saved withdrawal is called lasting. An unsaved one holds until
         the app closes, and the next launch reads the old confirmation back and
@@ -6030,6 +6303,12 @@ class MainWindow(QMainWindow):
                 )
                 widget.show_output_action.triggered.connect(
                     lambda _checked=False, p=path: self.show_output(p)
+                )
+                widget.custom_action_triggered.connect(
+                    lambda index, p=path: self.run_custom_action(p, index)
+                )
+                widget.custom_actions_action.triggered.connect(
+                    lambda _checked=False, p=path: self.edit_custom_actions(p)
                 )
                 # Same binding, same reason. `update_from` blocks this signal
                 # while it sets the box from the poll, so reaching here means a

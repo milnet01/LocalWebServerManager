@@ -109,6 +109,10 @@ TRUST_SCHEMA_VERSION = 1
 # was not written by this module and names nothing a confirmation can match.
 _FINGERPRINT = re.compile(r"\A[0-9a-f]{64}\Z")
 
+# Confirmed custom commands kept per project (LWSM-1029 § 4.7). Each edit of a
+# command adds one, so the list is capped, oldest dropped first.
+MAX_COMMANDS_PER_PROJECT = 64
+
 
 def default_trust_path() -> Path:
     """`trust.json` beside `settings.json`, for that function's reason: one XDG
@@ -141,6 +145,8 @@ class TrustStore:
 
     def __init__(self, path: Path | None = None) -> None:
         self._confirmed: dict[Path, str] = {}
+        # Custom commands the user confirmed (LWSM-1029), oldest first.
+        self._commands: dict[Path, list[str]] = {}
         self._lock = threading.Lock()
         self._path = path
         self._bounded = BoundedReasons(
@@ -182,6 +188,33 @@ class TrustStore:
                 self._refuse(f"{quoted(key)}: not a launcher fingerprint; dropped")
             else:
                 self._confirmed[project] = fingerprint
+        self._load_commands(path, document)
+
+    def _load_commands(self, path: Path, document: dict[str, Any]) -> None:
+        """The `commands` key, with `_load`'s refusals: a bad entry is dropped
+        with a reason and confirms nothing. Absent is an older build's file."""
+        if "commands" not in document:
+            return
+        commands = document["commands"]
+        if not isinstance(commands, dict):
+            self._refuse(f'{quoted(str(path))}: "commands" is not an object; dropped')
+            return
+        for key, fingerprints in commands.items():
+            project = Path(key)
+            if not project.is_absolute():
+                self._refuse(f"{quoted(key)}: not an absolute path; commands dropped")
+                continue
+            if not isinstance(fingerprints, list):
+                self._refuse(f"{quoted(key)}: commands are not a list; dropped")
+                continue
+            kept = []
+            for fingerprint in fingerprints:
+                if isinstance(fingerprint, str) and _FINGERPRINT.match(fingerprint):
+                    kept.append(fingerprint)
+                else:
+                    self._refuse(f"{quoted(key)}: not a command fingerprint; dropped")
+            if kept:
+                self._commands[project] = kept[-MAX_COMMANDS_PER_PROJECT:]
 
     def _save(self) -> str | None:
         """Write the whole set. Called with `_lock` held, so writes keep order.
@@ -198,6 +231,11 @@ class TrustStore:
                 for project, fingerprint in sorted(self._confirmed.items())
             },
         }
+        if self._commands:
+            payload["commands"] = {
+                str(project): list(fingerprints)
+                for project, fingerprints in sorted(self._commands.items())
+            }
         failed = _write_document(self._path, payload, prefix=".trust-")
         if failed is None:
             self._save_failure_noted = False
@@ -220,8 +258,23 @@ class TrustStore:
         with self._lock:
             return self._confirmed.get(Path(project).resolve()) == fingerprint
 
+    def confirm_command(self, project: Path, fingerprint: str) -> None:
+        """Remember a custom command the user confirmed (LWSM-1029 § 4.7)."""
+        with self._lock:
+            kept = self._commands.setdefault(Path(project).resolve(), [])
+            if fingerprint in kept:
+                kept.remove(fingerprint)
+            kept.append(fingerprint)
+            del kept[:-MAX_COMMANDS_PER_PROJECT]
+            self._save()
+
+    def is_command_confirmed(self, project: Path, fingerprint: str) -> bool:
+        with self._lock:
+            return fingerprint in self._commands.get(Path(project).resolve(), ())
+
     def revoke(self, project: Path) -> str | None:
-        """Forget that this project's launcher was confirmed.
+        """Forget that this project's launcher, and its custom commands, were
+        confirmed.
 
         Called from the row's "Ask before starting again" (LWSM-1319), through
         `ProjectController.forget_trust`.
@@ -242,6 +295,7 @@ class TrustStore:
         """
         with self._lock:
             self._confirmed.pop(Path(project).resolve(), None)
+            self._commands.pop(Path(project).resolve(), None)
             return self._save()
 
 

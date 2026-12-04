@@ -526,10 +526,9 @@ def _argv_or_reason(value: object, name: str) -> tuple[tuple[str, ...], str | No
 def _actions_or_reason(value: object, name: str) -> tuple[tuple[str, ...], str | None]:
     """`actions` is persisted **opaquely**, one canonical-JSON string per element.
 
-    Its per-action schema and `design.md § Custom project actions`' load-time
-    validation land with the item that builds the action surface — the only place
-    that validation has a failure surface to report to. Neither this item nor
-    LWSM-1131 builds it.
+    Its per-action schema and validation are `actions.parse`'s (LWSM-1029),
+    which keeps an element it cannot use rather than dropping it, so this
+    loader checks only that the value is a list.
 
     Canonical strings rather than the decoded objects for three reasons. A
     `tuple[dict, ...]` makes `ProjectRecord` **unhashable**: the dataclass is

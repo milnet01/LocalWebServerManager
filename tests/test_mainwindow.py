@@ -15,6 +15,7 @@ import os
 import re
 import socket
 import subprocess
+import sys
 import threading
 import types
 from collections import Counter
@@ -3066,9 +3067,17 @@ class RecordingTrust:
 
     def __init__(self) -> None:
         self.revoked: list[Path] = []
+        # Custom commands the window confirmed (LWSM-1029).
+        self.commands: list[tuple[Path, str]] = []
 
     def confirm(self, project: Path, fingerprint: str) -> None:
         raise AssertionError("nothing in these tests confirms")
+
+    def confirm_command(self, project: Path, fingerprint: str) -> None:
+        self.commands.append((project, fingerprint))
+
+    def is_command_confirmed(self, project: Path, fingerprint: str) -> bool:
+        return (project, fingerprint) in self.commands
 
     def revoke(self, project: Path) -> None:
         self.revoked.append(project)
@@ -13193,3 +13202,309 @@ def test_a_language_change_re_measures_the_figures_room(qtbot, built) -> None:
         assert row._port.usage_reserve() > before
     finally:
         app.removeTranslator(translator)
+
+
+# --- LWSM-1029: custom actions in the row's menu -------------------------------
+
+
+def _action_text(**fields: object) -> str:
+    from lwsm.configfile import canonical_json
+
+    return canonical_json(fields)
+
+
+def _entries(row: ProjectRow) -> list:
+    """The row's custom entries, in menu order: what a right-click shows."""
+    return row.custom_entries()
+
+
+def _command_window(qtbot, built, tmp_path: Path, answers: list[bool], asked: list):
+    """A real supervisor and trust file over a project whose one command marks
+    a file, and a window whose question answers from `answers`."""
+    from lwsm.stores import TrustStore
+    from lwsm.supervisor import Supervisor
+
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / "mark.py").write_text(
+        "import pathlib\npathlib.Path('ran').write_text('x')\n", encoding="utf-8"
+    )
+    argv = [sys.executable, "mark.py", "--all"]
+    rec = dataclasses.replace(
+        record("proj", None),
+        path=project,
+        actions=(_action_text(label="Mark", kind="run_command", argv=argv),),
+    )
+    trust_path = tmp_path / "trust.json"
+    supervisor = Supervisor(
+        FakeProbe(), log_dir=tmp_path / "logs", trust=TrustStore(trust_path)
+    )
+    controller = ProjectController([rec], FakeProbe(), supervisor)
+    built.append(controller)
+
+    def confirm_command(path: Path, shown: tuple[str, ...]) -> bool:
+        asked.append(shown)
+        return answers.pop(0)
+
+    window = MainWindow(
+        controller, Theme.default(), [], confirm_command=confirm_command
+    )
+    qtbot.addWidget(window)
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+    return window, controller, supervisor, project, tuple(argv), trust_path
+
+
+@pytest.mark.integration
+def test_an_unconfirmed_command_runs_only_after_run(qtbot, built, tmp_path) -> None:
+    """INV-9 of LWSM-1029: Cancel starts nothing and confirms nothing; a
+    script changed after confirming asks again; so does a dropped fingerprint."""
+    answers: list[bool] = []
+    asked: list = []
+    window, controller, supervisor, project, argv, trust_path = _command_window(
+        qtbot, built, tmp_path, answers, asked
+    )
+    try:
+        entry = _entries(window._rows[project])[0]
+
+        answers.append(False)
+        entry.trigger()
+        assert asked == [argv]
+        assert not (project / "ran").exists()
+        assert not trust_path.exists() or "commands" not in json.loads(
+            trust_path.read_text()
+        )
+        assert not supervisor.action_running(project)
+
+        answers.append(True)
+        with qtbot.waitSignal(controller.command_finished, timeout=10000):
+            entry.trigger()
+        assert (project / "ran").exists()
+        (project / "ran").unlink()
+
+        # Confirmed: no question the second time.
+        with qtbot.waitSignal(controller.command_finished, timeout=10000):
+            entry.trigger()
+        assert len(asked) == 2
+        (project / "ran").unlink()
+
+        # The script's bytes changed: asked again, and Cancel runs nothing.
+        (project / "mark.py").write_text(
+            "import pathlib\npathlib.Path('ran').write_text('y')\n", encoding="utf-8"
+        )
+        answers.append(False)
+        entry.trigger()
+        assert len(asked) == 3
+        assert not (project / "ran").exists()
+
+        # trust.json edited to drop every command: asked again at next launch.
+        document = json.loads(trust_path.read_text())
+        document.pop("commands", None)
+        trust_path.write_text(json.dumps(document))
+        from lwsm.stores import TrustStore
+
+        supervisor.trust = TrustStore(trust_path)
+        answers.append(False)
+        entry.trigger()
+        assert len(asked) == 4
+        assert not (project / "ran").exists()
+    finally:
+        supervisor.close()
+
+
+def test_the_command_question_defaults_to_cancel(qtbot, built) -> None:
+    """INV-9 of LWSM-1029: Enter, Escape and closing all mean Cancel."""
+    window, _ = window_for(qtbot, built, [record("a", None)], FakeProbe())
+    box, run = window._command_question(Path("/srv/a"), ("python3", "x y.py"))
+    try:
+        assert box.defaultButton() is not run
+        assert box.escapeButton() is box.defaultButton()
+        assert "python3 'x y.py'" in box.text()
+    finally:
+        box.deleteLater()
+
+
+def _row_with(actions: tuple[str, ...], **view: object) -> ProjectRow:
+    from lwsm.controller import RowView
+
+    fields = {
+        "path": Path("/srv/a"),
+        "name": "a",
+        "effective_port": 5005,
+        "status": ProjectStatus.STOPPED,
+        "actions": actions,
+    }
+    fields.update(view)
+    return ProjectRow(RowView(**fields), Theme.default())
+
+
+THREE = (
+    _action_text(label="A&B", kind="open_file", path="a.md", needs_server=True),
+    _action_text(
+        label="Page", kind="open_url", url="http://localhost/", with_port=True
+    ),
+    _action_text(label="Go", kind="run_command", argv=["true"]),
+    "not json",
+)
+
+
+def test_an_entry_shows_its_label_with_no_mnemonic(qtbot) -> None:
+    """INV-12 of LWSM-1029: `A&B` is drawn as A&B, not AB with B underlined."""
+    row = _row_with(THREE)
+    qtbot.addWidget(row)
+
+    texts = [entry.text() for entry in _entries(row)]
+
+    assert texts == ["A&&B", "Page", "Go"], (
+        "a broken action reached the menu, or & was kept"
+    )
+    menu = [action for action in row.actions() if not action.isSeparator()]
+    assert menu[-1] is row.custom_actions_action, "Custom actions… is not last"
+
+
+def test_entries_are_disabled_exactly_when_the_spec_says(qtbot) -> None:
+    """INV-12 of LWSM-1029: needs-server on a stopped row, no port, a command
+    running."""
+    from lwsm.controller import RowView
+
+    row = _row_with(THREE)
+    qtbot.addWidget(row)
+    view = row._view
+    assert [entry.isEnabled() for entry in _entries(row)] == [False, False, True]
+
+    row.update_from(
+        dataclasses.replace(view, status=ProjectStatus.RUNNING, open_port=5005)
+    )
+    assert [entry.isEnabled() for entry in _entries(row)] == [True, True, True]
+
+    row.update_from(
+        dataclasses.replace(view, status=ProjectStatus.RUNNING, open_port=None)
+    )
+    assert [entry.isEnabled() for entry in _entries(row)] == [True, False, True]
+
+    row.update_from(
+        dataclasses.replace(
+            view, status=ProjectStatus.RUNNING, open_port=5005, action_running=True
+        )
+    )
+    assert [entry.isEnabled() for entry in _entries(row)] == [True, True, False]
+    assert isinstance(view, RowView)
+
+
+def test_the_entries_are_not_rebuilt_while_the_actions_are_unchanged(qtbot) -> None:
+    """§ 4.5: an open menu is not rebuilt under the user on each poll."""
+    row = _row_with(THREE)
+    qtbot.addWidget(row)
+    before = _entries(row)
+
+    row.update_from(dataclasses.replace(row._view, status=ProjectStatus.RUNNING))
+
+    assert _entries(row) == before
+
+
+def test_an_open_file_entry_opens_the_resolved_path(qtbot, built, tmp_path) -> None:
+    """INV-4 of LWSM-1029, window half: the path opened is the one checked."""
+    from PySide6.QtCore import QUrl
+
+    project = tmp_path / "proj"
+    (project / "docs").mkdir(parents=True)
+    (project / "docs" / "notes.md").write_text("x", encoding="utf-8")
+    (project / "notes").symlink_to(project / "docs" / "notes.md")
+    rec = dataclasses.replace(
+        record("proj", None),
+        path=project,
+        actions=(_action_text(label="Notes", kind="open_file", path="notes"),),
+    )
+    opened: list = []
+    controller = build_controller(built, [rec], FakeProbe())
+    window = MainWindow(
+        controller, Theme.default(), [], open_url=lambda url: opened.append(url) or True
+    )
+    qtbot.addWidget(window)
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+
+    _entries(window._rows[project])[0].trigger()
+
+    assert opened == [
+        QUrl.fromLocalFile(str((project / "docs" / "notes.md").resolve()))
+    ]
+
+
+def test_a_refused_file_opens_nothing_and_says_why(qtbot, built, tmp_path) -> None:
+    """INV-4 of LWSM-1029: a path outside the project is never opened."""
+    project = tmp_path / "proj"
+    project.mkdir()
+    rec = dataclasses.replace(
+        record("proj", None),
+        path=project,
+        actions=(_action_text(label="Out", kind="open_file", path="../x"),),
+    )
+    (tmp_path / "x").write_text("x", encoding="utf-8")
+    opened: list = []
+    controller = build_controller(built, [rec], FakeProbe())
+    window = MainWindow(
+        controller, Theme.default(), [], open_url=lambda url: opened.append(url) or True
+    )
+    qtbot.addWidget(window)
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+
+    _entries(window._rows[project])[0].trigger()
+
+    assert opened == []
+    assert "outside the project" in message_of(window)
+
+
+def test_a_page_entry_opens_on_the_project_s_port(qtbot, built) -> None:
+    """INV-3 of LWSM-1029, on screen: the port is the row's Open port."""
+    rec = dataclasses.replace(
+        record("a", 5005),
+        actions=(
+            _action_text(
+                label="Admin",
+                kind="open_url",
+                url="http://localhost/admin",
+                with_port=True,
+            ),
+        ),
+    )
+    opened: list = []
+    controller = build_controller(built, [rec], FakeProbe(5005), managed=[rec.path])
+    window = MainWindow(
+        controller, Theme.default(), [], open_url=lambda url: opened.append(url) or True
+    )
+    qtbot.addWidget(window)
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+
+    _entries(window._rows[rec.path])[0].trigger()
+
+    assert [url.toString() for url in opened] == ["http://localhost:5005/admin"]
+
+
+def test_saving_the_window_writes_the_actions_and_confirms_new_commands(
+    qtbot, built
+) -> None:
+    """§ 4.8: Save writes through `_write_records` and confirms what it added."""
+    from lwsm import actions as actions_module
+
+    rec = record("a", None)
+    new = actions_module.RunCommand("Refresh", ("python3", "refresh.py"))
+    controller = build_controller(built, [rec], FakeProbe(), managed=[])
+    window = MainWindow(
+        controller,
+        Theme.default(),
+        [],
+        edit_actions=lambda path, name, current: (new,),
+    )
+    qtbot.addWidget(window)
+
+    window.edit_custom_actions(rec.path)
+
+    (saved,) = controller.records()
+    assert actions_module.parse(saved.actions)[0].argv == ("python3", "refresh.py")
+    trust = controller._supervisor.trust
+    assert trust.commands == [
+        (rec.path, actions_module.command_fingerprint(rec.path, new.argv))
+    ]

@@ -27,6 +27,7 @@ SRC = Path(__file__).resolve().parent.parent / "src" / "lwsm"
 # absent from this list while the criterion covered it, so the rule and its
 # check disagreed and the check is the one that runs (LWSM-1006 § 4.7).
 CORE_MODULES = [
+    "actions.py",
     "appearance.py",
     "applog.py",
     "autostart.py",
@@ -60,6 +61,7 @@ CORE_MODULES = [
 # `test_core_never_imports_qtwidgets` on the day the derivation landed.
 NON_CORE_MODULES = {
     "mainwindow.py",
+    "actionsdialog.py",
     "settingsdialog.py",
     "portlookup.py",
     "firstrun.py",

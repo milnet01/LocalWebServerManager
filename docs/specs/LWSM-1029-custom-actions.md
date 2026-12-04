@@ -138,6 +138,10 @@ non-empty `stored` unchanged, so an unedited save changes nothing (INV-2).
 An action the window built or edited has `stored` empty and is written from
 its fields alone.
 
+`url_refusal` is § 4.3's check, which `parse` and `build_url` share. The
+window's one-line summary of an entry is the window's own, so it is translated
+(`actionsdialog.py`).
+
 `parse` checks only the stored shape (§ 4.1's table and § 4.3's URL rules).
 What can change between a save and a click (a file appearing, a port moving)
 is checked when the entry is used, by `resolve_file` and `build_url`.
@@ -159,7 +163,11 @@ use, the entry is disabled (§ 4.5) and `build_url` refuses.
 symlinks, and refuses, with a reason, a result that is outside the project
 (`os.path.commonpath`), missing, neither a directory nor a regular file, a file ending `.desktop`
 or that `QMimeDatabase().mimeTypeForFile` reads as `application/x-desktop`,
-or a regular file with any execute bit. A directory is allowed and opens in
+or whose first line that is neither blank nor a comment is `[Desktop Entry]`,
+or a regular file with any execute bit. The content check is there because
+`QMimeDatabase` reads shared-mime-info, and where that is hidden it reads an
+extensionless desktop entry as plain text (measured under the tests' pinned
+`XDG_DATA_DIRS`). A directory is allowed and opens in
 the file manager.
 The resolved path is what is handed to the window's `_open_url`
 (`QDesktopServices.openUrl` by default) as `QUrl.fromLocalFile`, so a
@@ -182,8 +190,8 @@ an open menu is not rebuilt under the user each poll.
 
 ### 4.6 Running a command — `supervisor.py`, `controller.py`
 
-`Supervisor.run_action(project, name, label, argv, port, browser) -> ActionRun`
-spawns `argv` with `_spawn`'s settings: `cwd` the project,
+`Supervisor.run_action(project, name, label, argv, port, browser, *, timeout,
+on_done) -> ActionRun` spawns `argv` with `_spawn`'s settings: `cwd` the project,
 `build_child_env(port, browser=browser)` (so `PORT` and `LWSM_MANAGED` are
 set as for a launcher), stdin from `/dev/null`, `start_new_session=True`,
 `close_fds=True`, and stdout and stderr on a descriptor from
@@ -193,6 +201,13 @@ Before and after the child, the app writes one line to that file:
 `--- Refresh stats now: finished (exit 0) ---`, or `(stopped after 60 s)`.
 Action runs are tracked in their own map, never `_registry.processes`,
 so a run never reads as the project's server and Stop never signals it.
+**A run takes no systemd scope** (decided at build, 2026-12-04): `_spawn`'s
+scope exists so a server outlives the app (LWSM-1420), and a command is
+stopped when the app closes, so the scope would add only its check.
+`Supervisor.action_running(project)` answers whether one runs. The
+controller passes `timeout=actions.ACTION_TIMEOUT_SECONDS`; `on_done` is
+called once, from the watcher thread, with an `ActionOutcome` (exit code,
+whether it timed out, whether the app was closing).
 
 A waiter thread waits up to `ACTION_TIMEOUT_SECONDS`; past it, the group gets
 `SIGTERM`, then `SIGKILL` after `GRACE_SECONDS`, as `stop` does.
@@ -207,7 +222,7 @@ checks the command's trust (§ 4.7): an unconfirmed one emits a new
 `command_confirmation_required(path, index, fingerprint)` signal and starts
 nothing. Otherwise it starts the run and adds the path. Completion reaches the GUI thread as a
 queued signal carrying `(path, label, outcome)`; the slot removes the path,
-emits `projects_changed`, and the window shows a status message:
+emits `projects_changed` and `command_finished`, and the window shows a status message:
 *Refresh stats now finished*, or *Refresh stats now failed (exit 3)* /
 *was stopped after 60 seconds*.
 A running command never changes the row's state word.
@@ -264,7 +279,8 @@ with `shlex.join`); and *Only when the project is running*. The form refuses
 - **INV-1** — An action is refused by `parse` exactly when § 4.1's table or
   § 4.3's URL rules refuse it, and `parse` never raises.
   *Test:* `tests/test_actions.py` — one fixture per rule, each valid but for
-  that rule, plus a property test over arbitrary JSON values.
+  that rule, plus a property test over arbitrary JSON values, drawn from a
+  seeded generator (the project has no Hypothesis).
   *Breaks when:* a missing `label`, a `kind` of `"shell"`, an empty `argv`,
   an `argv` element holding a NUL, or a `url` of `"file:///etc/passwd"`
   parses as valid; or a value of an unexpected type raises.

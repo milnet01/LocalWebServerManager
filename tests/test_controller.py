@@ -28,13 +28,15 @@ import pytest
 from shiboken6 import isValid
 
 from lwsm import controller as controller_module
+from lwsm.actions import command_fingerprint
 from lwsm.browsers import Browser
-from lwsm.configfile import MAX_DISPLAY_NAME_CHARS
+from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, canonical_json
 from lwsm.controller import ProjectController, ProjectStatus
 from lwsm.ports import PortSnapshot, ProbeError
 from lwsm.registry import ProjectRecord
 from lwsm.supervisor import (
     MAX_LOG_BYTES,
+    ActionOutcome,
     PortAlreadyBound,
     StopOutcome,
     Supervisor,
@@ -1477,6 +1479,16 @@ class FakeTrust:
     def revoke(self, project: Path) -> None:
         self.revoked.append(project)
 
+    # LWSM-1029: custom commands.
+    def confirm_command(self, project: Path, fingerprint: str) -> None:
+        self.confirmed.append((project, fingerprint))
+
+    def is_command_confirmed(self, project: Path, fingerprint: str) -> bool:
+        return (project.resolve(), fingerprint) in self.confirmed or (
+            project,
+            fingerprint,
+        ) in self.confirmed
+
 
 class FakeSupervisor:
     """A supervisor whose every outcome the test chooses.
@@ -1509,6 +1521,8 @@ class FakeSupervisor:
         self.stop_refusal: Exception | None = None
         # What `check_launcher` raises (LWSM-1027).
         self.launcher_refusal: Exception | None = None
+        # Custom commands run (LWSM-1029): (project, label, argv, on_done).
+        self.commands: list[tuple[Path, str, tuple[str, ...], object]] = []
 
     def start(self, project, name, argv, port, browser=None):
         if self.refusal is not None:
@@ -1550,6 +1564,12 @@ class FakeSupervisor:
 
     def is_stopping(self, project):
         return project in self.stopping_projects
+
+    def run_action(
+        self, project, name, label, argv, port, browser=None, *, timeout, on_done
+    ):
+        self.commands.append((project, label, tuple(argv), on_done))
+        return object()
 
 
 def supervised(controllers, records, probe, supervisor):
@@ -5690,3 +5710,81 @@ def test_a_failing_sampler_costs_only_the_figure(qtbot, controllers) -> None:
     (row,) = controller.rows()
     assert row.status is ProjectStatus.RUNNING
     assert row.usage is None
+
+
+# --- LWSM-1029: custom commands -------------------------------------------------
+
+
+def _with_command(name: str = "a") -> ProjectRecord:
+    action = canonical_json(
+        {"label": "Refresh", "kind": "run_command", "argv": ["python3", "refresh.py"]}
+    )
+    return replace(startable(name), actions=(action,))
+
+
+def _confirmed(supervisor: FakeSupervisor, record: ProjectRecord) -> None:
+    supervisor.trust.confirm_command(
+        record.path.resolve(),
+        command_fingerprint(record.path.resolve(), ("python3", "refresh.py")),
+    )
+
+
+def test_a_second_command_is_refused_until_the_first_ends(qtbot, controllers) -> None:
+    """INV-8 of LWSM-1029."""
+    supervisor = FakeSupervisor()
+    record = _with_command()
+    _confirmed(supervisor, record)
+    controller = supervised(controllers, [record], FakeProbe(), supervisor)
+
+    assert controller.run_action(record.path, 0)
+    assert controller.row(record.path).action_running
+    with qtbot.waitSignal(controller.action_failed, timeout=2000):
+        assert not controller.run_action(record.path, 0)
+    assert len(supervisor.commands) == 1, "two commands of one project ran at once"
+
+    on_done = supervisor.commands[0][3]
+    with qtbot.waitSignal(controller.command_finished, timeout=2000) as finished:
+        threading.Thread(target=on_done, args=(ActionOutcome(0),)).start()
+    assert finished.args[1] == "Refresh"
+    assert not controller.row(record.path).action_running
+
+    assert controller.run_action(record.path, 0), (
+        "still blocked after the command ended"
+    )
+    assert len(supervisor.commands) == 2
+
+
+def test_an_unconfirmed_command_asks_and_starts_nothing(qtbot, controllers) -> None:
+    """INV-9's controller half: the question, never the run."""
+    supervisor = FakeSupervisor()
+    record = _with_command()
+    controller = supervised(controllers, [record], FakeProbe(), supervisor)
+
+    with qtbot.waitSignal(
+        controller.command_confirmation_required, timeout=2000
+    ) as asked:
+        assert not controller.run_action(record.path, 0)
+
+    assert supervisor.commands == []
+    path, index, fingerprint = asked.args
+    assert (path, index) == (record.path, 0)
+    controller.confirm_command(path, fingerprint)
+    assert controller.run_action(record.path, 0)
+
+
+def test_a_command_index_that_is_not_a_command_is_refused(qtbot, controllers) -> None:
+    supervisor = FakeSupervisor()
+    record = replace(startable(), actions=("not json",))
+    controller = supervised(controllers, [record], FakeProbe(), supervisor)
+
+    with qtbot.waitSignal(controller.action_failed, timeout=2000):
+        assert not controller.run_action(record.path, 0)
+    assert supervisor.commands == []
+
+
+def test_the_row_carries_the_stored_actions(qtbot, controllers) -> None:
+    """§ 4.5: `RowView.actions` is the record's stored strings."""
+    record = _with_command()
+    controller = supervised(controllers, [record], FakeProbe(), FakeSupervisor())
+
+    assert controller.row(record.path).actions == record.actions

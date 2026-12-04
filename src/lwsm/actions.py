@@ -1,0 +1,342 @@
+"""Each project's own menu entries: open a file, open a page, run a command.
+
+Core module — `QtCore` only (for `QUrl` and `QMimeDatabase`), never
+`QtWidgets` (`docs/standards/coding-overrides.md § O1`). Contract:
+[`LWSM-1029`](../../docs/specs/LWSM-1029-custom-actions.md).
+
+`registry.py` stores a record's `actions` opaquely, one canonical-JSON string
+per element; this module gives those strings a meaning. `parse` reads them,
+`store` writes them back, and an element that does not match the schema is
+kept as a `Broken` entry rather than dropped, so a save erases nothing the user
+wrote (INV-2). What can change between a save and a click — a file appearing,
+a port moving — is checked when the entry is used, by `resolve_file` and
+`build_url`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import stat
+import unicodedata
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from PySide6.QtCore import QMimeDatabase, QUrl
+
+from lwsm.configfile import canonical_json, quoted
+from lwsm.trust import LauncherRefused, bounded_regular_bytes, validate_launcher
+
+MAX_ACTIONS = 10
+# Fixed, not a setting (spec § 3): a command needing longer is not what this
+# feature is for.
+ACTION_TIMEOUT_SECONDS = 60.0
+
+MAX_LABEL_CHARS = 60
+MAX_PATH_CHARS = 4096
+MAX_URL_CHARS = 2048
+MAX_ARGV = 64
+MAX_ARG_CHARS = 4096
+
+KINDS = ("open_file", "open_url", "run_command")
+
+
+class ActionRefused(Exception):
+    """An entry cannot be used now; the message is a sentence for the user."""
+
+
+@dataclass(frozen=True)
+class OpenFile:
+    label: str
+    path: str
+    needs_server: bool = False
+    # The element as read, written back unchanged while it is not edited. An
+    # action the window built or edited has it empty (spec § 4.2).
+    stored: str = ""
+
+
+@dataclass(frozen=True)
+class OpenUrl:
+    label: str
+    url: str
+    with_port: bool = False
+    needs_server: bool = False
+    stored: str = ""
+
+
+@dataclass(frozen=True)
+class RunCommand:
+    label: str
+    argv: tuple[str, ...]
+    needs_server: bool = False
+    stored: str = ""
+
+
+@dataclass(frozen=True)
+class Broken:
+    """An element that does not match the schema: kept, shown, never run."""
+
+    stored: str
+    reason: str
+
+
+Action = OpenFile | OpenUrl | RunCommand
+
+
+# --------------------------------------------------------------------------
+# Reading and writing the stored shape (spec § 4.1)
+# --------------------------------------------------------------------------
+
+
+def parse(stored: tuple[str, ...]) -> tuple[Action | Broken, ...]:
+    """One entry per stored element, in order. Never raises."""
+    parsed: list[Action | Broken] = []
+    for index, text in enumerate(stored):
+        if index >= MAX_ACTIONS:
+            parsed.append(
+                Broken(
+                    text, f"more than {MAX_ACTIONS} actions; only the first are used"
+                )
+            )
+            continue
+        try:
+            value = json.loads(text)
+        except (TypeError, ValueError, RecursionError):
+            parsed.append(Broken(text, "not valid JSON"))
+            continue
+        try:
+            parsed.append(_action(value, text))
+        except _Invalid as refusal:
+            parsed.append(Broken(text, str(refusal)))
+    return tuple(parsed)
+
+
+def store(actions: Sequence[Action | Broken]) -> tuple[str, ...]:
+    """The canonical strings for `ProjectRecord.actions`. A `Broken` entry,
+    and an action not edited since it was read, is written back as its
+    `stored` text."""
+    return tuple(action.stored or canonical_json(_fields(action)) for action in actions)
+
+
+def at(stored: tuple[str, ...], index: int) -> Action | Broken | None:
+    """The entry a menu `index` names, `Broken` ones counted; None when the
+    list no longer reaches it (it changed under the click)."""
+    parsed = parse(stored)
+    return parsed[index] if 0 <= index < len(parsed) else None
+
+
+def needs_server(action: Action) -> bool:
+    """Whether the entry is usable only while the project is running."""
+    return action.needs_server or (isinstance(action, OpenUrl) and action.with_port)
+
+
+class _Invalid(Exception):
+    pass
+
+
+def _fields(action: Action | Broken) -> dict[str, object]:
+    if isinstance(action, Broken):
+        raise ValueError("a Broken entry is written back as its stored text")
+    fields: dict[str, object] = {"label": action.label}
+    if isinstance(action, OpenFile):
+        fields.update(kind="open_file", path=action.path)
+    elif isinstance(action, OpenUrl):
+        fields.update(kind="open_url", url=action.url, with_port=action.with_port)
+    else:
+        fields.update(kind="run_command", argv=list(action.argv))
+    fields["needs_server"] = action.needs_server
+    return fields
+
+
+def _action(value: object, text: str) -> Action:
+    if not isinstance(value, dict):
+        raise _Invalid("not a JSON object")
+    label = _label(value.get("label"))
+    kind = value.get("kind")
+    if kind not in KINDS:
+        raise _Invalid(f"kind {quoted(kind)} is not one of {', '.join(KINDS)}")
+    server = _flag(value, "needs_server")
+    if kind == "open_file":
+        return OpenFile(
+            label, _text(value.get("path"), "path", MAX_PATH_CHARS), server, text
+        )
+    if kind == "open_url":
+        url = value.get("url")
+        with_port = _flag(value, "with_port")
+        reason = url_refusal(url, with_port)
+        if reason is not None:
+            raise _Invalid(reason)
+        # `url_refusal` passed it, so it is text.
+        return OpenUrl(label, str(url), with_port, server, text)
+    argv = value.get("argv")
+    if not isinstance(argv, list) or not 1 <= len(argv) <= MAX_ARGV:
+        raise _Invalid(f"argv must be a list of 1 to {MAX_ARGV} strings")
+    return RunCommand(
+        label,
+        tuple(_text(arg, "an argv element", MAX_ARG_CHARS) for arg in argv),
+        server,
+        text,
+    )
+
+
+def _label(value: object) -> str:
+    if not isinstance(value, str):
+        raise _Invalid("label is missing or not text")
+    label = value.strip()
+    if not 1 <= len(label) <= MAX_LABEL_CHARS:
+        raise _Invalid(f"label must be 1 to {MAX_LABEL_CHARS} characters")
+    # A control character forges a line in the log's marker; a format
+    # character can reverse what is drawn after it in the menu.
+    if any(unicodedata.category(char) in ("Cc", "Cf") for char in label):
+        raise _Invalid("label holds a control or format character")
+    return label
+
+
+def _text(value: object, what: str, limit: int) -> str:
+    if not isinstance(value, str) or not 1 <= len(value) <= limit:
+        raise _Invalid(f"{what} must be text of 1 to {limit} characters")
+    if "\0" in value:
+        raise _Invalid(f"{what} holds a NUL character")
+    return value
+
+
+def _flag(value: dict[str, object], key: str) -> bool:
+    flag = value.get(key, False)
+    # `type`, not `isinstance`: the file is hand-editable, and 1 is not true.
+    if type(flag) is not bool:
+        raise _Invalid(f"{key} must be true or false")
+    return flag
+
+
+def url_refusal(url: object, with_port: bool) -> str | None:
+    """Why `url` is not a page an entry may open, or None (spec § 4.3)."""
+    if not isinstance(url, str) or not 1 <= len(url) <= MAX_URL_CHARS:
+        return f"url must be text of 1 to {MAX_URL_CHARS} characters"
+    parsed = QUrl(url, QUrl.ParsingMode.StrictMode)
+    if not parsed.isValid():
+        return "url is not a valid web address"
+    if parsed.scheme().lower() not in ("http", "https"):
+        return "url must start with http:// or https://"
+    if not parsed.host():
+        return "url names no host"
+    if parsed.userName() or parsed.password():
+        return "url carries a user name or password"
+    if with_port and parsed.port() != -1:
+        return "url names a port, and the project's port was asked for"
+    return None
+
+
+# --------------------------------------------------------------------------
+# Using an entry (spec §§ 4.3, 4.4, 4.7)
+# --------------------------------------------------------------------------
+
+
+def build_url(action: OpenUrl, port: int | None) -> QUrl:
+    """The page to open. The port is set with `QUrl.setPort`, never written
+    into the text (INV-3). Raises `ActionRefused`."""
+    reason = url_refusal(action.url, action.with_port)
+    if reason is not None:
+        raise ActionRefused(reason)
+    url = QUrl(action.url, QUrl.ParsingMode.StrictMode)
+    if action.with_port:
+        if port is None:
+            raise ActionRefused("the project has no port to open the page on")
+        url.setPort(port)
+    return url
+
+
+def resolve_file(project: Path, action: OpenFile) -> Path:
+    """The existing path inside the project to open; raises `ActionRefused`.
+
+    The path returned is resolved, so the window opens what was checked: a
+    symlink swapped after this reaches no file the check did not see.
+    """
+    root = Path(project).resolve()
+    written = Path(action.path)
+    joined = written if written.is_absolute() else root / written
+    shown = quoted(action.path)
+    try:
+        resolved = joined.resolve(strict=True)
+    except (OSError, RuntimeError):
+        raise ActionRefused(f"{shown} does not exist") from None
+    if os.path.commonpath([root, resolved]) != str(root):
+        raise ActionRefused(f"{shown} is outside the project")
+    try:
+        mode = resolved.stat().st_mode
+    except OSError as exc:
+        raise ActionRefused(f"{shown} cannot be read ({exc.strerror})") from None
+    if stat.S_ISDIR(mode):
+        return resolved
+    if not stat.S_ISREG(mode):
+        raise ActionRefused(f"{shown} is neither a folder nor a regular file")
+    # A desktop entry runs its Exec line when opened, and an executable file
+    # may be run by the file manager: opening either is running it. A file
+    # whose head cannot be read cannot be shown not to be a desktop entry.
+    try:
+        desktop_entry = _is_desktop_entry(resolved)
+    except OSError as exc:
+        raise ActionRefused(f"{shown} cannot be read ({exc.strerror})") from None
+    if desktop_entry:
+        raise ActionRefused(f"{shown} is a desktop entry, which opening would run")
+    if mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH):
+        raise ActionRefused(f"{shown} is executable, which opening could run")
+    return resolved
+
+
+def _is_desktop_entry(path: Path) -> bool:
+    """By name, by the MIME database, and by content.
+
+    The content check is not redundant: `QMimeDatabase` reads the system's
+    shared-mime-info, and where that is missing or hidden (measured under the
+    tests' pinned `XDG_DATA_DIRS`) an extensionless desktop entry reads as
+    plain text. A desktop entry's first line that is neither blank nor a
+    comment is its `[Desktop Entry]` group header. Raises `OSError` when the
+    head cannot be read.
+    """
+    if path.name.lower().endswith(".desktop"):
+        return True
+    if QMimeDatabase().mimeTypeForFile(str(path)).inherits("application/x-desktop"):
+        return True
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    try:
+        head = os.read(fd, 4096)
+    finally:
+        os.close(fd)
+    for line in head.splitlines():
+        text = line.strip()
+        if text and not text.startswith(b"#"):
+            return text == b"[Desktop Entry]"
+    return False
+
+
+def command_fingerprint(project: Path, argv: tuple[str, ...]) -> str:
+    """What confirming a command binds to: the exact argv, plus the bytes of
+    every argument that names an existing file inside the project.
+
+    Each such file meets `validate_launcher`'s refusals first, so a script
+    another account can rewrite is refused (`LauncherRefused`), never
+    fingerprinted. `trust.launcher_confirmation` is not reused: it hashes a
+    file only for `./script` and `<interpreter> <file>`, so
+    `python3 refresh.py --all` would bind to its argv alone.
+    """
+    root = Path(project).resolve()
+    digest = hashlib.sha256()
+    for argument in argv:
+        digest.update(argument.encode("utf-8", "surrogateescape"))
+        digest.update(b"\0")
+    for index, argument in enumerate(argv):
+        candidate = Path(os.path.normpath(root / argument))
+        if not candidate.is_relative_to(root) or not candidate.is_file():
+            continue
+        target = validate_launcher(root, candidate)
+        content = bounded_regular_bytes(target)
+        if content is None:
+            raise LauncherRefused(
+                f"{target} is unreadable, so a change to it could not re-arm "
+                "the confirmation"
+            )
+        digest.update(f"\0file {index}\0".encode())
+        digest.update(content)
+    return digest.hexdigest()

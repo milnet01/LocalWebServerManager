@@ -420,6 +420,36 @@ def _identity_refusal(entry: StartedEntry, handle: psutil.Process) -> str:
 # --------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class ActionOutcome:
+    """How one custom command ended (LWSM-1029 § 4.6).
+
+    `exit_code` is None when the command was stopped and its status could
+    not be collected. `timed_out`: stopped at its time limit. `closed`:
+    stopped because the app is closing.
+    """
+
+    exit_code: int | None
+    timed_out: bool = False
+    closed: bool = False
+
+
+@dataclass
+class ActionRun:
+    """One custom command running for a project. Never in `_Registry.processes`,
+    so it is never the project's server for Stop, status or `started.json`
+    (LWSM-1029 INV-7)."""
+
+    managed: ManagedProcess
+    # `managed.popen` with its type narrowed: a command is always our child.
+    popen: subprocess.Popen[bytes]
+    label: str
+    timeout: float
+    on_done: Callable[[ActionOutcome], None]
+    cancel: threading.Event = field(default_factory=threading.Event)
+    watcher: threading.Thread | None = None
+
+
 @dataclass
 class _Registry:
     processes: dict[Path, ManagedProcess] = field(default_factory=dict)
@@ -477,6 +507,11 @@ class Supervisor:
         self._stoppers = ThreadPoolExecutor(
             max_workers=4, thread_name_prefix="lwsm-stop"
         )
+        # Custom commands running, one per project (LWSM-1029 § 4.6), under
+        # their own lock: nothing here is a server.
+        self._actions: dict[Path, ActionRun] = {}
+        self._actions_lock = threading.Lock()
+        self._closing = False
 
     # -- logging ---------------------------------------------------------
 
@@ -863,6 +898,181 @@ class Supervisor:
             log_fd=fd,
             port=port,
         )
+
+    # -- custom commands (LWSM-1029) --------------------------------------
+
+    def run_action(
+        self,
+        project: Path,
+        name: str,
+        label: str,
+        argv: tuple[str, ...],
+        port: int | None,
+        browser: str | None = None,
+        *,
+        timeout: float,
+        on_done: Callable[[ActionOutcome], None],
+    ) -> ActionRun:
+        """Run one custom command in the project, its output in the project's log.
+
+        `_spawn`'s settings without its systemd scope: the scope exists so a
+        server outlives the app (LWSM-1420), and a command is a task asked for
+        now, stopped when the app closes. A watcher thread stops the group
+        after `timeout` seconds and calls `on_done` from that thread.
+
+        The caller has already settled trust (`actions.command_fingerprint`).
+        Raises `AlreadyRunning` while this project has a command running,
+        `SupervisorError` once closing, and `OSError` when the log cannot be
+        opened or `argv[0]` cannot be executed.
+        """
+        resolved = Path(project).resolve()
+        argv = tuple(argv)
+        if not argv:
+            raise SupervisorError("cannot run an empty command")
+        # Held across the spawn: two clicks must not both pass the check, and
+        # the spawn is quick.
+        with self._actions_lock:
+            if self._closing:
+                raise SupervisorError("the app is closing")
+            if resolved in self._actions:
+                raise AlreadyRunning(f"{name} is already running a command")
+            log_path = self.log_path_for(resolved, name)
+            fd = self._open_log(log_path)
+            try:
+                _write_marker(fd, label, "started")
+                popen = subprocess.Popen(  # noqa: S603 - the caller's trust gate is the check
+                    argv,
+                    cwd=str(resolved),
+                    env=build_child_env(port, browser=browser),
+                    stdout=fd,
+                    stderr=subprocess.STDOUT,
+                    stdin=subprocess.DEVNULL,
+                    start_new_session=True,
+                    close_fds=True,
+                )
+            except BaseException as exc:
+                _write_marker(fd, label, f"failed to start ({exc})")
+                _close_quietly(fd)
+                raise
+            try:
+                handle = psutil.Process(popen.pid)
+            except BaseException:
+                # As in `_spawn`: a child with no handle could never be stopped.
+                with contextlib.suppress(OSError):
+                    os.killpg(popen.pid, signal.SIGKILL)
+                popen.wait()
+                _close_quietly(fd)
+                raise
+            run = ActionRun(
+                managed=ManagedProcess(
+                    project=resolved,
+                    name=name,
+                    popen=popen,
+                    handle=handle,
+                    log_path=log_path,
+                    log_fd=fd,
+                    port=port,
+                ),
+                popen=popen,
+                label=label,
+                timeout=timeout,
+                on_done=on_done,
+            )
+            self._actions[resolved] = run
+            run.watcher = threading.Thread(
+                target=self._watch_action, args=(run,), name="lwsm-action", daemon=True
+            )
+            run.watcher.start()
+        log.info(
+            "running %s for %s as pid %d (argv %r)",
+            display_text(label),
+            display_text(name),
+            popen.pid,
+            argv,
+        )
+        return run
+
+    def action_running(self, project: Path) -> bool:
+        """Whether a custom command is running for `project`."""
+        with self._actions_lock:
+            return Path(project).resolve() in self._actions
+
+    def _watch_action(self, run: ActionRun) -> None:
+        """Wait for the command, stop it at its limit or on close, then report."""
+        managed = run.managed
+        popen = run.popen
+        deadline = self._clock() + run.timeout
+        timed_out = closed = False
+        exit_code: int | None = None
+        try:
+            while True:
+                exit_code = popen.poll()
+                if exit_code is not None:
+                    break
+                remaining = deadline - self._clock()
+                if remaining <= 0:
+                    timed_out = True
+                    break
+                # `cancel` wakes this wait at once; the bound only sets how
+                # soon an exit is noticed, so it can be coarser than a server's.
+                if run.cancel.wait(min(remaining, POLL_INTERVAL_SECONDS * 5)):
+                    closed = True
+                    break
+            if timed_out or closed:
+                # Quit waits on this, so closing gets the short wait; a
+                # timeout has no one waiting and gets a server's grace.
+                self._stop_action_group(
+                    managed, GRACE_SECONDS if timed_out else KILL_TIMEOUT_SECONDS
+                )
+                try:
+                    exit_code = popen.wait(timeout=KILL_TIMEOUT_SECONDS)
+                except subprocess.TimeoutExpired:
+                    threading.Thread(
+                        target=popen.wait, name="lwsm-late-reap", daemon=True
+                    ).start()
+                    exit_code = None
+            if timed_out:
+                ending = f"stopped after {run.timeout:g} s"
+            elif closed:
+                ending = "stopped: the app is closing"
+            else:
+                ending = f"finished (exit {exit_code})"
+            _write_marker(managed.log_fd, run.label, ending)
+        except Exception:
+            log.warning("watching %s failed", display_text(run.label), exc_info=True)
+            # Unwatched, it would outlive its limit and the app's close.
+            try:
+                self._stop_action_group(managed, KILL_TIMEOUT_SECONDS)
+            except Exception:
+                log.warning(
+                    "stopping %s failed", display_text(run.label), exc_info=True
+                )
+        finally:
+            _close_quietly(managed.log_fd)
+            with self._actions_lock:
+                self._actions.pop(managed.project, None)
+        try:
+            run.on_done(ActionOutcome(exit_code, timed_out=timed_out, closed=closed))
+        except Exception:
+            log.warning("reporting %s failed", display_text(run.label), exc_info=True)
+
+    def _stop_action_group(self, managed: ManagedProcess, grace: float) -> None:
+        """SIGTERM the command's group, wait `grace`, SIGKILL what is left.
+
+        `stop`'s signals without its bookkeeping: a command has no port, no
+        `started.json` entry, and a survivor must not block the project's
+        Start the way `_Registry.stragglers` does.
+        """
+        for proc in self._group_members(managed):
+            with contextlib.suppress(psutil.Error):
+                proc.terminate()
+        self._wait_for(self._group_members(managed), grace, None)
+        survivors = self._group_members(managed)
+        for proc in survivors:
+            with contextlib.suppress(psutil.Error):
+                proc.kill()
+        if survivors:
+            self._wait_for(survivors, KILL_TIMEOUT_SECONDS, None)
 
     # -- across a relaunch (LWSM-1428) -----------------------------------
 
@@ -1595,7 +1805,25 @@ class Supervisor:
         ADR-0003: children outlive the manager by design, and ADR-0004 lets a
         later session re-adopt them by probing. Stopping them here would make
         Quit a destructive action nobody asked for.
+
+        Custom commands are the exception, and are stopped first: a command
+        is a task asked for now, not a service (LWSM-1029 § 4.6).
         """
+        with self._actions_lock:
+            self._closing = True
+            runs = list(self._actions.values())
+        for run in runs:
+            run.cancel.set()
+        for run in runs:
+            if run.watcher is not None:
+                # A watcher's last steps: the group's stop, then the leader's
+                # reap, each at most KILL_TIMEOUT_SECONDS, with one more as
+                # margin; a run already past its limit may hold GRACE_SECONDS.
+                run.watcher.join(
+                    timeout=max(GRACE_SECONDS, KILL_TIMEOUT_SECONDS)
+                    + 2 * KILL_TIMEOUT_SECONDS
+                    + 1
+                )
         self._stoppers.shutdown(wait=True)
         with self._registry.lock:
             managed_list = list(self._registry.processes.values())
@@ -1607,6 +1835,12 @@ class Supervisor:
             if managed.popen is not None:
                 managed.popen.poll()
             _close_quietly(managed.log_fd)
+
+
+def _write_marker(fd: int, label: str, what: str) -> None:
+    """One line of the app's own in a project's log, around a custom command."""
+    with contextlib.suppress(OSError):
+        os.write(fd, f"--- {label}: {what} ---\n".encode("utf-8", "replace"))
 
 
 def _close_quietly(fd: int) -> None:

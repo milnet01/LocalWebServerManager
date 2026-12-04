@@ -80,6 +80,12 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
   start script still needs your OK, you are asked when you tick
   the box, never at login. A script that changes later is skipped
   at login, and a tray note names the projects that did not start.
+- **Your own menu entries for each project.** Right-click a
+  project and choose **Custom actions…** to add entries that open a
+  file in the project, open a web page, or run a command in the
+  project's folder. A command's output goes to the project's log,
+  it is stopped after 60 seconds, and one you did not add in that
+  window asks before it runs.
 - **Eight colour themes**, including two high-contrast ones, and
   it starts dark. Your choice is remembered.
 - **Built to be readable.** Text scales with your system setting,

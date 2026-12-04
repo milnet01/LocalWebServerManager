@@ -742,3 +742,16 @@ has it unset, so an unpinned test asserting either branch passes on one
 and fails on the other). **Markers go on tests, not files** — marking
 a whole file by its heaviest test makes `--fast` silently skip
 every light test beside it.
+- **`src/lwsm/actions.py`** — core, `QtCore` only (for `QUrl` and
+  `QMimeDatabase`). A project's custom actions (LWSM-1029): `parse` turns the
+  record's opaque `actions` strings into `OpenFile`, `OpenUrl`, `RunCommand`
+  or `Broken`, and never raises; `store` writes an unedited entry back as it was
+  read, so a save erases nothing. `resolve_file` and `build_url` check an entry
+  when it is used, and `command_fingerprint` is what confirming a command binds
+  to. Its desktop-entry check reads the file's first line as well as asking
+  `QMimeDatabase`, which reads as plain text where shared-mime-info is hidden.
+- **`src/lwsm/actionsdialog.py`** — UI layer. `ActionsDialog`, the *Custom
+  actions…* window, and `ActionForm`, its add and edit form, which accepts only
+  what `actions.parse` accepts. `MainWindow.edit_custom_actions` saves the
+  result and confirms the commands added or changed. A command runs through
+  `Supervisor.run_action`, kept apart from the servers in `processes`.

@@ -1,0 +1,333 @@
+"""LWSM-1029 INV-1, INV-2, INV-3, INV-4 — what a stored action means.
+
+Contract: `docs/specs/LWSM-1029-custom-actions.md`. Core module, no display:
+`QUrl` and `QMimeDatabase` need no application object.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+from pathlib import Path
+
+import pytest
+
+from lwsm import actions
+from lwsm.actions import (
+    MAX_ACTIONS,
+    ActionRefused,
+    Broken,
+    OpenFile,
+    OpenUrl,
+    RunCommand,
+    build_url,
+    command_fingerprint,
+    parse,
+    resolve_file,
+    store,
+)
+from lwsm.configfile import canonical_json
+from lwsm.trust import LauncherRefused
+
+
+def stored(**fields: object) -> tuple[str, ...]:
+    return (canonical_json(fields),)
+
+
+def only(**fields: object):
+    (entry,) = parse(stored(**fields))
+    return entry
+
+
+VALID = {
+    "open_file": {
+        "label": "Edit prompts.md",
+        "kind": "open_file",
+        "path": "prompts.md",
+    },
+    "open_url": {
+        "label": "Admin page",
+        "kind": "open_url",
+        "url": "http://localhost/admin",
+        "with_port": True,
+    },
+    "run_command": {
+        "label": "Refresh stats now",
+        "kind": "run_command",
+        "argv": ["python3", "refresh.py"],
+    },
+}
+
+
+# --- INV-1: parse refuses exactly what the schema refuses, and never raises ---
+
+
+@pytest.mark.parametrize("kind", sorted(VALID))
+def test_each_kind_s_example_parses_as_valid(kind: str) -> None:
+    """INV-1 of LWSM-1029: the fixtures below are each valid but for one rule."""
+    assert not isinstance(only(**VALID[kind]), Broken)
+
+
+@pytest.mark.parametrize(
+    ("kind", "change"),
+    [
+        ("open_file", {"label": None}),
+        ("open_file", {"label": "   "}),
+        ("open_file", {"label": "x" * 61}),
+        ("open_file", {"label": "line\nbreak"}),
+        ("open_file", {"label": "reversed\N{RIGHT-TO-LEFT OVERRIDE}"}),
+        ("open_file", {"kind": "shell"}),
+        ("open_file", {"path": ""}),
+        ("open_file", {"path": "a\0b"}),
+        ("open_file", {"path": 7}),
+        ("open_file", {"needs_server": 1}),
+        ("open_url", {"url": "file:///etc/passwd"}),
+        ("open_url", {"url": "javascript:alert(1)"}),
+        ("open_url", {"url": "http://"}),
+        ("open_url", {"url": "http://localhost:0@evil.example/"}),
+        ("open_url", {"url": "http://user:pw@localhost/"}),
+        ("open_url", {"url": "http://localhost:8080/"}),
+        ("open_url", {"url": "http://localhost/" + "a" * 2048}),
+        ("open_url", {"with_port": "yes"}),
+        ("run_command", {"argv": []}),
+        ("run_command", {"argv": "python3 refresh.py"}),
+        ("run_command", {"argv": ["python3", "re\0fresh.py"]}),
+        ("run_command", {"argv": ["python3", ""]}),
+        ("run_command", {"argv": ["x"] * 65}),
+        ("run_command", {"argv": ["python3", 3]}),
+    ],
+)
+def test_one_broken_rule_makes_the_action_broken(kind: str, change: dict) -> None:
+    """INV-1 of LWSM-1029."""
+    fields = {**VALID[kind], **change}
+    fields = {key: value for key, value in fields.items() if value is not None}
+    entry = only(**fields)
+    assert isinstance(entry, Broken), f"{fields} parsed as {entry}"
+    assert entry.reason
+
+
+def test_a_url_may_carry_a_port_once_the_tick_is_off() -> None:
+    """INV-3's port rule binds only with `with_port`."""
+    entry = only(
+        **{**VALID["open_url"], "url": "http://localhost:8080/", "with_port": False}
+    )
+    assert isinstance(entry, OpenUrl)
+
+
+def test_an_element_past_the_tenth_is_broken_and_kept() -> None:
+    """§ 4.1: at most `MAX_ACTIONS`; the rest kept with a reason."""
+    elements = stored(**VALID["open_file"]) * (MAX_ACTIONS + 2)
+    parsed = parse(elements)
+    assert len(parsed) == MAX_ACTIONS + 2
+    assert not any(isinstance(entry, Broken) for entry in parsed[:MAX_ACTIONS])
+    assert all(isinstance(entry, Broken) for entry in parsed[MAX_ACTIONS:])
+
+
+def test_unknown_keys_are_ignored() -> None:
+    entry = only(**VALID["run_command"], colour="red")
+    assert isinstance(entry, RunCommand)
+    assert entry.argv == ("python3", "refresh.py")
+
+
+def _random_json(rng: random.Random, depth: int = 0) -> object:
+    choice = rng.randrange(9 if depth < 3 else 6)
+    if choice == 0:
+        return None
+    if choice == 1:
+        return rng.choice([True, False])
+    if choice == 2:
+        return rng.randint(-(2**70), 2**70)
+    if choice == 3:
+        return rng.uniform(-1e6, 1e6)
+    if choice == 4:
+        return "".join(chr(rng.randrange(0, 0x3000)) for _ in range(rng.randrange(8)))
+    if choice == 5:
+        return rng.choice(["open_file", "open_url", "run_command", "label", "argv"])
+    if choice == 6:
+        return [_random_json(rng, depth + 1) for _ in range(rng.randrange(4))]
+    keys = ["label", "kind", "path", "url", "argv", "with_port", "needs_server", "x"]
+    return {
+        rng.choice(keys): _random_json(rng, depth + 1) for _ in range(rng.randrange(6))
+    }
+
+
+def test_parse_never_raises_on_any_json_value() -> None:
+    """INV-1's property half, over a seeded generator (no Hypothesis here)."""
+    rng = random.Random(1029)  # noqa: S311 - a test generator, not a secret
+    for _ in range(3000):
+        text = json.dumps(_random_json(rng))
+        parsed = parse((text, "not json {", "[1, 2"))
+        assert len(parsed) == 3
+        assert isinstance(parsed[1], Broken)
+        assert isinstance(parsed[2], Broken)
+
+
+# --- INV-2: an unedited save changes nothing ------------------------------------
+
+
+def test_stored_actions_round_trip_byte_for_byte() -> None:
+    """INV-2 of LWSM-1029: valid, broken and unknown-keyed elements alike."""
+    rng = random.Random(2029)  # noqa: S311 - a test generator, not a secret
+    for _ in range(500):
+        elements = tuple(
+            canonical_json(_random_json(rng)) for _ in range(rng.randrange(14))
+        ) + stored(**VALID["open_url"], extra={"kept": [1, 2]})
+        assert store(parse(elements)) == elements
+
+
+def test_an_edited_action_is_written_from_its_fields() -> None:
+    """An action with no `stored` text is the window's, and keeps no unknown key."""
+    edited = RunCommand("Refresh", ("python3", "refresh.py"))
+    (text,) = store([edited])
+    assert json.loads(text) == {
+        "label": "Refresh",
+        "kind": "run_command",
+        "argv": ["python3", "refresh.py"],
+        "needs_server": False,
+    }
+    assert parse((text,))[0] == RunCommand(
+        "Refresh", ("python3", "refresh.py"), False, text
+    )
+
+
+# --- INV-3: no string is substituted into a URL ------------------------------
+
+
+def test_the_port_comes_only_from_set_port() -> None:
+    """INV-3 of LWSM-1029."""
+    entry = only(**VALID["open_url"])
+    assert isinstance(entry, OpenUrl)
+    url = build_url(entry, 8080)
+    assert (url.host(), url.port(), url.path()) == ("localhost", 8080, "/admin")
+
+
+def test_a_with_port_page_with_no_port_is_refused() -> None:
+    entry = only(**VALID["open_url"])
+    assert isinstance(entry, OpenUrl)
+    with pytest.raises(ActionRefused):
+        build_url(entry, None)
+
+
+def test_build_url_checks_an_action_parse_never_saw() -> None:
+    """INV-3: an action the window built is held to the same rules."""
+    with pytest.raises(ActionRefused):
+        build_url(OpenUrl("x", "http://localhost:0@evil.example/"), None)
+
+
+# --- INV-4: open only an existing, safe path inside the project --------------
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "prompts.md").write_text("hello", encoding="utf-8")
+    (root / "docs").mkdir()
+    return root
+
+
+def _file(path: str) -> OpenFile:
+    return OpenFile("x", path)
+
+
+@pytest.mark.parametrize("written", ["prompts.md", "docs", "./docs/../prompts.md"])
+def test_a_file_or_folder_inside_the_project_resolves(
+    project: Path, written: str
+) -> None:
+    """INV-4 of LWSM-1029: the allowed cases."""
+    resolved = resolve_file(project, _file(written))
+    assert resolved == (project / written).resolve()
+
+
+def test_an_absolute_path_inside_the_project_resolves(project: Path) -> None:
+    """INV-4 of LWSM-1029."""
+    inside = project / "prompts.md"
+    assert resolve_file(project, _file(str(inside))) == inside.resolve()
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "../outside.txt",
+        "OUTSIDE",
+        "escape",
+        "run.desktop",
+        "launcher",
+        "tool",
+        "missing.md",
+    ],
+)
+def test_each_unsafe_path_is_refused(
+    project: Path, tmp_path: Path, written: str
+) -> None:
+    """INV-4 of LWSM-1029: every case its *Test:* clause names."""
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret", encoding="utf-8")
+    (project / "escape").symlink_to(outside)
+    (project / "run.desktop").write_text(
+        "[Desktop Entry]\nExec=true\n", encoding="utf-8"
+    )
+    # No extension: only the content says it is a desktop entry.
+    (project / "launcher").write_text(
+        "[Desktop Entry]\nType=Application\nExec=true\n", encoding="utf-8"
+    )
+    tool = project / "tool"
+    tool.write_text("plain text\n", encoding="utf-8")
+    tool.chmod(0o755)
+    if written == "OUTSIDE":
+        written = str(outside)
+    with pytest.raises(ActionRefused):
+        resolve_file(project, _file(written))
+
+
+def test_a_file_whose_content_cannot_be_read_is_refused(project: Path) -> None:
+    """INV-4 of LWSM-1029: the desktop-entry check reads the file's content,
+    so one it cannot read is refused, never assumed safe."""
+    hidden = project / "hidden"
+    hidden.write_text("[Desktop Entry]\nExec=true\n", encoding="utf-8")
+    hidden.chmod(0o200)
+    with pytest.raises(ActionRefused, match="cannot be read"):
+        resolve_file(project, _file("hidden"))
+
+
+# --- the command fingerprint (spec § 4.7) --------------------------------------
+
+
+def test_the_fingerprint_re_arms_when_a_named_script_changes(project: Path) -> None:
+    """§ 4.7: a three-argument command still binds the script it names."""
+    script = project / "refresh.py"
+    script.write_text("print(1)\n", encoding="utf-8")
+    argv = ("python3", "refresh.py", "--all")
+    before = command_fingerprint(project, argv)
+    assert command_fingerprint(project, argv) == before
+    script.write_text("print(2)\n", encoding="utf-8")
+    assert command_fingerprint(project, argv) != before
+
+
+def test_the_fingerprint_binds_the_exact_argv(project: Path) -> None:
+    assert command_fingerprint(project, ("make", "a")) != command_fingerprint(
+        project, ("make", "b")
+    )
+
+
+def test_a_named_script_others_can_rewrite_is_refused(project: Path) -> None:
+    """§ 4.7: `validate_launcher`'s refusals hold for a command's script."""
+    script = project / "refresh.py"
+    script.write_text("print(1)\n", encoding="utf-8")
+    script.chmod(0o666)
+    with pytest.raises(LauncherRefused):
+        command_fingerprint(project, ("python3", "refresh.py"))
+
+
+def test_a_file_outside_the_project_is_not_read(project: Path, tmp_path: Path) -> None:
+    outside = tmp_path / "elsewhere.py"
+    outside.write_text("print(1)\n", encoding="utf-8")
+    before = command_fingerprint(project, ("python3", str(outside)))
+    outside.write_text("print(2)\n", encoding="utf-8")
+    assert command_fingerprint(project, ("python3", str(outside))) == before
+
+
+def test_needs_server_holds_for_a_with_port_page() -> None:
+    assert actions.needs_server(OpenUrl("x", "http://localhost/", with_port=True))
+    assert not actions.needs_server(OpenUrl("x", "http://localhost/"))
+    assert actions.needs_server(OpenFile("x", "a", needs_server=True))

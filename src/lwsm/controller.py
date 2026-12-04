@@ -23,7 +23,7 @@ from typing import Protocol
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 
-from lwsm import browsers, health
+from lwsm import actions, browsers, health
 from lwsm.configfile import clean_display_text, display_text
 from lwsm.foreign import (
     HolderIdentity,
@@ -49,6 +49,8 @@ from lwsm.service import (
 )
 from lwsm.settings import DEFAULT_POLL_INTERVAL_MS
 from lwsm.supervisor import (
+    ActionOutcome,
+    ActionRun,
     ManagedProcess,
     PortAlreadyBound,
     StopOutcome,
@@ -360,6 +362,19 @@ class SupportsSupervision(Protocol):
 
     def log_path_for(self, project: Path, name: str) -> Path: ...
 
+    def run_action(
+        self,
+        project: Path,
+        name: str,
+        label: str,
+        argv: tuple[str, ...],
+        port: int | None,
+        browser: str | None = None,
+        *,
+        timeout: float,
+        on_done: Callable[[ActionOutcome], None],
+    ) -> ActionRun: ...
+
     @property
     def trust(self) -> SupportsTrust: ...
 
@@ -368,6 +383,10 @@ class SupportsTrust(Protocol):
     def confirm(self, project: Path, fingerprint: str) -> None: ...
 
     def revoke(self, project: Path) -> str | None: ...
+
+    def confirm_command(self, project: Path, fingerprint: str) -> None: ...
+
+    def is_command_confirmed(self, project: Path, fingerprint: str) -> bool: ...
 
 
 @dataclass(frozen=True)
@@ -502,6 +521,11 @@ class RowView:
     # (LWSM-1556). None unless the row reads a running state and its holder
     # could be sampled.
     usage: Usage | None = None
+    # The record's custom actions as stored, and whether one of its commands
+    # is running (LWSM-1029 § 4.5): the row builds its menu entries from the
+    # first and disables its commands on the second.
+    actions: tuple[str, ...] = ()
+    action_running: bool = False
 
 
 def _stoppable(row: RowView) -> bool:
@@ -898,6 +922,14 @@ class _ActionSignals(QObject):
     stopped = Signal(object, object)  # path, StopOutcome | Exception
 
 
+class _CommandSignals(QObject):
+    """A custom command ending on its watcher thread, delivered to the GUI
+    thread the way `_ActionSignals` delivers a server's stop (LWSM-1029 § 4.6).
+    The two are unrelated: "action" there is Start, Stop and Restart."""
+
+    finished = Signal(object, str, object)  # path, label, ActionOutcome
+
+
 class _ServiceSignals(QObject):
     """A `systemctl` verb, or a foreign tree stop, finishing on a worker thread,
     delivered to the GUI."""
@@ -1136,6 +1168,12 @@ class ProjectController(QObject):
     # later shows only on its row. Each row already carries its reason through
     # `action_failed`; this is the one notice a hidden window can still give.
     login_start_missed = Signal(object)  # tuple[str, ...]
+    # A custom command not confirmed in this app (LWSM-1029 § 4.7). Nothing
+    # ran; the window asks, and on Run calls `confirm_command` then
+    # `run_action` again.
+    command_confirmation_required = Signal(object, int, str)  # path, index, fingerprint
+    # A custom command ended; the window composes the sentence.
+    command_finished = Signal(object, str, object)  # path, label, ActionOutcome
 
     def __init__(
         self,
@@ -1186,6 +1224,13 @@ class ProjectController(QObject):
         )
         # Paths whose stop is the first half of a restart.
         self._restarting: set[Path] = set()
+        # Projects with a custom command running: one at a time each
+        # (LWSM-1029 § 3). Queued for `_action_signals`' reason.
+        self._action_running: set[Path] = set()
+        self._command_signals = _CommandSignals(self)
+        self._command_signals.finished.connect(
+            self._on_command_finished, Qt.ConnectionType.QueuedConnection
+        )
         # What `offer_restore` was handed, until the first poll answers it.
         self._restore_pending: frozenset[Path] = frozenset()
         # Set by `request_login_starts`, until the first poll answers it.
@@ -1359,6 +1404,8 @@ class ProjectController(QObject):
             health_path=_health_page(record),
             health=self._health_shown(record),
             start_at_login=record.start_at_login,
+            actions=record.actions,
+            action_running=record.path in self._action_running,
         )
 
     def _usage_of(self, path: Path, status: ProjectStatus) -> Usage | None:
@@ -1946,9 +1993,81 @@ class ProjectController(QObject):
         self.confirm_trust(path, fingerprint)
         self.start_project(path)
 
+    def run_action(self, path: Path, index: int) -> bool:
+        """Run the project's custom command at `index` (LWSM-1029 § 4.6).
+
+        `index` counts every stored element, `Broken` ones included. True
+        when the command started. An unconfirmed command emits
+        `command_confirmation_required` and starts nothing.
+        """
+        record = self._record(path)
+        if record is None or self._supervisor is None:
+            self.action_failed.emit(
+                path, f"cannot run a command for {display_text(path.name)}"
+            )
+            return False
+        name = display_text(record.name)
+        action = actions.at(record.actions, index)
+        if not isinstance(action, actions.RunCommand):
+            self.action_failed.emit(path, f"{name}: that menu entry is not a command")
+            return False
+        if path in self._action_running:
+            self.action_failed.emit(path, f"{name} is already running a command")
+            return False
+        try:
+            fingerprint = actions.command_fingerprint(record.path, action.argv)
+        except (LauncherRefused, OSError) as exc:
+            self.action_failed.emit(path, f"{name}: {display_text(str(exc))}")
+            return False
+        if not self._supervisor.trust.is_command_confirmed(record.path, fingerprint):
+            self.command_confirmation_required.emit(path, index, fingerprint)
+            return False
+        chosen = browsers.by_id(self._browsers, record.browser)
+        label = action.label
+        signals = self._command_signals
+
+        def done(outcome: ActionOutcome) -> None:
+            _emit_or_log(
+                lambda: signals.finished.emit(path, label, outcome),
+                "a command ended after the window closed",
+                "reporting a finished command failed",
+            )
+
+        try:
+            self._supervisor.run_action(
+                record.path,
+                record.name,
+                label,
+                action.argv,
+                record.effective_port,
+                None if chosen is None else browsers.browser_variable(chosen),
+                timeout=actions.ACTION_TIMEOUT_SECONDS,
+                on_done=done,
+            )
+        except (SupervisorError, OSError) as exc:
+            self.action_failed.emit(
+                path,
+                f"{name}: {display_text(label)} failed to start: "
+                f"{display_text(str(exc))}",
+            )
+            return False
+        self._action_running.add(path)
+        self.projects_changed.emit()
+        return True
+
+    def confirm_command(self, path: Path, fingerprint: str) -> None:
+        """The user has seen the command and said Run."""
+        if self._supervisor is not None:
+            self._supervisor.trust.confirm_command(path, fingerprint)
+
+    def _on_command_finished(self, path: Path, label: str, outcome: object) -> None:
+        self._action_running.discard(path)
+        self.projects_changed.emit()
+        self.command_finished.emit(path, label, outcome)
+
     def forget_trust(self, path: Path) -> str | None:
-        """The user withdrew their "yes, run it", so the next Start asks again
-        (LWSM-1319). Idempotent, like `TrustStore.revoke`.
+        """The user withdrew their "yes, run it", so the next Start, and each
+        custom command, asks again (LWSM-1319). Idempotent, like `TrustStore.revoke`.
 
         Returns `revoke`'s reason when the withdrawal was not saved, so the
         window does not promise a lasting change (LWSM-1474). With no

@@ -330,7 +330,9 @@ attaches four security rules to them (`open_url` parsed not concatenated,
 argv validated **on load** and owned by the `Supervisor`). None of that is built
 by this item or by LWSM-1131, so **the per-action schema and design.md's
 load-time validation land with the item that builds the action surface** — the
-only place that validation has a failure surface to report to.
+only place that validation has a failure surface to report to. That item is
+LWSM-1029: [`LWSM-1029-custom-actions.md`](LWSM-1029-custom-actions.md) § 4.1
+holds the schema.
 
 **The stored form is one canonical-JSON string per element**, not the decoded
 objects: `load_projects` type-checks only that the value is an array, then
@@ -909,9 +911,8 @@ by asserting harder.
 - **The `actions` schema, and `design.md`'s load-time validation of a
   `run_command` argv.** § 4.2 persists the array opaquely; the per-action shape,
   the `open_url` / `open_file` / `run_command` rules and the `Supervisor`
-  ownership all land with the item that builds the action surface. Untracked —
-  no roadmap item claims it yet, and it is named here so the omission is visible
-  rather than discovered by whoever builds it.
+  ownership all land with the item that builds the action surface: LWSM-1029
+  ([`LWSM-1029-custom-actions.md`](LWSM-1029-custom-actions.md)).
 - **Persisting a detected port's provenance** (taken up by
   [LWSM-1385](LWSM-1385-port-provenance.md)) (`PortFinding.rule` and
   `.source`). § 4.2 stores the bare `int`; provenance is recomputed by the next
