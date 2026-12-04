@@ -16844,7 +16844,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Priority: 2.
   Lanes: core, tests.
 
-- 📋 [LWSM-1029] **P09: custom per-project actions.**
+- 🚧 [LWSM-1029] **P09: custom per-project actions.**
   A
   user-authored `actions` list per project — `open_file`,
   `open_url`, `run_command` — rendered in the detail pane and the
@@ -16861,6 +16861,25 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: implement.
   Source: user-2026-08-03.
   Priority: 2.
+  User decisions 2026-12-04: (1) actions are entries in the project
+  row's right-click menu, not a detail pane (the app has none); (2)
+  authored in a small per-project "Custom actions…" editor window opened
+  from that menu; (3) the tray stays without a per-project menu, so the
+  2026-08-03 no-submenu decision stands and this bullet's "tray submenu"
+  is withdrawn; (4) a run_command not confirmed in this app (hand-edited
+  or changed file) asks "Run this?" once, like the launcher question.
+  Spec: docs/specs/LWSM-1029-custom-actions.md (spec-first: new on-disk
+  shapes in projects.json and trust.json).
+  2026-12-04: spec accepted. review-contract ran to its cap of 2 loops;
+  24 findings verified and fixed (Q1 6, Q2 7, Q3 9, Q4 2), none
+  dismissed (loop log in docs/reviews/). Commits 50a3a84, e5b1a83,
+  ecacce6 and the status commit. Main changes: actions keep their stored
+  text for the round trip; a command's fingerprint hashes every project
+  file its argv names, each through validate_launcher; with_port entries
+  on an unmanaged row take Open's disclosure; open_file refuses desktop
+  entries by type, not only by suffix. One question for the build:
+  whether an action run takes _spawn's systemd scope. NEXT: build it
+  with /write-code, then fold back what the build proves wrong.
   Lanes: ui, core, tests.
   Blocked-by: LWSM-1344.
 
