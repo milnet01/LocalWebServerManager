@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # LWSM-1029 — Give each project its own menu entries: open a file, open a page, run a command
 
-**Status:** spec draft (2026-12-04).
+**Status:** accepted (2026-12-04).
 **Kind:** implement.
 **Source:** ROADMAP LWSM-1029 (user-2026-08-03; scope decisions user-2026-12-04).
 **Blocked by:** LWSM-1344 (shipped).  **Pairs with:** LWSM-1027.
