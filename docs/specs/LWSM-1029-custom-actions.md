@@ -148,7 +148,7 @@ The URL is parsed with `QUrl(url, QUrl.ParsingMode.StrictMode)` and must be
 valid, with scheme `http` or `https`, a non-empty host, and no user name or
 password. With `with_port`, it must carry no port of its own, and
 `build_url` calls `QUrl.setPort` with the row's `RowView.open_port`, the
-port Open uses. On a row whose holder is not `managed`, the entry first asks
+port Open uses. On a row whose holder is not `managed`, a `with_port` entry first asks
 Open's disclosure question and opens nothing if the row changed meanwhile, as
 `MainWindow._open_project` does (LWSM-1445). No string is ever substituted into the text. With no port to
 use, the entry is disabled (§ 4.5) and `build_url` refuses.
@@ -157,8 +157,10 @@ use, the entry is disabled (§ 4.5) and `build_url` refuses.
 
 `resolve_file` joins a relative `path` to the resolved project, resolves
 symlinks, and refuses, with a reason, a result that is outside the project
-(`os.path.commonpath`), missing, a file ending `.desktop`, or a regular file
-with any execute bit. A directory is allowed and opens in the file manager.
+(`os.path.commonpath`), missing, neither a directory nor a regular file, a file ending `.desktop`
+or that `QMimeDatabase().mimeTypeForFile` reads as `application/x-desktop`,
+or a regular file with any execute bit. A directory is allowed and opens in
+the file manager.
 The resolved path is what is handed to the window's `_open_url`
 (`QDesktopServices.openUrl` by default) as `QUrl.fromLocalFile`, so a
 symlink swapped after the check reaches no file the check did not see.
@@ -194,8 +196,8 @@ so a run never reads as the project's server and Stop never signals it.
 
 A waiter thread waits up to `ACTION_TIMEOUT_SECONDS`; past it, the group gets
 `SIGTERM`, then `SIGKILL` after `GRACE_SECONDS`, as `stop` does.
-`Supervisor.close` stops every action run the same way, with no grace beyond
-`KILL_TIMEOUT_SECONDS`: a command is a task asked for now, not a service
+`Supervisor.close` stops every action run with `SIGTERM`, then `SIGKILL`
+after `KILL_TIMEOUT_SECONDS`: a command is a task asked for now, not a service
 (`design.md` § Custom project actions; contrast ADR-0003).
 
 `ProjectController.run_action(path, index)`, where `index` is the action's
@@ -207,15 +209,18 @@ nothing. Otherwise it starts the run and adds the path. Completion reaches the G
 queued signal carrying `(path, label, outcome)`; the slot removes the path,
 emits `projects_changed`, and the window shows a status message:
 *Refresh stats now finished*, or *Refresh stats now failed (exit 3)* /
-*was stopped after 60 seconds*, each with the row's *Show output* offered.
+*was stopped after 60 seconds*.
 A running command never changes the row's state word.
 
 ### 4.7 Confirming a command — `stores.TrustStore`
 
 The fingerprint is `actions.command_fingerprint(project, argv)`: a SHA-256
-over the exact argv plus the bytes, read by `trust.bounded_regular_bytes`, of
-every argument that names a regular file inside the project. So a script
-edited after confirmation asks again. `trust.launcher_confirmation` is not
+over the exact argv plus the bytes of every argument that, joined to the
+project, names an existing file inside it. Each such file first goes through
+`trust.validate_launcher`, which resolves it and refuses what ADR-0003
+refuses for a launcher; a refusal starts nothing and becomes the status
+message. `trust.bounded_regular_bytes` then reads the resolved target. So a
+script edited after confirmation asks again. `trust.launcher_confirmation` is not
 reused: it hashes a named script only for `./script` and `<interpreter> <file>`, so
 `python3 refresh.py --all` would be bound to its argv alone. `trust.json` gains one key:
 
@@ -282,9 +287,10 @@ with `shlex.join`); and *Only when the project is running*. The form refuses
 
 - **INV-4** — `resolve_file` hands back only an existing path inside the
   resolved project that is a directory, or a regular file with no execute bit
-  and no `.desktop` suffix; the path opened is the one it returned.
+  and not a desktop entry (§ 4.4); the path opened is the one it returned.
   *Test:* `tests/test_actions.py` with a `tmp_path` project: `../x`, an
-  absolute path outside, a symlink pointing outside, `run.desktop`, a `0o755`
+  absolute path outside, a symlink pointing outside, `run.desktop`, an extensionless
+  desktop entry, a `0o755`
   file, a missing file; and `tests/test_mainwindow.py` checking the
   `_open_url` argument.
   *Breaks when:* any of those is opened.
@@ -303,8 +309,8 @@ with `shlex.join`); and *Only when the project is running*. The form refuses
   `close`.
   *Test:* `tests/test_supervisor.py` with the timeout patched short and a
   child that ignores `SIGTERM` and spawns a grandchild.
-  *Breaks when:* the child or its grandchild outlives the timeout or `close`,
-  or the server does not.
+  *Breaks when:* the child or its grandchild is alive once the stop sequence
+  after the timeout or `close` has ended, or the server does not survive `close`.
 
 - **INV-7** — An action run is never in `_registry.processes`, so it is never
   the project's server for Stop, Restart, status or `started.json`.
@@ -370,8 +376,9 @@ with `shlex.join`); and *Only when the project is running*. The form refuses
 
 ## 7. Tests
 
-Every test in § 5 is written before the code it locks and seen to fail
-against the code before this item (`testing-overrides.md`).
+Every test in § 5 except INV-11's, which locks what already holds, is
+written before the code it locks and seen to fail against the code before
+this item (`testing-overrides.md`).
 
 - `tests/test_actions.py` (new): INV-1, INV-2, INV-3, INV-4.
 - `tests/test_supervisor.py`: INV-5, INV-6, INV-7.
@@ -426,6 +433,8 @@ PID, never by pattern (`CLAUDE.md` § Hard rule).
 
 ## 11. Cross-doc impact
 
+- `docs/design.md` § Persistence: `actions` validated by `actions.parse` and
+  kept when invalid, not rejected on load; `trust.json`'s `commands` key.
 - `docs/design.md` § Custom project actions: menu not detail pane, no tray,
   `with_port` not `{port}`, fixed limit, the confirmation, and what an action
   runs shown in the window's list (§ 4.8) rather than in a tooltip and
@@ -433,6 +442,8 @@ PID, never by pattern (`CLAUDE.md` § Hard rule).
 - `docs/specs/LWSM-1007-registry-persistence.md` § 4.2 and its § Out of scope:
   point at this spec for the schema.
 - `docs/claude/module-map.md`: `actions.py`, `actionsdialog.py`.
+- `coding-overrides.md` § O1's UI row and `tests/test_layering.py`'s
+  `NON_CORE_MODULES`: `actionsdialog.py`; `CORE_MODULES`: `actions.py`.
 - `CHANGELOG.md` [Unreleased], `README.md` feature list.
 
 ## 12. Cold-eyes loop log
@@ -443,7 +454,7 @@ Rows live in `../reviews/LWSM-1029-custom-actions-loop-log.md`.
 
 At most 10 actions and 64 confirmed fingerprints per project; one running
 command per project, with one waiter thread each. Command output goes to the
-existing log, under its existing rotation cap. No new dependency.
+existing log. No new dependency.
 
 ## 14. Migration / compatibility
 
