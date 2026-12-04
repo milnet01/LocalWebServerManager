@@ -16844,7 +16844,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Priority: 2.
   Lanes: core, tests.
 
-- 🚧 [LWSM-1029] **P09: custom per-project actions.**
+- ✅ [LWSM-1029] **P09: custom per-project actions.**
   A
   user-authored `actions` list per project — `open_file`,
   `open_url`, `run_command` — rendered in the detail pane and the
@@ -16880,6 +16880,9 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   entries by type, not only by suffix. One question for the build:
   whether an action run takes _spawn's systemd scope. NEXT: build it
   with /write-code, then fold back what the build proves wrong.
+  Built 2026-12-04 at 7f02564. Open item settled: an action run takes no
+  systemd scope (servers outlive the app; commands are stopped on quit).
+  Not yet tried by hand in the running app.
   Lanes: ui, core, tests.
   Blocked-by: LWSM-1344.
 
