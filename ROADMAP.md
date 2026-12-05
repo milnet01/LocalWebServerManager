@@ -17099,7 +17099,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-11-15, via LWSM-1577.
   Lanes: service, controller.
 
-- 📋 [LWSM-1605] **An error in a background step is reported to the user instead of freezing statuses or vanishing.**
+- ✅ [LWSM-1605] **An error in a background step is reported to the user instead of freezing statuses or vanishing.**
   Review rows 07.1, 07.3, 07.4, 13.3. An exception in
   _settle_start_unobserved leaves _in_flight set and stalls the poll;
   _on_snapshot is unguarded, so a raise freezes statuses after
