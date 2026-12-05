@@ -729,8 +729,10 @@ Added for LWSM-1548, the AppImage's self-update, contract in
   supervisor calls `prepare` before a start and `discard` when the server has
   exited, and at adoption for a server that is gone. Open calls
   `read_link`, for a managed row only, and it accepts only a loopback URL on
-  the row's port. The directory key is the project's resolved path, so
-  nothing is recorded. Never log the link: it holds a secret.
+  the row's port. It reads nothing from a directory `prepare` failed to
+  clear, until a later `prepare` or `discard` clears it. The directory key
+  is the project's resolved path, so nothing is recorded. Never log the
+  link: it holds a secret.
 
 Tests: `ls tests/` is the list, and it is deliberately not copied here — a
 copy fell behind and read as complete (LWSM-1303). Most files are

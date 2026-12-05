@@ -38,6 +38,13 @@ MAX_LINK_BYTES = 4096
 
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
+# Directories `prepare` could not clear: what is in them may be an earlier
+# server's spent link, so `read_link` does not read them until a later
+# `prepare` or `discard` clears them (LWSM-1621). A directory left from an
+# earlier session and never prepared since is read as before: an adopted
+# server wrote it.
+_uncleared: set[Path] = set()
+
 
 def _runtime_root() -> Path | None:
     """`$XDG_RUNTIME_DIR`, or `None` when it is unset, relative or not a directory."""
@@ -102,7 +109,9 @@ def prepare(project: Path) -> Path | None:
         _private_dir(directory)
     except OSError as exc:
         log.warning("no Open link file for %s: %s", project, exc)
+        _uncleared.add(directory)
         return None
+    _uncleared.discard(directory)
     return directory / FILE_NAME
 
 
@@ -117,6 +126,7 @@ def discard(project: Path) -> None:
     try:
         info = os.lstat(directory)
     except FileNotFoundError:
+        _uncleared.discard(directory)
         return
     except OSError as exc:
         log.warning("could not check the Open link directory for %s: %s", project, exc)
@@ -128,6 +138,8 @@ def discard(project: Path) -> None:
             os.unlink(directory)
     except OSError as exc:
         log.warning("could not remove the Open link directory for %s: %s", project, exc)
+        return
+    _uncleared.discard(directory)
 
 
 def read_link(project: Path, port: int) -> str | None:
@@ -140,7 +152,7 @@ def read_link(project: Path, port: int) -> str | None:
     link, which may hold a secret.
     """
     directory = link_dir(project)
-    if directory is None:
+    if directory is None or directory in _uncleared:
         return None
     path = directory / FILE_NAME
     try:

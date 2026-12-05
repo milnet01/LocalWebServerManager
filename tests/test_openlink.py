@@ -164,3 +164,23 @@ def test_prepare_gives_no_file_when_the_old_directory_could_not_be_removed(
 
     assert openlink.prepare(PROJECT) is None
     assert "could not remove" in caplog.text
+
+
+def test_open_does_not_read_a_link_prepare_could_not_clear(monkeypatch) -> None:
+    """LWSM-1621. `prepare` refused the directory it could not clear, but
+    `read_link` read it all the same, so Open could send the old, spent
+    link. It is not read until a later `prepare` or `discard` clears it.
+
+    Dies on reading the stale file."""
+    write_link("http://localhost:8611/?token=old")
+
+    def refuse(path, *args, **kwargs):
+        raise PermissionError(13, "Permission denied", str(path))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(openlink.shutil, "rmtree", refuse)
+        assert openlink.prepare(PROJECT) is None
+
+    assert openlink.read_link(PROJECT, 8611) is None
+    write_link("http://localhost:8611/?token=new")
+    assert openlink.read_link(PROJECT, 8611) == "http://localhost:8611/?token=new"
