@@ -17153,7 +17153,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: scanner.
 
-- 📋 [LWSM-1610] **Stopping a stranger's process tree refuses system processes, and an empty executable path is not read as the project.**
+- ✅ [LWSM-1610] **Stopping a stranger's process tree refuses system processes, and an empty executable path is not read as the project.**
   Review rows 06.2 (foreign tree stop refuses only its own lineage, not
   PID 1 or the user's systemd manager, unlike SESSION's rule) and 06.3
   (looks_like resolves an empty exe to the app's own cwd).

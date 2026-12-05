@@ -38,6 +38,7 @@ signaling per
 - **Four hidden failures are now reported.** If the app could not update the project statuses, it now says so instead of freezing them silently, and says when they recover. One kind of error no longer stops the status updates for the rest of the session. If your "yes, trust this launcher" could not be saved, the app now tells you it will ask again after a restart, and "start when you log in" stays off, because it could not work. A note from adding a folder is no longer lost when a rescan is already running. (LWSM-1605)
 - **A launcher that cannot run is reported when you press Start.** When servers run in their own systemd scope, a missing launcher, or one not marked as runnable, used to show "starting" and then "exited on its own". The app now checks first and says what is wrong. (LWSM-1607)
 - **A slow progress line no longer floods the output panel.** A line like a download percentage that updates every second or so used to add a new line each time, and could push older error lines out of the panel's history. It now updates in place, as in a terminal. Hidden terminal codes, such as link targets, no longer leave fragments in the text, and a project name made of invisible letters can no longer stretch the start confirmation. (LWSM-1608)
+- **Stop can never be offered for the system's own core processes.** Stopping a server the app did not start now refuses if that server belongs to the system itself or to your login's own service manager, instead of relying on the confirmation dialog alone. (LWSM-1610)
 
 ### Security
 
