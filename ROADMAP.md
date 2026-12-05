@@ -17263,7 +17263,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: controller.
 
-- 📋 [LWSM-1621] **Open reads a link file only from a directory prepare actually made fresh.**
+- ✅ [LWSM-1621] **Open reads a link file only from a directory prepare actually made fresh.**
   Found while fixing review row 10.3 under LWSM-1602: prepare now
   refuses to hand over a directory it could not clear, but
   openlink.read_link reads link_dir(project) whatever prepare returned,
