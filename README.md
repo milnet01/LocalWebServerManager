@@ -80,6 +80,9 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
   start script still needs your OK, you are asked when you tick
   the box, never at login. A script that changes later is skipped
   at login, and a tray note names the projects that did not start.
+- **A note when a server stops on its own.** If a server the app
+  started stops without you pressing Stop, a tray notification
+  names it, and the window's banner says it too.
 - **Your own menu entries for each project.** Right-click a
   project and choose **Custom actions…** to add entries that open a
   file in the project, open a web page, or run a command in the

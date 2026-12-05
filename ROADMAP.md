@@ -16987,10 +16987,21 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: in-session-2026-09-25, closing LWSM-1272 finding 6.
   Lanes: registry.
 
-- 📋 [LWSM-1555] **A desktop notification says when a project the app started stops on its own.**
+- ✅ [LWSM-1555] **A desktop notification says when a project the app started stops on its own.**
   Proposed by the orchestrator, accepted by the user 2026-11-15.
   A stop the user asked for raises no notification. Open: whether
   the crash-loop guard (LWSM-1042) shares the same notice.
+  2026-12-05: started. Scope: a server this app's supervisor holds
+  (started this session or adopted from started.json) whose whole
+  process group exits with no Stop asked. A service unit is not
+  covered. The notice is a tray message, skipped while the app's window
+  is the active one, since its row already says so.
+  2026-12-05: built. Controller.stopped_on_its_own names each project
+  whose held child the poll reaped and read `failed`; the banner says it,
+  and Tray.say_stopped sends a notification unless the window is active.
+  The open question about LWSM-1042 is moot: it closed with no code.
+  Not yet seen by the user in the running app. Not covered: a service
+  unit the app started that later dies (systemd's, not the supervisor's).
   **Layman:** If one of your servers crashes, a notification tells you, so you don't have to keep the window open to notice.
   Kind: feature.
   Source: user-decision-2026-11-15.

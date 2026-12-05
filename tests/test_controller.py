@@ -2007,6 +2007,50 @@ def test_a_start_reaped_before_the_snapshot_still_settles(qtbot, controllers) ->
     assert controller.rows()[0].status is ProjectStatus.STOPPED
 
 
+def test_a_child_that_dies_on_its_own_is_named_once(qtbot, controllers) -> None:
+    """LWSM-1555: a server this app holds that exits with no Stop asked is
+    named, once, for the tray and the banner. Dies on not emitting, or on
+    emitting again from the next poll, which reads `stopped`."""
+
+    class ReapingSupervisor(FakeSupervisor):
+        def reap_exited(self):
+            gone = {path: 1 for path in self.exited_projects}
+            for path in gone:
+                self._running.pop(path, None)
+            self.exited_projects.clear()
+            return gone
+
+    supervisor = ReapingSupervisor()
+    controller = supervised(controllers, [startable()], FakeProbe(), supervisor)
+    stopped: list[object] = []
+    controller.stopped_on_its_own.connect(stopped.append)
+    controller.start_project(Path("/srv/a"))
+    supervisor.exited_projects.add(Path("/srv/a"))
+
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+
+    assert stopped == [("a",)]
+
+
+def test_a_stop_the_user_asked_for_names_nothing(qtbot, controllers) -> None:
+    """LWSM-1555: the item's own exclusion. A Stop pops the supervisor's entry
+    itself, so the reap never sees it."""
+    supervisor = FakeSupervisor()
+    probe = FakeProbe()
+    controller = supervised(controllers, [startable()], probe, supervisor)
+    stopped: list[object] = []
+    controller.stopped_on_its_own.connect(stopped.append)
+    controller.start_project(Path("/srv/a"))
+    controller.stop_project(Path("/srv/a"))
+
+    drain(qtbot, controller, probe, 2)
+
+    assert stopped == []
+
+
 def test_a_new_start_after_a_reap_is_not_settled_by_the_old_exit(
     qtbot, controllers
 ) -> None:

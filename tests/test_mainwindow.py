@@ -11797,6 +11797,15 @@ def test_what_a_login_launch_missed_is_named_in_the_banner(
     )
 
 
+def test_what_stopped_on_its_own_is_named_in_the_banner(qtbot, built, tmp_path) -> None:
+    """LWSM-1555."""
+    window, controller = browser_window(qtbot, built, tmp_path, [record("a", 3000)])
+
+    controller.stopped_on_its_own.emit(("a",))
+
+    assert window._banner_text.text() == "Stopped on its own: a. Its log says why."
+
+
 @pytest.mark.parametrize(
     ("typed", "stored", "saved"),
     [

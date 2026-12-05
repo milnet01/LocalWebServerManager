@@ -22,7 +22,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
 from lwsm.controller import RUNNING_STATES, ProjectController
-from lwsm.mainwindow import login_missed_text
+from lwsm.mainwindow import login_missed_text, stopped_text
 
 
 class Tray(QObject):
@@ -113,6 +113,18 @@ class Tray(QObject):
                 QCoreApplication.translate("ProjectRow", "Some projects did not start"),
                 login_missed_text(names),
             )
+
+    def say_stopped(self, names: object) -> None:
+        """Name what stopped on its own (LWSM-1555), unless the user is
+        looking at the window, whose banner already says it."""
+        if not (isinstance(names, tuple) and names):
+            return
+        if self._window.isActiveWindow():
+            return
+        self.icon.showMessage(
+            QCoreApplication.translate("ProjectRow", "A server stopped"),
+            stopped_text(names),
+        )
 
     def _sync_actions(self) -> None:
         """Offer only the entry that would change something."""

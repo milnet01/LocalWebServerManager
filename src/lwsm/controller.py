@@ -1168,6 +1168,11 @@ class ProjectController(QObject):
     # later shows only on its row. Each row already carries its reason through
     # `action_failed`; this is the one notice a hidden window can still give.
     login_start_missed = Signal(object)  # tuple[str, ...]
+    # The projects whose child this app held exited on its own since the last
+    # snapshot and left nothing running in its place: ADR-0004's `failed` from
+    # a reap, by name, in list order (LWSM-1555). A Stop never reaches the
+    # reap, so a stop the user asked for is never in it.
+    stopped_on_its_own = Signal(object)  # tuple[str, ...]
     # A custom command not confirmed in this app (LWSM-1029 § 4.7). Nothing
     # ran; the window asks, and on Run calls `confirm_command` then
     # `run_action` again.
@@ -2845,7 +2850,16 @@ class ProjectController(QObject):
         self._snapshot = snapshot
         settled = self._settle_overlay()
         self._track_starting()
+        # After the classification and the settle, which both read `_reaped`.
+        stopped = tuple(
+            record.name
+            for record in self._records
+            if record.path in self._reaped
+            and statuses.get(record.path) is ProjectStatus.FAILED
+        )
         self._reaped.clear()
+        if stopped:
+            self.stopped_on_its_own.emit(stopped)
         if confirmed:
             self.confirmed_ports_changed.emit()
         starting: tuple[Path, ...] = ()

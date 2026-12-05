@@ -1145,6 +1145,7 @@ def main(argv: list[str] | None = None) -> int:
         window.set_hides_to_tray(True)
         window.first_hidden_to_tray.connect(tray.say_still_running)
         controller.login_start_missed.connect(tray.say_login_missed)
+        controller.stopped_on_its_own.connect(tray.say_stopped)
         # A tray that registered after the first poll missed the signal.
         if controller.login_missed:
             tray.say_login_missed(controller.login_missed)

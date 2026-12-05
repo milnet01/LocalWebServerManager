@@ -416,6 +416,14 @@ def login_missed_text(names: tuple[str, ...]) -> str:
     ).replace("%1", ", ".join(display_text(name) for name in names))
 
 
+def stopped_text(names: tuple[str, ...]) -> str:
+    """The one sentence naming what stopped on its own (LWSM-1555); the
+    banner and the tray both say it."""
+    return QCoreApplication.translate(
+        "ProjectRow", "Stopped on its own: %1. Its log says why."
+    ).replace("%1", ", ".join(display_text(name) for name in names))
+
+
 def _name_lines(names: list[str]) -> str:
     """Project names, one per line and indented, each unable to forge a line."""
     return "\n".join(f"  {_no_layout_forgery(name)}" for name in names)
@@ -3094,11 +3102,17 @@ class MainWindow(QMainWindow):
         controller.command_finished.connect(self._report_command)
         controller.confirmed_ports_changed.connect(self._save_confirmed_ports)
         controller.login_start_missed.connect(self._say_login_missed)
+        controller.stopped_on_its_own.connect(self._say_stopped)
 
     def _say_login_missed(self, names: object) -> None:
         """Name in the banner what a login launch did not start (LWSM-1027)."""
         if isinstance(names, tuple) and names:
             self.set_status_message(login_missed_text(names))
+
+    def _say_stopped(self, names: object) -> None:
+        """Name in the banner what stopped on its own (LWSM-1555)."""
+        if isinstance(names, tuple) and names:
+            self.set_status_message(stopped_text(names))
 
     def _build_menus(self) -> None:
         """The bar every later item hangs off (LWSM-1146).

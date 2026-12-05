@@ -245,3 +245,33 @@ def test_the_login_notice_names_what_did_not_start(qtbot, monkeypatch) -> None:
             "Not started when you logged in: a, b. Each one's row says why.",
         )
     ]
+
+
+def test_the_stopped_notice_names_what_stopped(qtbot, monkeypatch) -> None:
+    """LWSM-1555: a server stopping on its own is told with the window away."""
+    built = build(qtbot)
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        built.tray.icon, "showMessage", lambda title, text: sent.append((title, text))
+    )
+
+    built.tray.say_stopped(())
+    built.tray.say_stopped(("a", "b"))
+
+    assert sent == [("A server stopped", "Stopped on its own: a, b. Its log says why.")]
+
+
+def test_the_stopped_notice_is_not_sent_over_the_active_window(
+    qtbot, monkeypatch
+) -> None:
+    """LWSM-1555: the banner already says it where the user is looking."""
+    built = build(qtbot)
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        built.tray.icon, "showMessage", lambda title, text: sent.append((title, text))
+    )
+    monkeypatch.setattr(built.window, "isActiveWindow", lambda: True)
+
+    built.tray.say_stopped(("a",))
+
+    assert sent == []

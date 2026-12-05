@@ -699,7 +699,10 @@ Added for LWSM-1548, the AppImage's self-update, contract in
   launcher on its row instead of asking; ADR-0003's question is asked when the
   box is ticked (`MainWindow.set_project_start_at_login`, through
   `Supervisor.check_launcher`). `login_start_missed` names what did not start,
-  in the banner and in `Tray.say_login_missed`. A `--hidden` launch
+  in the banner and in `Tray.say_login_missed`. `stopped_on_its_own` names
+  each project whose held child the poll reaped and read `failed`, in the
+  banner and in `Tray.say_stopped`, which skips it while the window is
+  active (LWSM-1555). A `--hidden` launch
   that finds a copy running sends `QUIET_REQUEST`, which leaves that copy's
   window where it is (LWSM-1595).
 - **`src/lwsm/usage.py`** — core, no Qt. `UsageSampler` sums CPU (100 % is
