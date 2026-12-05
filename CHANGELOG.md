@@ -27,6 +27,10 @@ signaling per
 - **Your own menu entries for each project.** Right-click a project and choose **Custom actions…** to add entries such as *Edit prompts.md*, *Admin page* or *Refresh stats now*. An entry opens a file inside the project, opens a web page (optionally on the project's own port), or runs a command in the project's folder with its output in the project's log. A command you did not add in this window, or whose script has changed, asks once before it runs, and a command still running after 60 seconds is stopped. (LWSM-1029)
 - **Start a project when you log in.** Right-click a project and tick "Start when I log in". When the app starts at login, it starts each ticked project that is not already running, with no questions. If the project's start script still needs your OK, the app asks when you tick the box, so login stays quiet. A script that has changed since is not run at login: its row says why, and a tray note names the projects that did not start. Ticked projects are not asked about again in the "start last session's servers?" question. (LWSM-1027)
 
+### Security
+
+- **Stricter about which background services count as a project's own.** When Stop or Restart acts on a systemd service the app found holding a project's port, the app first checks that the service belongs to that project. If that check could not finish, the app used to treat the service as the project's own for the rest of the session. Now it does not. (LWSM-1606)
+
 ## [0.7.0] - 2026-12-03
 
 **Theme:** Updates you can read, and a tray

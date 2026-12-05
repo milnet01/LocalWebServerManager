@@ -17112,7 +17112,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: controller, mainwindow.
 
-- 📋 [LWSM-1606] **The controller adopts a systemd unit only when its ownership check passes.**
+- ✅ [LWSM-1606] **The controller adopts a systemd unit only when its ownership check passes.**
   Review row 07.2, controller.py, a trust-boundary class (detail in
   docs/private/reviews/review-code-2026-12-03/). Queued to 0.8.0 under
   the user's 2026-12-03 scope.
