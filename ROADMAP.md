@@ -16895,6 +16895,11 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   ADR-0004's third bullet ("usually ready in about 40 seconds").
   Deferred past 0.3.0 by the user 2026-10-08: it adds a saved field, so
   it is spec-first under CLAUDE.md rule 2.
+  review-contract 2026-12-05: spec
+  docs/specs/LWSM-1403-usual-start-time.md gated at the cap (2 of 2
+  loops), status accepted. 8 findings verified and fixed (commits
+  b53f954, e1adb74), 2 dismissed, none deferred. Ready to build;
+  implementation reads the last loop's 4 fixes first.
   **Layman:** The app remembers how long a project usually takes to start and says so.
   Kind: feature.
   Source: user-decision-2026-10-08.
