@@ -17207,7 +17207,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: release, ci.
 
-- 📋 [LWSM-1615] **An interrupted update leaves no large temporary file, and verification stays within its memory cap.**
+- ✅ [LWSM-1615] **An interrupted update leaves no large temporary file, and verification stays within its memory cap.**
   Review rows 09.2 (signed_message copies the 256 MiB download, about
   twice the cap spec section 13 states) and 09.3 (a killed write leaves
   a hidden .lwsm-update-* file beside the AppImage; nothing sweeps it).
