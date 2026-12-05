@@ -17015,7 +17015,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: feature.
   Source: user-decision-2026-11-15.
 
-- 📋 [LWSM-1583] **The release list can outgrow the update check's size limit, and then no update is offered.**
+- ✅ [LWSM-1583] **The release list can outgrow the update check's size limit, and then no update is offered.**
   Measured 2026-11-18 while building LWSM-1553: GitHub's release list
   for this repository came to 149 KB for 7 releases. `UpdateCheck` asks
   for `per_page=30` and refuses a reply over `update_fetch.LIST_CAP`
