@@ -13732,6 +13732,29 @@ def test_an_entry_shows_its_label_with_no_mnemonic(qtbot) -> None:
     assert menu[-1] is row.custom_actions_action, "Custom actions… is not last"
 
 
+def test_every_fixed_row_menu_entry_has_its_own_letter(qtbot) -> None:
+    """LWSM-1623. "&Ask before starting again" and "Check that the site
+    &answers" both took A, so the key moved between them instead of choosing.
+    The user's own entries carry no letter (LWSM-1029 INV-12), so only the
+    fixed ones are compared.
+
+    Dies on any two fixed entries sharing a letter."""
+    import re
+
+    row = _row_with(())
+    qtbot.addWidget(row)
+    custom = {entry for entry, _ in row._custom_entries}
+    letters = [
+        match.group(1).lower()
+        for action in row.actions()
+        if not action.isSeparator() and action not in custom
+        for match in [re.search(r"&([^&])", action.text())]
+        if match
+    ]
+
+    assert len(letters) == len(set(letters)), letters
+
+
 def test_entries_are_disabled_exactly_when_the_spec_says(qtbot) -> None:
     """INV-12 of LWSM-1029: needs-server on a stopped row, no port, a command
     running."""

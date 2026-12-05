@@ -2370,7 +2370,7 @@ class ProjectRow(QFrame):
             else QCoreApplication.translate("ProjectRow", "&Hide this project")
         )
         self.forget_trust_action.setText(
-            QCoreApplication.translate("ProjectRow", "&Ask before starting again")
+            QCoreApplication.translate("ProjectRow", "Ask &before starting again")
         )
         self.health_action.setText(
             QCoreApplication.translate("ProjectRow", "Check that the site &answers")
