@@ -15,11 +15,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QCoreApplication, QEvent, QLocale, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QLocale, QObject, Qt
 from PySide6.QtGui import (
     QAccessible,
     QAccessibleAnnouncementEvent,
     QIntValidator,
+    QKeyEvent,
     QShowEvent,
 )
 from PySide6.QtWidgets import (
@@ -61,6 +62,9 @@ class PortLookupDialog(QDialog):
         # answer out. Typing alone does not announce, or a four-digit port
         # would be read out four times.
         self._port.returnPressed.connect(self._announce)
+        # `returnPressed` fires only on input the validator accepts, so Enter
+        # in an empty box, or one holding 0, would say nothing (LWSM-1612).
+        self._port.installEventFilter(self)
 
         self._port_label = QLabel()
         self._port_label.setBuddy(self._port)
@@ -146,6 +150,18 @@ class PortLookupDialog(QDialog):
         QAccessible.updateAccessibility(
             QAccessibleAnnouncementEvent(self, self._result.text())
         )
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        """Enter on input the validator refuses: say what to type."""
+        if (
+            watched is self._port
+            and event.type() == QEvent.Type.KeyPress
+            and isinstance(event, QKeyEvent)
+            and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            and not self._port.hasAcceptableInput()
+        ):
+            self._announce()
+        return super().eventFilter(watched, event)
 
     def showEvent(self, event: QShowEvent) -> None:
         # The window is built once and shown again, and the snapshot moves on

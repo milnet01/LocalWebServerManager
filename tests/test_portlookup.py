@@ -78,6 +78,34 @@ def test_enter_asks_again(qtbot) -> None:
     assert asked == [8080, 8080]
 
 
+@pytest.mark.parametrize("text", ["", "0"], ids=["empty", "zero"])
+def test_enter_in_a_box_without_a_port_still_says_what_to_type(
+    qtbot, monkeypatch, text: str
+) -> None:
+    """LWSM-1612 (review row 16.2). `returnPressed` fires only on input the
+    validator accepts, so Enter in an empty box, or one holding 0, announced
+    nothing, against this window's promise that Enter reads the answer out.
+
+    Dies on announcing only through `returnPressed`."""
+    from lwsm import portlookup
+
+    heard: list[str] = []
+
+    class Ear:
+        @staticmethod
+        def updateAccessibility(event) -> None:
+            heard.append(event.message())
+
+    monkeypatch.setattr(portlookup, "QAccessible", Ear)
+    dialog = build(qtbot, [])
+    dialog._port.setText(text)
+
+    qtbot.keyClick(dialog._port, Qt.Key.Key_Return)
+
+    assert heard == [dialog._result.text()]
+    assert heard[0]
+
+
 def test_the_controls_clear_the_target_floor(qtbot) -> None:
     """`design-accessibility.md`'s 24x24 floor, as the settings dialog has it."""
     dialog = build(qtbot, [])
