@@ -5334,9 +5334,10 @@ class MainWindow(QMainWindow):
             )
             return
         url = project_url(view.open_port)
-        if view.managed:
+        if view.managed or view.own_unit:
             # A token-guarded app keeps a fresh one-use link here (LWSM-1587,
-            # ADR-0006); `read_link` accepts only a loopback URL on this port.
+            # LWSM-1619, ADR-0006); `read_link` accepts only a loopback URL on
+            # this port.
             link = openlink.read_link(path, view.open_port)
             if link is not None:
                 url = QUrl(link)

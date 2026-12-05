@@ -412,6 +412,74 @@ def test_the_drop_in_carries_port_and_managed_and_no_port_when_unknown() -> None
     assert service.drop_in_text(None) == "[Service]\nEnvironment=LWSM_MANAGED=1\n"
 
 
+# --------------------------------------------------------------------------
+# LWSM-1619 — the Open link file, named in the drop-in
+# --------------------------------------------------------------------------
+
+LINK = Path("/run/user/1000/lwsm/open/0123/url")
+
+
+def test_the_drop_in_names_the_open_link_file_when_given_one() -> None:
+    """A unit started through systemd reads its environment from the drop-in,
+    never from this app, so the link file a launcher start names in the
+    child's environment is named here instead."""
+    assert service.drop_in_text(4321, LINK) == (
+        "[Service]\nEnvironment=PORT=4321\nEnvironment=LWSM_MANAGED=1\n"
+        'Environment="LWSM_OPEN_URL_FILE=/run/user/1000/lwsm/open/0123/url"\n'
+    )
+    # No file (`openlink.prepare` gave None): no line, as a launcher
+    # start then sets no variable.
+    assert "LWSM_OPEN_URL_FILE" not in service.drop_in_text(4321, None)
+
+
+def test_the_variable_is_the_one_openlink_names() -> None:
+    """`service.py` takes no Qt, so it holds its own copy of the name."""
+    from lwsm import openlink
+
+    assert service.OPEN_URL_VARIABLE == openlink.VARIABLE
+
+
+def test_a_hostile_link_path_is_quoted_for_systemd() -> None:
+    """`XDG_RUNTIME_DIR` is the one part of the path this app does not
+    choose. systemd.syntax(7): inside double quotes a backslash and a double
+    quote are escaped; systemd.exec(5): `%` starts a specifier, so it is
+    doubled. `systemd-analyze verify` accepted this line, and refused an
+    unescaped `%z` and a stray `\\q` (measured 2026-12-05)."""
+    hostile = Path('/run/a b/"q"/50%/back\\slash/it\'s/url')
+
+    line = service.drop_in_text(None, hostile).splitlines()[-1]
+
+    assert line == (
+        'Environment="LWSM_OPEN_URL_FILE=/run/a b/\\"q\\"/50%%/back\\\\slash/it\'s/url"'
+    )
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "/run/a\nExecStartPre=/bin/x/url",
+        "/run/a\r/url",
+        "/run/\x7f/url",
+        "/run/\udcff/url",
+        "/run/a\u2028/url",
+    ],
+)
+def test_a_link_path_systemd_cannot_read_back_gets_no_line(bad) -> None:
+    """A newline would start a directive of its own; systemd rejects any other
+    non-printable character, and a unit file is UTF-8. The start goes on
+    without the variable, as with no runtime directory."""
+    text = service.drop_in_text(4321, Path(bad))
+
+    assert text == "[Service]\nEnvironment=PORT=4321\nEnvironment=LWSM_MANAGED=1\n"
+
+
+def test_setting_the_drop_in_writes_the_link_line(reloads) -> None:
+    assert service.set_drop_in("a.service", 4321, open_url_file=LINK).ok
+
+    written = service.drop_in_path("a.service").read_text(encoding="utf-8")
+    assert written == service.drop_in_text(4321, LINK)
+
+
 def test_every_set_reloads_even_with_the_same_bytes(reloads) -> None:
     """review-code 2026-10-08 L05-M1. Unchanged bytes used to skip the reload,
     assuming systemd had loaded them. It had not, where the first Start's

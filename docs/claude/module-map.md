@@ -585,7 +585,8 @@ Added later, both core with no Qt at all:
 - **`src/lwsm/service.py`** — ADR-0003's second column: a project whose server
   is a systemd **user** unit is driven with `systemctl --user`, never by
   spawning its launcher, and nothing here signals a process. It also writes
-  this app's drop-in (`50-lwsm-port.conf`) before a start and removes it after
+  this app's drop-in (`50-lwsm-port.conf`, with `LWSM_OPEN_URL_FILE` when
+  the caller passes a link file, LWSM-1619) before a start and removes it after
   each successful or rejected verb, or when the start is refused before any
   verb runs: the one file this app writes outside its own config (LWSM-1028,
   LWSM-1387, L05-M3, LWSM-1449). A reload that timed out sets
@@ -735,9 +736,13 @@ Added for LWSM-1548, the AppImage's self-update, contract in
 - **`src/lwsm/openlink.py`** — core, `QtCore` only (for `QUrl`). The Open
   link file (LWSM-1587; contract in ADR-0006 § The Open link file). The
   supervisor calls `prepare` before a start and `discard` when the server has
-  exited, and at adoption for a server that is gone. Open calls
-  `read_link`, for a managed row only, and it accepts only a loopback URL on
-  the row's port. It reads nothing from a directory `prepare` failed to
+  exited, and at adoption for a server that is gone. For a unit start the
+  controller's `_ServiceTask` calls `prepare` and hands the path to
+  `service.set_drop_in`; it calls `discard` after a stop systemd finished or
+  a start that started nothing, as `_on_unit_state` does for a unit that did
+  not stay up (LWSM-1619). Open calls `read_link` only for a row that is
+  `managed` or `own_unit`, and it accepts only a loopback URL on the row's
+  port. It reads nothing from a directory `prepare` failed to
   clear, until a later `prepare` or `discard` clears it. The directory key
   is the project's resolved path, so nothing is recorded. Never log the
   link: it holds a secret.

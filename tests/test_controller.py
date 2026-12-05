@@ -28,6 +28,7 @@ import pytest
 from shiboken6 import isValid
 
 from lwsm import controller as controller_module
+from lwsm import openlink
 from lwsm.actions import command_fingerprint
 from lwsm.browsers import Browser
 from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, canonical_json
@@ -3229,6 +3230,40 @@ def test_a_service_still_activating_keeps_its_starting_overlay(
     assert messages == []
 
 
+def test_a_unit_that_did_not_stay_up_loses_its_link_directory(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """LWSM-1619. systemd's `failed` is the evidence the server stopped,
+    as a reaped child is on the launcher path; `activating` is not."""
+    directory = openlink.link_dir(Path("/srv/a"))
+    assert directory is not None
+
+    _restarted_unit_that_reports(qtbot, controllers, monkeypatch, "activating")
+    assert directory.is_dir()
+
+    _restarted_unit_that_reports(qtbot, controllers, monkeypatch, "failed")
+    assert not directory.exists()
+
+
+def test_a_row_held_by_its_own_unit_says_so(qtbot, controllers, monkeypatch) -> None:
+    """LWSM-1619: Open reads the link file for it, as for a managed row. A
+    stranger on the port is neither."""
+    controller = build(controllers, [record("a")], FakeProbe(5005))
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+    row = controller.row(Path("/srv/a"))
+    assert row.status is ProjectStatus.RUNNING and not row.managed
+    assert row.own_unit
+
+    monkeypatch.setattr(controller_module, "unit_for_pid", lambda pid: None)
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, project: False)
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+    row = controller.row(Path("/srv/a"))
+    assert row.status is ProjectStatus.PORT_BLOCKED
+    assert not row.own_unit
+
+
 def _started_through_its_unit(qtbot, controllers, monkeypatch):
     """LWSM-1527 point 4b: a unit-bound project started through systemd whose
     unit is active but listens on 4400, not the expected 4321. Nothing of ours
@@ -3462,7 +3497,7 @@ def test_a_start_waits_for_a_stop_of_the_same_unit_to_remove_its_drop_in() -> No
         order.append("clear-end")
         return UnitOutcome(ok=True, verb="stop", unit=unit)
 
-    def set_drop_in(unit, port):
+    def set_drop_in(unit, port, open_url_file=None):
         order.append("set")
         wrote.set()
         return UnitOutcome(ok=True, verb="start", unit=unit)
@@ -3503,6 +3538,125 @@ def test_a_start_waits_for_a_stop_of_the_same_unit_to_remove_its_drop_in() -> No
         patched.undo()
 
     assert order[:3] == ["clear-begin", "clear-end", "set"]
+
+
+# --- LWSM-1619: a unit start's Open link file ----------------------------------
+
+
+class _Quiet:
+    def emit(self, *args: object) -> None:
+        pass
+
+
+class _QuietSignals:
+    done = _Quiet()
+
+
+def run_unit_task(monkeypatch, verb: str, drive, *, drop_in_ok: bool = True):
+    """Run one `_ServiceTask` for /srv/a on this thread, with systemd faked.
+
+    Returns the `open_url_file` each `set_drop_in` was handed.
+    """
+    from lwsm.service import UnitOutcome
+
+    handed: list[Path | None] = []
+
+    def set_drop_in(unit, port, open_url_file=None):
+        handed.append(open_url_file)
+        return UnitOutcome(
+            ok=drop_in_ok, verb="start", unit=unit, reason="" if drop_in_ok else "no"
+        )
+
+    monkeypatch.setattr(controller_module, "set_drop_in", set_drop_in)
+    monkeypatch.setattr(
+        controller_module,
+        "clear_drop_in",
+        lambda unit: UnitOutcome(ok=True, verb="daemon-reload", unit=unit),
+    )
+    monkeypatch.setattr(controller_module, "drive_unit", drive)
+    controller_module._ServiceTask(
+        Path("/srv/a"), verb, "a.service", _QuietSignals(), 4321
+    ).run()
+    return handed
+
+
+def spent_link() -> Path:
+    """The link an earlier server of /srv/a left behind."""
+    link = openlink.prepare(Path("/srv/a"))
+    assert link is not None
+    link.write_text("http://localhost:4321/?t=spent\n", encoding="utf-8")
+    return link
+
+
+@pytest.mark.parametrize("verb", ["start", "restart"])
+def test_a_unit_start_names_a_fresh_link_file_in_its_drop_in(monkeypatch, verb) -> None:
+    """The unit gets the path a launcher start puts in the child's
+    environment, emptied first so Open never reads the earlier server's link."""
+    link = spent_link()
+
+    handed = run_unit_task(monkeypatch, verb, RecordingDrive())
+
+    assert handed == [link]
+    assert link.parent.is_dir()
+    assert not link.exists()
+
+
+def test_a_unit_start_with_no_runtime_directory_names_no_link_file(
+    monkeypatch,
+) -> None:
+    monkeypatch.delenv("XDG_RUNTIME_DIR")
+
+    assert run_unit_task(monkeypatch, "start", RecordingDrive()) == [None]
+
+
+def test_a_unit_stop_systemd_finished_discards_the_link_directory(
+    monkeypatch,
+) -> None:
+    """`systemctl stop` returns once the unit has stopped: the server
+    is gone, as a reaped child is on the launcher path."""
+    link = spent_link()
+
+    run_unit_task(monkeypatch, "stop", RecordingDrive())
+
+    assert not link.parent.exists()
+
+
+@pytest.mark.parametrize(
+    "drive",
+    [RecordingDrive(ok=False, rejected=True), RecordingDrive(ok=False)],
+    ids=["rejected", "timed-out"],
+)
+def test_a_unit_stop_that_may_not_have_stopped_keeps_the_link(
+    monkeypatch, drive
+) -> None:
+    """A rejected stop stopped nothing, and one that did not finish may not
+    have: the server may still be serving that link."""
+    link = spent_link()
+
+    run_unit_task(monkeypatch, "stop", drive)
+
+    assert link.exists()
+
+
+@pytest.mark.parametrize(
+    ("drop_in_ok", "drive", "kept"),
+    [
+        (False, RecordingDrive(), False),
+        (True, RecordingDrive(ok=False, rejected=True), False),
+        (True, RecordingDrive(ok=False), True),
+    ],
+    ids=["drop-in-failed", "rejected", "timed-out"],
+)
+def test_a_unit_start_that_started_nothing_discards_its_link_directory(
+    monkeypatch, drop_in_ok, drive, kept
+) -> None:
+    """Nothing started, so nothing will write there. A start that did not
+    finish may still be starting, and that server will write its link."""
+    directory = spent_link().parent
+
+    run_unit_task(monkeypatch, "start", drive, drop_in_ok=drop_in_ok)
+
+    assert directory.is_dir() is kept
 
 
 # --- LWSM-1251: what the outer catch-all leaves in the log --------------------

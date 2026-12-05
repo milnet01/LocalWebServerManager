@@ -245,7 +245,11 @@ $XDG_CONFIG_HOME/systemd/user/<unit>.d/50-lwsm-port.conf
 [Service]
 Environment=PORT=<effective port>
 Environment=LWSM_MANAGED=1
+Environment="LWSM_OPEN_URL_FILE=<link file>"
 ```
+
+The last line is there only when the server gets an Open link file
+(ADR-0006 § The Open link file).
 
 `$XDG_CONFIG_HOME` falls back to `~/.config` when unset or not
 absolute. Then `systemctl --user daemon-reload` before starting, on

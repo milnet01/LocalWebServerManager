@@ -23,7 +23,7 @@ from typing import Protocol
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 
-from lwsm import actions, browsers, health
+from lwsm import actions, browsers, health, openlink
 from lwsm.configfile import clean_display_text, display_text
 from lwsm.foreign import (
     HolderIdentity,
@@ -456,6 +456,11 @@ class RowView:
     # else started reads `running` exactly like one of ours. Open-in-browser is
     # gated on it (LWSM-1141).
     managed: bool = False
+    # Whether that holder runs in the project's own systemd user unit
+    # (ADR-0003's `running (managed)` for a service), which this app may have
+    # started through systemd. Open reads the link file for it as for
+    # `managed` (LWSM-1619). Only on a `running` row.
+    own_unit: bool = False
     # The PID holding this project's effective port, when the kernel will name
     # it, or its declared port for a row re-adopted there (LWSM-1451).
     # `managed` says whether that holder is OURS; this says who it is at
@@ -996,15 +1001,25 @@ class _ServiceTask(QRunnable):
 
         A unit found from the port's holder rather than bound by the scanner is
         checked first (`bind_to`), on this worker because it asks `systemctl`.
+
+        A start or restart also names the project's Open link file in the
+        drop-in, as a launcher start names it in the child's environment
+        (LWSM-1619, ADR-0006). Its directory is removed once nothing runs to
+        write there: after a stop systemd finished, and after a start that
+        started nothing.
         """
         if self._bind_to is not None:
             refusal = self._binding_refusal(self._bind_to)
             if refusal is not None:
                 return refusal
             self._bound = True
-        if self._verb in ("start", "restart"):
-            prepared = set_drop_in(self._unit, self._port)
+        starting = self._verb in ("start", "restart")
+        if starting:
+            prepared = set_drop_in(
+                self._unit, self._port, open_url_file=openlink.prepare(self._path)
+            )
             if not prepared.ok:
+                openlink.discard(self._path)
                 return UnitOutcome(
                     ok=False,
                     verb=self._verb,
@@ -1024,6 +1039,11 @@ class _ServiceTask(QRunnable):
                     self._unit,
                     cleared.reason,
                 )
+        # `systemctl stop` returns once the unit has stopped, and a start
+        # systemd rejected started nothing. A verb that timed out may still
+        # be running, so its server may still use the link.
+        if (outcome.ok and not starting) or (outcome.rejected and starting):
+            openlink.discard(self._path)
         return outcome
 
     def _binding_refusal(self, project: Path) -> UnitOutcome | None:
@@ -1409,6 +1429,7 @@ class ProjectController(QObject):
             ),
             usual_start_seconds=record.usual_start_seconds,
             managed=record.path in self._managed,
+            own_unit=status is ProjectStatus.RUNNING and self._held_by_own_unit(record),
             holder_pid=self._holders.get(record.path),
             usage=self._usage_of(record.path, status),
             # Asked at render time, unlike `managed`. That one has to come
@@ -2881,6 +2902,8 @@ class ProjectController(QObject):
         if self._overlays.get(path) is not ProjectStatus.STARTING:
             return
         self._clear_overlay(path)
+        # The server has stopped, so its Open link is spent (LWSM-1619).
+        openlink.discard(path)
         self.action_failed.emit(
             path, f"{display_text(path.name)} did not stay up: its service is {state}"
         )
@@ -3250,6 +3273,13 @@ class ProjectController(QObject):
             return ProjectStatus.RUNNING_FOREIGN
         # Something unrelated is in the way.
         return ProjectStatus.FAILED if exited else ProjectStatus.PORT_BLOCKED
+
+    def _held_by_own_unit(self, record: ProjectRecord) -> bool:
+        """Whether the holder of the project's port runs in its own unit."""
+        holder = self._holders.get(record.path)
+        return holder is not None and self._is_project_unit(
+            record, self._units.get(holder)
+        )
 
     def _is_project_unit(self, record: ProjectRecord, unit: str | None) -> bool:
         """Whether `unit` is this project's own: bound by the scanner, adopted

@@ -668,9 +668,10 @@ correctness one, and the poll skips a tick rather than queueing.
    `systemctl --user start <unit>`, and because systemd starts the
    unit in its own environment rather than the caller's, **both
    variables travel in the drop-in** — `Environment=PORT=…` and
-   `Environment=LWSM_MANAGED=1` — not in a spawn environment there
-   isn't one of. The manager supervises no child of its own, so
-   steps 3 and 4 read the unit's journal and the socket table
+   `Environment=LWSM_MANAGED=1`, with the Open link file's
+   `LWSM_OPEN_URL_FILE` where there is one (ADR-0006) — not in a
+   spawn environment there isn't one of. The manager supervises no
+   child of its own, so steps 3 and 4 read the unit's journal and the socket table
    instead (ADR-0003 § Service-managed projects; LWSM-1028).
 3. **Stream.** Merged stdout/stderr is redirected to a
    per-project log file and tailed into that project's

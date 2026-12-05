@@ -87,20 +87,27 @@ the manager's Open, which goes to `http://localhost:<port>/`, is
 refused. The app hands the manager a fresh link through a file,
 never through stdout, which the manager keeps as a log.
 
-1. With `LWSM_MANAGED=1`, for a server it starts through its
-   launcher (not a systemd user service), the manager also sets
-   `LWSM_OPEN_URL_FILE` to an absolute path inside a per-project
-   directory it creates, mode 0700, under `$XDG_RUNTIME_DIR/lwsm/`.
-   The path is derived from the project, so a relaunched manager
-   finds the file of a server it adopted. With no usable
-   `XDG_RUNTIME_DIR` the variable is not set.
+1. With `LWSM_MANAGED=1`, for a server it starts, the manager also
+   sets `LWSM_OPEN_URL_FILE` to an absolute path inside a
+   per-project directory it creates, mode 0700, under
+   `$XDG_RUNTIME_DIR/lwsm/`. The path is derived from the project,
+   so a relaunched manager finds the file of a server it adopted.
+   With no usable `XDG_RUNTIME_DIR` the variable is not set.
+   A systemd user service gets the variable in the manager's
+   drop-in, beside `PORT` and `LWSM_MANAGED` (ADR-0003 § Service-managed
+   projects), quoted for systemd. A path holding a character systemd
+   cannot read back, such as a newline, is not written there.
 2. The app writes one URL line there, atomically (a temporary file
    in the same directory, then a rename), mode 0600. It rewrites
    the file when the link is spent, and may remove it on stop.
-3. Open reads the file and opens that URL in the browser Open
-   already uses. No file, or one that cannot be read, falls back
-   to the plain URL.
-4. The manager removes the directory once the process has exited.
+3. Open reads the file, for a server the manager started or one
+   running in the project's own systemd unit, and opens that URL
+   in the browser Open already uses. No file, or one that cannot
+   be read, falls back to the plain URL.
+4. The manager removes the directory once the server has exited.
+   For a service that is after a stop systemd finished, a start
+   that started nothing, or a start after which the unit reads
+   `failed` or `inactive`.
 5. Variable unset: the app behaves as it does today.
 
 An app should write only when `LWSM_MANAGED` is `1`, the path is

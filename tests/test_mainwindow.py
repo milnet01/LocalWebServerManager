@@ -3287,10 +3287,34 @@ def test_open_uses_the_link_a_managed_app_keeps_fresh(qtbot, built) -> None:
     ]
 
 
+def test_open_uses_the_link_of_an_app_run_by_its_own_unit(qtbot, built) -> None:
+    """LWSM-1619: a unit this app starts is handed the file in its drop-in, and
+    a holder in the project's own unit is the project's server (ADR-0003)."""
+    link = openlink.prepare(Path("/srv/a"))
+    link.write_text("http://localhost:5005/?t=1\n", encoding="utf-8")
+    opened: list = []
+    window = opening_window(
+        qtbot, built, [record("a", 5005)], FakeProbe(5005), opened, managed=[]
+    )
+
+    rows_of(window)[0].open_button.click()
+
+    assert [url.toString() for url in opened] == ["http://localhost:5005/?t=1"]
+
+
 def test_open_ignores_a_link_file_for_a_server_this_app_did_not_start(
-    qtbot, built
+    qtbot, monkeypatch, built
 ) -> None:
-    """Only a managed server was given the file, so only its link is used."""
+    """Only a server this app started, through its launcher or its own unit,
+    was given the file, so only its link is used. "theirs" is a stranger that
+    merely looks like the project (LWSM-1619 gave the project's own unit the
+    file, which this test's second row was until then)."""
+    stranger = OUR_PID + 1
+    monkeypatch.setattr(
+        controller_module,
+        "unit_for_pid",
+        lambda pid: None if pid == stranger else "project-own.service",
+    )
     for name in ("ours", "theirs"):
         link = openlink.prepare(Path(f"/srv/{name}"))
         link.write_text(f"http://localhost:{5005 if name == 'ours' else 6006}/?t=1")
@@ -3299,7 +3323,7 @@ def test_open_ignores_a_link_file_for_a_server_this_app_did_not_start(
         qtbot,
         built,
         [record("ours", 5005), record("theirs", 6006)],
-        FakeProbe(5005, 6006),
+        FakeProbe(5005, 6006, holders={5005: OUR_PID, 6006: stranger}),
         opened,
         managed=[Path("/srv/ours")],
     )

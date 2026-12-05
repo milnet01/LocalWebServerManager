@@ -389,6 +389,10 @@ def _stderr_reason(completed: object, fallback: str) -> str:
 # drop-in somebody else wrote.
 DROP_IN_NAME = "50-lwsm-port.conf"
 
+# `openlink.VARIABLE`, copied because this module takes no Qt and `openlink`
+# imports `QtCore`; a test pins the two equal (LWSM-1619).
+OPEN_URL_VARIABLE = "LWSM_OPEN_URL_FILE"
+
 
 def user_unit_dir() -> Path:
     """`$XDG_CONFIG_HOME/systemd/user`, where systemd reads user drop-ins.
@@ -415,15 +419,43 @@ def drop_in_path(unit: str) -> Path:
     return base / f"{unit}.d" / DROP_IN_NAME
 
 
-def drop_in_text(port: int | None) -> str:
+def drop_in_text(port: int | None, open_url_file: Path | None = None) -> str:
     """The drop-in's body: the two variables `design.md § Data flow` step 2
     says travel here, because systemd starts a unit in its own environment and
-    never the caller's. No `PORT` line when the app knows no port."""
+    never the caller's. No `PORT` line when the app knows no port.
+
+    `open_url_file` is the Open link file (ADR-0006 § The Open link file),
+    named here for the same reason; no line without one, or for a path
+    systemd could not read back unchanged.
+    """
     lines = ["[Service]"]
     if port is not None:
         lines.append(f"Environment=PORT={port}")
     lines.append("Environment=LWSM_MANAGED=1")
+    if open_url_file is not None:
+        line = _quoted_environment(OPEN_URL_VARIABLE, str(open_url_file))
+        if line is None:
+            log.warning(
+                "no Open link file for this start: its path cannot go in a unit file"
+            )
+        else:
+            lines.append(line)
     return "\n".join(lines) + "\n"
+
+
+def _quoted_environment(name: str, value: str) -> str | None:
+    """`Environment="NAME=value"`, or None when systemd cannot read `value` back.
+
+    Quoted as systemd.syntax(7) § Quoting reads a double-quoted word, with
+    backslash and double quote escaped, and `%` doubled because
+    systemd.exec(5) expands specifiers in `Environment=`. A non-printable
+    character is refused: systemd rejects one, and a newline would start a
+    directive of its own. So is a lone surrogate, which UTF-8 cannot encode.
+    """
+    if not value.isprintable():
+        return None
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
+    return f'Environment="{name}={escaped}"'
 
 
 def reload_user_manager(*, run: object = None) -> UnitOutcome:
@@ -442,7 +474,9 @@ def reload_user_manager(*, run: object = None) -> UnitOutcome:
     )
 
 
-def set_drop_in(unit: str, port: int | None) -> UnitOutcome:
+def set_drop_in(
+    unit: str, port: int | None, open_url_file: Path | None = None
+) -> UnitOutcome:
     """Write this app's drop-in for `unit`, reload, and check systemd read it
     — before a start.
 
@@ -457,7 +491,7 @@ def set_drop_in(unit: str, port: int | None) -> UnitOutcome:
         path = drop_in_path(unit)
     except ValueError as exc:
         return UnitOutcome(ok=False, verb="start", unit=unit, reason=str(exc))
-    data = drop_in_text(port).encode("utf-8")
+    data = drop_in_text(port, open_url_file).encode("utf-8")
     try:
         write_atomically(path, data, prefix=".lwsm-")
     except ConfigFileNotDurable as exc:
