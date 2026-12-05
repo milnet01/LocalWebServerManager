@@ -699,6 +699,7 @@ def test_a_truncate_and_rewrite_within_one_poll_starts_again(tmp_path) -> None:
     assert collected.joined() == "old line\na new and longer first line\n"
 
 
+@pytest.mark.gui
 def test_a_reader_still_running_after_its_feed_is_deleted_reports_safely(
     qtbot, tmp_path
 ) -> None:
