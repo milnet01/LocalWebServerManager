@@ -301,8 +301,9 @@ class FileFollower(_Follower):
 
     Two things change a file under a follower. `Supervisor.rotate_if_needed`
     truncates it IN PLACE, so a size below the offset, or changed bytes just
-    before it, means "start again from the top". Something replacing it changes the inode, so the path is
-    reopened. What was already read stays in the ring either way.
+    before it, means "start again from the top". Something replacing it
+    changes the inode, so the path is reopened. What was already read stays
+    in the ring either way.
     """
 
     def __init__(
