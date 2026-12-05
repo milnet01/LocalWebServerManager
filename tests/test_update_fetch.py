@@ -215,6 +215,7 @@ def _listing(*folders: str | Path) -> list[set[str]]:
     return [set(os.listdir(folder)) for folder in folders]
 
 
+@pytest.mark.gui
 def test_nothing_reaches_the_disk_before_verify_returns(
     qtbot, monkeypatch, signing_key, target: Path
 ) -> None:
@@ -248,6 +249,7 @@ def test_nothing_reaches_the_disk_before_verify_returns(
     assert target.read_bytes() == data
 
 
+@pytest.mark.gui
 def test_installing_does_not_hold_the_window_while_it_writes(
     qtbot, monkeypatch, signing_key, target: Path
 ) -> None:
@@ -281,6 +283,7 @@ def test_installing_does_not_hold_the_window_while_it_writes(
     assert target.read_bytes() == data
 
 
+@pytest.mark.gui
 def test_a_signature_that_fails_never_installs(
     qtbot, monkeypatch, signing_key, target: Path
 ) -> None:
