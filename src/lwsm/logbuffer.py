@@ -56,6 +56,14 @@ POLL_SECONDS = 0.25
 INITIAL_BYTES = 2 * 1024 * 1024
 
 _READ_CHUNK = 64 * 1024
+# The bytes just before the read offset, kept and compared each poll: a file
+# truncated and written past the old offset between two polls is not smaller,
+# but those bytes changed (LWSM-1591).
+_MARK_BYTES = 64
+# The open's own refusals (`applog.open_private_regular`), plus a symlink's
+# ELOOP: a file this app must not follow. Any other error may pass, so it is
+# retried, as a missing file is (LWSM-1591).
+_REFUSALS = frozenset({errno.ELOOP, errno.EINVAL, errno.EMLINK, errno.EPERM})
 
 # How long a stopped journal reader gets after SIGTERM before SIGKILL.
 STOP_WAIT_SECONDS = 2.0
@@ -292,8 +300,8 @@ class FileFollower(_Follower):
     file does not exist, so a panel opened before the first start shows it.
 
     Two things change a file under a follower. `Supervisor.rotate_if_needed`
-    truncates it IN PLACE, so a size below the offset means "start again from
-    the top". Something replacing it changes the inode, so the path is
+    truncates it IN PLACE, so a size below the offset, or changed bytes just
+    before it, means "start again from the top". Something replacing it changes the inode, so the path is
     reopened. What was already read stays in the ring either way.
     """
 
@@ -312,6 +320,7 @@ class FileFollower(_Follower):
         self._path = Path(path)
         self._interval = interval
         self._initial_bytes = initial_bytes
+        self._mark = b""
 
     def stop(self) -> None:
         self._stopping.set()
@@ -326,6 +335,7 @@ class FileFollower(_Follower):
     def _run(self) -> None:
         fd: int | None = None
         offset = 0
+        retry_noted = False
         try:
             while not self._stopping.is_set():
                 if fd is None:
@@ -336,6 +346,16 @@ class FileFollower(_Follower):
                         # another hard link"); the errno's would be "Too many
                         # links".
                         reason = exc.strerror or os.strerror(exc.errno or errno.EIO)
+                        if exc.errno not in _REFUSALS:
+                            if not retry_noted:
+                                retry_noted = True
+                                log.warning(
+                                    "cannot open %s yet, retrying: %s",
+                                    self._path,
+                                    reason,
+                                )
+                            self._stopping.wait(self._interval)
+                            continue
                         log.warning("refusing to follow %s: %s", self._path, reason)
                         self._on_error(UNREADABLE, reason)
                         return
@@ -357,24 +377,37 @@ class FileFollower(_Follower):
         """Where to start: the top, or the first whole line of the tail."""
         size = os.fstat(fd).st_size
         if size <= self._initial_bytes:
-            return 0
-        start = size - self._initial_bytes
-        head = os.pread(fd, self._initial_bytes, start)
-        newline = head.find(b"\n")
-        return size if newline < 0 else start + newline + 1
+            first = 0
+        else:
+            start = size - self._initial_bytes
+            head = os.pread(fd, self._initial_bytes, start)
+            newline = head.find(b"\n")
+            first = size if newline < 0 else start + newline + 1
+        begin = max(0, first - _MARK_BYTES)
+        self._mark = os.pread(fd, first - begin, begin) if first else b""
+        return first
 
     def _read_from(self, fd: int, offset: int) -> int:
         size = os.fstat(fd).st_size
-        if size < offset:
+        if size < offset or not self._unchanged_before(fd, offset):
             offset = 0  # truncated in place by a rotation
+            self._mark = b""
             self._restarted()
         while offset < size and not self._stopping.is_set():
             chunk = os.pread(fd, min(_READ_CHUNK, size - offset), offset)
             if not chunk:
                 break
             offset += len(chunk)
+            self._mark = (self._mark + chunk)[-_MARK_BYTES:]
             self._on_text(chunk)
         return offset
+
+    def _unchanged_before(self, fd: int, offset: int) -> bool:
+        """Whether the bytes read last still end at `offset`."""
+        mark = self._mark
+        if not mark or offset < len(mark):
+            return True
+        return os.pread(fd, len(mark), offset - len(mark)) == mark
 
     def _restarted(self) -> None:
         """Say the text starts again, so a held fragment is not joined to it."""
@@ -463,6 +496,24 @@ class JournalFollower(_Follower):
             process.stdout.close()
 
 
+class _FeedRelay(QObject):
+    """The signals a reader thread emits on, owned by no window (LWSM-1591).
+
+    `LogFeed.stop()` joins the reader with a time limit, and the panel then
+    deletes the feed. A reader still stuck after that (a read on a hung
+    mount) reported into the deleted feed, and an emit on a deleted object
+    raises in the reader's thread. Parentless, this lives as long as the
+    reader holds it, and the feed's slots are disconnected when the feed goes.
+    """
+
+    # Bytes, not text: a read can end inside a multi-byte character, and the
+    # ring's incremental decoder is what puts it back together.
+    text = Signal(object)
+    error = Signal(str, str)
+    # The file was truncated or replaced: what is held of the old text ends.
+    restart = Signal()
+
+
 class LogFeed(QObject):
     """One project's source, followed into a `LogBuffer`, as Qt signals.
 
@@ -479,12 +530,6 @@ class LogFeed(QObject):
     # (reason, detail): one of the module's reason constants, and what the
     # system said.
     failed = Signal(str, str)
-    # Bytes, not text: a read can end inside a multi-byte character, and the
-    # ring's incremental decoder is what puts it back together.
-    _text = Signal(object)
-    _error = Signal(str, str)
-    # The file was truncated or replaced: what is held of the old text ends.
-    _restart = Signal()
 
     def __init__(
         self,
@@ -508,9 +553,11 @@ class LogFeed(QObject):
         self._interval = interval
         self._popen = popen
         self._follower: FileFollower | JournalFollower | None = None
-        self._text.connect(self._on_text, Qt.ConnectionType.QueuedConnection)
-        self._error.connect(self._on_error, Qt.ConnectionType.QueuedConnection)
-        self._restart.connect(self._on_restart, Qt.ConnectionType.QueuedConnection)
+        self._relay = _FeedRelay()
+        queued = Qt.ConnectionType.QueuedConnection
+        self._relay.text.connect(self._on_text, queued)
+        self._relay.error.connect(self._on_error, queued)
+        self._relay.restart.connect(self._on_restart, queued)
         # Restarted by every read, so it fires only once the source has been
         # quiet for two ticks.
         self._quiet = QTimer(self)
@@ -525,21 +572,21 @@ class LogFeed(QObject):
         if source.unit is not None:
             try:
                 self._follower = JournalFollower(
-                    source.unit, self._send, self._error.emit, popen=self._popen
+                    source.unit, self._send, self._relay.error.emit, popen=self._popen
                 )
             except ValueError as exc:
                 # A hand-edited unit name. This runs in a slot, where PySide6
                 # swallows an exception and nothing would say why.
                 log.warning("not following the journal: %s", exc)
-                self._error.emit(BAD_UNIT, source.unit)
+                self._relay.error.emit(BAD_UNIT, source.unit)
                 return
         elif source.file is not None:
             self._follower = FileFollower(
                 source.file,
                 self._send,
-                self._error.emit,
+                self._relay.error.emit,
                 interval=self._interval,
-                on_restart=self._restart.emit,
+                on_restart=self._relay.restart.emit,
             )
         else:
             return
@@ -575,7 +622,7 @@ class LogFeed(QObject):
             if self._closing:
                 return
             self._in_flight += len(data)
-        self._text.emit(data)
+        self._relay.text.emit(data)
 
     def _on_text(self, data: bytes) -> None:
         # Text and failures the reader queued before stop() joined it arrive

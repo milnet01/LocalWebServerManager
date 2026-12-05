@@ -612,17 +612,19 @@ Added for LWSM-1015, the live log panel. **No spec** — build-first, per
   on the GUI thread alone and needs no lock (`§ O2`). Bytes, because a read can
   end inside a multi-byte character and the ring's incremental decoder joins
   it. `FileFollower` opens through `applog.open_private_regular` (no symlink,
-  hard link, FIFO or foreign owner) and treats a size below its offset as
-  `rotate_if_needed`'s in-place truncate. `JournalFollower` runs
+  hard link, FIFO or foreign owner) and treats a size below its offset, or
+  changed bytes just before it, as `rotate_if_needed`'s in-place truncate.
+  An open error that is not one of those refusals is retried (LWSM-1591). `JournalFollower` runs
   `journalctl --user --unit=<unit>` in its own session and stops it on
   `stop()`. **`--unit=` glued, not `-u -- <unit>`**: `-u` takes `--` as its
   value and the unit becomes a journal match, which journalctl refuses
   (measured, systemd 261). A fragment with no newline is flushed after two
   quiet ticks, so a server's last words show even when it died mid-line. **A
   truncate or replace of the file releases the held fragment** (the follower's
-  `on_restart`, carried to the GUI thread as `LogFeed._restart`), so the old
+  `on_restart`, carried to the GUI thread on `LogFeed._relay`, a parentless
+  `_FeedRelay` a reader outliving its feed can still emit on), so the old
   text's tail is not joined to the new text. A follower that cannot start
-  reports through `_error` with a reason the panel words: `bad-unit` for a unit
+  reports through the relay's `error` with a reason the panel words: `bad-unit` for a unit
   name `journal_argv` refuses, `journal-failed` for a journal reader thread that
   raised, and `unreadable` for a file one.
   `ErrorMatcher` (LWSM-1036) decides which lines are errors: a configured

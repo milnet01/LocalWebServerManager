@@ -490,7 +490,7 @@ def test_switching_projects_drops_the_old_feeds_queued_output(qtbot, tmp_path) -
     old = panel.feed
     assert old is not None
     old._send(b"web said this\n")
-    old._error.emit("unreadable", "web's file")
+    old._relay.error.emit("unreadable", "web's file")
 
     panel.open_for("api", LogSource(file=tmp_path / "api.log"))
     qtbot.wait(50)

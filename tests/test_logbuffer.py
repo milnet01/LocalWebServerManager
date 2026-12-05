@@ -8,6 +8,8 @@ GUI thread. No widget here, so every behaviour is tested without a display
 
 from __future__ import annotations
 
+import errno
+import os
 import sys
 import threading
 import time
@@ -463,7 +465,7 @@ def test_a_stopped_feed_delivers_nothing_it_had_queued(qtbot) -> None:
     feed.failed.connect(lambda reason, detail: failures.append((reason, detail)))
     feed._send(b"late line\n")
     feed._send(b"half a line")
-    feed._error.emit("unreadable", "gone")
+    feed._relay.error.emit("unreadable", "gone")
 
     feed.stop()
     qtbot.wait(50)
@@ -640,6 +642,86 @@ def test_a_file_follower_gives_the_reason_a_log_was_refused(tmp_path, caplog) ->
     assert "hard link" in caplog.text
 
 
+def test_a_passing_open_error_is_retried_not_final(tmp_path, monkeypatch) -> None:
+    """LWSM-1591 (review row 08.4). Any `OSError` but a missing file ended the
+    follower for good, so a moment out of file descriptors left the panel
+    quiet until it was reopened. A refusal (a symlink, a hard link, another
+    user's file) still ends it.
+
+    Dies on treating EMFILE as a refusal."""
+    log = tmp_path / "web.log"
+    log.write_text("after the error\n")
+    real = FileFollower._open
+    failures = [OSError(errno.EMFILE, "Too many open files")]
+
+    def flaky(self):
+        if failures:
+            raise failures.pop()
+        return real(self)
+
+    monkeypatch.setattr(FileFollower, "_open", flaky)
+    collected = Collected()
+    follower = follow_file(log, collected)
+    try:
+        wait_for(lambda: "after the error\n" in collected.joined())
+    finally:
+        follower.stop()
+    assert collected.errors == []
+
+
+def test_a_truncate_and_rewrite_within_one_poll_starts_again(tmp_path) -> None:
+    """LWSM-1591 (review row 08.5). Only a size below the offset was read as a
+    truncate, so a rotation followed by a write past the old offset before the
+    next poll went unseen: the panel showed the new text from the old offset,
+    a torn line.
+
+    Dies on checking the size alone."""
+    log = tmp_path / "web.log"
+    log.write_text("old line\n")
+    collected = Collected()
+    restarts: list[int] = []
+    follower = FileFollower(
+        log,
+        collected.on_text,
+        collected.on_error,
+        on_restart=lambda: restarts.append(1),
+    )
+    fd = os.open(log, os.O_RDONLY)
+    try:
+        offset = follower._read_from(fd, follower._first_offset(fd))
+        with log.open("r+") as out:
+            out.truncate(0)
+            out.write("a new and longer first line\n")
+        follower._read_from(fd, offset)
+    finally:
+        os.close(fd)
+    assert restarts == [1]
+    assert collected.joined() == "old line\na new and longer first line\n"
+
+
+def test_a_reader_still_running_after_its_feed_is_deleted_reports_safely(
+    qtbot, tmp_path
+) -> None:
+    """LWSM-1591 (review row 08.10). `stop()` joins the reader with a time
+    limit; one still stuck after it (a `pread` on a hung mount) reported
+    later into a feed the panel had deleted, and an emit on a deleted object
+    raises in the reader's thread.
+
+    Dies on the reader emitting on the feed itself."""
+    import shiboken6
+
+    log = tmp_path / "web.log"
+    log.write_text("x\n")
+    feed = LogFeed(LogSource(file=log), interval=FAST)
+    feed.start()
+    follower = feed._follower
+    feed.stop()
+    shiboken6.delete(feed)
+
+    follower._on_error("unreadable", "late")
+    follower._on_restart()
+
+
 def test_a_journal_follower_that_crashes_has_its_own_reason() -> None:
     """LWSM-1534: a crash was reported as "unreadable", which the panel words
     as "The log file cannot be read", for a service with no log file."""
@@ -681,7 +763,7 @@ def test_a_restart_releases_the_held_fragment_as_its_own_line(qtbot) -> None:
     first line of the new one."""
     feed = LogFeed(LogSource())
     feed.buffer.feed_bytes(b"old tail")
-    feed._restart.emit()
+    feed._relay.restart.emit()
     qtbot.waitUntil(lambda: feed.buffer.lines() == ["old tail"], timeout=3000)
     assert feed.buffer.feed_bytes(b"new\n") == ["new"]
 
@@ -695,7 +777,7 @@ def test_a_feed_hears_its_file_follower_restart(qtbot, tmp_path) -> None:
     feed.start()
     try:
         qtbot.waitUntil(lambda: feed.buffer.lines() == ["x" * 500], timeout=3000)
-        with qtbot.waitSignal(feed._restart, timeout=3000):
+        with qtbot.waitSignal(feed._relay.restart, timeout=3000):
             with log.open("r+") as out:
                 out.truncate(0)
     finally:
