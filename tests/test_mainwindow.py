@@ -8035,6 +8035,67 @@ def test_a_late_kwin_yes_does_not_move_a_window_the_user_moved(
     assert window._centre_action.isEnabled()
 
 
+def test_a_late_kwin_yes_does_not_move_a_window_the_user_has_used(
+    qtbot, built, monkeypatch
+) -> None:
+    """LWSM-1616 (review row 15.4). The guard above relied on `moveEvent`,
+    and the retry only runs on Wayland, where a program is not told its own
+    position, so a drag likely gave no event and the window was pulled back.
+    Any click or key press after the placement tick now counts: a skipped
+    restore leaves the window where the compositor put it.
+
+    Dies on restoring after the user pressed in the window."""
+    monkeypatch.setattr(mainwindow, "KWIN_RETRY_MS", 300)
+    asked = unasked_kwin(monkeypatch, later=True)
+    calls: list[object] = []
+    window = geometry_window(
+        qtbot,
+        built,
+        two_rows(),
+        position=(100, 200),
+        place=lambda target, **_kw: calls.append(target) or target,
+    )
+    qtbot.wait(20)
+    from PySide6.QtTest import QTest
+
+    QTest.mouseClick(window.windowHandle(), Qt.MouseButton.LeftButton)
+
+    qtbot.waitUntil(lambda: len(asked) == 2, timeout=3000)
+    qtbot.wait(20)
+
+    assert calls == []
+
+
+def test_a_remembered_size_is_bounded_by_the_screen_it_will_be_placed_on(
+    qtbot, built, monkeypatch
+) -> None:
+    """LWSM-1616 (review row 15.3). The size was bounded by the screen the
+    window first appeared on, normally the primary: a 3000x1800 window saved
+    on a 4K second monitor came back laptop-sized, was placed there at that
+    size, and was saved smaller for good. ADR-0007 says the CURRENT screens.
+
+    Dies on bounding by the window's first screen."""
+
+    class Big:
+        def availableGeometry(self) -> QRect:
+            return QRect(1920, 0, 3840, 2160)
+
+    window = geometry_window(qtbot, built, two_rows(), position=(2000, 100))
+    window._can_place = True
+    monkeypatch.setattr(
+        mainwindow.QApplication,
+        "screenAt",
+        staticmethod(lambda point: Big() if point.x() >= 1920 else None),
+    )
+
+    assert window._bounded_to_screen(QSize(3000, 1800)) == QSize(3000, 1800)
+    window._can_place = False
+    small = window.screen().availableGeometry()
+    assert window._bounded_to_screen(QSize(3000, 1800)) == QSize(3000, 1800).boundedTo(
+        small.size()
+    ), "a window that cannot be placed stays where it is, so its own screen bounds it"
+
+
 def test_a_late_kwin_yes_does_not_place_a_window_never_shown(
     qtbot, built, monkeypatch
 ) -> None:

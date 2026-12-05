@@ -2500,6 +2500,28 @@ def _desktop_is_dark() -> bool | None:
     return scheme == Qt.ColorScheme.Dark
 
 
+class _UseWatch(QObject):
+    """Notes a click or a key press on the window it filters (LWSM-1616)."""
+
+    _INPUT = frozenset(
+        {
+            QEvent.Type.MouseButtonPress,
+            QEvent.Type.NonClientAreaMouseButtonPress,
+            QEvent.Type.KeyPress,
+            QEvent.Type.TouchBegin,
+        }
+    )
+
+    def __init__(self, parent: QObject) -> None:
+        super().__init__(parent)
+        self.used = False
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() in self._INPUT:
+            self.used = True
+        return False
+
+
 def _known_theme_id(theme_id: str) -> str:
     """`theme_id`, or the default for an id no palette has, which
     `theme_for_id` shows anyway: the menu ticks the id, so an unknown one
@@ -2849,6 +2871,8 @@ class MainWindow(QMainWindow):
         # move: a late KWin answer restores the position only while False.
         self._placement_tick_done = False
         self._moved_since_placement_tick = False
+        # Any click or key press after it, for the same guard (LWSM-1616).
+        self._use_watch = _UseWatch(self)
         self._single_key_shortcuts = single_key_shortcuts
         # A seam, and it defaults to doing nothing for `save_theme`'s
         # reason rather than `confirm`'s: this one fires on every close, so a
@@ -3652,11 +3676,15 @@ class MainWindow(QMainWindow):
         # must not pull it back from where the user put it. Nor for one never
         # shown, as a start in the tray leaves it: KWin has no window to move,
         # and the first show places it with the answer kept here (LWSM-1595).
+        used = self._use_watch.used
+        if self.windowHandle() is not None:
+            self.windowHandle().removeEventFilter(self._use_watch)
         if (
             self._can_place is None
             and self._ask_kwin_again()
             and self._geometry_restored
             and not self._moved_since_placement_tick
+            and not used
         ):
             self._restore_position()
 
@@ -6807,6 +6835,11 @@ class MainWindow(QMainWindow):
         cost of being wrong is a window that un-maximises itself.
         """
         self._placement_tick_done = True
+        if self._can_place is None and self.windowHandle() is not None:
+            # A late yes is coming (`_retry_kwin`). It only happens on
+            # Wayland, where a drag tells the program nothing, so any use of
+            # the window from now on stops it instead (LWSM-1616).
+            self.windowHandle().installEventFilter(self._use_watch)
         if self._remembered_maximized or self._remembered_pos is None:
             return
         if not self._can_place:
@@ -7137,8 +7170,16 @@ class MainWindow(QMainWindow):
 
         No screen at all is the headless case; there is nothing to bound
         against and the asked-for size stands.
+
+        **The screen it will be placed on**, where a remembered position lies on
+        one and placement is not refused: the screen it first appears on is
+        the compositor's choice, normally the primary, and bounding by that
+        shrank a window saved on a bigger second monitor for good (LWSM-1616).
         """
-        screen = self.screen() or QApplication.primaryScreen()
+        screen = None
+        if self._remembered_pos is not None and self._can_place is not False:
+            screen = QApplication.screenAt(QPoint(*self._remembered_pos))
+        screen = screen or self.screen() or QApplication.primaryScreen()
         if screen is None:
             return size
         room = screen.availableGeometry()
