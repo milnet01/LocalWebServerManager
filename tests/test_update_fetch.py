@@ -267,9 +267,14 @@ def test_installing_does_not_hold_the_window_while_it_writes(
         return real_install(data, appimage)
 
     monkeypatch.setattr(update, "install", slow_install)
+    # No real download: one that failed first ended the install, so the
+    # result was dropped (CI run 47494984410, where it failed fast).
+    monkeypatch.setattr(Download, "start", lambda self: None)
     installer = UpdateInstaller(_release(), str(target))
     done: list[Path] = []
     installer.installed.connect(done.append)
+    failures: list[tuple[str, str]] = []
+    installer.failed.connect(lambda kind, detail: failures.append((kind, detail)))
     data = b"new app bytes"
     installer.on_signature(signing_key.sign(update.signed_message(data, "0.6.0")))
 
@@ -279,7 +284,8 @@ def test_installing_does_not_hold_the_window_while_it_writes(
         assert time.monotonic() - started < 2, "the write held the GUI thread"
     finally:
         release.set()
-    qtbot.waitUntil(lambda: done == [target], timeout=5000)
+    qtbot.waitUntil(lambda: bool(done or failures), timeout=5000)
+    assert failures == [] and done == [target]
     assert target.read_bytes() == data
 
 
