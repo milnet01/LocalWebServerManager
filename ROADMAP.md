@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1626 -->
+<!-- ants-roadmap-id-high-water: LWSM=1627 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17162,7 +17162,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: foreign.
 
-- 📋 [LWSM-1611] **started.json bounds and records stay consistent with ADR-0002 and a quick Stop.**
+- ✅ [LWSM-1611] **started.json bounds and records stay consistent with ADR-0002 and a quick Stop.**
   Review rows 04.2 (a started.json port is accepted in 1-65535 where
   ADR-0002 bounds PORT to 1024-65535) and 05.2 (the entry is published
   before _record, so a Stop in the gap leaves a stale entry).
@@ -17354,6 +17354,20 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   **Layman:** The README says a feature is missing that LWSM-1027 has since added.
   Kind: doc-fix.
   Source: found-during-LWSM-1029-build-2026-12-04.
+
+- 📋 [LWSM-1627] **The app never passes a port below 1024 as PORT.**
+  ADR-0002 bounds PORT to 1024-65535 and an adopted launcher exits
+  on a value outside it. The registry accepts a declared port of 1-65535
+  (DECLARED_PORT_RANGE, "may legitimately be 80 or 443"), the effective
+  port falls back to it, and nothing between it and build_child_env
+  checks the range. So a project declaring 80 is started with PORT=80
+  and, if adopted, fails to start. Found closing LWSM-1611 row 04.2.
+  Likely fix: export no PORT below 1024, so the launcher keeps its own
+  behaviour (ADR-0002 rule 3).
+  **Layman:** A project whose own port is below 1024, such as 80, is started without the app forcing that port on it.
+  Kind: fix.
+  Source: review-code-2026-12-03 row 04.2, checked 2026-12-05.
+  Lanes: controller, supervisor.
 
 ## 0.9.0 — Ready to translate
 

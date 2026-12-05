@@ -39,6 +39,7 @@ signaling per
 - **A launcher that cannot run is reported when you press Start.** When servers run in their own systemd scope, a missing launcher, or one not marked as runnable, used to show "starting" and then "exited on its own". The app now checks first and says what is wrong. (LWSM-1607)
 - **A slow progress line no longer floods the output panel.** A line like a download percentage that updates every second or so used to add a new line each time, and could push older error lines out of the panel's history. It now updates in place, as in a terminal. Hidden terminal codes, such as link targets, no longer leave fragments in the text, and a project name made of invisible letters can no longer stretch the start confirmation. (LWSM-1608)
 - **Stop can never be offered for the system's own core processes.** Stopping a server the app did not start now refuses if that server belongs to the system itself or to your login's own service manager, instead of relying on the confirmation dialog alone. (LWSM-1610)
+- **A very quick Stop no longer leaves a stale record.** Stopping a server in the instant after it started could leave an entry in the app's list of servers it started, for a server that was already gone. (LWSM-1611)
 
 ### Security
 
