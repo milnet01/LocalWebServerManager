@@ -32,6 +32,7 @@ signaling per
 - **Updates keep being found as release notes grow.** The update check now reads the ten newest releases instead of thirty, so a run of long release notes can no longer push GitHub's reply over the app's size limit and hide every update. (LWSM-1583)
 - **A network drive that stops answering no longer freezes the app.** If a project or scan folder sits on a network drive whose server goes away, Rescan and Load profile now give up after a minute and say a folder stopped answering, instead of staying greyed out. The project statuses keep updating, and "Ask before starting again" no longer freezes the window. (LWSM-1589)
 - **Starting two projects close together keeps both marked as starting.** Starting a second project could make the first read stopped and offer Start again while its service was still starting. A project that had just crashed and been started again could also be marked failed by mistake. (LWSM-1590)
+- **The output panel keeps following a log after a brief error.** A passing error opening the log file used to stop the panel until you reopened it; it now tries again. A log that is emptied and quickly refilled is now read again from the top instead of from the middle. (LWSM-1591)
 
 ### Security
 

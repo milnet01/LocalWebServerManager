@@ -17060,7 +17060,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-11-15, via LWSM-1577.
   Lanes: controller.
 
-- 📋 [LWSM-1591] **The log panel stops following a file after a passing error, or misses a quick truncate.**
+- ✅ [LWSM-1591] **The log panel stops following a file after a passing error, or misses a quick truncate.**
   Review rows 08.4, 08.5 and 08.10, one subject: the follower in
   logbuffer.py. Any OSError but FileNotFoundError from the open ends it
   for good (the symlink refusal is deliberate; EMFILE or EACCES need
