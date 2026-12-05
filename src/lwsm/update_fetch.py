@@ -22,8 +22,9 @@ machine.
 from __future__ import annotations
 
 import json
+import threading
 
-from PySide6.QtCore import QObject, QUrl, Signal
+from PySide6.QtCore import QObject, Qt, QUrl, Signal
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 from lwsm import __version__, applog, update
@@ -212,6 +213,56 @@ INSTALL_UNWRITABLE = "unwritable"
 INSTALL_WRITE_FAILED = "write_failed"
 
 
+class _InstallRelay(QObject):
+    """Carries the worker's verify-and-install result to the GUI thread.
+
+    Parentless, so a worker still writing when the window closes and deletes
+    the installer emits on a live object (`logbuffer._FeedRelay`'s reason).
+    `done` carries a failure kind ("" for success), its detail, and the Path
+    written.
+    """
+
+    done = Signal(str, str, object)
+
+
+def _verify_and_install(
+    data: bytes,
+    signature: bytes | None,
+    version: str,
+    appimage: str,
+    relay: _InstallRelay,
+) -> None:
+    """`verify`, then `install`, on a worker thread (LWSM-1592).
+
+    Run in the reply's slot they held the GUI thread for a write of about
+    50 MB, and the window could not be used until it ended.
+    """
+    try:
+        if signature is None:
+            raise update.UpdateVerificationError("no signature was downloaded")
+        update.verify(data, signature, version)
+    except update.UpdateVerificationError as exc:
+        log.warning("update %s refused: %s", version, exc)
+        relay.done.emit(INSTALL_UNVERIFIED, "", None)
+        return
+    try:
+        target = update.install(data, appimage)
+    except update.UpdateInstallError as exc:
+        relay.done.emit(INSTALL_UNWRITABLE, str(exc.folder), None)
+        return
+    except OSError as exc:
+        log.warning("update %s not written: %s", version, exc)
+        relay.done.emit(INSTALL_WRITE_FAILED, exc.strerror or str(exc), None)
+        return
+    except Exception as exc:
+        # Not reported, the dialog would wait for ever with Cancel shown.
+        log.exception("update %s not written", version)
+        relay.done.emit(INSTALL_WRITE_FAILED, str(exc), None)
+        return
+    log.info("update %s installed at %s", version, target)
+    relay.done.emit("", "", target)
+
+
 class UpdateInstaller(QObject):
     """Download the `.sig`, then the AppImage, verify, then install.
 
@@ -232,6 +283,8 @@ class UpdateInstaller(QObject):
         self._signature: bytes | None = None
         self._active: Download | None = None
         self._ended = False
+        self._relay = _InstallRelay()
+        self._relay.done.connect(self._on_written, Qt.ConnectionType.QueuedConnection)
 
     def start(self) -> None:
         if not (self._release.signature_url and self._release.appimage_url):
@@ -272,27 +325,29 @@ class UpdateInstaller(QObject):
         if self._ended:
             return
         self._active = None
-        signature = self._signature
-        version = update.format_version(self._release.version)
-        try:
-            if signature is None:
-                raise update.UpdateVerificationError("no signature was downloaded")
-            update.verify(data, signature, version)
-        except update.UpdateVerificationError as exc:
-            log.warning("update %s refused: %s", version, exc)
-            self._end_failed(INSTALL_UNVERIFIED, "")
+        # A quit ends the process with `os._exit`, mid-write or not: `install`
+        # replaces the file atomically, so the old copy stays whole, and the
+        # temporary file such a quit leaves is LWSM-1615's.
+        threading.Thread(
+            target=_verify_and_install,
+            args=(
+                data,
+                self._signature,
+                update.format_version(self._release.version),
+                self._appimage,
+                self._relay,
+            ),
+            name="lwsm-update-install",
+            daemon=True,
+        ).start()
+
+    def _on_written(self, kind: str, detail: str, target: object) -> None:
+        if self._ended:
             return
-        try:
-            target = update.install(data, self._appimage)
-        except update.UpdateInstallError as exc:
-            self._end_failed(INSTALL_UNWRITABLE, str(exc.folder))
-            return
-        except OSError as exc:
-            log.warning("update %s not written: %s", version, exc)
-            self._end_failed(INSTALL_WRITE_FAILED, exc.strerror or str(exc))
+        if kind:
+            self._end_failed(kind, detail)
             return
         self._ended = True
-        log.info("update %s installed at %s", version, target)
         self.installed.emit(target)
 
     def _run(self, download: Download) -> None:

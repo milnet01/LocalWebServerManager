@@ -10,6 +10,8 @@ from __future__ import annotations
 import base64
 import os
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -214,7 +216,7 @@ def _listing(*folders: str | Path) -> list[set[str]]:
 
 
 def test_nothing_reaches_the_disk_before_verify_returns(
-    monkeypatch, signing_key, target: Path
+    qtbot, monkeypatch, signing_key, target: Path
 ) -> None:
     monkeypatch.setattr(Download, "start", lambda self: None)
     # A private temp folder, so parallel tests writing to /tmp cannot change
@@ -240,13 +242,47 @@ def test_nothing_reaches_the_disk_before_verify_returns(
     installer.on_signature(signing_key.sign(update.signed_message(data, "0.6.0")))
     installer.on_appimage(data)
 
+    # On a worker since LWSM-1592: the result arrives as the signal.
+    qtbot.waitUntil(lambda: done == [target], timeout=5000)
     assert during == [before]
-    assert done == [target]
+    assert target.read_bytes() == data
+
+
+def test_installing_does_not_hold_the_window_while_it_writes(
+    qtbot, monkeypatch, signing_key, target: Path
+) -> None:
+    """LWSM-1592 (review row 09.7). `verify` and `install` ran in the reply's
+    slot on the GUI thread, so the window froze for a write of about 50 MB
+    and nothing in it could be pressed. They run on a worker now, and the
+    result comes back as the same signals.
+
+    Dies on writing inside `on_appimage`."""
+    release = threading.Event()
+    real_install = update.install
+
+    def slow_install(data: bytes, appimage: str) -> Path:
+        release.wait(timeout=10)
+        return real_install(data, appimage)
+
+    monkeypatch.setattr(update, "install", slow_install)
+    installer = UpdateInstaller(_release(), str(target))
+    done: list[Path] = []
+    installer.installed.connect(done.append)
+    data = b"new app bytes"
+    installer.on_signature(signing_key.sign(update.signed_message(data, "0.6.0")))
+
+    started = time.monotonic()
+    try:
+        installer.on_appimage(data)
+        assert time.monotonic() - started < 2, "the write held the GUI thread"
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: done == [target], timeout=5000)
     assert target.read_bytes() == data
 
 
 def test_a_signature_that_fails_never_installs(
-    monkeypatch, signing_key, target: Path
+    qtbot, monkeypatch, signing_key, target: Path
 ) -> None:
     monkeypatch.setattr(Download, "start", lambda self: None)
     installs: list[object] = []
@@ -260,6 +296,7 @@ def test_a_signature_that_fails_never_installs(
     installer.on_signature(other.sign(update.signed_message(data, "0.6.0")))
     installer.on_appimage(data)
 
+    qtbot.waitUntil(lambda: bool(failures), timeout=5000)
     assert failures == [(update_fetch.INSTALL_UNVERIFIED, "")]
     assert installs == []
     assert target.read_bytes() == b"old app"

@@ -275,6 +275,11 @@ hides the banner. **Later** closes the window and stores nothing.
    AppImage and its `.sig`, attached to a newer tag, fails.
 4. Only then `update.install(data, appimage)`.
 
+Steps 3 and 4 run on a worker thread, and their result reaches the window as
+`installed` or `failed`: on the GUI thread the write of about 50 MB froze
+the window (LWSM-1592). Once the download is in, Cancel no longer stops the
+install.
+
 **Nothing downloaded touches the disk before it verifies**, and the bytes
 verified are the bytes written.
 
