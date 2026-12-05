@@ -59,6 +59,17 @@ def test_a_read_one_byte_over_its_cap_is_aborted(cap: int, exact) -> None:
     assert download._buffer == bytearray()
 
 
+def test_a_full_page_of_the_largest_measured_release_fits_the_list_cap() -> None:
+    """LWSM-1583. A page of 30 releases could outgrow LIST_CAP, and an
+    over-cap list offers no update at all. Measured 2026-12-05: v0.1.0 is
+    the largest release object in the list, 83,245 bytes of JSON.
+
+    Dies on a page size that a run of such releases would push over the cap."""
+    per_page = int(update_fetch.RELEASES_URL.rsplit("per_page=", 1)[1])
+    largest_measured = 83_245
+    assert per_page * largest_measured < update_fetch.LIST_CAP
+
+
 def test_the_caps_are_the_specified_sizes() -> None:
     assert update_fetch.LIST_CAP == 1024 * 1024
     assert update_fetch.SIGNATURE_CAP == 1024

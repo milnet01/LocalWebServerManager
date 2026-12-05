@@ -128,7 +128,7 @@ otherwise; `None` is how the window knows it is a checkout. Nothing reads
 One request per check:
 
 ```
-GET https://api.github.com/repos/milnet01/LocalWebServerManager/releases?per_page=30
+GET https://api.github.com/repos/milnet01/LocalWebServerManager/releases?per_page=10
 Accept: application/vnd.github+json
 User-Agent: LocalWebServerManager/<__version__>
 ```
@@ -136,6 +136,11 @@ User-Agent: LocalWebServerManager/<__version__>
 GitHub refuses an API request with no `User-Agent`, and Qt sends none by
 default (`QNetworkRequest().header(UserAgentHeader)` → `None`, PySide6 6.12.0,
 2026-11-11). The header names the app and its version, nothing about the user.
+
+The page holds ten releases, not thirty: at the largest release object so far
+(v0.1.0, 83,245 bytes of JSON, measured 2026-12-05), thirty would outgrow the
+list's 1 MiB cap and offer no update at all (LWSM-1583). An older installed
+version gets §4.5's "not listed" line.
 
 ```python
 # update.py

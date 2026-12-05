@@ -31,8 +31,10 @@ from lwsm.update import Release
 
 log = applog.get_logger(__name__)
 
+# Ten, not thirty: thirty of the largest release so far would outgrow
+# LIST_CAP, and an over-cap list offers no update at all (LWSM-1583).
 RELEASES_URL = (
-    "https://api.github.com/repos/milnet01/LocalWebServerManager/releases?per_page=30"
+    "https://api.github.com/repos/milnet01/LocalWebServerManager/releases?per_page=10"
 )
 # GitHub refuses an API request with no User-Agent, and Qt sends none. It names
 # the app and its version, nothing about the user.
