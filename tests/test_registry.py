@@ -3645,6 +3645,38 @@ def test_a_failed_save_retried_keeps_one_set_aside_copy(
     assert all(str(aside) in message for message in messages)
 
 
+def test_an_edit_detecting_save_reads_at_most_the_newest_set_aside(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """LWSM-1617 (review row 02.3). Every save that found an outside edit
+    read every earlier `.edited-*` copy whole, and they are kept for good
+    (the user's choice, 2026-11-15). The reuse they serve is a retry's, whose
+    copy is the newest, so only that one is read, and only when its size
+    matches.
+
+    Dies on reading them all."""
+    path, _raw = _startup_file(tmp_path)
+    loaded = load_projects(path)
+    for n in range(20):
+        old = path.with_name(f"{path.name}.edited-2026010{n % 10}-00000{n}")
+        old.write_bytes(b"x" * (n + 1))
+        os.utime(old, (1000 + n, 1000 + n))
+    path.write_bytes(_HAND_EDIT)
+    reads: list[Path] = []
+    real = registry.read_bounded
+
+    def counting(target, *args, **kwargs):
+        if ".edited-" in str(target):
+            reads.append(target)
+        return real(target, *args, **kwargs)
+
+    monkeypatch.setattr(registry, "read_bounded", counting)
+
+    save_projects(path, [], load=loaded)
+
+    assert len(reads) <= 1
+
+
 def test_a_restore_whose_backup_will_not_load_puts_the_damaged_file_back(
     tmp_path: Path,
 ) -> None:

@@ -1317,12 +1317,21 @@ def _set_aside_if_edited(path: Path, expected: str | None) -> Path | None:
         return None
     # A retry of a save that failed after the copy finds the same bytes
     # already kept; a second copy per retry would only fill the disk
-    # (LWSM-1560).
+    # (LWSM-1560). That copy is the newest, so only it is read, and only at
+    # the same size: the copies are kept for good, and reading them all made
+    # every such save slower (LWSM-1617). Newest by time, not by name, where
+    # "-10" sorts before "-2".
     try:
-        for earlier in sorted(path.parent.glob(f"{path.name}.edited-*")):
-            if earlier.is_file() and read_bounded(earlier) == current:
-                log.warning("%s: %s", quoted(str(path)), set_aside_notice(earlier))
-                return earlier
+        copies = [
+            (entry.stat(), entry)
+            for entry in path.parent.glob(f"{path.name}.edited-*")
+            if entry.is_file()
+        ]
+        if copies:
+            info, newest = max(copies, key=lambda pair: pair[0].st_mtime_ns)
+            if info.st_size == len(current) and read_bounded(newest) == current:
+                log.warning("%s: %s", quoted(str(path)), set_aside_notice(newest))
+                return newest
     except OSError:
         pass  # unreadable neighbours: fall through to a fresh copy
     try:
