@@ -17133,7 +17133,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: supervisor, service, update, tools.
 
-- 📋 [LWSM-1608] **Untrusted output text is cleaned in the right order and blank-looking fillers cannot widen a row.**
+- ✅ [LWSM-1608] **Untrusted output text is cleaned in the right order and blank-looking fillers cannot widen a row.**
   Review rows 08.3 (a quiet flush turns each slow CR progress update
   into a ring line, evicting earlier errors), 08.4 (CR split before
   escape removal shows OSC/DCS payload tails), 11.3 (the space-run guard
