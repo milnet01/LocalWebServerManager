@@ -91,8 +91,10 @@ and never blocks a profile export.
 ### 4.3 Measuring a start
 
 `ProjectController._track_starting` already drops a row's `_starting_since`
-entry in the poll where the row stops reading `starting`. At that drop it now
-measures, when the row's status after this poll is `RUNNING`. That is
+entry when the row stops reading `starting`. It runs from each poll, after
+`_settle_overlay`, and from `_set_overlay` and `_clear_overlay`. Only the
+poll's call measures, and only when the row's status from that poll is
+`RUNNING`. That is
 ADR-0004's `running (managed)`, which a server in our own process group reads,
 and so does one in the project's own systemd unit (LWSM-1038 § 4.3 step 2).
 A server that only looks like the project reads `running (foreign)` and is not
@@ -107,8 +109,11 @@ The new value is the measurement when the record has none, and otherwise
 `(old + measured + 1) // 2`. A value equal to the stored one changes nothing.
 A different one replaces the record (`replace(record, usual_start_seconds=…)`).
 
-A row leaving `starting` for any other status changes nothing. Neither does a row whose start began before this app launched: it has
-no `_starting_since` entry.
+A row leaving `starting` for any other status changes nothing. Only an entry
+set while the row carried this app's own `starting` overlay (a Start or Restart,
+through our child or the project's unit) is measured. A server
+`supervisor.adopt()` took back at launch can read `starting` on the first poll,
+and its entry then dates from that poll, not from its start.
 
 When a poll replaced any record, the window saves through the path
 LWSM-1038 § 4.3 built for `confirmed_port`: one controller signal, answered by
@@ -131,6 +136,11 @@ existing warning, and the value stays in memory for this session.
 `_detected_half_applied` adds the field to `_NOT_COPIED` and sets it by the
 first two rows. A changed launcher is a different start, so the old time no
 longer describes it.
+
+The window's rebase after a rescan or import (`_with_current_confirmation`)
+takes `usual_start_seconds` from the current record, as it takes
+`confirmed_port`, while `argv` and `unit` are unchanged. Otherwise a time
+learned while the merge runs is overwritten by the merge's stale copy.
 
 ### 4.5 The row
 
@@ -171,10 +181,11 @@ and its numbers put in by `str.replace` as today:
 - **INV-2** — A rescan keeps `usual_start_seconds` while `argv` and `unit` are
   unchanged, and clears it when either changes.
   *Test:* `tests/test_registry.py`, three merge cases with the existing fake
-  scan: same launcher; a new `argv`; a new `unit`.
+  scan: same launcher; a new `argv`; a new `unit`. `tests/test_mainwindow.py`:
+  a time learned while a rescan merges survives the rebase.
   *Breaks when:* the field is left to `_detected_half_applied`'s generic copy,
   which raises because the scan has no such attribute, or is kept
-  unconditionally.
+  unconditionally, or the window's rebase leaves it out.
 
 - **INV-3** — An imported new record arrives with no `usual_start_seconds`.
   *Test:* `tests/test_registry.py`, `merge_imported` with a profile record
@@ -191,9 +202,10 @@ and its numbers put in by `str.replace` as today:
   `_starting_since`.
 
 - **INV-5** — Nothing else records a time: a start that ends `failed`, a row
-  that ends `running (foreign)`, and a measurement above `USUAL_START_RANGE`
+  that ends `running (foreign)`, a server adopted at launch that reads
+  `starting` and then `running`, and a measurement above `USUAL_START_RANGE`
   each leave the field unchanged.
-  *Test:* `tests/test_controller.py`, three cases from a record with
+  *Test:* `tests/test_controller.py`, four cases from a record with
   `usual_start_seconds=40`.
   *Breaks when:* the drop in `_track_starting` records on every exit from
   `starting`, or on any of `RUNNING_STATES`. The foreign case isolates the
@@ -210,7 +222,7 @@ and its numbers put in by `str.replace` as today:
   with the slow threshold moved by the usual time.
   *Test:* `tests/test_mainwindow.py`, `state_text` and `state_spoken` for a
   row with `usual_start_seconds=40` at 12 s, 45 s and 60 s, and for one with
-  `usual_start_seconds=10` at 30 s.
+  `usual_start_seconds=10` at 20 s.
   *Breaks when:* the threshold ignores the usual time (45 s reads slow), or
   drops the floor (the 10 s project reads slow at 15 s, sooner than a project
   with no history).
@@ -235,7 +247,8 @@ and its numbers put in by `str.replace` as today:
 
 ## 7. Tests
 
-- INV-1, INV-2, INV-3: `tests/test_registry.py`.
+- INV-1, INV-2, INV-3: `tests/test_registry.py`; INV-2's rebase case in
+  `tests/test_mainwindow.py`.
 - INV-4, INV-5: `tests/test_controller.py`.
 - INV-6, INV-7, INV-8: `tests/test_mainwindow.py`.
 
@@ -266,7 +279,7 @@ and its numbers put in by `str.replace` as today:
 | Rule | What catches a breach |
 |------|----------------------|
 | INV-1 | `tests/test_registry.py`, the round-trip test and `test_a_bad_usual_start_time_loads_as_none` |
-| INV-2 | `tests/test_registry.py::test_a_rescan_keeps_the_usual_start_time_until_the_launcher_changes` |
+| INV-2 | `tests/test_registry.py::test_a_rescan_keeps_the_usual_start_time_until_the_launcher_changes`, `tests/test_mainwindow.py::test_a_start_time_learned_during_a_rescan_survives_it` |
 | INV-3 | `tests/test_registry.py::test_an_imported_project_arrives_with_no_usual_start_time` |
 | INV-4 | `tests/test_controller.py::test_a_start_of_ours_teaches_its_usual_time` |
 | INV-5 | `tests/test_controller.py::test_only_a_start_of_ours_that_comes_up_is_measured` |
