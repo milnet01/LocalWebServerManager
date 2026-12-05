@@ -17143,7 +17143,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: logbuffer, mainwindow.
 
-- 📋 [LWSM-1609] **The scanner's helper lookups and import walk resist a crafted project.**
+- ✅ [LWSM-1609] **The scanner's helper lookups and import walk resist a crafted project.**
   Review rows 03.1 (scanner.py, a PATH-lookup class; calibrated LOW:
   needs a relative entry in the user's own PATH; detail private) and
   03.2 (the import walk follows imports inside Python docstrings, unlike

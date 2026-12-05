@@ -30,6 +30,7 @@ signaling per
 ### Security
 
 - **Stricter about which background services count as a project's own.** When Stop or Restart acts on a systemd service the app found holding a project's port, the app first checks that the service belongs to that project. If that check could not finish, the app used to treat the service as the project's own for the rest of the session. Now it does not. (LWSM-1606)
+- **Scanning a downloaded project is safer.** If the app was started from inside a project folder, a file in that folder named like a system program (`systemctl`, for example) could run on Rescan. The app now ignores folder-relative entries in its program search path. The scan also no longer reads a port from a module that appears only as an example inside a Python docstring. (LWSM-1609)
 
 ## [0.7.0] - 2026-12-03
 
