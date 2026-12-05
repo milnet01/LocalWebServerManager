@@ -16826,7 +16826,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   registers after the first poll.
   Lanes: ui, core, tests.
 
-- 📋 [LWSM-1042] **P09: crash-loop guard.**
+- ✅ [LWSM-1042] **P09: crash-loop guard.**
   Any path that starts
   a server **automatically** — restore-last-session today, and
   anything added later — stops retrying after 3 failures inside
@@ -16842,6 +16842,11 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: implement.
   Source: user-2026-08-03.
   Priority: 2.
+  User, 2026-12-05: closed with no code change. The app never
+  retries a start on its own: a log-in start and a restore offer each
+  try once (controller.start_project's callers), so there is no loop to
+  guard. Any future automatic retry must add this guard. The "tell me"
+  half moves to LWSM-1555, next.
   Lanes: core, tests.
 
 - ✅ [LWSM-1029] **P09: custom per-project actions.**
