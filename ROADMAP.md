@@ -17235,7 +17235,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: registry.
 
-- 📋 [LWSM-1618] **One helper creates the app's private folders.**
+- ✅ [LWSM-1618] **One helper creates the app's private folders.**
   Refactoring pass, 0.7.0 big review: the 0700 parent-walk is copied in
   applog.py (prepare_state_dir) and configfile.py; placement.py's comment
   already points at applog's as the one copy. Merge into one helper.
