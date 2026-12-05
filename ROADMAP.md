@@ -17193,7 +17193,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: theme, mainwindow.
 
-- 📋 [LWSM-1614] **The release and developer scripts close their review findings.**
+- ✅ [LWSM-1614] **The release and developer scripts close their review findings.**
   Review rows 09.1 (sign-release.py, an asset-binding class; calibrated
   LOW), 17.1 (the pre-push hook, a developer-side class; calibrated
   LOW), 17.2 (an ERR trap in a command substitution prints FAILED and
