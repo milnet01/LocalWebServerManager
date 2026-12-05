@@ -253,6 +253,11 @@ class Theme:
         palette.setColor(QPalette.ColorRole.Text, QColor(self.text))
         palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(self.muted_text))
         palette.setColor(QPalette.ColorRole.Highlight, QColor(self.accent))
+        # Left unset, these kept the style's own colours, which no theme was
+        # solved against; `accent` clears the text floor on `base` (LWSM-1613).
+        palette.setColor(QPalette.ColorRole.Link, QColor(self.accent))
+        palette.setColor(QPalette.ColorRole.LinkVisited, QColor(self.accent))
+        palette.setColor(QPalette.ColorRole.Accent, QColor(self.accent))
         palette.setColor(QPalette.ColorRole.Mid, QColor(self.border))
         # Four roles that were left at the style default, so P05's buttons and
         # tooltips would not have followed the theme (LWSM-1077).

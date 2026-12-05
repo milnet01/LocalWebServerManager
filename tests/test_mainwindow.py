@@ -3929,6 +3929,33 @@ def test_the_view_menu_opens_one_port_lookup(qtbot, built) -> None:
 # --- LWSM-1031: the theme picker, and the switch it drives --------------------
 
 
+def test_a_stored_theme_no_build_knows_ticks_the_default(qtbot, built) -> None:
+    """LWSM-1613 (review row 12.3). An unknown stored id fell back to the
+    default palette, but the menu compared against the unknown id, so no
+    entry was ticked and the picker did not say what was showing."""
+    window = themed_window(qtbot, built, theme_id="a-theme-a-later-build-removed")
+
+    ticked = [
+        action.text() for action in window._theme_menu.actions() if action.isChecked()
+    ]
+    assert ticked == [THEMES[DEFAULT_THEME].label]
+
+
+def test_the_export_dialog_starts_outside_the_working_folder(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1613 (review row 12.4). A relative default opened the Save dialog
+    in the process's working folder: started from a terminal inside a scanned
+    project, Enter wrote the profile into that sibling (O3)."""
+    monkeypatch.chdir(tmp_path)
+    window = themed_window(qtbot, built)
+
+    default = Path(window._profile_default_path())
+
+    assert default.is_absolute() and default.name == "lwsm-profile.json"
+    assert tmp_path not in default.parents
+
+
 def themed_window(
     qtbot, built, save=None, *, high_contrast=False, theme_id=None, dark=None
 ) -> MainWindow:
@@ -9662,6 +9689,36 @@ def trust_window(qtbot, built, confirm):
     )
     qtbot.addWidget(window)
     return window, controller
+
+
+def test_the_trust_dialog_shows_a_long_argument_whole(
+    qtbot, built, monkeypatch
+) -> None:
+    """LWSM-1613 (review row 13.1). ADR-0003 asks for the exact argv, and
+    `quoted` cut each argument at 120 characters. An `npm run` script name
+    comes from a scanned `package.json`, so its tail could differ unseen
+    from what the yes was bound to.
+
+    Dies on clipping."""
+    from PySide6.QtWidgets import QMessageBox
+
+    texts: list[str] = []
+
+    class StubBox(QMessageBox):
+        def setText(self, value):
+            texts.append(value)
+            super().setText(value)
+
+        def exec(self):
+            return QMessageBox.StandardButton.No
+
+    monkeypatch.setattr(mainwindow, "QMessageBox", StubBox)
+    window, _ = window_for(qtbot, built, [record("a", 3000)], FakeProbe())
+    name = "build-" + "x" * 200 + "-and-deploy"
+
+    window._confirm_dialog(Path("/srv/a"), "/srv/a/package.json", ("npm", "run", name))
+
+    assert repr(name) in texts[0]
 
 
 def test_the_trust_dialog_quotes_each_argument(qtbot, built, monkeypatch) -> None:

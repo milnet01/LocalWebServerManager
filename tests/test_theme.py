@@ -664,9 +664,21 @@ def test_every_palette_role_carries_its_token(theme: Theme) -> None:
         QPalette.ColorRole.HighlightedText: theme.base,
         QPalette.ColorRole.ToolTipBase: theme.base,
         QPalette.ColorRole.ToolTipText: theme.text,
+        # LWSM-1613 (review row 12.2): left at the style's own colours, which
+        # no theme was solved against (Breeze's link blue is about 4.3:1 on
+        # midnight's base).
+        QPalette.ColorRole.Link: theme.accent,
+        QPalette.ColorRole.LinkVisited: theme.accent,
+        QPalette.ColorRole.Accent: theme.accent,
     }
     for role, token in expected.items():
         assert palette.color(role) == QColor(token), role
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_a_link_clears_the_text_floor_on_base(theme: Theme) -> None:
+    """LWSM-1613: a link is text, drawn on `base` in a text view."""
+    assert contrast_ratio(theme.accent, theme.base) >= floor_for(theme)
 
 
 # --- LWSM-1244: follow-system, the id that names a rule and not a palette -----

@@ -33,6 +33,7 @@ from PySide6.QtCore import (
     QRunnable,
     QSignalBlocker,
     QSize,
+    QStandardPaths,
     Qt,
     QThreadPool,
     QTimer,
@@ -2499,6 +2500,15 @@ def _desktop_is_dark() -> bool | None:
     return scheme == Qt.ColorScheme.Dark
 
 
+def _known_theme_id(theme_id: str) -> str:
+    """`theme_id`, or the default for an id no palette has, which
+    `theme_for_id` shows anyway: the menu ticks the id, so an unknown one
+    ticked nothing (LWSM-1613)."""
+    return (
+        theme_id if theme_id in THEMES or theme_id == FOLLOW_SYSTEM else DEFAULT_THEME
+    )
+
+
 def _id_of_theme(theme: Theme) -> str:
     """The id naming `theme`, for a caller that passed a palette and no id.
 
@@ -2761,7 +2771,9 @@ class MainWindow(QMainWindow):
         # Defaulted rather than required, so every caller that predates this —
         # which is every test that builds a window from a `Theme` alone — keeps
         # working and gets the id whose palette it passed.
-        self._theme_id = theme_id if theme_id is not None else _id_of_theme(theme)
+        self._theme_id = (
+            _known_theme_id(theme_id) if theme_id is not None else _id_of_theme(theme)
+        )
         # A seam, defaulting to the real reader for `place`'s reason
         # rather than `save_theme`'s: reading a preference writes nothing, so a
         # test that never switches to follow-system never reaches it. What a
@@ -3689,7 +3701,7 @@ class MainWindow(QMainWindow):
         settings file that cannot be written must not undo a switch the user
         can already see happen.
         """
-        self._theme_id = theme_id
+        self._theme_id = theme_id = _known_theme_id(theme_id)
         theme = theme_for_id(self._resolved_theme_id(theme_id))
         self._theme = theme
         app = _application()
@@ -3733,6 +3745,17 @@ class MainWindow(QMainWindow):
             QCoreApplication.translate("ProjectRow", "Settings are not available yet.")
         )
 
+    def _profile_default_path(self) -> str:
+        """Where Export suggests saving: Documents, or home. Never the working
+        folder, which may be a scanned project the app must not write into
+        (`coding-overrides.md` § O3, LWSM-1613)."""
+        folder = QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.DocumentsLocation
+        )
+        if not folder or not Path(folder).is_absolute():
+            folder = str(Path.home())
+        return str(Path(folder) / "lwsm-profile.json")
+
     def _pick_profile_to_save(self) -> str | None:
         """The real Save dialog. Injected past in every test.
 
@@ -3741,7 +3764,7 @@ class MainWindow(QMainWindow):
         dialog = QFileDialog(
             self,
             QCoreApplication.translate("ProjectRow", "Export profile"),
-            "lwsm-profile.json",
+            self._profile_default_path(),
             QCoreApplication.translate("ProjectRow", "Profiles (*.json)"),
         )
         dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
@@ -4710,9 +4733,11 @@ class MainWindow(QMainWindow):
             # Quoted per argument, never `" ".join(argv)` (LWSM-1282). This is
             # the one dialog that must not misrepresent what is about to run,
             # and joining on a space renders `["./s.sh", "a b"]` and
-            # `["./s.sh", "a", "b"]` identically. `quoted` is already the
-            # project's answer for an attacker-editable value reaching the UI.
-            _no_layout_forgery(" ".join(quoted(argument) for argument in argv)),
+            # `["./s.sh", "a", "b"]` identically. `repr` escapes as
+            # `configfile.quoted` does, without its clip: ADR-0003 asks for
+            # the exact argv, and a script name from a scanned `package.json`
+            # can pass the clip (LWSM-1613).
+            _no_layout_forgery(" ".join(repr(argument) for argument in argv)),
             "\n".join(
                 f"{_no_layout_forgery(label)}: {_no_layout_forgery(text)}"
                 for label, text in npm_shown
