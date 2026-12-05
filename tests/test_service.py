@@ -443,6 +443,35 @@ def test_clearing_removes_only_our_file_and_reloads(reloads) -> None:
     assert reloads == ["daemon-reload"]
 
 
+def test_a_drop_in_left_by_a_crash_is_swept_at_startup(reloads) -> None:
+    """LWSM-1593 (review row 06.1). Only a verb's own outcome removed the
+    drop-in, so a crash, or a quit with a verb in flight, between
+    `set_drop_in` and `clear_drop_in` left `PORT` and `LWSM_MANAGED=1` in
+    the user's systemd config for every later logon start. The sweep removes
+    our file under every unit, leaves the rest, and reloads once."""
+    service.set_drop_in("a.service", 4321)
+    service.set_drop_in("b.service", 5000)
+    theirs = service.drop_in_path("a.service").parent / "10-theirs.conf"
+    theirs.write_text("[Service]\n", encoding="utf-8")
+    planted = service.user_unit_dir() / "c.service.d"
+    planted.mkdir()
+    (planted / service.DROP_IN_NAME).symlink_to(theirs)
+    reloads.clear()
+
+    assert service.sweep_drop_ins() == ["a.service", "b.service"]
+
+    assert not service.drop_in_path("a.service").exists()
+    assert not service.drop_in_path("b.service").exists()
+    assert theirs.exists()
+    assert (planted / service.DROP_IN_NAME).is_symlink(), "a link is not ours"
+    assert reloads == ["daemon-reload"]
+
+
+def test_a_sweep_with_nothing_to_remove_does_not_reload(reloads) -> None:
+    assert service.sweep_drop_ins() == []
+    assert reloads == []
+
+
 def test_a_drop_in_systemd_does_not_read_stops_the_start(reloads, monkeypatch) -> None:
     """review-code 2026-10-08 L05-L3. The folder comes from THIS app's
     `XDG_CONFIG_HOME`, and systemd reads its user manager's. Set only in a

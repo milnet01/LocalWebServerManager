@@ -287,7 +287,9 @@ Environment` (LWSM-1388). Notes that make this safe rather than clever:
   only when it starts the unit, so the running server keeps its
   port. The cost: a restart systemd makes itself, such as
   `Restart=on-failure`, is on the unit's own port. A removal that
-  fails is logged; the verb still succeeded.
+  fails is logged; the verb still succeeded. A drop-in a crash or a
+  quit left behind, with its verb still out, is removed when the app
+  next starts, before any verb (LWSM-1593).
 - **Removing the override removes the file** and reloads, rather
   than writing the old value back — so the project returns to
   exactly its packaged default rather than to whatever the manager

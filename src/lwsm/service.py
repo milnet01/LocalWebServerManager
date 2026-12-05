@@ -26,6 +26,7 @@ from __future__ import annotations
 import os
 import re
 import shlex
+import stat
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -573,6 +574,40 @@ def clear_drop_in(unit: str) -> UnitOutcome:
         # gone either way, so one more reload settles it (LWSM-1528).
         return reload_user_manager()
     return reloaded
+
+
+def sweep_drop_ins() -> list[str]:
+    """Remove this app's drop-in from every unit, then reload once (LWSM-1593).
+
+    Called at start-up, before any verb of this session and only by the copy
+    holding the single-instance claim, so no start of ours is in flight: any
+    drop-in found is one a crash, or a quit with a verb still out, left behind.
+    Left, it would hand `PORT` and `LWSM_MANAGED=1` to every later logon
+    start of that unit. Only a regular file under our name is removed, as
+    `clear_drop_in` removes it. Returns the units cleared.
+    """
+    try:
+        folders = sorted(user_unit_dir().glob(f"*.d/{DROP_IN_NAME}"))
+    except (OSError, RuntimeError) as exc:
+        # RuntimeError: `Path.home()` with no HOME and no passwd entry.
+        log.warning("could not look for leftover drop-ins: %s", exc)
+        return []
+    cleared: list[str] = []
+    for path in folders:
+        unit = path.parent.name.removesuffix(".d")
+        try:
+            if not _drivable(unit) or not stat.S_ISREG(path.lstat().st_mode):
+                continue
+            path.unlink()
+        except OSError as exc:
+            log.warning("could not remove the leftover %s: %s", path, exc)
+            continue
+        cleared.append(unit)
+    if cleared:
+        log.info("removed leftover drop-ins from %s", ", ".join(cleared))
+        if reload_user_manager().timed_out:
+            reload_user_manager()
+    return cleared
 
 
 # The `ActiveState` values that end a start: the unit is not running and is not

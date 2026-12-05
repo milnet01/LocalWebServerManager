@@ -1113,6 +1113,13 @@ def main(argv: list[str] | None = None) -> int:
             "no single-instance guard (%s) — a second copy could start",
             claim.problem,
         )
+    else:
+        # Before this session's first verb, and only while no other copy can
+        # be part-way through a start: a drop-in found now was left by a
+        # crash (LWSM-1593). Without the guard, another copy's could be live.
+        from lwsm.service import sweep_drop_ins
+
+        sweep_drop_ins()
 
     _identify(app)
     # No argument: resolving the default path is itself fallible, so it happens

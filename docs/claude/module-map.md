@@ -583,6 +583,8 @@ Added later, both core with no Qt at all:
   LWSM-1387, L05-M3, LWSM-1449). A reload that timed out sets
   `UnitOutcome.timed_out`: `set_drop_in` and `clear_drop_in` then reload a
   second time once the file is gone, since the first may have loaded it.
+  `sweep_drop_ins`, called by `__main__.main` once it holds the
+  single-instance claim, removes any drop-in a crash left (LWSM-1593).
 - **`src/lwsm/boundedpath.py`** — core, no Qt (LWSM-1589). `resolve`:
   `os.path.realpath` on its own thread with a time limit, so a path on a
   dead network mount cannot hang the poll or the window. A path whose last
