@@ -17226,7 +17226,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: mainwindow, placement.
 
-- 📋 [LWSM-1617] **Edit-detecting saves stop reading every .edited-* set-aside.**
+- ✅ [LWSM-1617] **Edit-detecting saves stop reading every .edited-* set-aside.**
   Review row 02.3, the read-cost half: every edit-detecting save reads
   all .edited-* files. The eviction half stays dismissed (user kept
   every copy, close-findings-2026-11-15 row 02.2).
