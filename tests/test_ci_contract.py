@@ -85,7 +85,14 @@ def test_the_pin_file_declares_every_tool_the_gate_verifies() -> None:
     # `check_version` for one — it verifies the tool it FOUND, where the
     # workflow verifies the artifact it DOWNLOADS (LWSM-1266).
     declared = {key for key in pins() if key.endswith("_VERSION")}
-    verified = set(re.findall(r'check_version \w+ "\$(\w+)"', LOCAL_CI.read_text()))
+    # Python's pin is `.python-version`, read into a variable (LWSM-1614).
+    verified = {
+        pin
+        for tool, pin in re.findall(
+            r'check_version (\w+) "\$(\w+)"', LOCAL_CI.read_text()
+        )
+        if tool != "python"
+    }
 
     assert verified, "local-ci.sh verifies no tool versions at all"
     assert verified == declared, (
@@ -1144,8 +1151,9 @@ def test_the_gate_checks_the_interpreter_and_takes_uv_s_build() -> None:
     text = LOCAL_CI.read_text()
 
     assert "export UV_PYTHON_PREFERENCE=only-managed" in text
-    assert re.search(
-        r"check_version python \"\$\(tr [^)]*< \.python-version\)\"", text
+    # Read on a line of its own, then checked (LWSM-1614).
+    assert re.search(r"pinned_python=\$\(tr [^)]*< \.python-version\)", text) and (
+        'check_version python "$pinned_python"' in text
     ), "local-ci.sh does not check the interpreter against .python-version"
 
 

@@ -14,7 +14,8 @@
 #      offline, launch it (_appimage-smoke.sh). An AppImage nobody ran is not a release.
 #
 # Needs podman or docker, uv, flock and python3 3.11 or newer (for tomllib).
-# Only the build reaches the network.
+# The build and the smoke images' preparation reach the network; the smoke
+# run itself is offline.
 # The release workflow calls this script; it is the one recipe.
 set -euo pipefail
 

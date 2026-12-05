@@ -79,6 +79,15 @@ if ! find /tmp/dist/lwsm -path '*/cryptography/hazmat/bindings/_rust.abi3.so' \
     echo "_appimage-build: the frozen app lacks cryptography/hazmat/bindings/_rust.abi3.so; it could not verify an update" >&2
     exit 1
 fi
+# And without Qt's TLS backend and OpenSSL it cannot fetch one: every check
+# for an update fails, and a failed check shows nothing (spec § 4.4). The
+# smoke run is offline, so only this notices (LWSM-1614).
+for needed in '*/plugins/tls/libqopensslbackend.so' '*/libssl.so.3' '*/libcrypto.so.3'; do
+    if ! find /tmp/dist/lwsm -path "$needed" -print -quit | grep -q .; then
+        echo "_appimage-build: the frozen app lacks $needed; it could not fetch an update over HTTPS" >&2
+        exit 1
+    fi
+done
 
 echo "-- fetching appimagetool and the AppImage runtime --"
 # Both pinned to a numbered release and checked against the digest GitHub

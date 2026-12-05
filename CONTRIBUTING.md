@@ -4,12 +4,11 @@ Thanks for considering a contribution. This project follows a
 disciplined, document-driven workflow — please read this file
 before opening an issue or PR so we're on the same page.
 
-**Read this first: the app does not run yet.** There is no
-release and no window to open — see the Status section of
-[README.md](README.md) for exactly what exists. Bug reports
-against behaviour therefore have nothing to land on. What *is*
-useful right now is review of the design documents and the
-roadmap, and work on an item that is already scoped.
+**The app runs and is released** as an AppImage on the
+[releases page](https://github.com/milnet01/LocalWebServerManager/releases);
+the Status section of [README.md](README.md) says what it does.
+Bug reports against a release are welcome, as is work on an item
+that is already scoped.
 
 ## Quick orientation
 

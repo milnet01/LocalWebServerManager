@@ -648,7 +648,9 @@ dry_bump() {
 
     DRY_BUMP_ROOT=$(git rev-parse --show-toplevel)
     DRY_BUMP_WORKTREE=$(mktemp -d "$(git rev-parse --path-format=absolute --git-common-dir)/lwsm-dry-bump.XXXXXX")
-    trap 'git -C "$DRY_BUMP_ROOT" worktree remove --force "$DRY_BUMP_WORKTREE" 2>/dev/null || true' EXIT
+    # rmdir too: a failed `worktree add` leaves the empty mktemp folder, which
+    # `worktree remove` refuses as not a worktree (LWSM-1614).
+    trap 'git -C "$DRY_BUMP_ROOT" worktree remove --force "$DRY_BUMP_WORKTREE" 2>/dev/null || true; rmdir "$DRY_BUMP_WORKTREE" 2>/dev/null || true' EXIT
     git worktree add --detach --quiet "$DRY_BUMP_WORKTREE" HEAD
     cd "$DRY_BUMP_WORKTREE"
 

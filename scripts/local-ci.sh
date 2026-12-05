@@ -155,7 +155,11 @@ step "Tool versions match CI"
 # Checked FIRST, before anything is run. A drift report that arrives after the
 # suite has passed is read as a footnote to a green run; arriving before it,
 # it is a statement about everything that follows.
-check_version uv "$UV_VERSION" "$(uv --version | awk '{print $2}')"
+# Each version on a line of its own, then checked: inside a check_version
+# argument a failing command ran the ERR trap in its subshell only, printed
+# FAILED, and the run went on with an empty version (LWSM-1614).
+found=$(uv --version | awk '{print $2}')
+check_version uv "$UV_VERSION" "$found"
 
 step "Sync dependencies (locked)"
 # --locked, NOT --frozen. Re-measured on uv 0.12.2, 2026-08-06:
@@ -170,8 +174,9 @@ uv sync --extra dev --locked
 # The interpreter is checked like a tool, once the environment exists. Its pin
 # is `.python-version`, which uv and the workflow both read, so it is not
 # repeated in ci-tools.env.
-check_version python "$(tr -d '[:space:]' < .python-version)" \
-    "$(uv run --no-sync python -c 'import platform; print(platform.python_version())')"
+pinned_python=$(tr -d '[:space:]' < .python-version)
+found=$(uv run --no-sync python -c 'import platform; print(platform.python_version())')
+check_version python "$pinned_python" "$found"
 
 step "Version lockstep"
 # Four files state the version and nothing checked they agreed until LWSM-1067.
@@ -270,8 +275,8 @@ fi
 
 step "Shell scripts (shellcheck)"
 if command -v shellcheck >/dev/null 2>&1; then
-    check_version shellcheck "$SHELLCHECK_VERSION" \
-        "$(shellcheck --version | awk '/^version:/ {print $2}')"
+    found=$(shellcheck --version | awk '/^version:/ {print $2}')
+    check_version shellcheck "$SHELLCHECK_VERSION" "$found"
     # -x so it FOLLOWS the sourced ci-tools.env rather than reporting SC1091
     # and treating every pin as an unassigned variable. Following the source is
     # also the stronger check: without it the pins are opaque to it.
@@ -303,8 +308,8 @@ if command -v actionlint >/dev/null 2>&1; then
     # actionlint runs the `shellcheck` on PATH over every `run:` block (its
     # `-shellcheck` flag; it bundles none), so SHELLCHECK_VERSION governs the
     # workflow's inline shell as well as scripts/*.sh.
-    check_version actionlint "$ACTIONLINT_VERSION" \
-        "$(actionlint --version | head -n 1)"
+    found=$(actionlint --version | head -n 1)
+    check_version actionlint "$ACTIONLINT_VERSION" "$found"
     actionlint
 else
     skip "actionlint (workflow semantics and run-block shell unchecked)"

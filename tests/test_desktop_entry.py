@@ -312,23 +312,28 @@ def test_a_directory_is_not_accepted_as_the_executable(tmp_path: Path) -> None:
     assert not entry.exists(), "a dead launcher entry was published"
 
 
-def test_a_path_holding_a_newline_is_refused(tmp_path: Path) -> None:
+@pytest.mark.parametrize("control", ["\n", "\t", "\r", "\x1b"])
+def test_a_path_holding_a_control_character_is_refused(
+    tmp_path: Path, control: str
+) -> None:
     """A newline in the path ends the Exec and TryExec lines early, and the
-    rest of the path lands in the entry as a line of its own (L10-L1).
+    rest of the path lands in the entry as a line of its own (L10-L1). The
+    Desktop Entry spec allows no other control character either, and only
+    desktop-file-validate would have caught one (LWSM-1614).
 
     No escape keeps such a path whole through the Exec quoting, so it is
     refused before anything is written. The validator is stubbed to pass, so
     only the installer's own check can refuse it.
     """
-    target = tmp_path / "new\nline" / "lwsm"
+    target = tmp_path / f"new{control}line" / "lwsm"
     target.parent.mkdir()
     target.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     target.chmod(0o755)
 
     done = run_installer(tmp_path, validator="passes", target=target)
 
-    assert done.returncode != 0, "a path holding a newline was accepted"
-    assert "newline" in done.stderr, done.stderr
+    assert done.returncode != 0, "a path holding a control character was accepted"
+    assert "control character" in done.stderr, done.stderr
     entry = tmp_path / "data" / "applications" / f"{APP_ID}.desktop"
     assert not entry.exists(), "an entry split across lines was published"
 

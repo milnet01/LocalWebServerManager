@@ -73,10 +73,12 @@ fi
 
 # A newline ends the Exec and TryExec lines early and writes the rest of the
 # path into the entry as a line of its own. No escape keeps such a path whole
-# through the Exec quoting, so it is refused (L10-L1).
+# through the Exec quoting, so it is refused (L10-L1). Every other control
+# character too: the Desktop Entry spec allows none in a string, and without
+# desktop-file-validate nothing else would catch one (LWSM-1614).
 case $exec_path in
-    *$'\n'*)
-        echo "error: the path to the executable contains a newline." >&2
+    *[[:cntrl:]]*)
+        echo "error: the path to the executable contains a control character." >&2
         exit 1
         ;;
 esac

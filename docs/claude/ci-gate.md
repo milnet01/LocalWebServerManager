@@ -8,7 +8,10 @@ always-loaded instructions under Claude Code's size limit.
 (LWSM-1160). It checks each pushed tip out into a detached worktree and
 runs the gate there, so uncommitted work neither hides a failure nor
 invents one. Your tree is not touched, and the extra checkout costs
-about five seconds.
+about five seconds. **So a push runs the pushed commit's own code**: its
+`local-ci.sh`, what `uv sync` builds and its tests, as you. Pushing a
+branch you have not read, such as a contributor's you are mirroring, runs
+it (LWSM-1614).
 
 The hook decides docs-only **by the paths in the push, never by the
 commit subject** (both sides of a rename, LWSM-1486), and `scripts/`, `.github/`, `src/` and `tests/` are
