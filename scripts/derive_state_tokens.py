@@ -25,8 +25,9 @@ Usage:
 
 It prints the token block for every palette in `theme.THEMES`, with each
 measured ratio as a trailing comment, and reports any FIXED token (`text`,
-`muted_text`, `attention`, and `border` against the indicator floor) that
-falls short — which is how the four
+`muted_text`, `attention`, `border` and `accent` against `window` at the
+indicator floor, and `base` text on `accent`) that falls short — which is how
+the four
 divergences from finbreak were found.
 """
 

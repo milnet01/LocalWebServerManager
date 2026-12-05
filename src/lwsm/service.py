@@ -406,7 +406,13 @@ def drop_in_path(unit: str) -> Path:
     it becomes a directory name, and `valid_unit_name` admits no `/`."""
     if not _drivable(unit):
         raise ValueError(f"refusing {unit!r}: not a drivable unit name")
-    return user_unit_dir() / f"{unit}.d" / DROP_IN_NAME
+    try:
+        base = user_unit_dir()
+    except RuntimeError as exc:
+        # `Path.home()` with no HOME and no passwd entry. A ValueError, which
+        # both callers turn into an outcome (LWSM-1607).
+        raise ValueError(f"no folder for systemd drop-ins: {exc}") from exc
+    return base / f"{unit}.d" / DROP_IN_NAME
 
 
 def drop_in_text(port: int | None) -> str:
@@ -546,7 +552,7 @@ def _same_file(a: Path, b: Path) -> bool:
 
 def clear_drop_in(unit: str) -> UnitOutcome:
     """Remove this app's drop-in for `unit`, then reload — after a successful
-    start, restart or stop (LWSM-1387).
+    start, restart or stop (LWSM-1387), or one systemd rejected (L05-M3).
 
     Removing rather than rewriting returns the unit to exactly its packaged
     default (ADR-0003), so its next start at logon is its own. Nothing to

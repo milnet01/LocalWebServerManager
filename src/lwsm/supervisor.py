@@ -257,6 +257,24 @@ def build_child_env(
     return env
 
 
+def _raise_if_unrunnable(program: str, project: Path, env: dict[str, str]) -> None:
+    """Raise the `OSError` `Popen` would for `program`, found as exec finds it.
+
+    Under a scope `Popen` runs `systemd-run`, so a launcher that is missing
+    or not executable failed only inside the scope, after `start` had
+    returned and recorded it (LWSM-1607). An unrecognised binary format is
+    still found only there: telling it needs the exec itself.
+    """
+    if "/" in program:
+        found: str | None = str(project / program)
+    else:
+        found = shutil.which(program, mode=os.F_OK, path=env.get("PATH", os.defpath))
+    if found is None or not os.path.exists(found):
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), program)
+    if not os.access(found, os.X_OK) or os.path.isdir(found):
+        raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), program)
+
+
 def scope_prefix(
     env: Mapping[str, str], *, run: object = None, which: object = None
 ) -> tuple[str, ...]:
@@ -693,8 +711,9 @@ class Supervisor:
 
         Raises `PortAlreadyBound`, `LauncherRefused`, `LauncherUntrusted`,
         `AlreadyRunning`, or `OSError` if the log cannot be opened or the
-        launcher cannot be executed (`Popen` raises it for a missing or
-        non-executable file, or an unrecognised binary format). A
+        launcher cannot be executed: a missing or non-executable file, checked
+        first under a systemd scope, or an unrecognised binary format, which
+        under a scope shows only as an exit. A
         `ProbeError` from the pre-flight propagates unchanged: a socket table we
         could not read is not evidence the port is free, and it is not evidence
         it is taken either — the caller decides, and the app log already carries
@@ -859,6 +878,8 @@ class Supervisor:
             if scope:
                 self._scope = scope
                 log.info("launching servers in their own systemd scopes")
+        if scope:
+            _raise_if_unrunnable(argv[0], project, env)
         popen = subprocess.Popen(  # noqa: S603 - the trust gate above is the check
             [*scope, *argv],
             cwd=str(project),

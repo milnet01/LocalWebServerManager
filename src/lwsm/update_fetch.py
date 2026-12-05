@@ -267,7 +267,9 @@ class UpdateInstaller(QObject):
     """Download the `.sig`, then the AppImage, verify, then install.
 
     `failed` carries a kind and a detail: the folder for `INSTALL_UNWRITABLE`,
-    the error for `INSTALL_WRITE_FAILED`, otherwise empty.
+    the error for `INSTALL_WRITE_FAILED`, the download's reason for
+    `INSTALL_INCOMPLETE` (`cancelled`, `too_large`, ...), and empty for
+    `INSTALL_UNVERIFIED`.
     """
 
     progress = Signal(int, int)

@@ -1962,6 +1962,29 @@ def test_a_successful_scope_check_is_remembered(
     assert calls == [1]
 
 
+def test_a_launcher_that_cannot_run_fails_the_start_under_a_scope_too(
+    project: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """LWSM-1607 (review row 05.3). `start` promises `OSError` for a launcher
+    that cannot be executed, and the controller's start reports it. Under a
+    scope, `Popen` runs `systemd-run`, which exists, so the failure came
+    only later, as "exited on its own", after a `started.json` record.
+
+    Dies on spawning the scope without checking the launcher."""
+    prefix = (shutil.which("env") or "/usr/bin/env", "--")
+    monkeypatch.setattr(supervisor_module, "scope_prefix", lambda env: prefix)
+    sup = Supervisor(probe=FakeProbe(), log_dir=tmp_path / "logs")
+    write_launcher(project, "sleep 30\n")
+    sup.trust.confirm(project, launcher_fingerprint(project, ("./start.sh",)))
+    (project / "start.sh").chmod(0o644)
+
+    with pytest.raises(PermissionError):
+        sup.start(project, name="demo", argv=["./start.sh"], port=None)
+
+    assert not sup.running()
+    assert not sup._registry.starting, "the refused start kept its reservation"
+
+
 def test_a_failed_scope_check_is_asked_again_at_the_next_start(
     project: Path, tmp_path: Path, monkeypatch
 ) -> None:

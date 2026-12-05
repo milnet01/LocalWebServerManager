@@ -467,6 +467,21 @@ def test_a_drop_in_left_by_a_crash_is_swept_at_startup(reloads) -> None:
     assert reloads == ["daemon-reload"]
 
 
+def test_no_home_directory_is_an_outcome_not_a_raise(reloads, monkeypatch) -> None:
+    """LWSM-1607 (review row 06.4). `UnitOutcome` callers rely on "never
+    raises", and with no XDG_CONFIG_HOME, no HOME and no passwd entry
+    `Path.home()` raises RuntimeError out of `drop_in_path`."""
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+
+    def no_home() -> Path:
+        raise RuntimeError("Could not determine home directory.")
+
+    monkeypatch.setattr(service.Path, "home", staticmethod(no_home))
+
+    assert not service.set_drop_in("a.service", 4321).ok
+    assert not service.clear_drop_in("a.service").ok
+
+
 def test_a_sweep_with_nothing_to_remove_does_not_reload(reloads) -> None:
     assert service.sweep_drop_ins() == []
     assert reloads == []
