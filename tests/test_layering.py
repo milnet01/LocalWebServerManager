@@ -31,6 +31,7 @@ CORE_MODULES = [
     "appearance.py",
     "applog.py",
     "autostart.py",
+    "boundedpath.py",
     "browsers.py",
     "configfile.py",
     "controller.py",

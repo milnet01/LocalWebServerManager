@@ -7,9 +7,12 @@ What each store holds is also exercised through the supervisor in
 from __future__ import annotations
 
 import json
+import os
+import threading
+import time
 from pathlib import Path
 
-from lwsm import settings
+from lwsm import boundedpath, settings
 from lwsm.stores import StartedEntry, StartedStore, TrustStore
 
 FINGERPRINT = "a" * 64
@@ -69,6 +72,39 @@ def test_repeated_failed_saves_add_one_reason(tmp_path: Path) -> None:
 
     unsaved = [r for r in store.reasons if r.startswith("not saved")]
     assert len(unsaved) == 1, f"reasons: {store.reasons!r}"
+
+
+def test_withdrawing_trust_for_a_project_on_a_dead_mount_does_not_hang(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """LWSM-1589 (review row 14.2). `revoke` resolved the project's path, and
+    the window calls it on the GUI thread, so a project on a hard-mounted share
+    whose server is down froze the window. The withdrawal still lands: a
+    project's stored path is already resolved, so it is used as given.
+
+    Dies on resolving the path inline."""
+    store = TrustStore(tmp_path / "trust.json")
+    project = Path("/mnt/dead/site")
+    store.confirm(project, FINGERPRINT)
+    release = threading.Event()
+    real = os.path.realpath
+
+    def blocking(path, *args, **kwargs):
+        if os.fspath(path).startswith("/mnt/dead"):
+            release.wait(timeout=10)
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os.path, "realpath", blocking)
+    monkeypatch.setattr(boundedpath, "RESOLVE_SECONDS", 0.1)
+    started = time.monotonic()
+    try:
+        assert store.revoke(project) is None
+        assert time.monotonic() - started < 2
+        assert not TrustStore(tmp_path / "trust.json").is_confirmed(
+            project, FINGERPRINT
+        )
+    finally:
+        release.set()
 
 
 # --- 04.4: a non-finite number never reaches the file -------------------------

@@ -28,6 +28,7 @@ from pathlib import Path
 
 import psutil
 
+from lwsm import boundedpath
 from lwsm.supervisor import (
     GRACE_SECONDS,
     KILL_TIMEOUT_SECONDS,
@@ -237,18 +238,26 @@ def looks_like(
         proc = make(pid)
     except psutil.Error:
         return False
-    # Both sides resolved, as `scanner.bound_inside` does: the kernel reports a
-    # holder's `exe` and `cwd` as real paths, so a project registered through a
-    # symlink would never match them as typed (LWSM-1528).
-    root = os.path.realpath(project)
-    candidates = [_ask(proc.exe), _ask(proc.cwd)]
+    # Both sides resolved, as `scanner.bound_inside` does, so a project
+    # registered through a symlink still matches (LWSM-1528). The kernel
+    # reports `exe` and `cwd` already resolved, so only the project and the
+    # arguments are, each with a time limit: a path on a dead network mount
+    # held the poll for as long as the mount stayed down (LWSM-1589).
+    root = boundedpath.resolve(project)
+    if root is None:
+        return False
+    # An empty answer is not a path; resolved, it named this app's own folder.
+    known = [path for path in (_ask(proc.exe), _ask(proc.cwd)) if path]
+    if any(os.path.isabs(path) and _inside(path, root) for path in known):
+        return True
     argv = _ask(proc.cmdline) or []
     # From 1: `argv[0]` names the program, which `exe` has already answered.
-    candidates.extend(arg for arg in argv[1:] if arg.startswith("/"))
-    return any(
-        candidate is not None and _inside(os.path.realpath(candidate), root)
-        for candidate in candidates
-    )
+    for argument in argv[1:]:
+        if argument.startswith("/"):
+            resolved = boundedpath.resolve(argument)
+            if resolved is not None and _inside(resolved, root):
+                return True
+    return False
 
 
 def _inside(path: str, root: str) -> bool:

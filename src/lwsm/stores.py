@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from lwsm import boundedpath
 from lwsm.applog import default_state_dir, get_logger
 from lwsm.configfile import (
     BoundedReasons,
@@ -249,19 +250,34 @@ class TrustStore:
             log.warning("trust store: not saved: %s", failed)
         return failed
 
+    @staticmethod
+    def _key(project: Path) -> Path | None:
+        """The project's resolved path, or None when its mount did not answer.
+
+        Resolved before the lock is taken and with a time limit, so a project
+        on a dead network mount neither freezes the window that withdraws
+        trust nor holds every other caller at the lock (LWSM-1589).
+        """
+        resolved = boundedpath.resolve(Path(project).absolute())
+        return None if resolved is None else Path(resolved)
+
     def confirm(self, project: Path, fingerprint: str) -> None:
+        key = self._key(project) or Path(project).absolute()
         with self._lock:
-            self._confirmed[Path(project).resolve()] = fingerprint
+            self._confirmed[key] = fingerprint
             self._save()
 
     def is_confirmed(self, project: Path, fingerprint: str) -> bool:
+        # Unresolved is unconfirmed: the user is asked rather than trusted.
+        key = self._key(project)
         with self._lock:
-            return self._confirmed.get(Path(project).resolve()) == fingerprint
+            return key is not None and self._confirmed.get(key) == fingerprint
 
     def confirm_command(self, project: Path, fingerprint: str) -> None:
         """Remember a custom command the user confirmed (LWSM-1029 § 4.7)."""
+        key = self._key(project) or Path(project).absolute()
         with self._lock:
-            kept = self._commands.setdefault(Path(project).resolve(), [])
+            kept = self._commands.setdefault(key, [])
             if fingerprint in kept:
                 kept.remove(fingerprint)
             kept.append(fingerprint)
@@ -269,8 +285,9 @@ class TrustStore:
             self._save()
 
     def is_command_confirmed(self, project: Path, fingerprint: str) -> bool:
+        key = self._key(project)
         with self._lock:
-            return fingerprint in self._commands.get(Path(project).resolve(), ())
+            return key is not None and fingerprint in self._commands.get(key, ())
 
     def revoke(self, project: Path) -> str | None:
         """Forget that this project's launcher, and its custom commands, were
@@ -293,9 +310,12 @@ class TrustStore:
         until the app closes and the old confirmation in the file comes back
         at the next launch, so the window must not promise more (LWSM-1474).
         """
+        # Unresolved, the path as given is withdrawn: a stored project's path
+        # is already resolved, so it is the key that was confirmed.
+        key = self._key(project) or Path(project).absolute()
         with self._lock:
-            self._confirmed.pop(Path(project).resolve(), None)
-            self._commands.pop(Path(project).resolve(), None)
+            self._confirmed.pop(key, None)
+            self._commands.pop(key, None)
             return self._save()
 
 

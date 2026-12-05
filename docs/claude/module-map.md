@@ -583,6 +583,12 @@ Added later, both core with no Qt at all:
   LWSM-1387, L05-M3, LWSM-1449). A reload that timed out sets
   `UnitOutcome.timed_out`: `set_drop_in` and `clear_drop_in` then reload a
   second time once the file is gone, since the first may have loaded it.
+- **`src/lwsm/boundedpath.py`** — core, no Qt (LWSM-1589). `resolve`:
+  `os.path.realpath` on its own thread with a time limit, so a path on a
+  dead network mount cannot hang the poll or the window. A path whose last
+  resolve is still stuck is not tried again. Used by `foreign.looks_like`
+  and `TrustStore`. The rescan and import worker has its own give-up,
+  `mainwindow.MERGE_GIVE_UP_MS`.
 - **`src/lwsm/foreign.py`** — ADR-0004's foreign stop, for a server in no
   systemd unit (LWSM-1301): the holder and its descendants, identified by
   PID and start time, and signalled as exactly that set through
@@ -591,8 +597,8 @@ Added later, both core with no Qt at all:
   change a yes stops the set as shown (LWSM-1498). It also holds `holder_identity`,
   the same PID-and-start-time identity for the one holder a disclosure
   names (LWSM-1444, moved here from `service.py` by LWSM-1493). `looks_like`
-  resolves symlinks on both sides, the holder's paths and the project's, since
-  the kernel reports real paths. Its stop
+  resolves the project and the holder's arguments through `boundedpath`; the
+  holder's `exe` and `cwd` arrive already resolved from the kernel. Its stop
   polls through `supervisor.wait_until_gone`, the managed stop's loop.
 
 Added for LWSM-1015, the live log panel. **No spec** — build-first, per

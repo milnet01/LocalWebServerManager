@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import os
 import subprocess
+import threading
 import time
 from pathlib import Path
 
 import psutil
 import pytest
 
-from lwsm import foreign
+from lwsm import boundedpath, foreign
 from lwsm.foreign import (
     Member,
     Tree,
@@ -484,6 +485,34 @@ def test_looks_like_follows_a_symlink_on_either_side(tmp_path) -> None:
 
     elsewhere = FakeProcess(1, cwd=str(tmp_path))
     assert looks_like(1, through_link, process=lookup(elsewhere)) is False
+
+
+def test_looks_like_gives_up_on_an_argument_on_a_dead_mount(monkeypatch) -> None:
+    """LWSM-1589 (review row 06.4). Every absolute argument of a port holder was
+    resolved on the poll worker, so a holder naming a path on a hard-mounted
+    share whose server is down held the poll for as long as the server stayed
+    down, and no row changed state.
+
+    Dies on resolving the argument inline."""
+    release = threading.Event()
+    real = os.path.realpath
+
+    def blocking(path, *args, **kwargs):
+        if os.fspath(path).startswith("/mnt/dead"):
+            release.wait(timeout=10)
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os.path, "realpath", blocking)
+    monkeypatch.setattr(boundedpath, "RESOLVE_SECONDS", 0.1)
+    holder = FakeProcess(
+        1, exe="/usr/bin/python3", cmdline=("python3", "/mnt/dead/serve.py")
+    )
+    started = time.monotonic()
+    try:
+        assert looks_like(1, PROJECT, process=lookup(holder)) is False
+        assert time.monotonic() - started < 2
+    finally:
+        release.set()
 
 
 def test_holder_identity_hides_a_vanished_process_but_not_a_bug(monkeypatch) -> None:

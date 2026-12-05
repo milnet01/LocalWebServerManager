@@ -151,6 +151,11 @@ PlaceWindow = Callable[..., "Rect | None"]
 # `controller.stop()` uses, and for the same reason: an unbounded wait turns a
 # slow scan into an app that cannot be quit.
 RESCAN_STOP_WAIT_MS = 5000
+# How long a rescan or an import may run before the window gives up on its
+# worker. The scan's own budget (`scanner.SCAN_BUDGET_SECONDS`) is checked
+# between steps, so a call stuck on a dead network mount never reaches the next
+# check (LWSM-1589).
+MERGE_GIVE_UP_MS = 60_000
 
 # The most of a foreign command line the disclosure box shows, counted as shown.
 # Longer than a display name's bound: its arguments are what the user judges the
@@ -2969,9 +2974,6 @@ class MainWindow(QMainWindow):
             # came here to do.
             strip.addWidget(self._rescan_button)
             self._rescan_button.clicked.connect(self._start_rescan)
-            self._rescan_signals = _RescanSignals(self)
-            self._rescan_signals.done.connect(self._on_rescan_done)
-            self._rescan_signals.failed.connect(self._on_rescan_failed)
         # An import merges on the same worker (LWSM-1517), and profiles need no
         # rescan context (LWSM-1358), so the pool is built for either. A
         # private pool, not the global instance: teardown must wait for this
@@ -2979,13 +2981,12 @@ class MainWindow(QMainWindow):
         # reasoning on its poll. One thread, and `_rescan_in_flight` covers
         # both merges, so one runs at a time.
         self._import_signals: _RescanSignals | None = None
-        if self._projects_file is not None and self._load is not None:
-            self._import_signals = _RescanSignals(self)
-            self._import_signals.done.connect(self._on_import_done)
-            self._import_signals.failed.connect(self._on_import_failed)
-        if self._rescan_signals is not None or self._import_signals is not None:
-            self._rescan_pool = QThreadPool(self)
-            self._rescan_pool.setMaxThreadCount(1)
+        self._make_merge_worker()
+        # Which merge is in flight, for the give-up message.
+        self._merge_kind = ""
+        self._merge_watchdog = QTimer(self)
+        self._merge_watchdog.setSingleShot(True)
+        self._merge_watchdog.timeout.connect(self._give_up_on_merge)
         # After the branch: the strip is added whether or not it got a button,
         # because the filter box is in it either way.
         outer.addLayout(strip)
@@ -3862,6 +3863,7 @@ class MainWindow(QMainWindow):
         self._rescan_in_flight = True
         self._set_registry_writers_enabled(False)
         self._merge_base = self._controller.records()
+        self._watch_merge("import")
         self._rescan_pool.start(
             _ImportTask(self._merge_base, loaded.records, self._import_signals)
         )
@@ -3869,7 +3871,7 @@ class MainWindow(QMainWindow):
     def _on_import_done(self, merged: MergeResult) -> None:
         """Write the merge and show it; always end the merge, as
         `_on_rescan_done` does and for its reasons."""
-        if self._stopped:
+        if self._stopped or self._from_abandoned_worker():
             return
         message = ""
         try:
@@ -3886,13 +3888,15 @@ class MainWindow(QMainWindow):
                 quoted(exc),
             )
         finally:
+            self._merge_watchdog.stop()
             self._rescan_in_flight = False
             self._set_registry_writers_enabled(True)
             self.set_status_message(message)
 
     def _on_import_failed(self, detail: str) -> None:
-        if self._stopped:
+        if self._stopped or self._from_abandoned_worker():
             return
+        self._merge_watchdog.stop()
         self._rescan_in_flight = False
         self._set_registry_writers_enabled(True)
         self._refuse_import(detail)
@@ -5874,6 +5878,7 @@ class MainWindow(QMainWindow):
         """
         self._stopped = True
         self._rescan_in_flight = False
+        self._merge_watchdog.stop()
         self._log_panel.shutdown()
         pool, self._rescan_pool = self._rescan_pool, None
         if pool is None or pool.waitForDone(RESCAN_STOP_WAIT_MS):
@@ -5981,19 +5986,99 @@ class MainWindow(QMainWindow):
         self._set_registry_writers_enabled(False)
         self._controller.forget_unit_bindings()
         self._merge_base = self._controller.records()
+        self._watch_merge("rescan")
         self._rescan_pool.start(
             _RescanTask(self._rescan, self._merge_base, self._rescan_signals)
         )
 
+    def _make_merge_worker(self) -> None:
+        """The one-thread pool and the signallers a rescan or import reports on.
+
+        Built again after `_give_up_on_merge` abandons the old set, so a
+        stuck worker does not hold the next Rescan in its queue.
+        """
+        if self._rescan is not None:
+            self._rescan_signals = _RescanSignals(self)
+            self._rescan_signals.done.connect(self._on_rescan_done)
+            self._rescan_signals.failed.connect(self._on_rescan_failed)
+        if self._projects_file is not None and self._load is not None:
+            self._import_signals = _RescanSignals(self)
+            self._import_signals.done.connect(self._on_import_done)
+            self._import_signals.failed.connect(self._on_import_failed)
+        if self._rescan_signals is not None or self._import_signals is not None:
+            self._rescan_pool = QThreadPool(self)
+            self._rescan_pool.setMaxThreadCount(1)
+
+    def _watch_merge(self, kind: str) -> None:
+        self._merge_kind = kind
+        self._merge_watchdog.start(MERGE_GIVE_UP_MS)
+
+    def _from_abandoned_worker(self) -> bool:
+        """A result from a worker `_give_up_on_merge` abandoned.
+
+        It was merged from records the user may have edited since, so it is
+        dropped. Disconnecting is not enough: a result already posted is
+        delivered anyway (LWSM-1098). A direct call has no sender and counts.
+        """
+        sender = self.sender()
+        return sender is not None and sender not in (
+            self._rescan_signals,
+            self._import_signals,
+        )
+
+    def _give_up_on_merge(self) -> None:
+        """A rescan or import still running after `MERGE_GIVE_UP_MS` (LWSM-1589).
+
+        Its worker is stuck in a call nothing can interrupt, typically on a
+        network mount whose server is down. The pool and its signallers are
+        abandoned as `shutdown` abandons them, a fresh set is built, and the
+        user is told, so Rescan and Import work again. Each give-up leaves one
+        stuck thread until its call returns or the app exits.
+        """
+        pool = self._rescan_pool
+        if self._stopped or not self._rescan_in_flight or pool is None:
+            return
+        log.warning(
+            "the %s was still running after %d ms; giving up on it",
+            self._merge_kind,
+            MERGE_GIVE_UP_MS,
+        )
+        old = [s for s in (self._rescan_signals, self._import_signals) if s is not None]
+        for signals in old:
+            signals.done.disconnect()
+            signals.failed.disconnect()
+        abandon_pool(pool, *old)
+        self._rescan_signals = self._import_signals = None
+        self._make_merge_worker()
+        if self._merge_kind == "rescan":
+            self._finish_rescan(
+                QCoreApplication.translate(
+                    "ProjectRow",
+                    "Rescan gave up: a folder it reads stopped answering, "
+                    "perhaps a network drive. Try again once it is back.",
+                )
+            )
+            return
+        self._rescan_in_flight = False
+        self._set_registry_writers_enabled(True)
+        self.set_status_message(
+            QCoreApplication.translate(
+                "ProjectRow",
+                "Profile not loaded: a project folder stopped answering, "
+                "perhaps a network drive. Try again once it is back.",
+            )
+        )
+
     def _finish_rescan(self, message: str) -> None:
+        self._merge_watchdog.stop()
         self._rescan_in_flight = False
         self._set_registry_writers_enabled(True)
         note, self._rescan_note = self._rescan_note, ""
         self.set_status_message(" ".join(part for part in (note, message) if part))
 
     def _on_rescan_failed(self, detail: str) -> None:
-        if self._stopped:
-            # The window is being torn down; there is nobody left to tell.
+        if self._stopped or self._from_abandoned_worker():
+            # Torn down, or given up on: there is nobody left to tell.
             return
         log.warning("rescan failed: %s", detail)
         self._finish_rescan(
@@ -6026,7 +6111,7 @@ class MainWindow(QMainWindow):
         merge landing after `shutdown()` saved over the user's project list on
         the way out (LWSM-1139).
         """
-        if self._stopped:
+        if self._stopped or self._from_abandoned_worker():
             return
         message = ""
         try:

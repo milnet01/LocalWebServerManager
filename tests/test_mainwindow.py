@@ -4494,6 +4494,40 @@ def test_a_rescan_landing_after_shutdown_writes_nothing(
         assert wait_for_abandoned_pools(5000) == 0
 
 
+def test_a_rescan_stuck_on_a_dead_mount_gives_up_and_drops_its_late_result(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1589. The scanner's 20 s budget is checked between steps, so a
+    `scandir` or `resolve()` on a hard-mounted share whose server is down
+    blocks for as long as the server stays down. Rescan then stayed greyed out
+    for the session, with nothing said. The window gives up on the worker,
+    says why, and a result arriving afterwards is dropped: it was merged from
+    records the user may since have edited.
+
+    Dies on removing the give-up timer, or on applying the late result."""
+    monkeypatch.setattr(mainwindow, "MERGE_GIVE_UP_MS", 100)
+    release = threading.Event()
+    saves: list = []
+    window = blocking_rescan_window(qtbot, built, tmp_path, saves, release)
+    try:
+        window._rescan_button.click()
+        qtbot.waitUntil(lambda: not window._rescan_in_flight, timeout=3000)
+        assert window._rescan_button.isEnabled()
+        assert "stopped answering" in message_of(window)
+
+        release.set()
+        for _ in range(3):
+            qtbot.wait(50)
+        assert saves == [], "the abandoned rescan wrote the project list"
+
+        run_rescan(qtbot, window)
+        assert len(saves) == 1, "a fresh Rescan after giving up did not run"
+    finally:
+        release.set()
+        window.shutdown()
+        assert wait_for_abandoned_pools(5000) == 0
+
+
 def test_the_rescan_pool_is_unparented_when_the_wait_times_out(
     qtbot, built, tmp_path, monkeypatch
 ) -> None:

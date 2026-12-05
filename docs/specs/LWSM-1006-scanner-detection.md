@@ -1717,6 +1717,12 @@ is the property the derivation exists for.
   partial list. The caller must present it as partial; a partial list rendered
   as complete would make a rescan look like it had removed projects, which
   ADR-0005's *missing* handling exists to prevent.
+- **A scan root sits on a network mount whose server is down.** A
+  `scandir`, `resolve()` or `open` there blocks until the server answers,
+  and the budget is checked only between steps, so the scan does not return
+  within it. The window gives up on the rescan after `MERGE_GIVE_UP_MS`, says
+  a folder stopped answering, and drops the result if it arrives later
+  (LWSM-1589).
 - **A file decodes to mojibake.** `errors="replace"` means the rules run over
   replacement characters and simply match nothing. No exception, no reason —
   a binary `app.py` is not an error, it is a non-match.
