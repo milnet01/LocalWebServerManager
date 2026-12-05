@@ -13,6 +13,8 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import cast
 
+from lwsm.configfile import prepare_config_dir
+
 LOGGER_NAME = "lwsm"
 MAX_BYTES = 1024 * 1024
 BACKUP_COUNT = 5
@@ -146,24 +148,11 @@ def prepare_state_dir(directory: Path) -> None:
     should be, which is never legitimate, and gives `fchmod` a target that
     cannot change under it between the check and the call.
     """
-    missing = []
-    probe = directory
-    while not probe.exists():
-        missing.append(probe)
-        if probe.parent == probe:
-            break
-        probe = probe.parent
-    for path in reversed(missing):
-        # `exist_ok=True` because this is a check-then-act (LWSM-1271): two
-        # first-run copies of the app both build `missing`, and the loser used
-        # to raise `FileExistsError` out of startup.
-        #
-        # It does not weaken the mode guarantee. A path only reaches this list
-        # because it did NOT exist at the check, so anything there now was
-        # created inside the window — by the other copy of this loop, at 0700.
-        # A pre-existing directory at a looser mode was filtered out above and
-        # is not silently accepted here.
-        path.mkdir(mode=0o700, exist_ok=True)
+    # The one copy of the create walk (LWSM-1618). Its `exist_ok` does not
+    # weaken the mode guarantee: a component reaches the create only because
+    # it did NOT exist at the check, so one there now was made inside the
+    # window, by another copy of the same walk, at 0700 (LWSM-1271).
+    prepare_config_dir(directory)
 
     fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
     try:

@@ -375,6 +375,9 @@ def prepare_config_dir(directory: Path) -> list[Path]:
     return the ones this call created, outermost first, so a writer can make
     their entries durable (review-code 2026-10-08 L03-L4).
 
+    The one copy of this walk: `applog.prepare_state_dir` calls it for the
+    state folder too (LWSM-1618).
+
     Each component explicitly, because `mkdir(parents=True, mode=0o700)` applies
     the mode to the **leaf only** and leaves everything it created at the umask
     default — the defect `applog.prepare_state_dir` records having measured at
