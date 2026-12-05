@@ -17087,7 +17087,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-11-15, via LWSM-1577.
   Lanes: update.
 
-- 📋 [LWSM-1593] **A crash mid-start can leave the app's port setting in the user's systemd config.**
+- ✅ [LWSM-1593] **A crash mid-start can leave the app's port setting in the user's systemd config.**
   Review row 06.1. clear_drop_in runs only from controller.py, so a
   crash between set_drop_in and clear_drop_in leaves PORT and
   LWSM_MANAGED=1 in a 50-lwsm-port.conf drop-in that nothing removes.
