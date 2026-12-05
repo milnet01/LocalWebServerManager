@@ -777,9 +777,18 @@ class Supervisor:
                 openlink.discard(resolved_project)
                 raise
 
+            # Recorded before it is published: a Stop finds the entry only
+            # through `processes`, so whoever pops it finds the record too.
+            # The other way round, a Stop in the gap removed nothing and the
+            # record was then written for a stopped server (LWSM-1611). Never
+            # let it raise here: an unpublished child is one nothing can stop,
+            # and the record is best-effort (LWSM-1428 § 6).
+            try:
+                self._record(managed)
+            except Exception:
+                log.exception("could not record %s", display_text(name))
             with self._registry.lock:
                 self._registry.processes[resolved_project] = managed
-            self._record(managed)
         finally:
             # The reservation ends when the entry lands in `processes` or when
             # the start fails — never later. A refused start that kept it would

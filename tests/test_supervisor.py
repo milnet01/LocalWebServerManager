@@ -1985,6 +1985,34 @@ def test_a_launcher_that_cannot_run_fails_the_start_under_a_scope_too(
     assert not sup._registry.starting, "the refused start kept its reservation"
 
 
+def test_the_record_is_written_before_a_stop_can_find_the_entry(
+    project: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """LWSM-1611 (review row 05.2). The entry went into `processes` before
+    `_record` wrote it, so a Stop in the gap removed a record not yet
+    there, and `_record` then wrote one for a stopped server. Whoever pops
+    the entry must find the record.
+
+    Dies on publishing first."""
+    sup = Supervisor(probe=FakeProbe(), log_dir=tmp_path / "logs")
+    write_launcher(project, "sleep 30\n")
+    sup.trust.confirm(project, launcher_fingerprint(project, ("./start.sh",)))
+    published: list[bool] = []
+    real = sup._record
+
+    def record(managed):
+        published.append(managed.project in sup._registry.processes)
+        real(managed)
+
+    monkeypatch.setattr(sup, "_record", record)
+    managed = sup.start(project, name="demo", argv=["./start.sh"], port=None)
+    try:
+        assert published == [False]
+    finally:
+        sup.stop(project)
+        _reap(managed.popen)
+
+
 def test_a_failed_scope_check_is_asked_again_at_the_next_start(
     project: Path, tmp_path: Path, monkeypatch
 ) -> None:
