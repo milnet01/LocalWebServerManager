@@ -17343,7 +17343,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: fix.
   Source: found-during-LWSM-1029-build-2026-12-04.
 
-- 📋 [LWSM-1625] **design.md § Components still gives the main window a detail pane it never grew.**
+- ✅ [LWSM-1625] **design.md § Components still gives the main window a detail pane it never grew.**
   The MainWindow bullet says the list sits beside 'a detail pane for the selected project'. LWSM-1029's spec § 3 records that the app has no detail pane (custom actions went into the row's menu instead). Correct the bullet to what the window is.
   **Layman:** A design document describes a side panel the app does not have.
   Kind: doc-fix.
