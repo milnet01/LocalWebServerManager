@@ -17249,7 +17249,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: applog, configfile.
 
-- 📋 [LWSM-1619] **A token-guarded app run as a user service also gets a link file for Open.**
+- ✅ [LWSM-1619] **A token-guarded app run as a user service also gets a link file for Open.**
   Review lane 10's open question, confirmed: service.py writes
   Environment=LWSM_MANAGED=1 into the unit drop-in and no
   LWSM_OPEN_URL_FILE. User chose 2026-12-03: 0.8.0; ADR-0006 is narrowed
