@@ -17216,7 +17216,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: update.
 
-- 📋 [LWSM-1616] **The remembered window size and the KWin retry work on the target screen and on Wayland.**
+- ✅ [LWSM-1616] **The remembered window size and the KWin retry work on the target screen and on Wayland.**
   Review rows 15.3 (the remembered size is bounded to the screen the
   window first appears on, so it shrinks for good) and 15.4 (the
   moved-since-placement guard relies on moveEvent, which Wayland likely

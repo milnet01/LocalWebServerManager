@@ -43,6 +43,7 @@ signaling per
 - **Links follow the theme, the Theme menu always shows a tick, and the start confirmation shows the whole command.** Links now use the theme's own accent colour, which meets its contrast target. A saved theme this version does not know now ticks the theme actually shown. Export now suggests your Documents folder rather than whatever folder the app was started from. The "Run this launcher?" question no longer shortens a long argument. (LWSM-1613)
 - **Release checks are stricter.** An update is signed only when the file attached to the release is the one the release build made, and a build that could not fetch updates over HTTPS is stopped before release. (LWSM-1614)
 - **An interrupted update no longer leaves a large hidden file.** If the app was killed while saving an update, a hidden file of up to 256 MB could stay beside it. The app now removes such a leftover when it next starts. (LWSM-1615)
+- **The window keeps its size on a second monitor, and stays where you move it.** A large window saved on a bigger second screen came back cut down to the main screen's size. On Wayland, a window you moved in the first seconds after login could be pulled back to its remembered spot. (LWSM-1616)
 
 ### Security
 
