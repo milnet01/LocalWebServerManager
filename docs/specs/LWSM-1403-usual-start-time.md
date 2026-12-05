@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # LWSM-1403 — Learn each project's usual start time and show it while starting
 
-**Status:** spec draft (2026-12-05).
+**Status:** accepted (2026-12-05).
 **Kind:** implement.
 **Source:** ROADMAP LWSM-1403 (user-decision-2026-10-08).
 **Amends:** nothing. [LWSM-1038 § 9](LWSM-1038-confirmed-ports.md#9-out-of-scope) named this work as not yet queued; this is it.
@@ -96,7 +96,7 @@ entry when the row stops reading `starting`. It runs from each poll, after
 poll's call measures, and only when the row's status from that poll is
 `RUNNING`. That is
 ADR-0004's `running (managed)`, which a server in our own process group reads,
-and so does one in the project's own systemd unit (LWSM-1038 § 4.3 step 2).
+and so does one in the project's own systemd unit.
 A server that only looks like the project reads `running (foreign)` and is not
 measured: its start was not this one.
 
@@ -110,8 +110,11 @@ The new value is the measurement when the record has none, and otherwise
 A different one replaces the record (`replace(record, usual_start_seconds=…)`).
 
 A row leaving `starting` for any other status changes nothing. Only an entry
-set while the row carried this app's own `starting` overlay (a Start or Restart,
-through our child or the project's unit) is measured. A server
+set while the row carried this app's own `starting` overlay is measured: a
+Start, through our child or the project's unit, or a Restart through our child,
+which stops and then starts. A Restart through the unit is not measured: systemd
+stops the old server itself, so a poll can still see it holding the port and
+settle the overlay at once. A server
 `supervisor.adopt()` took back at launch can read `starting` on the first poll,
 and its entry then dates from that poll, not from its start.
 
@@ -134,12 +137,14 @@ existing warning, and the value stays in memory for this session.
 | A start fails, is stopped, or no poll sees it | kept |
 
 `_detected_half_applied` adds the field to `_NOT_COPIED` and sets it by the
-first two rows. A changed launcher is a different start, so the old time no
+first two rows, comparing the `argv` and `unit` it finally applies: a scan that
+could not ask systemd keeps a unit project's stored launch fields, so it keeps
+the time. A changed launcher is a different start, so the old time no
 longer describes it.
 
 The window's rebase after a rescan or import (`_with_current_confirmation`)
-takes `usual_start_seconds` from the current record, as it takes
-`confirmed_port`, while `argv` and `unit` are unchanged. Otherwise a time
+takes `usual_start_seconds` from the current record while `argv` and `unit`
+are unchanged, whatever its port check decides for `confirmed_port`. Otherwise a time
 learned while the merge runs is overwritten by the merge's stale copy.
 
 ### 4.5 The row
@@ -181,8 +186,9 @@ and its numbers put in by `str.replace` as today:
 - **INV-2** — A rescan keeps `usual_start_seconds` while `argv` and `unit` are
   unchanged, and clears it when either changes.
   *Test:* `tests/test_registry.py`, three merge cases with the existing fake
-  scan: same launcher; a new `argv`; a new `unit`. `tests/test_mainwindow.py`:
-  a time learned while a rescan merges survives the rebase.
+  scan: same launcher; a new `argv`; a new `unit`; and a scan that could not
+  ask systemd. `tests/test_mainwindow.py`: a time learned while a rescan merges
+  survives the rebase, including one that changes the port.
   *Breaks when:* the field is left to `_detected_half_applied`'s generic copy,
   which raises because the scan has no such attribute, or is kept
   unconditionally, or the window's rebase leaves it out.
@@ -203,9 +209,9 @@ and its numbers put in by `str.replace` as today:
 
 - **INV-5** — Nothing else records a time: a start that ends `failed`, a row
   that ends `running (foreign)`, a server adopted at launch that reads
-  `starting` and then `running`, and a measurement above `USUAL_START_RANGE`
-  each leave the field unchanged.
-  *Test:* `tests/test_controller.py`, four cases from a record with
+  `starting` and then `running`, a Restart through the unit, and a measurement
+  above `USUAL_START_RANGE` each leave the field unchanged.
+  *Test:* `tests/test_controller.py`, five cases from a record with
   `usual_start_seconds=40`.
   *Breaks when:* the drop in `_track_starting` records on every exit from
   `starting`, or on any of `RUNNING_STATES`. The foreign case isolates the
@@ -229,8 +235,9 @@ and its numbers put in by `str.replace` as today:
 
 - **INV-8** — The widest new wording still fits one lens view.
   *Test:* `tests/test_mainwindow.py`, beside
-  `test_the_widest_port_wording_still_fits_one_lens_view`: a row reading
-  `starting (3599s of about 3600s)`.
+  `test_the_widest_port_wording_still_fits_one_lens_view`: the text
+  `state_text` gives at 3599 s of about 3600 s, which in `en_US` reads
+  `starting (3,599s of about 3,600s)`.
   *Breaks when:* the wording grows past the row's width; the implementer then
   shortens it rather than widening the row.
 
