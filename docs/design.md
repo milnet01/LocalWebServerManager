@@ -117,8 +117,7 @@ Two rules the diagram encodes:
 
 - **MainWindow** — the project list (**state word first**, then
   name, port, uptime — `design-accessibility.md` § Accessibility owns that order and a
-  coloured dot never leads) plus a detail pane for the selected
-  project, and the
+  coloured dot never leads) and the
   **Open in browser** action, which opens
   `http://localhost:<bound port>` in the browser chosen for that
   project (a desktop entry, through `browsers.py`, LWSM-1187), else
