@@ -17029,7 +17029,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: fix.
   Source: lwsm-1553-build-2026-11-18.
 
-- 📋 [LWSM-1589] **A hung network or FUSE mount can block the project scan and the status poll past their time limits.**
+- ✅ [LWSM-1589] **A hung network or FUSE mount can block the project scan and the status poll past their time limits.**
   Review rows 03.8 and 06.4. The scanner's scandir, resolve, exists
   and lstat cannot be interrupted by its 20 s deadline. foreign.py's
   looks_like runs os.path.realpath on every absolute token of a port
