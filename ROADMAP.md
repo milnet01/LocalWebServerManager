@@ -17176,7 +17176,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: stores, supervisor.
 
-- 📋 [LWSM-1612] **The port boxes announce an empty Enter and show the port in local digits.**
+- ✅ [LWSM-1612] **The port boxes announce an empty Enter and show the port in local digits.**
   Review rows 16.2 (Enter on an empty or invalid port announces
   nothing: returnPressed needs Acceptable input) and 16.4 (first-run
   port in ASCII digits while the count uses locale digits; the port
