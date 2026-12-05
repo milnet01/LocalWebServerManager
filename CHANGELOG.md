@@ -49,6 +49,7 @@ signaling per
 - **Open never reuses an old login link.** If the app could not clear the folder holding a project's previous login link, Open could still send that old, already-used link. It now opens the plain address until the folder is cleared. (LWSM-1621)
 - **A project using a port below 1024 starts as it would on its own.** A project whose own port was, say, 80 was handed that port in a way its start script refuses, so it could fail to start. The app now leaves such a port to the project. (LWSM-1627)
 - **Enter in an empty port box says what to type.** In "What's using a port?", pressing Enter with no port, or 0, in the box said nothing to a screen reader. It now reads out the hint. (LWSM-1612)
+- **Every entry in a project's right-click menu has its own key.** "Ask before starting again" and "Check that the site answers" both used A, so pressing A could not pick one. "Ask before starting again" now uses B. (LWSM-1623)
 
 ### Security
 

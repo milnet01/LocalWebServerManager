@@ -17332,7 +17332,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: user-request-2026-12-03 (0.7.0 release pre-flight warnings).
   Lanes: ci.
 
-- 📋 [LWSM-1623] **Two entries in a project's menu share the shortcut letter A.**
+- ✅ [LWSM-1623] **Two entries in a project's menu share the shortcut letter A.**
   "&Ask before starting again" and "Check that the site &answers"
   both use A as their mnemonic in ProjectRow's context menu, so the
   key cycles between them instead of choosing. Found while picking
