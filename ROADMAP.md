@@ -16891,7 +16891,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Lanes: ui, core, tests.
   Blocked-by: LWSM-1344.
 
-- 📋 [LWSM-1403] **Learn each project's usual start time and show it while starting.**
+- ✅ [LWSM-1403] **Learn each project's usual start time and show it while starting.**
   ADR-0004's third bullet ("usually ready in about 40 seconds").
   Deferred past 0.3.0 by the user 2026-10-08: it adds a saved field, so
   it is spec-first under CLAUDE.md rule 2.
