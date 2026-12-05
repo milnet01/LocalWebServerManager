@@ -202,6 +202,10 @@ def absolute_path_entries(path: str) -> str:
     return os.pathsep.join(absolute) if absolute else os.defpath
 
 
+# The range ADR-0002 allows on `PORT`.
+PORT_RANGE = (1024, 65535)
+
+
 def build_child_env(
     port: int | None,
     base: Mapping[str, str] | None = None,
@@ -227,6 +231,11 @@ def build_child_env(
 
     `LWSM_OPEN_URL_FILE` names the file a token-guarded app keeps a fresh
     link in for Open, where `openlink.prepare` made one (LWSM-1587, ADR-0006).
+
+    A port below 1024 is not passed either: ADR-0002 bounds `PORT` to
+    1024-65535 and an adopted launcher exits on anything else, while a
+    project may declare 80 or 443. Unset, the launcher keeps its own
+    behaviour, ADR-0002 rule 3 (LWSM-1627).
     """
     source = os.environ if base is None else base
     env = {
@@ -244,7 +253,7 @@ def build_child_env(
     # inside the project that the trust gate never read (review-code
     # 2026-10-01).
     env["PATH"] = absolute_path_entries(env.get("PATH", ""))
-    if port is not None:
+    if port is not None and PORT_RANGE[0] <= port <= PORT_RANGE[1]:
         env["PORT"] = str(port)
     if browser is not None:
         env["BROWSER"] = browser

@@ -241,6 +241,19 @@ def test_LWSM_OPEN_URL_FILE_is_set_only_when_there_is_a_file() -> None:
     assert env[openlink.VARIABLE] == "/run/x/url"
 
 
+@pytest.mark.parametrize("port", [1, 80, 443, 1023])
+def test_a_port_below_1024_is_never_passed_as_PORT(port) -> None:
+    """LWSM-1627. ADR-0002 bounds `PORT` to 1024-65535 and an adopted
+    launcher exits on anything else, but a project may declare 80, and that
+    reached `PORT` unchecked. Left unset, the launcher keeps its own
+    behaviour (ADR-0002 rule 3).
+
+    Dies on exporting a privileged port."""
+    assert "PORT" not in build_child_env(port, base={})
+    assert build_child_env(1024, base={})["PORT"] == "1024"
+    assert build_child_env(65535, base={})["PORT"] == "65535"
+
+
 def test_no_effective_port_means_no_PORT_variable() -> None:
     """ADR-0002 case 3: absence must be the unchanged path.
 
