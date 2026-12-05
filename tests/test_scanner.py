@@ -3230,6 +3230,32 @@ def test_a_wrapped_program_reaches_the_import_walk_before_a_framework_default(
     assert project.port.port == 5002
 
 
+def test_an_import_inside_a_python_docstring_is_not_a_hop(
+    tmp_path: Path, opened_paths: list[Path]
+) -> None:
+    """LWSM-1609 (review row 03.2). The walk read raw lines, so an import shown
+    as an example inside a docstring was followed: the module it named, which
+    the program never imports, gave the project its port. `_scan_source` and
+    `_python_framework` already blank docstrings first.
+
+    Dies on walking the raw lines."""
+    root = tmp_path / "root"
+    root.mkdir()
+    make_project(
+        root,
+        "documented",
+        {
+            "serve.py": '"""Usage:\n\n    from example import PORT\n"""\n',
+            "example.py": "PORT = 4321\n",
+        },
+    )
+
+    project = by_name(scan_root(root))["documented"]
+
+    assert project.port is None
+    assert "example.py" not in {path.name for path in opened_paths}
+
+
 def test_an_import_hop_is_still_exactly_one_hop(
     tmp_path: Path, opened_paths: list[Path]
 ) -> None:

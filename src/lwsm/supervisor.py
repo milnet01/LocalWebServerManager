@@ -190,6 +190,18 @@ class ManagedProcess:
 # --------------------------------------------------------------------------
 
 
+def absolute_path_entries(path: str) -> str:
+    """`path` with only its absolute entries, or the system default when none.
+
+    An empty entry, `.` or `node_modules/.bin` is read against the current
+    directory, so a bare program name could run a file there that nothing
+    checked. Used for each child's PATH and, once at launch, the app's own
+    (LWSM-1609).
+    """
+    absolute = [entry for entry in path.split(os.pathsep) if os.path.isabs(entry)]
+    return os.pathsep.join(absolute) if absolute else os.defpath
+
+
 def build_child_env(
     port: int | None,
     base: Mapping[str, str] | None = None,
@@ -231,10 +243,7 @@ def build_child_env(
     # `node_modules/.bin` would make `npm`, `python3` or `node` name a file
     # inside the project that the trust gate never read (review-code
     # 2026-10-01).
-    absolute = [
-        entry for entry in env.get("PATH", "").split(os.pathsep) if os.path.isabs(entry)
-    ]
-    env["PATH"] = os.pathsep.join(absolute) if absolute else os.defpath
+    env["PATH"] = absolute_path_entries(env.get("PATH", ""))
     if port is not None:
         env["PORT"] = str(port)
     if browser is not None:

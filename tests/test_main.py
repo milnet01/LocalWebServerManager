@@ -388,6 +388,39 @@ def test_run_gives_children_the_library_path_the_app_was_launched_with(
     assert seen == [(expected, None if frozen else original)]
 
 
+def test_run_drops_relative_path_entries_before_anything_is_launched(
+    monkeypatch,
+) -> None:
+    """LWSM-1609 (review row 03.1). The scan runs `systemctl` by bare name, as
+    `service`, `logbuffer` and the browser opener run theirs, and every one
+    is looked up through the app's own PATH. An empty, `.` or other relative
+    entry there names the directory the app was started from, so `cd
+    ~/projects/foo && lwsm` and a Rescan ran a `systemctl` the project
+    planted. `supervisor.build_child_env` already keeps only absolute entries
+    for servers; this does it once for the app itself.
+
+    Dies on `run()` handing `main` the PATH it was launched with."""
+    from lwsm import controller as controller_module
+
+    monkeypatch.setenv(
+        "PATH", f"/usr/bin{os.pathsep}{os.pathsep}.{os.pathsep}bin{os.pathsep}/bin"
+    )
+    seen: list[str | None] = []
+
+    def record_path() -> int:
+        seen.append(os.environ.get("PATH"))
+        return 0
+
+    monkeypatch.setattr(entry, "main", record_path)
+    monkeypatch.setattr(
+        controller_module, "exit_without_waiting_for_abandoned_pools", lambda _: None
+    )
+
+    entry.run()
+
+    assert seen == [f"/usr/bin{os.pathsep}/bin"]
+
+
 class _LibraryPathsApp:
     """Stands in for QApplication's two library-path calls, and records the set."""
 

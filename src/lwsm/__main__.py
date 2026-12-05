@@ -1276,6 +1276,21 @@ def _restore_launch_library_path() -> None:
         os.environ.pop("LD_LIBRARY_PATH", None)
 
 
+def _keep_absolute_path_entries() -> None:
+    """Drop the relative entries from the app's own PATH, before anything runs.
+
+    The app runs `systemctl`, `journalctl`, `dbus-send` and the browser by
+    bare name, looked up through this PATH. A relative entry names the folder
+    the app was started from, which can be a project: `cd ~/projects/foo &&
+    lwsm` then let a Rescan run a `systemctl` the project planted (LWSM-1609).
+    An unset PATH stays unset: the lookup then uses the system default.
+    """
+    from lwsm.supervisor import absolute_path_entries
+
+    if "PATH" in os.environ:
+        os.environ["PATH"] = absolute_path_entries(os.environ["PATH"])
+
+
 # Set by the AppImage runtime to describe this app. A child that reads them
 # takes itself for this AppImage.
 _APPIMAGE_VARIABLES = ("APPDIR", "APPIMAGE", "ARGV0", "OWD")
@@ -1329,6 +1344,7 @@ def run() -> int:
     from lwsm.controller import exit_without_waiting_for_abandoned_pools
 
     _restore_launch_library_path()
+    _keep_absolute_path_entries()
     try:
         code = main()
     except SystemExit as exc:

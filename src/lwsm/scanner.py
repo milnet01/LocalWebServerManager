@@ -1066,6 +1066,10 @@ def _import_hop_port(
         if held == 1:
             note(reason)
 
+    if importer.suffix == ".py":
+        # An import shown inside a docstring does not run, as
+        # `_python_framework` says (LWSM-1609).
+        lines = _without_docstrings(lines)
     try:
         return _walk_imports(candidate, importer, lines, deadline, hop_note)
     finally:
