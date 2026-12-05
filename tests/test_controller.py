@@ -2713,6 +2713,40 @@ def test_an_adopted_unit_outside_the_project_is_not_driven(
     )
 
 
+def test_an_adopted_unit_whose_check_raised_is_not_the_projects_own(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """LWSM-1606. A binding check that raised ended in the task's catch-all
+    outcome, which is not `unbound`, and the controller read every outcome
+    but `unbound` as "the check passed". The stranger's unit was then the
+    project's own for the session: `running (managed)`, its journal shown as
+    the project's log. ADR-0004: membership of any unit is not enough.
+
+    Dies on adopting a unit whose check never answered."""
+    drive = RecordingDrive()
+    adopted(monkeypatch, drive, "app-ide@autostart.service")
+
+    def raises(unit, project):
+        raise OSError("systemctl vanished")
+
+    monkeypatch.setattr(controller_module, "unit_belongs_to", raises)
+    controller = supervised(
+        controllers,
+        [startable("a", 4321)],
+        HoldingProbe({4321: 1290}),
+        FakeSupervisor(),
+    )
+    path = Path("/srv/a")
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+
+    with qtbot.waitSignal(controller.action_failed, timeout=2000):
+        controller.stop_project(path)
+
+    assert drive.calls == []
+    assert path not in controller._adopted_units
+
+
 def test_an_adopted_unit_is_not_the_projects_own_before_its_check(
     qtbot, controllers, monkeypatch
 ) -> None:

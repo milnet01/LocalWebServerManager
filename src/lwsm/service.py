@@ -113,6 +113,10 @@ class UnitOutcome:
     # The runner gave up waiting: systemd may still finish what it was asked, so
     # nothing may be assumed about the outcome either way (LWSM-1528).
     timed_out: bool = False
+    # ADR-0003's binding check ran on this unit and passed. Only this adopts
+    # a unit read off a port's holder; a check that raised never set it
+    # (LWSM-1606).
+    bound: bool = False
 
 
 # A unit under OUR user's service manager, the only kind `--user` drives. Any

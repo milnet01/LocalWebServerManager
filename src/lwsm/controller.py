@@ -967,6 +967,7 @@ class _ServiceTask(QRunnable):
         self._signals = signals
         self._port = port
         self._bind_to = bind_to
+        self._bound = False
 
     def _drive(self) -> UnitOutcome:
         """The verb with this app's drop-in around it (LWSM-1028).
@@ -991,6 +992,7 @@ class _ServiceTask(QRunnable):
             refusal = self._binding_refusal(self._bind_to)
             if refusal is not None:
                 return refusal
+            self._bound = True
         if self._verb in ("start", "restart"):
             prepared = set_drop_in(self._unit, self._port)
             if not prepared.ok:
@@ -1046,6 +1048,8 @@ class _ServiceTask(QRunnable):
             outcome = UnitOutcome(
                 ok=False, verb=self._verb, unit=self._unit, reason=str(exc)
             )
+        if self._bound:
+            outcome = replace(outcome, bound=True)
         self._signals.done.emit(self._path, outcome)
 
 
@@ -2274,10 +2278,12 @@ class ProjectController(QObject):
             if (
                 pending is not None
                 and isinstance(outcome, UnitOutcome)
-                and not (outcome.unbound and outcome.unit == pending)
+                and outcome.bound
+                and outcome.unit == pending
             ):
-                # The check passed, or the verb failed after it: the unit is
-                # the project's own from here (LWSM-1453).
+                # The check passed, whatever the verb did after it: the unit
+                # is the project's own from here (LWSM-1453). A check that
+                # raised proves nothing and adopts nothing (LWSM-1606).
                 self._adopted_units[path] = pending
             if isinstance(outcome, UnitOutcome) and not outcome.ok:
                 if outcome.unbound and self._adopted_units.get(path) == outcome.unit:
