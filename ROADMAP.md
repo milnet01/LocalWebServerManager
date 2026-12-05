@@ -17075,7 +17075,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-11-15, via LWSM-1577.
   Lanes: logbuffer.
 
-- 📋 [LWSM-1592] **Installing an update freezes the window while the new AppImage is written.**
+- ✅ [LWSM-1592] **Installing an update freezes the window while the new AppImage is written.**
   Review row 09.7. update.install (write, fsync, replace) runs on the
   GUI thread in update_fetch on_appimage, so the window freezes for a
   write of about 50 MB and Cancel cannot act. Moving it off the GUI
