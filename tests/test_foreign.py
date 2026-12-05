@@ -129,6 +129,28 @@ class Clock:
 # --- enumerating the set ------------------------------------------------------
 
 
+def test_pid_1_is_never_offered_for_a_stop() -> None:
+    """LWSM-1610 (review row 06.2). The only refusal was this manager's own
+    lineage, unlike `service.SESSION_UNIT`'s for units."""
+    with pytest.raises(TreeRefused, match="system"):
+        enumerate_tree(1, process=lookup(FakeProcess(1)))
+
+
+def test_the_users_service_manager_is_never_offered_for_a_stop() -> None:
+    """LWSM-1610 (review row 06.2). A port a user `.socket` holds belongs to
+    `systemd --user`, whose cgroup leaf is `init.scope`: `unit_for_pid`
+    names no unit, so it came down this path, and the set offered was the
+    user's whole service tree."""
+    manager = "0::/user.slice/user-1000.slice/user@1000.service/init.scope\n"
+    app = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/x.scope\n"
+    holder = FakeProcess(10, children=[FakeProcess(20)])
+
+    with pytest.raises(TreeRefused, match="system"):
+        enumerate_tree(10, process=lookup(holder), read_cgroup=lambda pid: manager)
+    tree = enumerate_tree(10, process=lookup(holder), read_cgroup=lambda pid: app)
+    assert [member.pid for member in tree.members] == [10, 20]
+
+
 def test_the_set_is_the_holder_then_every_descendant() -> None:
     grandchild = FakeProcess(30)
     child = FakeProcess(20, children=[grandchild])

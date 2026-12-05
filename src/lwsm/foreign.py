@@ -29,6 +29,7 @@ from pathlib import Path
 import psutil
 
 from lwsm import boundedpath
+from lwsm.service import SESSION_UNIT
 from lwsm.supervisor import (
     GRACE_SECONDS,
     KILL_TIMEOUT_SECONDS,
@@ -113,14 +114,37 @@ def _own_lineage() -> frozenset[int]:
     return frozenset(pids)
 
 
+def _read_cgroup(pid: int) -> str:
+    return Path(f"/proc/{pid}/cgroup").read_text(encoding="utf-8", errors="replace")
+
+
+def _system_process(pid: int, read_cgroup: Callable[[int], str]) -> bool:
+    """PID 1, or the user's own service manager: `service.SESSION_UNIT`'s
+    rule for units, applied to a process (LWSM-1610). A cgroup that cannot
+    be read is not evidence either way, and the dialog still asks."""
+    if pid == 1:
+        return True
+    try:
+        raw = read_cgroup(pid)
+    except (OSError, ValueError):
+        return False
+    return any(
+        SESSION_UNIT.match(line.strip().rsplit("/", 1)[-1]) for line in raw.splitlines()
+    )
+
+
 def enumerate_tree(
-    holder_pid: int, *, process: Callable[[int], psutil.Process] | None = None
+    holder_pid: int,
+    *,
+    process: Callable[[int], psutil.Process] | None = None,
+    read_cgroup: Callable[[int], str] = _read_cgroup,
 ) -> Tree:
     """The holder and every descendant, read now.
 
     Raises `TreeRefused` rather than returning a partial set: a member whose
     start time cannot be read cannot be told apart from a later process that
-    reuses its PID, and the dialog would show a set it cannot vouch for.
+    reuses its PID, and the dialog would show a set it cannot vouch for. Also
+    for a set holding this manager, PID 1 or the user's service manager.
     """
     # Resolved here, not as the default: a default binds the function when
     # this module is defined, and a test patching psutil would never reach it.
@@ -136,6 +160,13 @@ def enumerate_tree(
     members: list[Member] = []
     handles: list[psutil.Process] = []
     for proc in (holder, *descendants):
+        # Before the lineage check: PID 1 is in it, and "this manager" would
+        # misname it.
+        if _system_process(proc.pid, read_cgroup):
+            raise TreeRefused(
+                f"process {proc.pid} is part of the system or of your login "
+                "session, which this manager never stops"
+            )
         if proc.pid in own:
             raise TreeRefused("the set includes this manager itself")
         try:

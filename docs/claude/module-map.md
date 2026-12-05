@@ -598,7 +598,9 @@ Added later, both core with no Qt at all:
   it after the user's yes, and asks again if it changed. After a second
   change a yes stops the set as shown (LWSM-1498). It also holds `holder_identity`,
   the same PID-and-start-time identity for the one holder a disclosure
-  names (LWSM-1444, moved here from `service.py` by LWSM-1493). `looks_like`
+  names (LWSM-1444, moved here from `service.py` by LWSM-1493). A set holding
+  this manager, PID 1 or a process in `service.SESSION_UNIT`'s cgroups is
+  refused (LWSM-1610). `looks_like`
   resolves the project and the holder's arguments through `boundedpath`; the
   holder's `exe` and `cwd` arrive already resolved from the kernel. Its stop
   polls through `supervisor.wait_until_gone`, the managed stop's loop.
