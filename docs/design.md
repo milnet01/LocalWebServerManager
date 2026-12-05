@@ -778,7 +778,8 @@ bounded so it cannot become that second store: when the user
 presses Start or Stop, the controller marks that project
 `starting` or `stopping` **immediately**, before the next poll,
 so the button feels responsive. The overlay lives on the
-controller (not in a widget), covers exactly one project, and is
+controller (not in a widget), holds one label per project the
+user acted on, and each is
 **discarded when a poll reports the state the action was heading
 for** — `running` for a start, `stopped` for a stop. Not on any
 derived state: a server that has not finished binding reads as
@@ -795,7 +796,10 @@ project with no port, which has nothing to wait for and whose
 honest answer `unknown` is already available; and, for a start
 only, the supervisor reporting that the child exited, or a
 systemd unit reporting `failed` or `inactive` after systemd
-accepted the start — each is ADR-0004's `failed`.
+accepted the start — each is ADR-0004's `failed`. A reap the poll
+found is evidence only about the child that was there when that
+poll's process work began, so it does not end a Start clicked
+after that.
 
 Runtime state is **derived, never remembered across restarts.**
 Closing and reopening the app re-derives every status from the

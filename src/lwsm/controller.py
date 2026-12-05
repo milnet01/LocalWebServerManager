@@ -1070,7 +1070,7 @@ class _UnitStateTask(QRunnable):
         _emit_or_log(
             self._report,
             "unit state ended with no live signaller",
-            # Otherwise `_unit_check_in_flight` stays set unexplained.
+            # Otherwise `_unit_checks_in_flight` keeps the path unexplained.
             "a unit state check ended without reporting",
         )
 
@@ -1213,12 +1213,20 @@ class ProjectController(QObject):
         # (`set_browsers`). A start hands the project its chosen one as
         # `BROWSER` (LWSM-1586); empty means no project gets one.
         self._browsers: tuple[browsers.Browser, ...] = ()
-        # The optimistic overlay. ONE project, on the controller rather than in
-        # a widget, so it cannot become the second store `design.md § State
-        # management` forbids.
-        self._overlay: tuple[Path, ProjectStatus] | None = None
-        # Whether the overlay is a `starting` driven through a unit.
-        self._overlay_is_service = False
+        # The optimistic overlay: a label per project, on the controller rather
+        # than in a widget, so it cannot become the second store `design.md §
+        # State management` forbids. Per project, not one slot: a second Start
+        # replaced the first's `starting`, and a start through a unit has no
+        # child of ours to derive it back (LWSM-1590).
+        self._overlays: dict[Path, ProjectStatus] = {}
+        # Projects whose `starting` is driven through a unit.
+        self._service_starts: set[Path] = set()
+        # The upkeep passes dispatched so far, and the count when each overlay
+        # was set. A pass's reap is about the child that was there when it was
+        # dispatched, so it is not taken for an overlay set while that pass
+        # was out: the Start has spawned a new child since (LWSM-1590).
+        self._upkeep_count = 0
+        self._overlay_upkeep: dict[Path, int] = {}
         # Projects the poll reaped since the last snapshot. The reap drops the
         # supervisor's entry, after which `exited()` answers False, so this is
         # the only place the settle can still learn the child died (L6-H1).
@@ -1326,11 +1334,11 @@ class ProjectController(QObject):
         self._service_signals = _ServiceSignals(self)
         self._service_signals.done.connect(self._on_service_done)
         self._service_signals.state.connect(self._on_unit_state)
-        # The unit a successful start or restart handed to systemd, watched
-        # while its row reads `starting`: the exit code said only that systemd
-        # accepted the verb (L6-M3). One at a time, like the overlay itself.
-        self._watched_unit: tuple[Path, str] | None = None
-        self._unit_check_in_flight = False
+        # The units a successful start or restart handed to systemd, watched
+        # while their rows read `starting`: the exit code said only that
+        # systemd accepted the verb (L6-M3). One check out per project.
+        self._watched_units: dict[Path, str] = {}
+        self._unit_checks_in_flight: set[Path] = set()
         self._service_pool = QThreadPool(self)
         self._service_pool.setMaxThreadCount(2)
         # LWSM-1034: the last answer per project, keyed by the port and page it
@@ -1396,8 +1404,8 @@ class ProjectController(QObject):
             # socket table.
             supervised=record.path in supervised,
             service_start=(
-                self._overlay_is_service
-                and self._overlay == (record.path, ProjectStatus.STARTING)
+                record.path in self._service_starts
+                and self._overlays.get(record.path) is ProjectStatus.STARTING
             ),
             hidden=record.hidden,
             browser=record.browser,
@@ -1680,9 +1688,8 @@ class ProjectController(QObject):
 
     def _status_of(self, path: Path) -> ProjectStatus:
         """The derived status, unless the overlay covers this project."""
-        if self._overlay is not None and self._overlay[0] == path:
-            return self._overlay[1]
-        return self._statuses[path]
+        overlay = self._overlays.get(path)
+        return overlay if overlay is not None else self._statuses[path]
 
     # -- the buttons -----------------------------------------------------
 
@@ -2308,11 +2315,11 @@ class ProjectController(QObject):
                     # overlay would stand for ever (review-code 2026-10-08
                     # L02-L1).
                     self._clear_overlay(path)
-                if outcome.verb in ("start", "restart") and self._overlay == (
-                    path,
-                    ProjectStatus.STARTING,
+                if (
+                    outcome.verb in ("start", "restart")
+                    and self._overlays.get(path) is ProjectStatus.STARTING
                 ):
-                    self._watched_unit = (path, outcome.unit)
+                    self._watched_units[path] = outcome.unit
         finally:
             self.projects_changed.emit()
 
@@ -2410,32 +2417,45 @@ class ProjectController(QObject):
         self._reaped.discard(path)
         self._stop_holders.pop(path, None)
         self._stops_done.discard(path)
-        self._overlay = (path, status)
-        self._overlay_is_service = service
+        self._overlays[path] = status
+        self._overlay_upkeep[path] = self._upkeep_count
+        if service:
+            self._service_starts.add(path)
+        else:
+            self._service_starts.discard(path)
         self._track_starting()
         self.projects_changed.emit()
 
     def _clear_overlay(self, path: Path) -> None:
-        if self._overlay is not None and self._overlay[0] == path:
-            self._overlay = None
+        if path in self._overlays:
+            self._drop_overlay(path)
             self._track_starting()
             self.projects_changed.emit()
+
+    def _drop_overlay(self, path: Path) -> None:
+        """End one project's overlay, with no signal: the caller emits."""
+        self._overlays.pop(path, None)
+        self._service_starts.discard(path)
+        self._overlay_upkeep.pop(path, None)
 
     def _track_starting(self) -> None:
         """Start the clock for a row that now reads `starting`, and drop it for
         one that no longer does (LWSM-1402).
 
-        Keyed on the row, not the overlay: the overlay is one slot, so a second
-        Start hands the first project back to its derived `starting`, and its
-        count must carry on from its own start (LWSM-1202).
+        Keyed on the row, not the overlay: a row moves between the overlay's
+        `starting` and the derived one, and its count must carry on from its
+        own start (LWSM-1202).
         """
         starting = {
             path
             for path in self._statuses
             if self._status_of(path) is ProjectStatus.STARTING
         }
-        if self._overlay is not None and self._overlay[1] is ProjectStatus.STARTING:
-            starting.add(self._overlay[0])
+        starting.update(
+            path
+            for path, status in self._overlays.items()
+            if status is ProjectStatus.STARTING
+        )
         for path in set(self._starting_since) - starting:
             del self._starting_since[path]
         now = self._clock()
@@ -2670,6 +2690,7 @@ class ProjectController(QObject):
         snapshot_next = not self._in_flight
         self._in_flight = True
         self._upkeep_in_flight = True
+        self._upkeep_count += 1
         self._upkeep_pool.start(
             _UpkeepTask(
                 partial(_do_upkeep, supervisor, self._adopted_logs()),
@@ -2712,7 +2733,12 @@ class ProjectController(QObject):
             # supervisor's entry, after which `exited()` answers False, so
             # this is the only place the settle can still learn the child
             # died (L6-H1).
-            self._reaped.update(upkeep.reaped)
+            # Not for an overlay set while this pass was out (LWSM-1590).
+            self._reaped.update(
+                path
+                for path in upkeep.reaped
+                if self._overlay_upkeep.get(path) != self._upkeep_count
+            )
             self._gone = upkeep.gone
             self._settle_start_unobserved()
         if snapshot_next:
@@ -2729,14 +2755,13 @@ class ProjectController(QObject):
         `_apply_stop_outcome`'s LWSM-1372 rule. With the table readable the
         next snapshot settles it as before.
         """
-        if self._last_error is None or self._overlay is None:
+        if self._last_error is None:
             return
-        path, pending = self._overlay
-        if pending is not ProjectStatus.STARTING:
-            return
-        if path in self._reaped or self._child_gone(path):
-            self._clear_overlay(path)
-            self.projects_changed.emit()
+        for path, pending in list(self._overlays.items()):
+            if pending is ProjectStatus.STARTING and (
+                path in self._reaped or self._child_gone(path)
+            ):
+                self._clear_overlay(path)
 
     def _check_watched_unit(self) -> None:
         """Ask systemd about a unit whose start is still showing `starting`.
@@ -2745,17 +2770,14 @@ class ProjectController(QObject):
         a settled start stops being asked about. Skipped rather than queued
         while a check is out, for the poll's own reason.
         """
-        watched = self._watched_unit
-        if watched is None:
-            return
-        path, unit = watched
-        if self._overlay != (path, ProjectStatus.STARTING):
-            self._watched_unit = None
-            return
-        if self._unit_check_in_flight:
-            return
-        self._unit_check_in_flight = True
-        self._service_pool.start(_UnitStateTask(path, unit, self._service_signals))
+        for path, unit in list(self._watched_units.items()):
+            if self._overlays.get(path) is not ProjectStatus.STARTING:
+                del self._watched_units[path]
+                continue
+            if path in self._unit_checks_in_flight:
+                continue
+            self._unit_checks_in_flight.add(path)
+            self._service_pool.start(_UnitStateTask(path, unit, self._service_signals))
 
     def _on_unit_state(self, path: Path, state: object) -> None:
         """Settle a service start on the unit's own evidence that it ended.
@@ -2764,13 +2786,12 @@ class ProjectController(QObject):
         `failed` or `inactive` is that evidence. Anything else, including an
         unreadable state, leaves the overlay to the poll.
         """
-        self._unit_check_in_flight = False
+        self._unit_checks_in_flight.discard(path)
         if self._stopped or state not in ENDED_STATES:
             return
-        if self._watched_unit is None or self._watched_unit[0] != path:
+        if self._watched_units.pop(path, None) is None:
             return
-        self._watched_unit = None
-        if self._overlay != (path, ProjectStatus.STARTING):
+        if self._overlays.get(path) is not ProjectStatus.STARTING:
             return
         self._clear_overlay(path)
         self.action_failed.emit(
@@ -2899,11 +2920,16 @@ class ProjectController(QObject):
         rescan can do: an overlay keyed on a path nothing renders would sit
         there for the life of the session.
         """
-        if self._overlay is None:
-            return False
-        path, pending = self._overlay
+        settled = False
+        for path, pending in list(self._overlays.items()):
+            if self._overlay_ends(path, pending):
+                self._drop_overlay(path)
+                settled = True
+        return settled
+
+    def _overlay_ends(self, path: Path, pending: ProjectStatus) -> bool:
+        """Whether the last poll ended this project's overlay (`_settle_overlay`)."""
         if path not in self._statuses:
-            self._overlay = None
             return True
         record = self._record(path)
         if record is not None and record.effective_port is None:
@@ -2919,7 +2945,6 @@ class ProjectController(QObject):
             # port has no such gap — the honest answer, `unknown`, is already
             # available. So it settles on an observation like every other
             # case: the observation that there is nothing to observe.
-            self._overlay = None
             return True
         if (
             pending is ProjectStatus.STARTING
@@ -2933,10 +2958,8 @@ class ProjectController(QObject):
             # holds a live child for cannot still be starting — and this is
             # terminal evidence rather than a timer, so ADR-0004 § Slowness is
             # not failure is untouched: a slow start still has a live child.
-            self._overlay = None
             return True
         if self._statuses[path] in _OVERLAY_SETTLES_ON[pending]:
-            self._overlay = None
             return True
         stopped_holder = self._stop_holders.get(path)
         holder = self._holders.get(path)
@@ -2951,7 +2974,6 @@ class ProjectController(QObject):
             # holds the port (LWSM-1513): `stopped` can never be observed, so
             # the overlay would stand for the session. The same holder is not
             # this evidence: a poll taken before the stop finished names it.
-            self._overlay = None
             return True
         return False
 

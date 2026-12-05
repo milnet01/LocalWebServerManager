@@ -1678,7 +1678,7 @@ def test_a_port_less_project_does_not_freeze_on_starting(qtbot, controllers) -> 
         controller.poll_once()
 
     assert controller.rows()[0].status is ProjectStatus.UNKNOWN
-    assert controller._overlay is None
+    assert not controller._overlays
 
 
 def test_a_port_less_project_does_not_freeze_on_stopping(qtbot, controllers) -> None:
@@ -1705,12 +1705,13 @@ def test_a_port_less_project_does_not_freeze_on_stopping(qtbot, controllers) -> 
         controller.poll_once()
 
     assert controller.rows()[0].status is ProjectStatus.UNKNOWN
-    assert controller._overlay is None
+    assert not controller._overlays
 
 
-def test_the_overlay_covers_exactly_one_project(qtbot, controllers) -> None:
-    """It lives on the controller and covers one row, so it cannot become the
-    second store `design.md § State management` forbids."""
+def test_the_overlay_covers_each_started_project(qtbot, controllers) -> None:
+    """It lives on the controller, one label per row, so it cannot become the
+    second store `design.md § State management` forbids. It was one slot, and
+    a second Start took the first project's label (LWSM-1590)."""
     supervisor = FakeSupervisor()
     controller = supervised(
         controllers, [startable("a"), startable("b", 6006)], FakeProbe(), supervisor
@@ -1719,9 +1720,10 @@ def test_the_overlay_covers_exactly_one_project(qtbot, controllers) -> None:
     controller.start_project(Path("/srv/a"))
     controller.start_project(Path("/srv/b"))
 
-    statuses = [row.status for row in controller.rows()]
-    assert statuses.count(ProjectStatus.STARTING) == 1
-    assert statuses[1] is ProjectStatus.STARTING, "the later Start owns the overlay"
+    assert controller._overlays == {
+        Path("/srv/a"): ProjectStatus.STARTING,
+        Path("/srv/b"): ProjectStatus.STARTING,
+    }
 
 
 def test_a_project_with_no_launcher_says_so_rather_than_failing(
@@ -1964,7 +1966,7 @@ def test_a_start_that_exits_without_binding_does_not_freeze_on_starting(
         controller.poll_once()
 
     assert controller.rows()[0].status is ProjectStatus.STOPPED
-    assert controller._overlay is None
+    assert not controller._overlays
 
 
 def test_a_start_reaped_before_the_snapshot_still_settles(qtbot, controllers) -> None:
@@ -1998,7 +2000,7 @@ def test_a_start_reaped_before_the_snapshot_still_settles(qtbot, controllers) ->
     with qtbot.waitSignal(controller.projects_changed, timeout=2000):
         controller.poll_once()
 
-    assert controller._overlay is None
+    assert not controller._overlays
     # ADR-0004: a child that exited without a stop being asked for reads
     # `failed`, for exactly one classification (LWSM-1011).
     assert controller.rows()[0].status is ProjectStatus.FAILED
@@ -2068,7 +2070,51 @@ def test_a_new_start_after_a_reap_is_not_settled_by_the_old_exit(
     with qtbot.waitSignal(controller.projects_changed, timeout=2000):
         controller.poll_once()
 
-    assert controller._overlay == (Path("/srv/a"), ProjectStatus.STARTING)
+    assert controller._overlays == {Path("/srv/a"): ProjectStatus.STARTING}
+
+
+def test_a_reap_from_a_pass_dispatched_before_a_start_does_not_settle_it(
+    qtbot, controllers
+) -> None:
+    """LWSM-1590 (review-code 2026-11-15, row 07.2). The upkeep pass runs on a
+    worker; a Start clicked while it was out spawned a fresh child, and the
+    pass's reap of the OLD child arrived afterwards and ended the new
+    `starting`. Clearing the reaped set when the overlay was set could not
+    help: the set was still empty then.
+
+    Dies on taking the reap of a pass dispatched before the overlay."""
+    probe = FakeProbe()
+    controller = supervised(controllers, [startable()], probe, FakeSupervisor())
+    path = Path("/srv/a")
+    # A start through the project's unit: no child of ours derives `starting`
+    # back once the overlay is gone, which is where the user sees the harm.
+    controller._set_overlay(path, ProjectStatus.STARTING, service=True)
+
+    controller._on_upkeep(controller_module._Upkeep(reaped=frozenset({path})), False)
+    controller._on_snapshot(probe.snapshot())
+
+    assert controller._status_of(path) is ProjectStatus.STARTING
+
+
+def test_a_second_start_keeps_the_first_projects_starting_label(
+    qtbot, controllers
+) -> None:
+    """LWSM-1590 (review-code 2026-11-15, row 07.7). The overlay was one slot,
+    so starting a second project replaced the first's `starting`. A managed
+    child still derived it back; a start through a systemd unit has no child
+    of ours, so the row read `stopped` and offered Start while the unit was
+    still starting.
+
+    Dies on one overlay slot."""
+    controller = supervised(
+        controllers, [startable("a", 4321), startable("b", 4322)], FakeProbe(), None
+    )
+    first, second = Path("/srv/a"), Path("/srv/b")
+    controller._set_overlay(first, ProjectStatus.STARTING, service=True)
+    controller._set_overlay(second, ProjectStatus.STARTING, service=True)
+
+    assert controller._status_of(first) is ProjectStatus.STARTING
+    assert controller._status_of(second) is ProjectStatus.STARTING
 
 
 def test_a_stop_whose_port_is_still_held_does_not_freeze_on_stopping(
@@ -2099,7 +2145,7 @@ def test_a_stop_whose_port_is_still_held_does_not_freeze_on_stopping(
     )
 
     qtbot.waitUntil(lambda: bool(messages), timeout=2000)
-    assert controller._overlay is None
+    assert not controller._overlays
 
     with qtbot.waitSignal(controller.projects_changed, timeout=2000):
         controller.poll_once()
@@ -2190,7 +2236,7 @@ def test_an_overlay_on_a_project_that_leaves_the_list_is_dropped(
     with qtbot.waitSignal(controller.projects_changed, timeout=2000):
         controller.poll_once()
 
-    assert controller._overlay is None
+    assert not controller._overlays
 
 
 # --- LWSM-1136: the poll is what makes the 5 MB log cap a cap ------------------
@@ -3069,7 +3115,7 @@ def _restarted_unit_that_reports(qtbot, controllers, monkeypatch, state):
     controller.action_failed.connect(lambda _path, text: messages.append(text))
     controller.poll_once()
     qtbot.waitUntil(lambda: bool(asked), timeout=2000)
-    qtbot.waitUntil(lambda: not controller._unit_check_in_flight, timeout=2000)
+    qtbot.waitUntil(lambda: not controller._unit_checks_in_flight, timeout=2000)
     return controller, messages, asked
 
 
@@ -3092,7 +3138,7 @@ def test_a_service_that_fails_after_start_does_not_freeze_on_starting(
     )
 
     assert asked == ["ants-stats.service"]
-    assert controller._overlay is None
+    assert not controller._overlays
     assert messages == ["a did not stay up: its service is failed"]
 
 
@@ -3107,7 +3153,7 @@ def test_a_service_still_activating_keeps_its_starting_overlay(
         qtbot, controllers, monkeypatch, "activating"
     )
 
-    assert controller._overlay == (Path("/srv/a"), ProjectStatus.STARTING)
+    assert controller._overlays == {Path("/srv/a"): ProjectStatus.STARTING}
     assert messages == []
 
 
@@ -3489,7 +3535,7 @@ def test_a_stop_that_cannot_be_submitted_is_reported_and_leaves_no_overlay(
             controller.stop_project(path)
 
     assert "cannot schedule new futures" in caught.args[1]
-    assert controller._overlay is None
+    assert not controller._overlays
     assert path not in controller._restarting
 
 
@@ -3844,7 +3890,7 @@ def test_a_foreign_restart_is_refused_when_the_holder_changed_after_disclosure(
 
     controller.restart_project(Path("/srv/a"), disclosed_holder=(1290, None))
 
-    assert controller._overlay is None, "the restart went ahead on a new holder"
+    assert not controller._overlays, "the restart went ahead on a new holder"
 
 
 # --------------------------------------------------------------------------
@@ -4355,7 +4401,7 @@ def test_a_stop_with_the_table_unreadable_ends_on_unknown_not_stopping(
     assert controller.rows()[0].status is ProjectStatus.STARTING
 
     controller.stop_project(Path("/srv/a"))
-    qtbot.waitUntil(lambda: controller._overlay is None, timeout=2000)
+    qtbot.waitUntil(lambda: not controller._overlays, timeout=2000)
 
     assert controller.rows()[0].status is ProjectStatus.UNKNOWN
 
@@ -4394,7 +4440,7 @@ def test_a_start_whose_child_dies_with_the_table_unreadable_stops_starting(
         controller.poll_once()
     qtbot.waitUntil(lambda: probe.calls == 2, timeout=2000)
 
-    assert controller._overlay is None
+    assert not controller._overlays
     assert controller.rows()[0].status is not ProjectStatus.STARTING
     assert controller.rows()[0].starting_for is None
 
@@ -4424,7 +4470,7 @@ def test_a_wrapper_that_exits_before_its_server_binds_is_still_starting(
             timeout=2000,
         )
 
-    assert controller._overlay is not None, "the start was settled by the launcher"
+    assert controller._overlays, "the start was settled by the launcher"
     assert controller.rows()[0].status is ProjectStatus.STARTING
     assert controller._spawning_paths() == {Path("/srv/a")}
 
@@ -4952,7 +4998,7 @@ def test_a_service_stop_with_the_table_unreadable_does_not_stay_stopping(
         controller.stop_project(Path("/srv/a"))
 
     assert drive.calls == [("stop", "a.service")]
-    assert controller._overlay is None
+    assert not controller._overlays
     assert controller.rows()[0].status is ProjectStatus.UNKNOWN
 
 
@@ -5330,7 +5376,7 @@ def test_a_start_that_raises_something_unexpected_is_reported(
         controller.start_project(Path("/srv/a"))
 
     assert "an argv the code never met" in caught.args[1]
-    assert controller._overlay is None
+    assert not controller._overlays
 
 
 # --- LWSM-1015: where the log panel reads a project's output from --------------
