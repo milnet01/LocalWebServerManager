@@ -4898,11 +4898,16 @@ class MainWindow(QMainWindow):
         """
         already_running = self._rescan_in_flight
         self._start_rescan()
-        # Kept only for a scan this call started, so a refused start carries
-        # no note into the next one. The result arrives through a queued
+        # Kept only while a scan is out, so a refused start carries no note
+        # into the next one. A scan already running takes the note too, added
+        # to any it holds (LWSM-1605). The result arrives through a queued
         # signal, so it cannot land before this line.
-        if self._rescan_in_flight and not already_running:
+        if not self._rescan_in_flight:
+            return
+        if not already_running:
             self._rescan_note = note
+        elif note and note not in self._rescan_note:
+            self._rescan_note = " ".join(filter(None, (self._rescan_note, note)))
 
     def _disclose_dialog(self, project: Path, holder: object) -> bool:
         """ADR-0004's disclosure, on screen.
@@ -5434,7 +5439,22 @@ class MainWindow(QMainWindow):
                         ).replace("%1", name)
                     )
                     return
-                self._controller.confirm_trust(path, fingerprint)
+                problem = self._controller.confirm_trust(path, fingerprint)
+                if problem is not None:
+                    # A login start is a new copy of the app, which knows only
+                    # the saved answer (LWSM-1605).
+                    self._untick_login(path)
+                    self._report_failure(
+                        path,
+                        QCoreApplication.translate(
+                            "ProjectRow",
+                            "%1 cannot start when you log in: your answer could "
+                            "not be saved (%2)",
+                        )
+                        .replace("%1", name)
+                        .replace("%2", display_text(problem)),
+                    )
+                    return
         records = [
             replace(record, start_at_login=on) if record.path == path else record
             for record in self._controller.records()

@@ -4494,6 +4494,29 @@ def test_a_rescan_landing_after_shutdown_writes_nothing(
         assert wait_for_abandoned_pools(5000) == 0
 
 
+def test_a_note_for_a_rescan_already_running_is_kept(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1605 (review row 13.3). `start_rescan(note)` kept the note only
+    for a scan it started itself, so a caller's note (a folder that could not
+    be remembered) arriving while a scan ran was dropped.
+
+    Dies on dropping it."""
+    release = threading.Event()
+    saves: list = []
+    window = blocking_rescan_window(qtbot, built, tmp_path, saves, release)
+    try:
+        window._rescan_button.click()
+        qtbot.waitUntil(lambda: window._rescan_in_flight, timeout=2000)
+        window.start_rescan("The folder could not be remembered.")
+        release.set()
+        qtbot.waitUntil(lambda: not window._rescan_in_flight, timeout=5000)
+        assert "The folder could not be remembered." in message_of(window)
+    finally:
+        release.set()
+        window.shutdown()
+
+
 def test_a_rescan_stuck_on_a_dead_mount_gives_up_and_drops_its_late_result(
     qtbot, built, tmp_path, monkeypatch
 ) -> None:
@@ -11801,6 +11824,32 @@ def test_a_no_to_the_question_leaves_it_off_and_trusts_nothing(
     assert saves == []
     assert not row_named(window, "b").login_action.isChecked()
     assert "b will not start when you log in" in window._banner_text.text()
+
+
+def test_a_yes_that_could_not_be_saved_leaves_the_login_start_off(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1605 (review row 07.4). A login start runs in a new copy of the
+    app, which knows only the saved answer, so an unsaved yes would fail at
+    every login with nobody there. It is left off, and the user told why.
+
+    Dies on ticking it anyway."""
+    refusal = Refusal(
+        resolved="/srv/b/start.sh", argv=("./start.sh",), fingerprint="fp9"
+    )
+    window, controller, saves, _asked, _trusted = login_window(
+        qtbot, built, tmp_path, monkeypatch, check=refusal
+    )
+    monkeypatch.setattr(
+        controller, "confirm_trust", lambda path, fp: "No space left on device"
+    )
+
+    row_named(window, "b").login_action.trigger()
+
+    assert saves == []
+    assert not row_named(window, "b").login_action.isChecked()
+    error = row_named(window, "b")._error
+    assert error is not None and "No space left on device" in error.text()
 
 
 def test_a_launcher_that_could_never_start_is_not_ticked(

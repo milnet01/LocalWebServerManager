@@ -380,7 +380,7 @@ class SupportsSupervision(Protocol):
 
 
 class SupportsTrust(Protocol):
-    def confirm(self, project: Path, fingerprint: str) -> None: ...
+    def confirm(self, project: Path, fingerprint: str) -> str | None: ...
 
     def revoke(self, project: Path) -> str | None: ...
 
@@ -1322,6 +1322,8 @@ class ProjectController(QObject):
         # Repeated-failure suppression, see _on_probe_error.
         self._last_error: str | None = None
         self._repeated_errors = 0
+        # The last error applying a snapshot, reported once (LWSM-1605).
+        self._apply_error: str | None = None
         # A private pool, not QThreadPool.globalInstance(): shutdown must wait
         # for this controller's own probe and nothing else. One thread, because
         # a tick that arrives while its predecessor is in flight is skipped
@@ -1978,10 +1980,13 @@ class ProjectController(QObject):
             return f"{display_text(record.name)}: {display_text(str(exc))}"
         return None
 
-    def confirm_trust(self, path: Path, fingerprint: str) -> None:
-        """The user has seen the resolved path and argv, and said yes."""
-        if self._supervisor is not None:
-            self._supervisor.trust.confirm(path, fingerprint)
+    def confirm_trust(self, path: Path, fingerprint: str) -> str | None:
+        """The user has seen the resolved path and argv, and said yes.
+
+        Returns why the yes was not saved, or None."""
+        if self._supervisor is None:
+            return None
+        return self._supervisor.trust.confirm(path, fingerprint)
 
     def stop_all_split(self) -> tuple[list[RowView], list[RowView]]:
         """What Stop all would stop, and what it would leave running.
@@ -2003,10 +2008,20 @@ class ProjectController(QObject):
                 self.stop_project(path)
 
     def confirm_and_start(self, path: Path, fingerprint: str) -> None:
-        """The user has seen the resolved path and argv, and said yes."""
+        """The user has seen the resolved path and argv, and said yes.
+
+        A yes that could not be saved still starts the project; the user is
+        told the app will ask again after it restarts (LWSM-1605).
+        """
         if self._supervisor is None:
             return
-        self.confirm_trust(path, fingerprint)
+        problem = self.confirm_trust(path, fingerprint)
+        if problem is not None:
+            self.action_failed.emit(
+                path,
+                f"{display_text(path.name)} will ask again after the app restarts: "
+                f"your answer could not be saved ({display_text(problem)})",
+            )
         self.start_project(path)
 
     def run_action(self, path: Path, index: int) -> bool:
@@ -2728,6 +2743,16 @@ class ProjectController(QObject):
         self._upkeep_in_flight = False
         if self._stopped:
             return
+        try:
+            self._apply_upkeep(upkeep)
+        except Exception:
+            # Only the snapshot started below clears `_in_flight`, so a raise
+            # here used to stop every later snapshot (LWSM-1605).
+            log.exception("the poll's process work could not be applied")
+        if snapshot_next:
+            self._start_snapshot()
+
+    def _apply_upkeep(self, upkeep: object) -> None:
         if isinstance(upkeep, _Upkeep):
             # Kept until the next snapshot reads it: the reap dropped the
             # supervisor's entry, after which `exited()` answers False, so
@@ -2741,8 +2766,6 @@ class ProjectController(QObject):
             )
             self._gone = upkeep.gone
             self._settle_start_unobserved()
-        if snapshot_next:
-            self._start_snapshot()
 
     def _settle_start_unobserved(self) -> None:
         """End a `starting` overlay whose child died, while no poll can read
@@ -2801,9 +2824,35 @@ class ProjectController(QObject):
     def _on_snapshot(
         self, snapshot: PortSnapshot, resolved: _Resolved | None = None
     ) -> None:
+        """Apply one snapshot, and report a failure to do so once.
+
+        PySide6 swallows an exception escaping a slot, so one raise in the
+        classification froze every status with nothing said, every tick
+        (LWSM-1605). Reported like a probe error: once per message, and its
+        end too. A failure before the classification leaves the statuses as
+        they were.
+        """
         if self._stopped:
             return
         self._in_flight = False
+        try:
+            self._apply_snapshot(snapshot, resolved)
+        except Exception as exc:
+            message = display_text(f"{type(exc).__name__}: {exc}")
+            if message != self._apply_error:
+                log.exception("statuses could not be updated from the port table")
+                self._apply_error = message
+                self.action_failed.emit(
+                    None, f"statuses could not be updated: {message}"
+                )
+            return
+        if self._apply_error is not None:
+            self._apply_error = None
+            self.action_failed.emit(None, "statuses are updating again")
+
+    def _apply_snapshot(
+        self, snapshot: PortSnapshot, resolved: _Resolved | None
+    ) -> None:
         if resolved is None:
             # Only a direct caller — a test handing in a snapshot. The poll's
             # own snapshot arrives resolved on the pool thread (LWSM-1401).

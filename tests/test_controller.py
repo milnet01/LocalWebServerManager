@@ -1472,9 +1472,12 @@ class FakeTrust:
     def __init__(self) -> None:
         self.confirmed: list[tuple[Path, str]] = []
         self.revoked: list[Path] = []
+        # What `confirm` answers: why the yes was not saved, or None.
+        self.save_failure: str | None = None
 
-    def confirm(self, project: Path, fingerprint: str) -> None:
+    def confirm(self, project: Path, fingerprint: str) -> str | None:
         self.confirmed.append((project, fingerprint))
+        return self.save_failure
 
     def revoke(self, project: Path) -> None:
         self.revoked.append(project)
@@ -1770,6 +1773,75 @@ def test_an_unconfirmed_launcher_asks_rather_than_failing(qtbot, controllers) ->
     controller.confirm_and_start(Path("/srv/a"), refusal.fingerprint)
     assert supervisor.trust.confirmed == [(Path("/srv/a"), "abc123")]
     assert supervisor.started
+
+
+def test_a_yes_that_could_not_be_saved_is_said_and_the_start_goes_ahead(
+    qtbot, controllers
+) -> None:
+    """LWSM-1605 (review row 07.4). `TrustStore.confirm` keeps the yes in
+    memory and returns why the file was not written, and nothing read it: the
+    user was asked again at the next launch with no word why. The start this
+    session still goes ahead on the yes just given."""
+    supervisor = FakeSupervisor()
+    supervisor.trust.save_failure = "No space left on device"
+    controller = supervised(controllers, [startable()], FakeProbe(), supervisor)
+    failures: list[str] = []
+    controller.action_failed.connect(lambda _path, text: failures.append(text))
+
+    controller.confirm_and_start(Path("/srv/a"), "abc123")
+
+    assert supervisor.started
+    assert len(failures) == 1 and "No space left on device" in failures[0]
+
+
+def test_an_error_applying_the_upkeep_still_takes_the_next_snapshot(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """LWSM-1605 (review row 07.1). `poll_once` sets `_in_flight` and only
+    the snapshot `_on_upkeep` starts clears it, so a raise before that start
+    stopped every later snapshot for the session, silently.
+
+    Dies on the snapshot start sitting after unguarded work."""
+    controller = supervised(controllers, [startable()], FakeProbe(), FakeSupervisor())
+
+    def boom() -> None:
+        raise RuntimeError("exited() raised")
+
+    monkeypatch.setattr(controller, "_settle_start_unobserved", boom)
+    started: list[bool] = []
+    monkeypatch.setattr(controller, "_start_snapshot", lambda: started.append(True))
+
+    controller._on_upkeep(controller_module._Upkeep(), True)
+
+    assert started == [True]
+
+
+def test_an_error_applying_a_snapshot_is_reported_once_and_cleared(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """LWSM-1605 (review row 07.3). `_on_snapshot` was unguarded: a raise in
+    the classification was swallowed by PySide6, so the statuses froze with
+    nothing said, on every tick. It is reported once, like a probe error,
+    and its end is reported too.
+
+    Dies on letting the exception out of the slot."""
+    probe = FakeProbe()
+    controller = supervised(controllers, [startable()], probe, FakeSupervisor())
+    messages: list[str] = []
+    controller.action_failed.connect(lambda _path, text: messages.append(text))
+    real = controller._classify
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("owns_pid raised")
+
+    monkeypatch.setattr(controller, "_classify", boom)
+    controller._on_snapshot(probe.snapshot())
+    controller._on_snapshot(probe.snapshot())
+    assert len(messages) == 1 and "owns_pid raised" in messages[0]
+
+    monkeypatch.setattr(controller, "_classify", real)
+    controller._on_snapshot(probe.snapshot())
+    assert len(messages) == 2 and "again" in messages[1]
 
 
 def test_a_refused_start_names_the_process_holding_the_port(qtbot, controllers) -> None:

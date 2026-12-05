@@ -261,11 +261,13 @@ class TrustStore:
         resolved = boundedpath.resolve(Path(project).absolute())
         return None if resolved is None else Path(resolved)
 
-    def confirm(self, project: Path, fingerprint: str) -> None:
+    def confirm(self, project: Path, fingerprint: str) -> str | None:
+        """Remember the user's yes. Returns why it was not saved, or None:
+        unsaved, it holds until the app closes (LWSM-1605)."""
         key = self._key(project) or Path(project).absolute()
         with self._lock:
             self._confirmed[key] = fingerprint
-            self._save()
+            return self._save()
 
     def is_confirmed(self, project: Path, fingerprint: str) -> bool:
         # Unresolved is unconfirmed: the user is asked rather than trusted.
