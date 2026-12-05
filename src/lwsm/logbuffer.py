@@ -80,6 +80,13 @@ _ESCAPES = re.compile(
     r"|\x1b[ -/]*[0-~]?"
 )
 _CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+# An OSC string, or a DCS, SOS, PM or APC string, still open at the end of a
+# line: its payload runs on into the next (LWSM-1608). Each `_ESCAPES` stops
+# where these do.
+_OPEN_OSC = re.compile(r"\x1b\][^\x07\x1b]*\Z")
+_OPEN_DCS = re.compile(r"\x1b[PX^_][^\x1b]*\Z")
+_OSC_END = re.compile(r"[\x07\x1b]")
+_DCS_END = re.compile(r"\x1b")
 # What is left of `configfile`'s display set once those are gone, tab aside:
 # C1, the line separators and the direction controls. Shown as U+FFFD, as a
 # name is: a line ending in U+202E reversed the panel's own "Last error: %1"
@@ -115,11 +122,13 @@ def _clean(line: str) -> str:
     """One line as a plain-text view should show it.
 
     A carriage return redraws a line in place on a terminal, so a progress bar
-    is the text after the last one. Escapes go before the length cap, so the
-    cap counts what is shown.
+    is the text after the last one. Escapes go first, so a CR inside one, as
+    in an OSC 8 link target, cuts nothing (LWSM-1608), and before the length
+    cap, so the cap counts what is shown.
     """
+    line = _ESCAPES.sub("", line)
     line = line.rstrip("\r").rsplit("\r", 1)[-1]
-    line = _CONTROLS.sub("", _ESCAPES.sub("", line))
+    line = _CONTROLS.sub("", line)
     line = _SHOWN_CONTROLS.sub("�", line)
     if len(line) > MAX_LINE_CHARS:
         line = line[: MAX_LINE_CHARS - 1] + "…"
@@ -162,13 +171,27 @@ class ErrorMatcher:
 
 
 class LogBuffer:
-    """The last `max_lines` complete lines, and the fragment after them."""
+    """The last `max_lines` complete lines, and the fragment after them.
+
+    A fragment released by `flush` stays the last line until a newline ends
+    it, as on a terminal: more of it replaces that line rather than adding
+    one, so a progress line redrawn once a second does not fill the ring
+    (LWSM-1608). `replaced_last` says whether the last call's first line
+    did so.
+    """
 
     def __init__(self, max_lines: int = MAX_LINES) -> None:
         self._lines: deque[str] = deque(maxlen=max_lines)
         self._partial = ""
         # Incremental, so a character split across two reads decodes whole.
         self._decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        # The last ring line is `_partial` as flushed, and more may follow.
+        self._shown_partial = False
+        # Text came since the flush, so another flush has something new.
+        self._partial_grew = False
+        # Where an escape string left open at the end of a line ends.
+        self._string_end: re.Pattern[str] | None = None
+        self.replaced_last = False
 
     def feed_bytes(self, data: bytes) -> list[str]:
         return self.feed(self._decoder.decode(data))
@@ -177,25 +200,76 @@ class LogBuffer:
         """Add `text`; return the lines it completed, cleaned, in order."""
         pieces = (self._partial + text).split("\n")
         self._partial = _bounded_partial(pieces.pop())
-        added = [_clean(piece) for piece in pieces]
-        self._lines.extend(added)
-        return added
+        self._partial_grew = self._partial_grew or bool(text)
+        shown = [self._outside_open_string(piece) for piece in pieces]
+        replacing = self._shown_partial and bool(shown) and shown[0] is not None
+        added = [_clean(line) for line in shown if line is not None]
+        if pieces:
+            self._shown_partial = self._partial_grew = False
+        return self._keep(added, replacing)
 
-    def flush(self) -> list[str]:
+    def flush(self, *, final: bool = False) -> list[str]:
         """Release a fragment no newline has followed.
 
         Called once a source has gone quiet: a server's last words are often
         written with no newline, and holding them for one would hide them for
-        ever.
+        ever. The line stays open, so more of it replaces it (LWSM-1608).
+        `final` ends it, for a source that restarted or failed: what follows
+        is a new text.
         """
-        # Bytes held back for a character cut in half become U+FFFD here.
-        text = self._partial + self._decoder.decode(b"", final=True)
-        if not text:
-            return []
-        line = _clean(text)
-        self._partial = ""
-        self._lines.append(line)
-        return [line]
+        if final:
+            # Bytes held back for a character cut in half become U+FFFD here.
+            self._partial += self._decoder.decode(b"", final=True)
+            text = self._partial
+        else:
+            # U+FFFD for now; decoded whole if the rest of it comes.
+            cut = "\N{REPLACEMENT CHARACTER}" if self._decoder.getstate()[0] else ""
+            text = self._partial + cut
+        replacing = self._shown_partial
+        released: list[str] = []
+        if text and (self._partial_grew or not self._shown_partial):
+            released = [_clean(self._after_carried(text) or "")]
+            self._shown_partial, self._partial_grew = True, False
+        if final:
+            self._partial = ""
+            self._shown_partial = self._partial_grew = False
+            self._string_end = None
+        return self._keep(released, replacing)
+
+    def _keep(self, lines: list[str], replacing: bool) -> list[str]:
+        self.replaced_last = replacing and bool(lines) and bool(self._lines)
+        if self.replaced_last:
+            self._lines[-1] = lines[0]
+            self._lines.extend(lines[1:])
+        else:
+            self._lines.extend(lines)
+        return lines
+
+    def _after_carried(self, line: str) -> str | None:
+        """`line` without the payload of a string a line before it left open,
+        or None when it is all payload."""
+        if self._string_end is None:
+            return line
+        found = self._string_end.search(line)
+        if found is None:
+            return None
+        # BEL ends the string; ESC is the first byte of ST or of the next
+        # escape, which `_ESCAPES` then removes.
+        return line[found.end() if found.group() == "\x07" else found.start() :]
+
+    def _outside_open_string(self, line: str) -> str | None:
+        """`_after_carried`, noting a string `line` itself leaves open."""
+        carried = self._after_carried(line)
+        if carried is None:
+            return None
+        line = carried
+        if _OPEN_OSC.search(line):
+            self._string_end = _OSC_END
+        elif _OPEN_DCS.search(line):
+            self._string_end = _DCS_END
+        else:
+            self._string_end = None
+        return line
 
     def lines(self) -> list[str]:
         return list(self._lines)
@@ -204,12 +278,19 @@ class LogBuffer:
 def _bounded_partial(partial: str) -> str:
     """The part of an unfinished line `_clean` could still show, capped.
 
-    The text after the last carriage return, except one at the very end,
-    which may be the first half of a CRLF split across two reads.
+    The text after the last carriage return outside an escape, except one at
+    the very end, which may be the first half of a CRLF split across two
+    reads. A CR inside an escape, or inside a string still open, cuts nothing
+    (LWSM-1608).
     """
     body = partial.rstrip("\r")
-    kept = body.rsplit("\r", 1)[-1] + partial[len(body) :]
-    return kept[:MAX_PARTIAL_CHARS]
+    inside = [found.span() for found in _ESCAPES.finditer(body)]
+    cut = 0
+    for index in range(len(body) - 1, -1, -1):
+        if body[index] == "\r" and not any(a <= index < b for a, b in inside):
+            cut = index + 1
+            break
+    return (body[cut:] + partial[len(body) :])[:MAX_PARTIAL_CHARS]
 
 
 @dataclass(frozen=True)
@@ -528,6 +609,9 @@ class LogFeed(QObject):
     """
 
     lines_added = Signal(list)
+    # The last line was a fragment a quiet flush released, and more of it
+    # came: this is its new text (LWSM-1608).
+    last_line_replaced = Signal(str)
     # (reason, detail): one of the module's reason constants, and what the
     # system said.
     failed = Signal(str, str)
@@ -602,10 +686,15 @@ class LogFeed(QObject):
         if follower is not None:
             follower.stop()
 
-    def _flush(self) -> None:
-        released = self.buffer.flush()
-        if released:
-            self.lines_added.emit(released)
+    def _flush(self, *, final: bool = False) -> None:
+        self._emit(self.buffer.flush(final=final))
+
+    def _emit(self, lines: list[str]) -> None:
+        if lines and self.buffer.replaced_last:
+            self.last_line_replaced.emit(lines[0])
+            lines = lines[1:]
+        if lines:
+            self.lines_added.emit(lines)
 
     def _send(self, data: bytes) -> None:
         """The reader's sink: wait while the window is behind, then queue.
@@ -635,17 +724,15 @@ class LogFeed(QObject):
         with self._room:
             self._in_flight = max(0, self._in_flight - len(data))
             self._room.notify_all()
-        added = self.buffer.feed_bytes(data)
-        if added:
-            self.lines_added.emit(added)
+        self._emit(self.buffer.feed_bytes(data))
         self._quiet.start()
 
     def _on_restart(self) -> None:
         if not self._closing:
-            self._flush()
+            self._flush(final=True)
 
     def _on_error(self, reason: str, detail: str) -> None:
         if self._closing:
             return
-        self._flush()
+        self._flush(final=True)
         self.failed.emit(reason, detail)

@@ -621,8 +621,10 @@ Added for LWSM-1015, the live log panel. **No spec** — build-first, per
   `stop()`. **`--unit=` glued, not `-u -- <unit>`**: `-u` takes `--` as its
   value and the unit becomes a journal match, which journalctl refuses
   (measured, systemd 261). A fragment with no newline is flushed after two
-  quiet ticks, so a server's last words show even when it died mid-line. **A
-  truncate or replace of the file releases the held fragment** (the follower's
+  quiet ticks, so a server's last words show even when it died mid-line. It
+  stays the last line: more of it replaces it, through `last_line_replaced`,
+  so a slow progress line is one line (LWSM-1608). **A truncate or replace of
+  the file ends the held fragment** (the follower's
   `on_restart`, carried to the GUI thread on `LogFeed._relay`, a parentless
   `_FeedRelay` a reader outliving its feed can still emit on), so the old
   text's tail is not joined to the new text. A follower that cannot start

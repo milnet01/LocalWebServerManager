@@ -6445,6 +6445,21 @@ def test_a_holder_command_line_cannot_add_a_line_or_a_blank_run(
     assert blanks == "a\\s{5000}b"
 
 
+def test_a_run_of_blank_looking_letters_is_shown_as_a_count(
+    qtbot, built, monkeypatch
+) -> None:
+    """LWSM-1608 (review row 11.3). The run guard took space separators (Zs)
+    only, so Hangul fillers (Lo) and the blank Braille pattern (So), which
+    draw as nothing, still widened the prompt.
+
+    Dies on a guard that knows only Zs."""
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+
+    for filler in map(chr, (0x3164, 0xFFA0, 0x115F, 0x1160, 0x2800)):
+        shown = disclosure_command(window, monkeypatch, "a" + filler * 50 + "b")
+        assert shown == "a\\s{50}b", hex(ord(filler))
+
+
 def test_an_absent_holder_command_line_reads_as_unknown(
     qtbot, built, monkeypatch
 ) -> None:

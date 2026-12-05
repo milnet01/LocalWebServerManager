@@ -306,6 +306,30 @@ def test_a_source_with_no_file_and_no_unit_says_there_is_nothing(qtbot) -> None:
     panel.close_panel()
 
 
+@pytest.mark.gui
+def test_a_flushed_progress_line_is_redrawn_in_place(qtbot, tmp_path) -> None:
+    """LWSM-1608 (review row 08.3): the view shows a slow progress line once,
+    at its latest value, as a terminal would, in both views."""
+    from lwsm.logpanel import LogPanel
+
+    log = tmp_path / "web.log"
+    log.write_bytes(b"")
+    panel = LogPanel()
+    qtbot.addWidget(panel)
+    panel.open_for("web", LogSource(file=log))
+    feed = panel.feed
+    try:
+        feed._on_text(b"Error: boom\nDownloading \r51%")
+        feed._flush()
+        feed._on_text(b"\r52%")
+        feed._flush()
+        assert panel.view.toPlainText() == "Error: boom\n52%"
+        feed._on_text(b"\r100%\n")
+        assert panel.view.toPlainText() == "Error: boom\n100%"
+    finally:
+        panel.close_panel()
+
+
 # --- LWSM-1036: find the error in the log -------------------------------------
 
 NOISE = [f"GET /page/{n} 200" for n in range(200)]

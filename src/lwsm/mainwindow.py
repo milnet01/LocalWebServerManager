@@ -377,8 +377,14 @@ _SPACE_SEPARATORS = (
     "\u0020\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
     "\u2008\u2009\u200a\u202f\u205f\u3000"
 )
+# Letters and a symbol that draw as nothing, so a run of them widens a prompt
+# as spaces do (LWSM-1608). Not Zs, so named here.
+_BLANK_LOOKING = (
+    "\N{HANGUL CHOSEONG FILLER}\N{HANGUL JUNGSEONG FILLER}\N{HANGUL FILLER}"
+    "\N{HALFWIDTH HANGUL FILLER}\N{BRAILLE PATTERN BLANK}"
+)
 # Longer than any real command line's alignment, short enough to stay as typed.
-_SPACE_RUN = re.compile(f"[{_SPACE_SEPARATORS}]{{9,}}")
+_SPACE_RUN = re.compile(f"[{_SPACE_SEPARATORS}{_BLANK_LOOKING}]{{9,}}")
 
 # Kept readable where a reader would recognise the name; everything else in
 # those categories has no conventional spelling and goes out as its code point.
@@ -451,8 +457,9 @@ def _no_layout_forgery(value: str) -> str:
     as the literal backslash-n below: neither can forge the dialog, which is
     what this is defending.
 
-    A run of nine or more space separators of any kind is shown as `\\s{n}`,
-    so it cannot widen the prompt past what follows it.
+    A run of nine or more space separators of any kind, or of the letters
+    that draw as nothing, is shown as `\\s{n}`, so it cannot widen the prompt
+    past what follows it.
     """
     escaped = "".join(
         _NAMED_ESCAPES.get(char)

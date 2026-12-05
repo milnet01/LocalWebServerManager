@@ -94,6 +94,45 @@ def test_a_line_is_held_until_it_ends_and_flush_releases_it() -> None:
     assert ring.flush() == [], "a flushed fragment was released twice"
 
 
+def test_a_slow_progress_line_is_one_line_however_often_it_is_flushed() -> None:
+    """LWSM-1608 (review row 08.3). Each quiet flush released the fragment as a
+    new ring line, so `\r51%` redrawn once a second filled the ring and pushed
+    out the error lines it is there to keep. A flushed fragment is the last
+    line until a newline ends it: more of it replaces that line.
+
+    Dies on appending each flush."""
+    ring = LogBuffer()
+    ring.feed("Error: first\n")
+    assert ring.feed("Downloading \r51%") == []
+    assert ring.flush() == ["51%"] and not ring.replaced_last
+    ring.feed("\r52%")
+    assert ring.flush() == ["52%"] and ring.replaced_last
+    assert ring.flush() == [], "nothing new came, so nothing is released"
+    assert ring.feed("\r100%\nnext\n") == ["100%", "next"] and ring.replaced_last
+    assert ring.lines() == ["Error: first", "100%", "next"]
+    assert ring.feed("after\n") == ["after"] and not ring.replaced_last
+
+
+def test_an_osc_payload_holding_a_carriage_return_shows_nothing_of_it() -> None:
+    """LWSM-1608 (review row 08.4). The line was cut at its last CR before
+    escapes were removed, so a CR inside an OSC 8 link target showed the
+    target's tail as text."""
+    ring = LogBuffer()
+    assert ring.feed("\x1b]8;;http://a\rb\x07link\x1b]8;;\x07\n") == ["link"]
+    ring.feed("\x1b]8;;http://a\rb\x07lin")
+    assert ring.flush() == ["lin"]
+
+
+def test_an_osc_payload_crossing_a_newline_or_a_flush_shows_nothing_of_it() -> None:
+    """LWSM-1608 (review row 08.4). An OSC 52 clipboard payload running past a
+    newline, or cut by a quiet flush, left its tail on the next line."""
+    ring = LogBuffer()
+    assert ring.feed("\x1b]52;c;abc\ndef\x07ok\n")[-1] == "ok"
+    ring.feed("\x1b]8;;http://a")
+    ring.flush()
+    assert ring.feed("bc\x07link\n")[-1] == "link"
+
+
 def test_terminal_escapes_and_control_characters_are_removed() -> None:
     """npm and most dev servers colour their output. Shown literally in a
     plain-text view, an escape sequence is noise a magnifier user has to read
@@ -593,7 +632,10 @@ def test_a_flushed_fragment_ends_a_character_cut_in_half() -> None:
     ring = LogBuffer()
     assert ring.feed_bytes(b"ab\xe2\x82") == []
     assert ring.flush() == ["ab�"]
-    assert ring.feed_bytes(b"next\n") == ["next"], "the decoder kept its state"
+    # A quiet flush leaves the line open (LWSM-1608), so the rest is its rest,
+    # and the cut character is decoded with what follows.
+    assert ring.feed_bytes(b"next\n") == ["ab�next"] and ring.replaced_last
+    assert ring.feed_bytes(b"\xe2\x82\xac\n") == ["€"], "the decoder kept its state"
 
 
 def test_a_truncate_or_replace_tells_the_reader_to_start_afresh(tmp_path) -> None:

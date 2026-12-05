@@ -237,6 +237,7 @@ class LogPanel(QFrame):
         if source.file is not None or source.unit is not None:
             feed = LogFeed(source, self)
             feed.lines_added.connect(self.append_lines)
+            feed.last_line_replaced.connect(self.replace_last_line)
             feed.failed.connect(self._on_failed)
             self.feed = feed
             feed.start()
@@ -295,6 +296,22 @@ class LogPanel(QFrame):
         trimmed = before + len(lines) - document.blockCount()
         top = document.findBlockByNumber(top_number - trimmed)
         bar.setValue(top.firstLineNumber() + into_top if top.isValid() else 0)
+
+    def replace_last_line(self, line: str) -> None:
+        """The last line was a fragment shown when the output went quiet, and
+        more of it came: show its new text in its place (LWSM-1608).
+
+        The errors-only view is drawn again from the ring, where the change
+        decides whether the line is shown at all.
+        """
+        if self.errors_only.isChecked():
+            self._redraw()
+            return
+        cursor = QTextCursor(self.view.document().lastBlock())
+        cursor.movePosition(
+            QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor
+        )
+        cursor.insertText(line)
 
     def jump_to_last_error(self) -> None:
         """Select the last error line, show it, focus it and say it.
