@@ -72,7 +72,10 @@ Added at P02 (LWSM-1005), contract in
   and since LWSM-1007 also `LauncherKind`, `LoadResult`,
   `RegistryMissing`, `DETECTED_FIELDS`, `USER_FIELDS` and
   `save_projects()`; since LWSM-1385 `PortRule` and `PortFinding`,
-  which records now store as `port_from` and `port_conflicts`. Returns a **`LoadResult`**, not a tuple: the file
+  which records now store as `port_from` and `port_conflicts`. Two detected
+  fields are observations rather than scan results, so `_detected_half_applied`
+  sets them by rule: `confirmed_port` (LWSM-1038), kept while `port` is, and
+  `usual_start_seconds` (LWSM-1403), kept while `argv` and `unit` are. Returns a **`LoadResult`**, not a tuple: the file
   being unusable raises, one bad *record* never does, and
   `rows_refused` is carried **separately from `reasons`** because a
   field refusal keeps the row and only a row refusal may stop a
@@ -124,7 +127,12 @@ Added at P02 (LWSM-1005), contract in
   One `psutil.net_connections` call per snapshot. `free_port` picks a
   port to suggest from a snapshot (LWSM-1037).
 - **`src/lwsm/controller.py`** — core, `QtCore` only.
-  `ProjectController`, `ProjectStatus`, `RowView`. Since LWSM-1010
+  `ProjectController`, `ProjectStatus`, `RowView`. **A Start of ours that
+  a poll sees reach `running (managed)` teaches the record its
+  `usual_start_seconds`** (LWSM-1403): `_track_starting` times only a row
+  whose clock began under a timed `_set_overlay`, and `_learn_start_times`
+  folds the measurement in; `confirmed_ports_changed` then fires for the
+  window to save, as it does for a confirmed port. Since LWSM-1010
   it also drives the buttons: `start_project`, `stop_project`,
   `restart_project`, and the **optimistic overlay**. **The overlay
   settles on the state it was heading *for*** — `starting` on

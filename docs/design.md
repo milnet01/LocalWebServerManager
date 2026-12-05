@@ -688,8 +688,9 @@ correctness one, and the poll skips a tick rather than queueing.
    tail of its log as the explanation — a launcher that exits 0
    having bound nothing is failed, because silence is not success.
    Taking a long time is not failure and never becomes it; past the
-   soft threshold (**30 s**, fixed) the label
-   reads `starting (slow — 42s)`.
+   soft threshold (**30 s**, or half again the project's learned usual
+   time when that is later, LWSM-1403) the label reads
+   `starting (slow — 42s)`.
 
 **Stopping.** `SIGTERM` to the **process group**, then `SIGKILL`
 after the grace period if anything in the group is still alive. A

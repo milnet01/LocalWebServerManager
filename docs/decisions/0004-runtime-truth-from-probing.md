@@ -199,7 +199,7 @@ So the rule is now:
   that and can say "usually ready in about 40 seconds" instead of
   implying something is wrong. The same principle as
   `confirmed_port`: observe the project rather than assume it.
-  Not built yet: LWSM-1403 holds it.
+  Built by [LWSM-1403](../specs/LWSM-1403-usual-start-time.md).
 
 The log panel streams throughout, so the user is never staring at
 a bare spinner — the slow project's own output is the progress

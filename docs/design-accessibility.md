@@ -219,7 +219,8 @@ exception § Eliding governs: where a cell renders a cut string the
 announcement keeps the whole one, so there the accessible text is
 deliberately not the rendered text. The other exception is a starting
 row's elapsed time: the cell shows `starting (12s)` and is spoken as
-`starting`, then `starting (slow)` once past the threshold. A state
+`starting` (`starting, usually about 40 seconds` once its usual time is
+learned, LWSM-1403), then `starting (slow)` once past the threshold. A state
 change announces itself once, not on every poll, and a counter
 changing every second would not.
 

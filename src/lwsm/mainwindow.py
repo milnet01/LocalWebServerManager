@@ -534,22 +534,41 @@ def _starting_seconds(row: RowView) -> int | None:
     return max(0, int(row.starting_for))
 
 
-def state_text(row: RowView) -> str:
-    """The state cell as shown: a starting row carries its elapsed time, and
-    past `SLOW_START_SECONDS` says it is slow (LWSM-1402).
+def _slow_after(row: RowView) -> int:
+    """When this row's start counts as slow: half again its usual time, never
+    sooner than a project with no history (LWSM-1403 § 4.5)."""
+    usual = row.usual_start_seconds
+    if usual is None:
+        return SLOW_START_SECONDS
+    return max(SLOW_START_SECONDS, usual + usual // 2)
 
-    Qt's %1 filled by `str.replace`, for `port_text`'s reason: a translation
-    is data from outside the program and must not be able to raise here.
+
+def state_text(row: RowView) -> str:
+    """The state cell as shown: a starting row carries its elapsed time and,
+    once learned, its usual one (LWSM-1403); past `_slow_after` it says it is
+    slow (LWSM-1402).
+
+    Qt's %1 and %2 filled by `_filled`, for `port_text`'s reason: a
+    translation is data from outside the program and must not be able to
+    raise here.
     """
     elapsed = _starting_seconds(row)
     if elapsed is None:
         return state_word(row.status)
-    template = (
-        QCoreApplication.translate("ProjectRow", "starting (%1s)")
-        if elapsed < SLOW_START_SECONDS
-        else QCoreApplication.translate("ProjectRow", "starting (slow — %1s)")
+    usual = row.usual_start_seconds
+    if elapsed >= _slow_after(row):
+        template = QCoreApplication.translate("ProjectRow", "starting (slow — %1s)")
+    elif usual is not None:
+        template = QCoreApplication.translate(
+            "ProjectRow", "starting (%1s of about %2s)"
+        )
+    else:
+        template = QCoreApplication.translate("ProjectRow", "starting (%1s)")
+    return _filled(
+        template,
+        QLocale().toString(elapsed),
+        "" if usual is None else QLocale().toString(usual),
     )
-    return template.replace("%1", QLocale().toString(elapsed))
 
 
 def state_spoken(row: RowView) -> str:
@@ -560,8 +579,14 @@ def state_spoken(row: RowView) -> str:
     changes once, to `starting (slow)`, as the threshold passes.
     """
     elapsed = _starting_seconds(row)
-    if elapsed is not None and elapsed >= SLOW_START_SECONDS:
+    if elapsed is None:
+        return state_word(row.status)
+    if elapsed >= _slow_after(row):
         return QCoreApplication.translate("ProjectRow", "starting (slow)")
+    if row.usual_start_seconds is not None:
+        return QCoreApplication.translate(
+            "ProjectRow", "starting, usually about %1 seconds"
+        ).replace("%1", QLocale().toString(row.usual_start_seconds))
     return state_word(row.status)
 
 
@@ -6288,7 +6313,13 @@ class MainWindow(QMainWindow):
         stale copy over it (review-code 2026-10-08 L07-L2, LWSM-1597). Taken
         from now on the merges' own rule — while the declared port and the
         override are unchanged, since a changed one means the port the project
-        is given is no longer the one it was seen on (LWSM-1038 § 4.4)."""
+        is given is no longer the one it was seen on (LWSM-1038 § 4.4).
+
+        `usual_start_seconds` has the same race, and its own rule: taken from
+        now while the launcher is unchanged, whatever the port does (LWSM-1403
+        § 4.4)."""
+        if (merged.argv, merged.unit) == (now.argv, now.unit):
+            merged = replace(merged, usual_start_seconds=now.usual_start_seconds)
         if merged.port != now.port or merged.port_override != now.port_override:
             return merged
         return replace(merged, confirmed_port=now.confirmed_port)

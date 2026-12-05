@@ -5984,3 +5984,109 @@ def test_the_row_carries_the_stored_actions(qtbot, controllers) -> None:
     controller = supervised(controllers, [record], FakeProbe(), FakeSupervisor())
 
     assert controller.row(record.path).actions == record.actions
+
+
+# --- LWSM-1403: a start of ours teaches the project its usual time ------------
+
+PROJECT_A = Path("/srv/a")
+
+
+def _comes_up(controller, now: list[float], seconds: float) -> None:
+    """Start the project, let `seconds` pass, and poll it up by our child."""
+    controller.start_project(PROJECT_A)
+    now[0] += seconds
+    controller._on_snapshot(PortSnapshot(frozenset({5005}), {5005: HOLDER_PID}))
+    assert controller.rows()[0].status is ProjectStatus.RUNNING
+
+
+def test_a_start_of_ours_teaches_its_usual_time(controllers, monkeypatch) -> None:
+    """INV-4. The first start stores what it measured; the next stores the
+    mean of the two, rounded up. Dies on keeping only the latest measurement
+    (the second reads 61), and on measuring from the poll rather than from
+    the row's own start."""
+    drive = RecordingDrive()
+    adopted(monkeypatch, drive, None)
+    now = [1000.0]
+    supervisor = FakeSupervisor()
+    supervisor.child_pids[PROJECT_A] = HOLDER_PID
+    controller = clocked(controllers, [startable()], FakeProbe(), supervisor, now)
+
+    _comes_up(controller, now, 40)
+    assert controller.records()[0].usual_start_seconds == 40
+
+    supervisor._running.pop(PROJECT_A)
+    controller._on_snapshot(PortSnapshot(frozenset()))
+    _comes_up(controller, now, 61)
+
+    assert controller.records()[0].usual_start_seconds == 51
+    assert controller.rows()[0].usual_start_seconds == 51
+    assert drive.calls == [], "both starts were our own child's"
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "failed",
+        "running (foreign)",
+        "adopted at launch",
+        "unit restart",
+        "past an hour",
+    ],
+)
+def test_only_a_start_of_ours_that_comes_up_is_measured(
+    qtbot, controllers, monkeypatch, case
+) -> None:
+    """INV-5. Each case leaves the row's `starting` with time on the clock,
+    so a controller that measured every exit from `starting`, or any of
+    `RUNNING_STATES`, would move the stored 40. `running (foreign)` is in
+    `RUNNING_STATES` and is not `RUNNING`, which is what isolates the second."""
+    drive = RecordingDrive()
+    adopted(monkeypatch, drive, "project-a.service" if case == "unit restart" else None)
+    now = [1000.0]
+    supervisor = FakeSupervisor()
+    supervisor.child_pids[PROJECT_A] = HOLDER_PID
+    learned = replace(startable(), usual_start_seconds=40)
+    held = PortSnapshot(frozenset({5005}), {5005: HOLDER_PID})
+
+    if case == "adopted at launch":
+        # `supervisor.adopt()` took a live child back: no overlay of ours.
+        supervisor._running[PROJECT_A] = object()
+        controller = clocked(controllers, [learned], FakeProbe(), supervisor, now)
+        controller._on_snapshot(PortSnapshot(frozenset()))
+        assert controller.rows()[0].starting_for == 0
+        now[0] += 20
+        controller._on_snapshot(held)
+        expected = ProjectStatus.RUNNING
+    elif case == "unit restart":
+        stranger = PortSnapshot(frozenset({5005}), {5005: STRANGER_PID})
+        controller = clocked(controllers, [learned], FakeProbe(), supervisor, now)
+        controller._on_snapshot(stranger)
+        assert controller.rows()[0].status is ProjectStatus.RUNNING
+        with qtbot.waitSignal(controller.action_done, timeout=2000):
+            controller.restart_project(PROJECT_A)
+        assert drive.calls == [("restart", "project-a.service")]
+        now[0] += 20
+        controller._on_snapshot(stranger)
+        expected = ProjectStatus.RUNNING
+    else:
+        controller = clocked(controllers, [learned], FakeProbe(), supervisor, now)
+        controller.start_project(PROJECT_A)
+        now[0] += 3601 if case == "past an hour" else 20
+        if case == "failed":
+            supervisor._running.pop(PROJECT_A)
+            controller._reaped.add(PROJECT_A)
+            controller._on_snapshot(PortSnapshot(frozenset()))
+            expected = ProjectStatus.FAILED
+        elif case == "running (foreign)":
+            controller._on_snapshot(
+                PortSnapshot(frozenset({5005}), {5005: STRANGER_PID})
+            )
+            expected = ProjectStatus.RUNNING_FOREIGN
+        else:
+            controller._on_snapshot(held)
+            expected = ProjectStatus.RUNNING
+
+    row = controller.rows()[0]
+    assert row.status is expected
+    assert row.starting_for is None, "the row must have left `starting`"
+    assert controller.records()[0].usual_start_seconds == 40

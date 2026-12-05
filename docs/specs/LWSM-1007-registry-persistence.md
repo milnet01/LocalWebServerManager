@@ -285,6 +285,8 @@ a default for, which is how `kind` was missed in an earlier draft:
 
 `confirmed_port` is specified in
 [LWSM-1038 § 4.2](LWSM-1038-confirmed-ports.md#42-the-file-format),
+`usual_start_seconds` in
+[LWSM-1403 § 4.2](LWSM-1403-usual-start-time.md#42-the-file-format),
 `health_check` and `health_path` in
 [LWSM-1034 § 4.3](LWSM-1034-health-check.md#43-the-file-format), and
 `port_from` and `port_conflicts` in

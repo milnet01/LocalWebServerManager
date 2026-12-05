@@ -77,6 +77,9 @@ MAX_RECORDS = 1000
 # ADR-0005's 1024-65535 floor governs the *override*, which the user types.
 DECLARED_PORT_RANGE = (1, 65535)
 OVERRIDE_PORT_RANGE = (1024, 65535)
+# A usual start time in whole seconds (LWSM-1403 § 4.2). The top is an hour: a
+# start that took longer is not recorded, and a stored value past it is refused.
+USUAL_START_RANGE = (1, 3600)
 
 # The page a health check asks for (LWSM-1034 § 4.3). It becomes the request
 # line `health.ask` sends to someone else's server, so it is held to RFC 3986's
@@ -232,6 +235,11 @@ class ProjectRecord:
     # observation rather than a choice, so classified DETECTED: an import
     # clears it, and a rescan keeps it only while `port` is unchanged.
     confirmed_port: int | None = None
+    # How long this project usually takes to come up when this app starts it,
+    # in whole seconds (LWSM-1403). Observed like `confirmed_port`, so DETECTED:
+    # an import clears it, and a rescan keeps it only while the launcher is
+    # unchanged.
+    usual_start_seconds: int | None = None
     # Whether the app asks this project's site for a page while it runs, and
     # which page; None means `/` (LWSM-1034). The user's choice, so USER, and
     # never taken from an imported profile: together they decide what request
@@ -280,6 +288,7 @@ DETECTED_FIELDS: frozenset[str] = frozenset(
         "port_from",
         "port_conflicts",
         "confirmed_port",
+        "usual_start_seconds",
         "kind",
         "argv",
         "unit",
@@ -922,6 +931,14 @@ def load_projects(path: Path) -> LoadResult:
         )
         if reason:
             note_field("confirmed_port", reason)
+        usual_start, reason = _port_or_reason(
+            entry.get("usual_start_seconds"),
+            "usual_start_seconds",
+            *USUAL_START_RANGE,
+            name,
+        )
+        if reason:
+            note_field("usual_start_seconds", reason)
 
         # The remaining keys, each defaulting when absent and each losing
         # only itself when present at the wrong type. Collected through one list
@@ -1000,6 +1017,7 @@ def load_projects(path: Path) -> LoadResult:
                 port_from=port_from,
                 port_conflicts=port_conflicts,
                 confirmed_port=confirmed,
+                usual_start_seconds=usual_start,
                 unknown=unknown,
             )
         )
@@ -1052,6 +1070,7 @@ def _serialised(record: ProjectRecord) -> dict[str, object]:
         "port_from": _finding_payload(record.port_from),
         "port_conflicts": [_finding_payload(c) for c in record.port_conflicts],
         "confirmed_port": record.confirmed_port,
+        "usual_start_seconds": record.usual_start_seconds,
         "port_override": record.port_override,
         "kind": None if record.kind is None else record.kind.value,
         "argv": list(record.argv),
@@ -1741,14 +1760,29 @@ def _detected_half_applied(
         # 2026-10-08 L04-M5). So here `unit`'s None is unknown, as `port`'s is
         # for an unclean read, and the launch fields stay together.
         changes.update(kind=record.kind, argv=record.argv, unit=record.unit)
+    # Kept while the launcher is: a changed one is a different start, so the
+    # old time no longer describes it (LWSM-1403 § 4.4). Compared on what is
+    # finally applied, so a scan that kept the launch fields keeps the time.
+    changes["usual_start_seconds"] = (
+        record.usual_start_seconds
+        if (changes["argv"], changes["unit"]) == (record.argv, record.unit)
+        else None
+    )
     return replace(record, **changes)
 
 
 # Set explicitly above rather than copied: `path` is the identity, `port` is
-# qualified by § 4.1, and the scan has no `port_from` or `confirmed_port`
-# attribute at all, so a generic copy would raise.
+# qualified by § 4.1, and the scan has no `port_from`, `confirmed_port` or
+# `usual_start_seconds` attribute at all, so a generic copy would raise.
 _NOT_COPIED = frozenset(
-    {"path", "port", "port_from", "port_conflicts", "confirmed_port"}
+    {
+        "path",
+        "port",
+        "port_from",
+        "port_conflicts",
+        "confirmed_port",
+        "usual_start_seconds",
+    }
 )
 
 

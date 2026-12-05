@@ -155,16 +155,20 @@ def built() -> Iterator[list[ProjectController]]:
         controller.stop()
 
 
-def build_controller(built, records, probe, managed=None) -> ProjectController:
+def build_controller(
+    built, records, probe, managed=None, *, supervisor=None, clock=None
+) -> ProjectController:
     """A controller the `built` fixture will stop in teardown (§ T5, INV-16).
 
     `managed` names the projects the supervisor holds a handle for; None gives
     a controller supervising nothing, which is what most of these tests want.
     Since LWSM-1197 Stop and Restart are gated on ownership as Open already
-    was, so a test about those three has to say who owns what.
+    was, so a test about those three has to say who owns what. `supervisor`
+    replaces that one outright, and `clock` is the controller's own.
     """
-    supervisor = None if managed is None else ManagingSupervisor(managed)
-    controller = ProjectController(records, probe, supervisor)
+    if supervisor is None and managed is not None:
+        supervisor = ManagingSupervisor(managed)
+    controller = ProjectController(records, probe, supervisor, clock=clock)
     built.append(controller)
     return controller
 
@@ -1955,13 +1959,17 @@ def rescan_window(
     browsers_complete: bool = True,
     size: tuple[int, int] | None = None,
     confirm_first_run=accept_all,
+    supervisor=None,
+    clock=None,
 ) -> tuple[MainWindow, ProjectController]:
     """A window with a Rescan context whose scan and writer are both fakes.
 
     `testing-overrides.md § T1`: nothing here walks a real tree or reaches the real
     config. The scan is a value, not a directory.
     """
-    controller = build_controller(built, list(records), FakeProbe())
+    controller = build_controller(
+        built, list(records), FakeProbe(), supervisor=supervisor, clock=clock
+    )
 
     def fake_save(path, merged, *, load) -> None:
         if saves is not None:
@@ -8912,6 +8920,55 @@ def test_the_widest_port_wording_still_fits_one_lens_view(
     )
 
 
+def test_the_widest_starting_wording_still_fits_one_lens_view(
+    qtbot, built, tmp_path
+) -> None:
+    """LWSM-1403 INV-8: the band against the widest state cell there is — a
+    start at 3599 s of about 3600 s, grouped as en_US groups it — beside the
+    widest port cell, the long name and the picker. The cell text is asserted
+    too, so a fixture that stopped producing that wording cannot pass."""
+    from PySide6.QtCore import QLocale
+
+    before = QLocale()
+    QLocale.setDefault(QLocale(QLocale.Language.English, QLocale.Country.UnitedStates))
+    try:
+        window, controller = browser_window(
+            qtbot,
+            built,
+            tmp_path,
+            [
+                dataclasses.replace(
+                    record("customer-dashboard-frontend-v2", 65535),
+                    port_conflicts=CONFLICT,
+                )
+            ],
+        )
+        with qtbot.waitExposed(window):
+            window.show()
+        window.resize(1400, window.height())
+        qtbot.waitUntil(lambda: window.width() == 1400, timeout=2000)
+        row = rows_of(window)[0]
+        row.update_from(
+            dataclasses.replace(
+                controller.rows()[0],
+                status=ProjectStatus.STARTING,
+                starting_for=3599.0,
+                usual_start_seconds=3600,
+            )
+        )
+        QApplication.processEvents()
+
+        assert row._state.text() == "starting (3,599s of about 3,600s)"
+        assert row.browser_box.isVisible(), "the picker must actually be in the row"
+        right_edge = lens_edge(row)
+        assert right_edge <= READABLE_BAND_PX, (
+            f"the row's controls end at x={right_edge}, outside the "
+            f"{READABLE_BAND_PX} px lens the user has to read it through"
+        )
+    finally:
+        QLocale.setDefault(before)
+
+
 # --- LWSM-1244: Follow system -------------------------------------------------
 
 
@@ -10705,6 +10762,28 @@ def test_a_port_confirmed_during_a_rescan_survives_it(
     assert applied.confirmed_port == kept
 
 
+@pytest.mark.parametrize(
+    ("merged", "kept"),
+    [({}, 40), ({"port": 4000}, 40), ({"argv": ("./serve",)}, None)],
+    ids=["same launcher", "a new port", "a new launcher"],
+)
+def test_a_start_time_learned_during_a_rescan_survives_it(
+    qtbot, built, merged, kept
+) -> None:
+    """LWSM-1403 INV-2: a time a poll learned while the merge ran is taken from
+    now while `argv` and `unit` are unchanged, whatever the port does; a new
+    launcher keeps the merge's cleared value. Dies on a rebase that leaves the
+    field out, or ties it to the port as `confirmed_port` is."""
+    base = dataclasses.replace(record("a", 3000), argv=("./start.sh",))
+    learned_now = dataclasses.replace(base, usual_start_seconds=40)
+    window, _ = window_for(qtbot, built, [learned_now], FakeProbe())
+    from_the_scan = dataclasses.replace(base, usual_start_seconds=None, **merged)
+
+    [applied] = window._with_current_user_half([from_the_scan], [base])
+
+    assert applied.usual_start_seconds == kept
+
+
 @pytest.mark.parametrize("prompt", ["trust", "disclosure", "process set"])
 def test_a_confirmation_does_not_outlive_its_answer(
     qtbot, built, monkeypatch, prompt
@@ -11720,6 +11799,51 @@ def test_the_window_saves_a_confirmed_port_once(
     window.shutdown()
 
 
+class StartingSupervisor(ManagingSupervisor):
+    """`ManagingSupervisor` that can also start a project, as its own child."""
+
+    def start(self, project, name, argv, port, browser=None) -> object:
+        self._running[Path(project)] = object()
+        return self._running[Path(project)]
+
+
+def test_the_window_saves_a_learned_start_time_once(
+    qtbot, built, tmp_path: Path
+) -> None:
+    """LWSM-1403 INV-6. A start that comes up after 40 s, then two polls that
+    change nothing. One save, carrying the time. The port is already confirmed,
+    so only the time can cause it. Dies on a window that never hears of the
+    change, which leaves the time in memory only."""
+    now = [1000.0]
+    known = dataclasses.replace(
+        record("a", 3000), argv=("./start.sh",), confirmed_port=3000
+    )
+    saves: list = []
+    window, controller = rescan_window(
+        qtbot,
+        built,
+        [known],
+        tmp_path,
+        FakeScanResult(),
+        saves=saves,
+        supervisor=StartingSupervisor(),
+        clock=lambda: now[0],
+    )
+    held = PortSnapshot(frozenset({3000}), {3000: OUR_PID})
+
+    assert controller.start_project(Path("/srv/a"))
+    now[0] += 40
+    controller._on_snapshot(held)
+    controller._on_snapshot(held)
+    controller._on_snapshot(held)
+
+    assert controller.rows()[0].status is ProjectStatus.RUNNING
+    assert len(saves) == 1
+    (saved,) = saves[0][1]
+    assert saved.usual_start_seconds == 40
+    window.shutdown()
+
+
 # --- LWSM-1034: the health check on the row -----------------------------------
 
 
@@ -12166,6 +12290,27 @@ def test_the_starting_counter_is_announced_once_when_slow_not_every_second(
         row.update_from(starting_view(float(second)))
     assert len(announcements) == 1, "passing the threshold is one announcement"
     assert row.accessibleName().startswith("starting (slow), ")
+
+
+@pytest.mark.parametrize(
+    ("usual", "seconds", "shown", "spoken"),
+    [
+        (40, 12.0, "starting (12s of about 40s)", "starting, usually about 40 seconds"),
+        (40, 45.0, "starting (45s of about 40s)", "starting, usually about 40 seconds"),
+        (40, 60.0, "starting (slow — 60s)", "starting (slow)"),
+        (10, 20.0, "starting (20s of about 10s)", "starting, usually about 10 seconds"),
+    ],
+    ids=["early", "past usual, not slow", "half again past usual", "the floor"],
+)
+def test_a_starting_row_says_its_usual_time(usual, seconds, shown, spoken) -> None:
+    """LWSM-1403 INV-7, § 4.5's tables: the row is slow only at half again its
+    usual time, and never sooner than a project with no history. Dies on a
+    threshold that ignores the usual time (45 s reads slow), or drops the
+    floor (the 10 s project reads slow at 20 s)."""
+    view = dataclasses.replace(starting_view(seconds), usual_start_seconds=usual)
+
+    assert mainwindow.state_text(view) == shown
+    assert mainwindow.state_spoken(view) == spoken
 
 
 # --- LWSM-1014: change a project's port from the window ----------------------

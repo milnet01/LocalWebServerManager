@@ -374,7 +374,7 @@ the *(detected)* or *(confirmed)* word.
 - An action to forget a confirmed port — deferred; not yet queued. A rescan that
   changes the port, or an override change, clears it.
 - Learning how long a project takes to bind, which ADR-0004 § Slowness is not
-  failure names beside this item — deferred; not yet queued.
+  failure names beside this item — [LWSM-1403](LWSM-1403-usual-start-time.md).
 
 ## 10. What checks this
 

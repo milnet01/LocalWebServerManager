@@ -35,7 +35,13 @@ from lwsm.foreign import (
 )
 from lwsm.logbuffer import LogSource
 from lwsm.ports import PortSnapshot, ProbeError, SupportsSnapshot, free_port
-from lwsm.registry import OVERRIDE_PORT_RANGE, PortFinding, ProjectRecord, port_claims
+from lwsm.registry import (
+    OVERRIDE_PORT_RANGE,
+    USUAL_START_RANGE,
+    PortFinding,
+    ProjectRecord,
+    port_claims,
+)
 from lwsm.service import (
     ENDED_STATES,
     UnitOutcome,
@@ -511,6 +517,9 @@ class RowView:
     # otherwise. ADR-0004 § Slowness is not failure: `starting` has no deadline
     # "and the UI shows the elapsed time" (LWSM-1402).
     starting_for: float | None = None
+    # How long this project usually takes to come up, learned from its starts
+    # (LWSM-1403); None until one has been seen.
+    usual_start_seconds: int | None = None
     # Where Open goes (LWSM-1519): the effective port, except on a
     # `running (wrong port)` row, which by definition is not bound there. That
     # row names the one port our group holds where `localhost` reaches it,
@@ -1159,9 +1168,9 @@ class ProjectController(QObject):
     # carried the warning. The window offers "Change port…" beside it
     # (LWSM-1014); a separate signal so that is not read back out of the text.
     port_taken = Signal(object)  # path
-    # A poll recorded a port some project was seen running on (LWSM-1038). The
-    # window saves on it, rather than on `projects_changed`, which fires on
-    # every status change.
+    # A poll recorded a port some project was seen running on (LWSM-1038), or
+    # how long a start took (LWSM-1403). The window saves on it, rather than
+    # on `projects_changed`, which fires on every status change.
     confirmed_ports_changed = Signal()
     # The projects the last session left running that the first poll found
     # stopped, in list order (LWSM-1035). Emitted once, and only when there is
@@ -1204,6 +1213,10 @@ class ProjectController(QObject):
         # When each row began reading `starting`, by this clock (LWSM-1402).
         self._clock = clock or time.monotonic
         self._starting_since: dict[Path, float] = {}
+        # The rows whose `_starting_since` entry began under a `starting`
+        # overlay of a Start of ours, so their time is worth learning (LWSM-1403
+        # § 4.3).
+        self._timed_starts: set[Path] = set()
         self._probe = probe
         # Optional so every pre-LWSM-1010 caller still builds: a controller with
         # no supervisor polls and renders exactly as before, and its Start
@@ -1394,6 +1407,7 @@ class ProjectController(QObject):
                 if record.path in self._starting_since
                 else None
             ),
+            usual_start_seconds=record.usual_start_seconds,
             managed=record.path in self._managed,
             holder_pid=self._holders.get(record.path),
             usage=self._usage_of(record.path, status),
@@ -1729,7 +1743,7 @@ class ProjectController(QObject):
             # what that amendment was written to prevent — and it is checked
             # before `argv`, because such a project need not have a launcher
             # recorded at all.
-            self._set_overlay(path, ProjectStatus.STARTING, service=True)
+            self._set_overlay(path, ProjectStatus.STARTING, service=True, timed=True)
             self._run_service_verb(path, "start", unit, adopted=unit != record.unit)
             return True
         if not record.argv:
@@ -1790,7 +1804,7 @@ class ProjectController(QObject):
                 path, f"{display_text(record.name)}: {display_text(str(exc))}"
             )
             return False
-        self._set_overlay(path, ProjectStatus.STARTING)
+        self._set_overlay(path, ProjectStatus.STARTING, timed=True)
         return True
 
     def stop_project(
@@ -1886,6 +1900,8 @@ class ProjectController(QObject):
             # two itself — which is the thing the managed path has to hand-roll
             # because a spawn before the port is released would be refused.
             self._pending_units[path] = unit
+            # Not timed (LWSM-1403 § 4.3): systemd stops the old server itself,
+            # so a poll can still see it on the port and settle at once.
             self._set_overlay(path, ProjectStatus.STARTING, service=True)
             self._run_service_verb(path, "restart", unit, adopted=True)
             return
@@ -2424,9 +2440,15 @@ class ProjectController(QObject):
         return next((record for record in self._records if record.path == path), None)
 
     def _set_overlay(
-        self, path: Path, status: ProjectStatus, *, service: bool = False
+        self,
+        path: Path,
+        status: ProjectStatus,
+        *,
+        service: bool = False,
+        timed: bool = False,
     ) -> None:
-        """`service` marks a `starting` driven through a unit, not our child."""
+        """`service` marks a `starting` driven through a unit, not our child.
+        `timed` marks a Start whose time to come up is learned (LWSM-1403)."""
         # A reap before this is about the previous child, not the one this
         # action is about to spawn.
         self._reaped.discard(path)
@@ -2438,7 +2460,7 @@ class ProjectController(QObject):
             self._service_starts.add(path)
         else:
             self._service_starts.discard(path)
-        self._track_starting()
+        self._track_starting(timed=path if timed else None)
         self.projects_changed.emit()
 
     def _clear_overlay(self, path: Path) -> None:
@@ -2453,13 +2475,17 @@ class ProjectController(QObject):
         self._service_starts.discard(path)
         self._overlay_upkeep.pop(path, None)
 
-    def _track_starting(self) -> None:
+    def _track_starting(self, *, timed: Path | None = None) -> dict[Path, float]:
         """Start the clock for a row that now reads `starting`, and drop it for
         one that no longer does (LWSM-1402).
 
         Keyed on the row, not the overlay: a row moves between the overlay's
         `starting` and the derived one, and its count must carry on from its
         own start (LWSM-1202).
+
+        `timed` is the row a Start of ours just marked `starting`; its clock is
+        timed only if it starts here. Returns how long each dropped timed row
+        was starting, for the poll to learn from (LWSM-1403 § 4.3).
         """
         starting = {
             path
@@ -2471,11 +2497,49 @@ class ProjectController(QObject):
             for path, status in self._overlays.items()
             if status is ProjectStatus.STARTING
         )
-        for path in set(self._starting_since) - starting:
-            del self._starting_since[path]
         now = self._clock()
-        for path in starting:
-            self._starting_since.setdefault(path, now)
+        ended: dict[Path, float] = {}
+        for path in set(self._starting_since) - starting:
+            began = self._starting_since.pop(path)
+            if path in self._timed_starts:
+                self._timed_starts.discard(path)
+                ended[path] = now - began
+        for path in starting - set(self._starting_since):
+            self._starting_since[path] = now
+            if path == timed:
+                self._timed_starts.add(path)
+        return ended
+
+    def _learn_start_times(
+        self, ended: dict[Path, float], statuses: dict[Path, ProjectStatus]
+    ) -> bool:
+        """Fold each timed start that came up into its record's usual time.
+
+        Only `RUNNING`: a server that reads `running (foreign)` was not this
+        start's, and any other end taught nothing (LWSM-1403 § 4.3). The new
+        value is the measurement, or its mean with the old one rounded up, so
+        one unusually slow start moves it halfway. True when a record changed.
+        """
+        low, high = USUAL_START_RANGE
+        records = list(self._records)
+        for index, record in enumerate(records):
+            elapsed = ended.get(record.path)
+            if (
+                elapsed is None
+                or statuses.get(record.path) is not ProjectStatus.RUNNING
+            ):
+                continue
+            measured = max(low, round(elapsed))
+            if measured > high:
+                continue
+            old = record.usual_start_seconds
+            usual = measured if old is None else (old + measured + 1) // 2
+            if usual != old:
+                records[index] = replace(record, usual_start_seconds=usual)
+        if records == self._records:
+            return False
+        self._records = records
+        return True
 
     def records(self) -> list[ProjectRecord]:
         """The records themselves, for a caller that merges rather than renders.
@@ -2925,7 +2989,7 @@ class ProjectController(QObject):
         self._managed = self._managed_paths(self._holders)
         self._snapshot = snapshot
         settled = self._settle_overlay()
-        self._track_starting()
+        learned = self._learn_start_times(self._track_starting(), statuses)
         # After the classification and the settle, which both read `_reaped`.
         stopped = tuple(
             record.name
@@ -2936,7 +3000,7 @@ class ProjectController(QObject):
         self._reaped.clear()
         if stopped:
             self.stopped_on_its_own.emit(stopped)
-        if confirmed:
+        if confirmed or learned:
             self.confirmed_ports_changed.emit()
         starting: tuple[Path, ...] = ()
         if self._login_pending:

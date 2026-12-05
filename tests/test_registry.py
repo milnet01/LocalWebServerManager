@@ -948,11 +948,13 @@ def test_write_then_load_round_trips(tmp_path: Path) -> None:
         # LWSM-1385 INV-1: a rule written by value and read by name, or a
         # conflicts list loaded back as a list, fails the equality below.
         # LWSM-1038 INV-2: a confirmed port the writer forgets loads as None.
+        # LWSM-1403 INV-1: so does a usual start time.
         dataclasses.replace(
             every_field_record(),
             port_from=PortFinding(3000, PortRule.ENV_FILE, ".env"),
             port_conflicts=(PortFinding(4000, PortRule.README, "README.md"),),
             confirmed_port=5002,
+            usual_start_seconds=41,
         ),
         ProjectRecord(path=Path("/srv/aaa-written-second"), name="aaa-written-second"),
     ]
@@ -4359,6 +4361,88 @@ def test_an_imported_project_arrives_with_no_confirmed_port() -> None:
     (added,) = registry.merge_imported([], [profile]).records
 
     assert added.confirmed_port is None
+
+
+# --- LWSM-1403: the usual start time -----------------------------------------
+
+
+@pytest.mark.parametrize("value", ["40", True, 0, 3601])
+def test_a_bad_usual_start_time_loads_as_none(tmp_path: Path, value) -> None:
+    """INV-1. One reason, the field dropped, and the session still writable:
+    the field is detected, so the next start measures it again. `True` is the
+    case `_is_int` exists for; 0 and 3601 sit just outside the range."""
+    path = write(
+        tmp_path,
+        {
+            "schema_version": 1,
+            "projects": [{**one_good(), "usual_start_seconds": value}],
+        },
+    )
+
+    loaded = load_projects(path)
+
+    assert loaded.records[0].usual_start_seconds is None
+    assert len(loaded.reasons) == 1 and "usual_start_seconds" in loaded.reasons[0]
+    assert loaded.user_fields_refused == frozenset()
+    assert loaded.rows_refused == 0
+
+
+@pytest.mark.parametrize(
+    ("found", "units_unavailable", "expected"),
+    [
+        (
+            {"kind": LauncherKind.SYSTEMD, "argv": (), "unit": "web.service"},
+            False,
+            40,
+        ),
+        (
+            {"kind": LauncherKind.SYSTEMD, "argv": ("./serve",), "unit": "web.service"},
+            False,
+            None,
+        ),
+        (
+            {"kind": LauncherKind.SYSTEMD, "argv": (), "unit": "site.service"},
+            False,
+            None,
+        ),
+        ({"kind": LauncherKind.SHELL, "argv": ("./start.sh",), "unit": None}, True, 40),
+    ],
+    ids=["same launcher", "a new argv", "a new unit", "systemd not asked"],
+)
+def test_a_rescan_keeps_the_usual_start_time_until_the_launcher_changes(
+    tmp_path: Path, found, units_unavailable, expected
+) -> None:
+    """INV-2. A changed launcher is a different start, so the old time no
+    longer describes it. A scan that could not ask systemd keeps a unit
+    project's launch fields, and so keeps its time. Dies on leaving the field
+    to the generic copy, which raises, and on keeping it unconditionally."""
+    root = a_root(tmp_path)
+    project = root / "web"
+    project.mkdir()
+    stored = ProjectRecord(
+        path=project,
+        name="web",
+        kind=LauncherKind.SYSTEMD,
+        unit="web.service",
+        usual_start_seconds=40,
+    )
+    scan = FakeScan(
+        (FakeProject(project, "web", **found),), units_unavailable=units_unavailable
+    )
+
+    (merged,) = registry.merge([stored], scan, (root,), stamp).records
+
+    assert merged.usual_start_seconds == expected
+
+
+def test_an_imported_project_arrives_with_no_usual_start_time() -> None:
+    """INV-3. A profile never carries one machine's timing to another. Dies on
+    the field classified USER, or left out of `DETECTED_FIELDS`."""
+    profile = ProjectRecord(path=Path("/srv/new"), name="new", usual_start_seconds=40)
+
+    (added,) = registry.merge_imported([], [profile]).records
+
+    assert added.usual_start_seconds is None
 
 
 # --- LWSM-1014: the port override the window sets ---------------------------
