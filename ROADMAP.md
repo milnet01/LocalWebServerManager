@@ -17048,7 +17048,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-11-15, via LWSM-1577.
   Lanes: scanner, service.
 
-- 📋 [LWSM-1590] **A starting row can lose its starting label and offer Start while its service still starts.**
+- ✅ [LWSM-1590] **A starting row can lose its starting label and offer Start while its service still starts.**
   Review rows 07.2 and 07.7. A stale reap can mark a fresh Start as
   reaped (controller _set_overlay discards from _reaped before the
   queued _on_upkeep re-adds the path), and the single overlay slot for
