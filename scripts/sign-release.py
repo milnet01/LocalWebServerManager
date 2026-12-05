@@ -170,6 +170,25 @@ def canonical_version(version: str) -> str:
     return version
 
 
+def signable_bytes(run_id: int, tag: str, asset: str, folder: Path) -> bytes:
+    """The release's AppImage, only when it is the file run `run_id` built.
+
+    Downloaded from the release, it was whatever was attached at that moment:
+    one swapped after the run ended would have been signed (LWSM-1614). The
+    run's own artifact, kept 7 days, is the build this script watched.
+    """
+    built, attached = folder / "built", folder / "attached"
+    _gh("run", "download", str(run_id), "--name", "appimage", "--dir", str(built))
+    _gh("release", "download", tag, "--pattern", asset, "--dir", str(attached))
+    data = (attached / asset).read_bytes()
+    if (built / asset).read_bytes() != data:
+        raise SystemExit(
+            f"sign-release: the {asset} attached to {tag} is not the file the "
+            "watched run built; not signing it"
+        )
+    return data
+
+
 def publish(version: str) -> None:
     canonical_version(version)
     key = load_key(key_path())
@@ -177,7 +196,8 @@ def publish(version: str) -> None:
         raise SystemExit("sign-release: the signing key is missing or does not match")
     tag = f"v{version}"
     asset = update.APPIMAGE_ASSET.format(version=version)
-    _gh("run", "watch", str(_release_run(tag)), "--exit-status")
+    run_id = _release_run(tag)
+    _gh("run", "watch", str(run_id), "--exit-status")
     # Beside the git directory, on the repository's own disk: /tmp is RAM on
     # the author's machine, and the AppImage is tens of megabytes.
     git_dir = subprocess.run(
@@ -187,8 +207,7 @@ def publish(version: str) -> None:
         capture_output=True,
     ).stdout.strip()
     with tempfile.TemporaryDirectory(prefix="lwsm-sign-", dir=git_dir) as folder:
-        _gh("release", "download", tag, "--pattern", asset, "--dir", folder)
-        data = (Path(folder) / asset).read_bytes()
+        data = signable_bytes(run_id, tag, asset, Path(folder))
         signature = sign(key, data, version)
         # Against the COMMITTED key, through the app's own check: a signature
         # the shipped app would refuse is never uploaded.

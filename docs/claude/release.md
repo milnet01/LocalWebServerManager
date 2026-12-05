@@ -74,7 +74,8 @@ commit, no tag and no publish.
 
 **Run `uv run scripts/sign-release.py publish X.Y.Z`** once the release is
 published (LWSM-1548, ADR-0008). It waits for the Release workflow, downloads
-the AppImage, signs it with the key on this PC, checks the signature against
+the AppImage, refuses it unless it is the file that run built (its artifact,
+kept 7 days, so sign within a week of the run), signs it with the key on this PC, checks the signature against
 the committed public key, and uploads the `.sig`. A release with no `.sig` is
 offered to no installed AppImage. Run it again after moving a tag.
 

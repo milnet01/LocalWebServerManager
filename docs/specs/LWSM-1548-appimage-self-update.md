@@ -362,8 +362,10 @@ updates when the app starts", shown only for `appimage`.
   version.
 - **`publish X.Y.Z`**, after the release is published: waits for the
   Release workflow run of that tag's current publish (`gh run watch`; a run
-  created before the release's publish time is never taken), downloads the AppImage into a temporary
-  folder, signs it for `X.Y.Z`, verifies the signature through
+  created before the release's publish time is never taken), downloads into a temporary
+  folder both that run's `appimage` artifact and the release's AppImage,
+  refuses unless they are the same bytes, so an asset swapped after the run
+  is never signed (LWSM-1614), signs it for `X.Y.Z`, verifies the signature through
   `update.verify` against the **committed** key, and uploads the `.sig` with
   `gh release upload --clobber`. Any failure exits non-zero and uploads
   nothing; the release then carries no `.sig` and is offered to no one.

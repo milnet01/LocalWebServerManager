@@ -139,6 +139,42 @@ def _fake_gh(published: str, run_lists: list[list[dict]]):
     return fake
 
 
+def _downloads(built: bytes, attached: bytes, calls: list[tuple[str, ...]]):
+    """A `_gh` stand-in for the two downloads: the watched run's artifact,
+    then the release's asset, each written where `--dir` says."""
+
+    def fake(*args: str, capture: bool = False) -> str:
+        calls.append(args)
+        folder = Path(args[args.index("--dir") + 1])
+        folder.mkdir(parents=True, exist_ok=True)
+        body = built if args[:2] == ("run", "download") else attached
+        (folder / "LocalWebServerManager-0.6.1-x86_64.AppImage").write_bytes(body)
+        return ""
+
+    return fake
+
+
+def test_publish_signs_only_the_file_the_watched_run_built(
+    signer, monkeypatch, tmp_path: Path
+) -> None:
+    """LWSM-1614 (review row 09.1). The script signed whatever was attached
+    to the release when it downloaded, so an asset swapped between the run
+    ending and the download was signed. It now takes the watched run's own
+    artifact and refuses when the release's file is not the same bytes.
+
+    Dies on signing the attached file unchecked."""
+    asset = "LocalWebServerManager-0.6.1-x86_64.AppImage"
+    calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr(signer, "_gh", _downloads(b"built", b"swapped", calls))
+
+    with pytest.raises(SystemExit, match="not the file"):
+        signer.signable_bytes(7, "v0.6.1", asset, tmp_path / "a")
+    assert calls[0][:3] == ("run", "download", "7")
+
+    monkeypatch.setattr(signer, "_gh", _downloads(b"built", b"built", calls))
+    assert signer.signable_bytes(7, "v0.6.1", asset, tmp_path / "b") == b"built"
+
+
 def _run(run_id: int, created: str) -> dict:
     return {
         "databaseId": run_id,
