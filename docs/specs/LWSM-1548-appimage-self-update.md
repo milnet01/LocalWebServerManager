@@ -297,7 +297,10 @@ def install(data: bytes, appimage: str) -> Path:  # update.py
 folder the user cannot write is reported — "The app can't replace itself in
 {folder}." — and left alone. Replacing the file while it runs is safe:
 `os.replace` gives the path a new file, and the running copy keeps the old one
-open through its mount.
+open through its mount. A kill or power cut mid-write skips the unlink, so at
+start-up the copy holding the single-instance claim removes any
+`.lwsm-update-*` regular file of its own beside the AppImage untouched for
+ten minutes (`update.sweep_leftovers`, LWSM-1615).
 
 ### 4.7 The relaunch
 
@@ -677,7 +680,9 @@ Rows live in `../reviews/LWSM-1548-appimage-self-update-loop-log.md`. That file 
 ## 13. Resource cost
 
 - **Memory**: the AppImage is held in memory during a download, capped at
-  256 MiB, and released when the install or the failure ends.
+  256 MiB, and released when the install or the failure ends. Verifying
+  needs the signed message as one object, the prefix and a copy of the
+  download, so the peak is briefly about twice the cap (LWSM-1615).
 - **Network**: one request to GitHub per start, and none with the setting
   off; GitHub's unauthenticated budget is 60 an hour per address.
 - **Bundle**: `cryptography`'s x86-64 wheel for 50.0.2 is 4,749,145 bytes

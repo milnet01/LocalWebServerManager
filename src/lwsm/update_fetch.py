@@ -329,7 +329,8 @@ class UpdateInstaller(QObject):
         self._active = None
         # A quit ends the process with `os._exit`, mid-write or not: `install`
         # replaces the file atomically, so the old copy stays whole, and the
-        # temporary file such a quit leaves is LWSM-1615's.
+        # temporary file such a quit leaves is swept at the next start
+        # (`update.sweep_leftovers`, LWSM-1615).
         threading.Thread(
             target=_verify_and_install,
             args=(

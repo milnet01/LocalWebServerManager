@@ -56,6 +56,36 @@ def _release(version: str, *, signed: bool = True, body: str = "") -> Release:
 # INV-1
 
 
+def test_a_temporary_file_a_killed_install_left_is_swept(tmp_path: Path) -> None:
+    """LWSM-1615 (review row 09.3). A kill or power cut mid-write skips
+    install's cleanup and leaves a hidden `.lwsm-update-*` of up to 256 MiB
+    beside the AppImage. The sweep removes an old one; a young one may be
+    another copy's write in progress, and a link or a non-matching name is
+    not ours.
+
+    Dies on not sweeping."""
+    appimage = tmp_path / "LocalWebServerManager.AppImage"
+    appimage.write_bytes(b"app")
+    old = tmp_path / ".lwsm-update-abc123"
+    old.write_bytes(b"x" * 1000)
+    hour_ago = time.time() - 3600
+    os.utime(old, (hour_ago, hour_ago))
+    young = tmp_path / ".lwsm-update-def456"
+    young.write_bytes(b"x")
+    other = tmp_path / ".lwsm-other"
+    other.write_bytes(b"x")
+    os.utime(other, (hour_ago, hour_ago))
+    link = tmp_path / ".lwsm-update-link"
+    link.symlink_to(other)
+    os.utime(link, (hour_ago, hour_ago), follow_symlinks=False)
+
+    assert update.sweep_leftovers(str(appimage)) == [old]
+
+    assert not old.exists()
+    assert young.exists() and other.exists() and link.is_symlink()
+    assert appimage.read_bytes() == b"app"
+
+
 def test_install_kind_is_appimage_only_for_a_frozen_real_file(tmp_path: Path) -> None:
     real = tmp_path / "app.AppImage"
     real.write_bytes(b"x")

@@ -15,6 +15,7 @@ import os
 import stat
 import subprocess
 import tempfile
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +23,9 @@ from pathlib import Path
 from cryptography.exceptions import InvalidSignature
 
 from lwsm import configfile, update_key
+from lwsm.applog import get_logger
+
+log = get_logger(__name__)
 
 Version = tuple[int, int, int]
 
@@ -254,6 +258,46 @@ def install(data: bytes, appimage: str) -> Path:
     except OSError:
         pass
     return target
+
+
+# Older than this, a temporary file is no install's in progress: writing the
+# 256 MiB cap takes seconds, and the sweep runs before this session's first.
+LEFTOVER_SECONDS = 600
+
+
+def sweep_leftovers(appimage: str, *, now: float | None = None) -> list[Path]:
+    """Remove the `.lwsm-update-*` files a killed `install` left beside
+    `appimage` (LWSM-1615); return those removed.
+
+    A kill or a power cut mid-write skips `install`'s cleanup, leaving a
+    hidden file of up to 256 MiB. Only a regular file of ours, untouched for
+    `LEFTOVER_SECONDS`: a younger one may be another copy's write, and a
+    link is not a file this app made. Never raises: start-up goes on.
+    """
+    clock = time.time() if now is None else now
+    removed: list[Path] = []
+    try:
+        folder = Path(os.path.realpath(appimage)).parent
+        candidates = sorted(folder.glob(".lwsm-update-*"))
+    except OSError as exc:
+        log.warning("could not look for a leftover update file: %s", exc)
+        return removed
+    for path in candidates:
+        try:
+            info = path.lstat()
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_uid != os.getuid()
+                or clock - info.st_mtime < LEFTOVER_SECONDS
+            ):
+                continue
+            path.unlink()
+        except OSError as exc:
+            log.warning("could not remove the leftover %s: %s", path, exc)
+            continue
+        log.info("removed a leftover update file, %s", path)
+        removed.append(path)
+    return removed
 
 
 # $1 is this app's pid, $2 the new AppImage. Polls every 0.1 s for at most

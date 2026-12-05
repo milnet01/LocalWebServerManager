@@ -1120,6 +1120,12 @@ def main(argv: list[str] | None = None) -> int:
         from lwsm.service import sweep_drop_ins
 
         sweep_drop_ins()
+        if appimage is not None:
+            # And an update file a killed install left (LWSM-1615): only this
+            # copy could be installing, and it has not started.
+            from lwsm.update import sweep_leftovers
+
+            sweep_leftovers(appimage)
 
     _identify(app)
     # No argument: resolving the default path is itself fallible, so it happens
