@@ -17181,7 +17181,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: dialogs.
 
-- 📋 [LWSM-1613] **Theme palette roles, the theme menu, the export folder and the trust prompt's argv are corrected.**
+- ✅ [LWSM-1613] **Theme palette roles, the theme menu, the export folder and the trust prompt's argv are corrected.**
   Review rows 12.2 (Link, LinkVisited and Accent palette roles never set
   from tokens, so no contrast floor holds them), 12.3 (an unknown stored
   theme id ticks no menu entry), 12.4 (the export dialog defaults to the
