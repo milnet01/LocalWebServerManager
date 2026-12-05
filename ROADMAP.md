@@ -17121,7 +17121,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: controller.
 
-- 📋 [LWSM-1607] **Docstrings that promise a raise or a no-raise match what the code does.**
+- ✅ [LWSM-1607] **Docstrings that promise a raise or a no-raise match what the code does.**
   Review rows 05.3 (supervisor.start's OSError, which controller.py's
   except OSError branch relies on), 06.4 (service set_drop_in /
   clear_drop_in say never raises; Path.home() can), 06.5 (clear_drop_in

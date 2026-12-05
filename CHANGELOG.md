@@ -36,6 +36,7 @@ signaling per
 - **The window stays usable while an update installs.** Checking and saving the downloaded update used to freeze the window for a moment. This takes effect from the update after 0.8.0, because each update is installed by the version you are running. (LWSM-1592)
 - **A crash no longer leaves the app's port setting in a service's configuration.** When the app starts a project run by its own systemd service, it adds a small setting file for that start and removes it afterwards. If the app crashed in between, the file stayed and that service kept the app's port at every later login. The app now removes any such leftover when it starts. (LWSM-1593)
 - **Four hidden failures are now reported.** If the app could not update the project statuses, it now says so instead of freezing them silently, and says when they recover. One kind of error no longer stops the status updates for the rest of the session. If your "yes, trust this launcher" could not be saved, the app now tells you it will ask again after a restart, and "start when you log in" stays off, because it could not work. A note from adding a folder is no longer lost when a rescan is already running. (LWSM-1605)
+- **A launcher that cannot run is reported when you press Start.** When servers run in their own systemd scope, a missing launcher, or one not marked as runnable, used to show "starting" and then "exited on its own". The app now checks first and says what is wrong. (LWSM-1607)
 
 ### Security
 
