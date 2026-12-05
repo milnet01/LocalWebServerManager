@@ -660,7 +660,10 @@ correctness one, and the poll skips a tick rather than queueing.
    the effective port and `LWSM_MANAGED=1` so the sibling
    suppresses its own tray (ADR-0002, ADR-0003, ADR-0006). Where
    the project has a browser chosen, `BROWSER` names it, so a page
-   the project opens itself opens there (LWSM-1586). These are the
+   the project opens itself opens there (LWSM-1586). Where the app
+   could make the project's private link folder, `LWSM_OPEN_URL_FILE`
+   names the file Open reads a fresh login link from (LWSM-1587,
+   ADR-0006). These are the
    whole of what this app adds to the environment — ADR-0003's
    allowlist governs the rest. A `systemd` project gets no
    `BROWSER`.
