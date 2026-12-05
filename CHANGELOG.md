@@ -46,6 +46,7 @@ signaling per
 - **The window keeps its size on a second monitor, and stays where you move it.** A large window saved on a bigger second screen came back cut down to the main screen's size. On Wayland, a window you moved in the first seconds after login could be pulled back to its remembered spot. (LWSM-1616)
 - **Saving stays quick after many outside edits.** When the project list had been changed outside the app, each save read every earlier kept copy of it. It now reads at most one. (LWSM-1617)
 - **Open never reuses an old login link.** If the app could not clear the folder holding a project's previous login link, Open could still send that old, already-used link. It now opens the plain address until the folder is cleared. (LWSM-1621)
+- **A project using a port below 1024 starts as it would on its own.** A project whose own port was, say, 80 was handed that port in a way its start script refuses, so it could fail to start. The app now leaves such a port to the project. (LWSM-1627)
 
 ### Security
 

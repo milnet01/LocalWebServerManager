@@ -17355,7 +17355,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: doc-fix.
   Source: found-during-LWSM-1029-build-2026-12-04.
 
-- 📋 [LWSM-1627] **The app never passes a port below 1024 as PORT.**
+- ✅ [LWSM-1627] **The app never passes a port below 1024 as PORT.**
   ADR-0002 bounds PORT to 1024-65535 and an adopted launcher exits
   on a value outside it. The registry accepts a declared port of 1-65535
   (DECLARED_PORT_RANGE, "may legitimately be 80 or 443"), the effective
