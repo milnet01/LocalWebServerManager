@@ -212,6 +212,8 @@ class ProjectRecord:
     port: int | None = None
     port_override: int | None = None
     kind: LauncherKind | None = None
+    # The detected launcher only. A start runs `effective_argv`, which puts the
+    # user's `launcher_override` first (LWSM-1314).
     argv: tuple[str, ...] = ()
     unit: str | None = None
     hidden: bool = False
@@ -362,11 +364,12 @@ def parse_start_command(text: str) -> tuple[str, ...]:
 
 
 def with_launcher_override(record: ProjectRecord, command: str | None) -> ProjectRecord:
-    """`record` with its start command set, or the detected one restored for
-    None, forgetting its usual start time if the command changed (LWSM-1314).
+    """`record` with its start command set; None restores the detected one.
 
-    The time was learned from the old command, as `with_port_override`'s
-    confirmed port was observed on the old port.
+    Side effect: a changed command forgets `usual_start_seconds`, which was
+    learned from the old command, as `with_port_override` forgets a port
+    observed on the old override (LWSM-1314). A new override field owes the
+    same thought.
     """
     if command == record.launcher_override:
         return record

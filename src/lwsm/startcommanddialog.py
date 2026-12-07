@@ -4,6 +4,10 @@ UI module. It shows the launcher the scan detected, takes the user's own
 command, and offers to go back to the detected one; `MainWindow` saves the
 answer. What a command may be is `registry.parse_start_command`'s rule, which
 OK asks before it accepts.
+
+Every string goes through the one context "StartCommandDialog", repeated as a
+literal because `pyside6-lupdate` skips a call whose context is not one; a new
+string must do the same or it is never offered for translation.
 """
 
 from __future__ import annotations
@@ -25,9 +29,6 @@ from PySide6.QtWidgets import (
 
 from lwsm import registry, trust
 from lwsm.configfile import display_text
-
-# Every string goes through the one context "StartCommandDialog", repeated as
-# a literal because `pyside6-lupdate` skips a call whose context is not one.
 
 
 class StartCommandDialog(QDialog):
@@ -74,9 +75,6 @@ class StartCommandDialog(QDialog):
                 "StartCommandDialog", "&Use the detected command"
             ),
             self,
-        )
-        self.reset_button.setAccessibleName(
-            QCoreApplication.translate("StartCommandDialog", "Use the detected command")
         )
         self.reset_button.clicked.connect(self.use_detected)
 
@@ -128,6 +126,8 @@ class StartCommandDialog(QDialog):
             self,
         )
         self._box.addButton(self.reset_button, QDialogButtonBox.ButtonRole.ResetRole)
+        # Every button's accessible name, the reset button's included: its
+        # text without the mnemonic marker.
         for button in self._box.buttons():
             button.setAccessibleName(button.text().replace("&", ""))
         self._box.accepted.connect(self.try_accept)

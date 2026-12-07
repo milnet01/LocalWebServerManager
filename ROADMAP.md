@@ -17018,6 +17018,9 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   contents; a bare command line has none to bind to. Workaround the
   window already names: put the command in a one-line script in the
   project folder (./serve.sh). No code change.
+  2026-12-07: readability read done (one lane, 7 findings): 4 fixed
+  (comments, docstrings, a duplicate accessible-name call), 2 dismissed
+  with reasons, 1 queued on LWSM-1478. Record in docs/private/reviews/.
   **Layman:** A saved setting for choosing a project's start command exists, but nothing uses it yet and nothing is planned to.
   Kind: investigate.
   Source: in-session-2026-09-25, closing LWSM-1272 finding 6.
@@ -17484,6 +17487,9 @@ on it.
   review-code-2026-12-03 rows 07.6 (controller action_failed messages
   are fixed English) and 16.3 (the port lookup answer uses ASCII digits
   and untranslated English) are this item's work; not fixed separately.
+  2026-12-07: also startcommanddialog.try_accept splices
+  registry.parse_start_command's English reason into a translated
+  sentence (LWSM-1314 readability read, finding 5).
   **Layman:** Some messages the app shows are written in parts of the code that a future translation would never see, so they would stay in English.
   Kind: review-fix.
   Source: review-code-2026-11-04.
