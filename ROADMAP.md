@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1627 -->
+<!-- ants-roadmap-id-high-water: LWSM=1629 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -16969,6 +16969,11 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   rule per kind; the app is now for general internet users, not this
   machine only. Checked: no project on this drive needs a new rule
   (freellmapi and 3d-asset-server are found as npm projects).
+  2026-12-07 user decisions on the spec draft
+  (docs/specs/LWSM-1023-more-server-kinds.md): build Laravel, Rails,
+  Django, Hugo, Jekyll, .NET, Go and Astro's port now; Docker Compose
+  and plain PHP split out to LWSM-1628; per-framework port passing split
+  out to LWSM-1629.
   Lanes: core.
 
 - 📋 [LWSM-1020] **Unix-socket servers.**
@@ -16987,6 +16992,10 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   2026-12-07 user decision: include it; build for general internet users
   even though no local project serves over a unix socket. Needs the
   ADR-0004 amendment.
+  2026-12-07 user decisions on the spec draft
+  (docs/specs/LWSM-1020-unix-socket-servers.md): Open greyed out with a
+  reason on a socket project; the user types the socket path in a 'Unix
+  socket…' row menu entry, no detection yet.
   Lanes: core.
 
 - ✅ [LWSM-1314] **`launcher_override` is stored and round-tripped, and no item builds the feature that would read it.**
@@ -17453,6 +17462,28 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: fix.
   Source: review-code-2026-12-03 row 04.2, checked 2026-12-05.
   Lanes: controller, supervisor.
+
+- 📋 [LWSM-1628] **Detect Docker Compose and plain PHP built-in server projects.**
+  Split out of LWSM-1023 (user, 2026-12-07). Compose needs its own stop
+  (docker compose down: containers outlive a group signal and the 5 s
+  grace, and its ports are held outside the process group); plain
+  `php -S` has no marker file and no default port. See
+  docs/specs/LWSM-1023-more-server-kinds.md's deferrals.
+  **Layman:** Recognise Docker Compose projects and simple PHP servers, which need their own stop and detection rules.
+  Kind: feature.
+  Source: user-decision-2026-12-07.
+  Lanes: core.
+
+- 📋 [LWSM-1629] **Pass the port the way each framework expects.**
+  Split out of LWSM-1023 (user, 2026-12-07). Laravel, Django, Hugo,
+  Jekyll, ASP.NET Core and Astro ignore `PORT`, so a changed port reads
+  `running (wrong port)`. Pass it as each framework's argument (e.g.
+  `runserver 8001`). Builds after LWSM-1023. Workaround until then: a
+  typed Start command (LWSM-1314).
+  **Layman:** When you change a project's port, start the server on that port even for frameworks that ignore the usual PORT setting.
+  Kind: feature.
+  Source: user-decision-2026-12-07.
+  Lanes: core.
 
 ## 0.9.0 — Ready to translate
 
