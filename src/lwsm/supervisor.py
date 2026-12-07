@@ -505,6 +505,10 @@ class _Registry:
     # `start()` spawn a second server beside one that could still hold the
     # port. `start()` refuses while any is alive and drops them once none is.
     stragglers: dict[Path, list[psutil.Process]] = field(default_factory=dict)
+    # Projects with a `stop_async` not yet finished, queued or running. A
+    # quit forgets their started entries before it freezes the record, since
+    # a queued stop removes its entry only once a worker runs it (LWSM-1508).
+    stops_queued: set[Path] = field(default_factory=set)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -1482,7 +1486,21 @@ class Supervisor:
         _on_wait: Callable[[], None] | None = None,
     ) -> Future[StopOutcome]:
         """`stop` on a worker thread. A 5-second wait on the UI thread freezes it."""
-        return self._stoppers.submit(self.stop, project, grace, _on_wait)
+        key = Path(project).resolve()
+        with self._registry.lock:
+            self._registry.stops_queued.add(key)
+
+        def finished(_: object = None) -> None:
+            with self._registry.lock:
+                self._registry.stops_queued.discard(key)
+
+        try:
+            future = self._stoppers.submit(self.stop, project, grace, _on_wait)
+        except Exception:
+            finished()
+            raise
+        future.add_done_callback(finished)
+        return future
 
     def owns_pid(self, project: Path, pid: int) -> bool:
         """Whether `pid` sits in the process group of our child for `project`.
@@ -1843,9 +1861,13 @@ class Supervisor:
 
         `main` calls it before releasing the single-instance socket, and
         `close` waits for the queued stops after (LWSM-1447): see
-        `StartedStore.freeze`.
+        `StartedStore.freeze`. The queued stops' entries are forgotten first
+        (LWSM-1508). If one of those stops then fails, its server reads
+        `running (foreign)` next launch: the safe direction.
         """
-        self.started.freeze()
+        with self._registry.lock:
+            queued = set(self._registry.stops_queued)
+        self.started.freeze(forget=queued)
 
     def close(self) -> None:
         """Release our descriptors and threads, and **leave the servers running**.

@@ -3927,6 +3927,42 @@ def test_a_stop_after_quit_began_leaves_a_relaunch_s_record_alone(
         quitting.close()
 
 
+def test_a_stop_still_queued_at_quit_is_not_left_for_a_relaunch(
+    tmp_path: Path, project: Path, monkeypatch
+) -> None:
+    """LWSM-1508: a stop queued behind the four stop workers had not removed
+    its entry when the quit froze the record, so the file kept it.
+
+    A relaunch then adopted a server the quitting copy was about to kill, and
+    showed it failed and "stopped on its own" when it died. The freeze now
+    writes the record without the queued stops' entries first.
+    """
+    record = tmp_path / "state" / "started.json"
+    quitting = started_session(tmp_path, record)
+    release = threading.Event()
+    real_stop = quitting.stop
+
+    def held_stop(*args, **kwargs):
+        # Stands in for a stop waiting for a free worker.
+        release.wait(timeout=30)
+        return real_stop(*args, **kwargs)
+
+    monkeypatch.setattr(quitting, "stop", held_stop)
+    try:
+        start_sleeper(quitting, project)
+        future = quitting.stop_async(project, grace=0.5)
+        quitting.freeze_started_record()
+
+        assert StartedStore(record).entries() == [], (
+            "a relaunch would adopt a server whose stop is queued"
+        )
+        release.set()
+        future.result(timeout=30)
+    finally:
+        release.set()
+        quitting.close()
+
+
 def test_a_group_that_ended_on_its_own_is_forgotten(
     tmp_path: Path, project: Path
 ) -> None:

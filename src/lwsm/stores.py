@@ -18,6 +18,7 @@ import json
 import math
 import re
 import threading
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -375,16 +376,22 @@ class StartedStore:
         if path is not None:
             self._load(path)
 
-    def freeze(self) -> None:
+    def freeze(self, *, forget: Iterable[Path] = ()) -> None:
         """Stop writing the file; entries still change in memory (LWSM-1447).
 
         A quitting copy releases the single-instance socket before its queued
         stops run, so a relaunch may write this file meanwhile. `_save` writes
         this store's whole view, which never saw the relaunch's entries, so a
-        save from here would wipe them. A stop's entry left behind instead is
-        refused as gone by the next adoption (INV-3).
+        save from here would wipe them.
+
+        `forget` names the projects whose stop is queued: their entries go in
+        one last save before the freeze, or a relaunch adopts a server this
+        copy is about to kill (LWSM-1508).
         """
         with self._lock:
+            gone = [p for p in forget if self._entries.pop(p, None) is not None]
+            if gone:
+                self._save()
             self._frozen = True
 
     def _load(self, path: Path) -> None:

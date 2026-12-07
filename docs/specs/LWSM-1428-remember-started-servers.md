@@ -162,10 +162,12 @@ which refuses a reused PID.
   *Breaks when:* `start()` spawns without writing the entry, or writes another PID.
 
 - **INV-2** — A stop, or a group found gone, removes the entry. Once a quit
-  has frozen the record (LWSM-1447), a stop leaves the file unwritten.
+  has frozen the record (LWSM-1447), a stop leaves the file unwritten; the
+  freeze first removes the entries of stops still queued (LWSM-1508).
   *Test:* `tests/test_supervisor.py::test_a_start_is_recorded_and_a_stop_forgets_it`,
   `::test_a_group_that_ended_on_its_own_is_forgotten`,
-  `::test_a_stop_after_quit_began_leaves_a_relaunch_s_record_alone`.
+  `::test_a_stop_after_quit_began_leaves_a_relaunch_s_record_alone`,
+  `::test_a_stop_still_queued_at_quit_is_not_left_for_a_relaunch`.
   *Breaks when:* `stop()` or `reap_exited()` leaves the entry, so a later launch
   tries to adopt a dead server; or a stop after the freeze rewrites the file
   and wipes a relaunch's entry.
@@ -219,10 +221,10 @@ nothing.
 - **Two instances of the app.** The last writer wins, as for `trust.json`.
 - **A relaunch while the quitting copy finishes its stops** (LWSM-1447).
   `main` freezes the record, then releases the single-instance socket, then
-  waits for the stops. A stopped server's entry stays in the file. A relaunch
-  may adopt it while the process lives and show it running until the reap;
-  once the process is gone, step 1 of § 4.3 refuses it. Accepted by the user,
-  2026-11-05.
+  waits for the stops. The freeze writes the file once more without the
+  entries of stops still queued, so a relaunch does not adopt a server this
+  copy is about to stop (LWSM-1508). If such a stop then fails, its server
+  reads `running (foreign)` at the next launch.
 
 ## 7. Tests
 
