@@ -16995,6 +16995,9 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   2026-11-14: planned for 0.8.0 with custom per-project actions
   (LWSM-1029): build the feature, a start command the user chooses. Fix
   the trust dialog's argument clip first, as the body says.
+  2026-12-07 user decision: set it from its own row menu entry, "Start
+  command…", opening a small window that shows the detected command,
+  takes the user's own, and has a button to go back to the detected one.
   **Layman:** A saved setting for choosing a project's start command exists, but nothing uses it yet and nothing is planned to.
   Kind: investigate.
   Source: in-session-2026-09-25, closing LWSM-1272 finding 6.
