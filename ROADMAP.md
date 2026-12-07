@@ -16964,6 +16964,11 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   2026-11-14: planned for 0.8.0, before the wording freeze of 0.9.0,
   since each rule adds reasons the app shows. One rule per kind, each
   built against a real project of that kind.
+  2026-12-07 user decision: build from public sample projects (Django,
+  Laravel, Rails, Hugo, Jekyll, Astro, Go, .NET, Docker Compose), one
+  rule per kind; the app is now for general internet users, not this
+  machine only. Checked: no project on this drive needs a new rule
+  (freellmapi and 3d-asset-server are found as npm projects).
   Lanes: core.
 
 - 📋 [LWSM-1020] **Unix-socket servers.**
@@ -16979,6 +16984,9 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Priority: 5.
   2026-11-14: planned for 0.8.0 with LWSM-1023. Needs an amendment to
   ADR-0004, which probes TCP only.
+  2026-12-07 user decision: include it; build for general internet users
+  even though no local project serves over a unix socket. Needs the
+  ADR-0004 amendment.
   Lanes: core.
 
 - ✅ [LWSM-1314] **`launcher_override` is stored and round-tripped, and no item builds the feature that would read it.**
