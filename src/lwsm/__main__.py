@@ -73,7 +73,12 @@ def build_window(
     from lwsm.mainwindow import MainWindow, RescanContext, UpdateContext
     from lwsm.placement import pair_or_none
     from lwsm.ports import PortProbe
-    from lwsm.profile import ProfileExtras, extras_payload, merged_scan_roots
+    from lwsm.profile import (
+        MAX_PROFILE_SCAN_ROOTS,
+        ProfileExtras,
+        extras_payload,
+        merged_scan_roots,
+    )
     from lwsm.registry import (
         LoadResult,
         ProjectsFile,
@@ -387,37 +392,68 @@ def build_window(
         `also` is a further write whose failure belongs in the same message:
         Preferences' start-at-login entry, which a profile never carries.
         """
-        nonlocal update_check
         changes = dict(values or {})
         # Typed values, read as `Settings` holds them.
         chosen = replace(Settings(), **changes)
+
+        def set_log_cap() -> None:
+            supervisor.max_log_bytes = chosen.log_max_mib * 1024 * 1024
+
+        def set_update_check() -> None:
+            # Read at the next start; nothing to apply now.
+            nonlocal update_check
+            update_check = chosen.update_check
+
+        # One entry per setting, in the order they apply. The theme and text
+        # size save through the one `save_field` below, not on their own. A key
+        # with no entry is refused, not saved unapplied, where it would take
+        # effect only at the next start (review 2026-12-07 F9).
+        appliers: dict[str, Callable[[], None]] = {
+            "theme": lambda: window.set_theme(chosen.theme, save=False),
+            "text_scale": lambda: window.set_text_scale(
+                chosen.text_scale, remember=False
+            ),
+            "poll_interval_ms": lambda: controller.set_poll_interval_ms(
+                chosen.poll_interval_ms
+            ),
+            "log_max_mib": set_log_cap,
+            "single_key_shortcuts": lambda: window.set_single_key_shortcuts(
+                chosen.single_key_shortcuts
+            ),
+            "error_markers": lambda: window.set_error_markers(chosen.error_markers),
+            "update_check": set_update_check,
+        }
+        unhandled = sorted(changes.keys() - appliers.keys())
+        if unhandled:
+            raise ValueError(f"no way to apply {', '.join(unhandled)}")
         # Applied BEFORE the save, and applied even if the save then fails. A
         # setting the user can watch working is worth more than one that only
         # reached a file they cannot see, and the failure is reported either
         # way. Both take effect on the next tick: the timer honours a new
         # interval while running, and `rotate_if_needed` re-reads the cap.
-        # The theme and text size save through the one `save_field` below,
-        # not on their own.
-        if "theme" in changes:
-            window.set_theme(chosen.theme, save=False)
-        if "text_scale" in changes:
-            window.set_text_scale(chosen.text_scale, remember=False)
-        if "poll_interval_ms" in changes:
-            controller.set_poll_interval_ms(chosen.poll_interval_ms)
-        if "log_max_mib" in changes:
-            supervisor.max_log_bytes = chosen.log_max_mib * 1024 * 1024
-        if "single_key_shortcuts" in changes:
-            window.set_single_key_shortcuts(chosen.single_key_shortcuts)
-        if "error_markers" in changes:
-            window.set_error_markers(chosen.error_markers)
+        for key, apply in appliers.items():
+            if key in changes:
+                apply()
+        # Saved as applied, which is not always as asked: the window shows a
+        # theme id it has no palette for as the default, and cannot scale text
+        # on a desktop with no usable font size. Saving the asked-for value
+        # there wrote a choice nobody could see (review 2026-12-07 F1, F2).
+        notes: list[str] = []
+        if "theme" in changes and window.theme_id() != chosen.theme:
+            notes.append(
+                f"The theme {quoted(chosen.theme)} is not in this version, so "
+                "the default is used."
+            )
+            changes["theme"] = window.theme_id()
+        if "text_scale" in changes and window.text_scale() != chosen.text_scale:
+            notes.append("The text size cannot be changed on this desktop.")
+            del changes["text_scale"]
         if roots is not None:
             # `or scan_root_fallback()`, because an empty list is not "scan
             # nowhere" anywhere else: `default_scan_roots` resolves an empty
             # file to the fallback, so applying `()` literally here made this
             # session disagree with the next one (LWSM-1213).
             window.set_scan_roots(roots or scan_root_fallback())
-        if "update_check" in changes:
-            update_check = chosen.update_check
 
         # Two files, two attempts, ONE message. Sharing the `try` meant a
         # refusal of the first skipped the second entirely — and `save_field`
@@ -448,7 +484,7 @@ def build_window(
                 not_durable.append(str(exc))
             except (ConfigFileError, OSError, RuntimeError) as exc:
                 failures.append(str(exc))
-        parts: list[str] = []
+        parts = [*notes]
         if failures:
             parts.append("Settings could not be saved: " + "; ".join(failures))
         if not_durable:
@@ -463,6 +499,12 @@ def build_window(
         line. The preferences only on a yes; new folders always, added after
         the current ones. Nothing is trusted, started or rescanned."""
         values = extras.preferences if use_preferences else None
+        if values is not None and appimage is None:
+            # Preferences offers the update switch to an AppImage only
+            # (LWSM-1548), and an import applies what Preferences would.
+            values = {
+                key: value for key, value in values.items() if key != "update_check"
+            }
         merged = merged_scan_roots(window.scan_roots(), extras.scan_roots or ())
         failed = apply_preferences(values, merged.roots if merged.added else None)
         parts: list[str] = []
@@ -479,6 +521,13 @@ def build_window(
             parts.append(
                 "Not added, missing here or unusable: "
                 + ", ".join(quoted(str(root)) for root in merged.skipped)
+                + "."
+            )
+        if merged.over_limit:
+            parts.append(
+                f"Not added, past the limit of {MAX_PROFILE_SCAN_ROOTS} scan "
+                "folders: "
+                + ", ".join(quoted(str(root)) for root in merged.over_limit)
                 + "."
             )
         if failed:

@@ -95,10 +95,15 @@ PORTABLE_KEYS: tuple[str, ...] = (
 
 
 def read_fields(
-    document: Mapping[str, object], keys: Iterable[str], base: Settings
+    document: Mapping[str, object],
+    keys: Iterable[str],
+    base: Settings,
+    *,
+    say_fallback: bool = True,
 ) -> tuple[Settings, list[str]]:
     """`base` with each of `keys` present in `document` read as `load` reads
-    it; the reasons for every value refused."""
+    it; the reasons for every value refused. `say_fallback=False` leaves off
+    what a refused value falls back to ("; using the default")."""
 
 
 def portable_payload(settings: Settings) -> dict[str, object]:
@@ -145,6 +150,9 @@ A folder that is absolute but missing on this machine is not a refusal: it is
 
 `preferences` holds only the keys the file gives a non-null value; a `null`
 reads as absent, as it does in `settings.json`.
+
+A refusal's reason names the value and not a fallback: the import uses
+nothing, so `read_extras` calls `read_fields` with `say_fallback=False`.
 
 ### 4.4 Export
 
@@ -196,14 +204,20 @@ carries it (§ 9):
   Preferences applies them, plus `window.set_theme(…, save=False)` and
   `window.set_text_scale(…, remember=False)`, so neither saves on its own,
   then saved through one `save_field` call. Only the keys `preferences`
-  holds change; every other setting stays as it is.
+  holds change; every other setting stays as it is. `update_check` applies
+  only to an AppImage, the one install Preferences offers it to (LWSM-1548).
+  What is saved is what applied: a theme id with no palette here is saved as
+  the default the window shows, and a text size the desktop cannot apply is
+  not saved. The message names each.
 - **Scan folders**: the union, the current folders (`window.scan_roots()`, the
   list Preferences is seeded from) first in their order, then
   each new folder that is a directory on this machine and whose
   `scanroots.scan_root_problem` is None, in file order; a duplicate is
   compared by resolved path. A folder that is missing or has a problem is
-  skipped and named in the message. Saved through `save_scan_roots`. Nothing
-  is rescanned.
+  skipped and named in the message, once however it is spelled. The union
+  stops at `MAX_PROFILE_SCAN_ROOTS` folders, so the next export is not
+  refused; a usable folder past it is named as not added. Saved through
+  `save_scan_roots`. Nothing is rescanned.
 
 The message adds, after the merge summary: *"Preferences loaded."* or
 *"Preferences not changed."* (only when the file held them), and *"Added N
@@ -282,6 +296,14 @@ scan folders"* with the skipped ones named, when any were new.
   `Supervisor` and `TrustStore`; neither records a start or a write.
   *Breaks when:* the apply seam reaches `TrustStore` or `Supervisor.start`.
 
+- **INV-10** — The union of scan folders an import saves holds at most
+  `MAX_PROFILE_SCAN_ROOTS`, so an import never leaves a session whose next
+  export refuses; the folders left out come back for the message to name.
+  *Test:* `tests/test_profile.py`, `merged_scan_roots` with two places left
+  and five new folders: two added, three in `over_limit`, and
+  `extras_payload` takes the result.
+  *Breaks when:* only the file's list is capped, not the union.
+
 ## 6. Failure modes
 
 - **The settings file refuses the save** (a bad field in `settings.json`):
@@ -296,10 +318,14 @@ scan folders"* with the skipped ones named, when any were new.
 - **A hand-edited profile** with a huge `scan_roots`: refused past 64 entries.
 - **The window closes during the question**: the import is abandoned before
   the merge starts; nothing is written.
+- **A rescan begins while the question is open**: the import is refused with
+  a reason; nothing is written.
+- **The project list's save is refused**: no preference or folder is applied
+  (INV-8), and the message says so.
 
 ## 7. Tests
 
-INV-1 to INV-9 each name their test on the invariant, and § 10 lists them. New file: `tests/test_profile.py`
+INV-1 to INV-10 each name their test on the invariant, and § 10 lists them. New file: `tests/test_profile.py`
 (core, no QtWidgets). Each test is seen red against the pre-change tree
 before the code that passes it lands; INV-3 is the exception, a conformance
 test that the existing loader already passes, and it is said so in its
@@ -340,7 +366,8 @@ docstring.
 | INV-7 | `tests/test_profile.py` (union) |
 | INV-8 | `tests/test_mainwindow.py` (failed merge, refused save) |
 | INV-9 | `tests/test_main.py` (recording `Supervisor` and `TrustStore`) |
-| Export refuses past `MAX_PROFILE_SCAN_ROOTS` | **nothing** yet; no invariant names it |
+| INV-10 | `tests/test_profile.py` (union stops at the limit) |
+| Export refuses past `MAX_PROFILE_SCAN_ROOTS` | `tests/test_profile.py` (`test_an_export_refuses_more_folders_than_its_own_import_takes`); no invariant names it |
 | `profile.py` imports no QtWidgets | `tests/test_layering.py` |
 | The question's wording and the message wording | **nothing** — a judgement on plain language |
 

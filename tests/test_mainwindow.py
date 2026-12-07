@@ -14128,6 +14128,8 @@ def test_a_profile_with_refused_extras_imports_nothing(
     assert seams.applied == []
     assert "Profile not loaded" in message_of(window)
     assert fragment in message_of(window)
+    # Nothing is used at all, so no "using the default" (review 2026-12-07 F3).
+    assert "using" not in message_of(window)
 
 
 def test_preferences_change_only_when_the_user_says_yes(qtbot, built, tmp_path) -> None:
@@ -14329,3 +14331,107 @@ def test_an_export_refused_by_the_extras_seam_says_so(qtbot, built, tmp_path) ->
 
     assert not saved.exists()
     assert "65 scan folders" in message_of(window)
+
+
+def test_a_refused_project_list_save_says_the_extras_were_not_applied(
+    qtbot, built, tmp_path
+) -> None:
+    """Review 2026-12-07 F5: the preferences the user said yes to did not
+    load either, and the message says so rather than leaving it to inference."""
+    seams = ExtrasSeams(answers=(True,))
+    profile = write_profile_with(
+        tmp_path,
+        [{"path": "/srv/a", "name": "a-from-profile"}],
+        preferences=PROFILE_PREFERENCES,
+    )
+    window, _ = profile_window(
+        qtbot,
+        built,
+        two_rows(),
+        tmp_path,
+        to_open=str(profile),
+        save_raises=registry.RegistryError("the disk is full"),
+        **seams.kwargs(),
+    )
+
+    window._import_action.trigger()
+    qtbot.waitUntil(lambda: "the disk is full" in message_of(window), timeout=3000)
+
+    assert seams.applied == []
+    assert "preferences and scan folders were not applied" in message_of(window)
+
+
+def test_a_merge_begun_during_the_question_says_the_import_did_not_run(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """Review 2026-12-07 F5: a Yes dropped because a merge began while the
+    question was open is said, not silent."""
+    merges: list = []
+    monkeypatch.setattr(
+        registry, "merge_imported", lambda stored, imported: merges.append(imported)
+    )
+    profile = write_profile_with(
+        tmp_path, [{"path": "/srv/a", "name": "a"}], preferences=PROFILE_PREFERENCES
+    )
+    applied: list = []
+
+    def busy() -> bool:
+        window._rescan_in_flight = True
+        return True
+
+    window, _ = profile_window(
+        qtbot,
+        built,
+        two_rows(),
+        tmp_path,
+        to_open=str(profile),
+        confirm_profile_preferences=busy,
+        apply_profile_extras=lambda extras, use: applied.append(use) or "",
+    )
+
+    try:
+        window._import_action.trigger()
+        message = message_of(window)
+    finally:
+        window._rescan_in_flight = False
+
+    assert merges == []
+    assert applied == []
+    assert "Profile not loaded" in message, message
+
+
+@pytest.mark.parametrize("broken", ["reader", "question"])
+def test_an_extras_bug_is_logged_and_named_as_internal(
+    qtbot, built, tmp_path, caplog, monkeypatch, broken: str
+) -> None:
+    """Review 2026-12-07 F8: reading the extras and asking the question sit
+    in the menu slot too, which drops what escapes it."""
+
+    def boom(*_args, **_kwargs):
+        raise TypeError("a bug, not a bad file")
+
+    seams = ExtrasSeams(answers=(True,))
+    seam_kwargs = seams.kwargs()
+    if broken == "reader":
+        monkeypatch.setattr(profile_module, "read_extras", boom)
+    else:
+        seam_kwargs["confirm_profile_preferences"] = boom
+    profile = write_profile_with(
+        tmp_path, [{"path": "/srv/a", "name": "a"}], preferences=PROFILE_PREFERENCES
+    )
+    window, controller = profile_window(
+        qtbot, built, two_rows(), tmp_path, to_open=str(profile), **seam_kwargs
+    )
+    before = controller.records()
+
+    with caplog.at_level(logging.WARNING, logger="lwsm.mainwindow"):
+        window._import_action.trigger()
+
+    message = message_of(window)
+    assert "Profile not loaded" in message, message
+    assert "internal error" in message, message
+    assert "a bug, not a bad file" not in message, message
+    assert any(r.exc_info and r.exc_info[0] is TypeError for r in caplog.records)
+    assert controller.records() == before
+    assert seams.applied == []
+    assert window._import_action.isEnabled()

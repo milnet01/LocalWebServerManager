@@ -277,9 +277,9 @@ def _theme_or_reason(value: object) -> tuple[str | None, str | None]:
     if value is None:
         return None, None
     if type(value) is not str:
-        return None, f"theme: {quoted(value)} is not a string; using the default"
+        return None, f"theme: {quoted(value)} is not a string"
     if len(value) > MAX_THEME_ID_CHARS or not THEME_ID_CHARSET.match(value):
-        return None, f"theme: {quoted(value)} is not a usable id; using the default"
+        return None, f"theme: {quoted(value)} is not a usable id"
     return value, None
 
 
@@ -309,13 +309,9 @@ def _bounded_int_or_reason(
     if value is None:
         return None, None
     if type(value) is not int:
-        return None, (
-            f"{field}: {quoted(value)} is not a whole {noun}; using the default"
-        )
+        return None, f"{field}: {quoted(value)} is not a whole {noun}"
     if not low <= value <= high:
-        return None, (
-            f"{field}: {quoted(value)} is outside {low}-{high}; using the default"
-        )
+        return None, f"{field}: {quoted(value)} is outside {low}-{high}"
     return value, None
 
 
@@ -333,7 +329,7 @@ def _bool_or_reason(field: str, value: object) -> tuple[bool | None, str | None]
     if value is None:
         return None, None
     if type(value) is not bool:
-        return None, f"{field}: {quoted(value)} is not true or false; using the default"
+        return None, f"{field}: {quoted(value)} is not true or false"
     return value, None
 
 
@@ -346,10 +342,7 @@ def _skip_or_reason(value: object) -> tuple[str | None, str | None]:
     if value is None:
         return None, None
     if not isinstance(value, str) or parse_version(value) is None:
-        return None, (
-            f"update_skip: {quoted(value)} is not a version such as 0.6.0; "
-            "skipping nothing"
-        )
+        return None, f"update_skip: {quoted(value)} is not a version such as 0.6.0"
     return value, None
 
 
@@ -396,17 +389,11 @@ def _markers_or_reason(value: object) -> tuple[tuple[str, ...] | None, str | Non
     if value is None:
         return None, None
     if type(value) is not list or any(type(item) is not str for item in value):
-        return None, (
-            f"error_markers: {quoted(value)} is not a list of strings; "
-            "using the default"
-        )
+        return None, f"error_markers: {quoted(value)} is not a list of strings"
     # A lone surrogate passes every check below and then fails the writer's
     # UTF-8 encode, so every save raised naming no field (LWSM-1511).
     if not all(is_writable_text(item) for item in value):
-        return None, (
-            "error_markers has an entry that cannot be written as UTF-8; "
-            "using the default"
-        )
+        return None, "error_markers has an entry that cannot be written as UTF-8"
     markers = tuple(value)
     problem = error_marker_problem(markers)
     if problem is not None:
@@ -416,7 +403,7 @@ def _markers_or_reason(value: object) -> tuple[tuple[str, ...] | None, str | Non
             "control": "has an entry with a control character",
             "too-long": f"has an entry longer than {MAX_ERROR_MARKER_CHARS} characters",
         }[problem]
-        return None, f"error_markers {why}; using the default"
+        return None, f"error_markers {why}"
     return markers, None
 
 
@@ -463,7 +450,11 @@ _BOOL_FIELDS = (
 
 
 def read_fields(
-    document: Mapping[str, object], keys: Iterable[str], base: Settings
+    document: Mapping[str, object],
+    keys: Iterable[str],
+    base: Settings,
+    *,
+    say_fallback: bool = True,
 ) -> tuple[Settings, list[str]]:
     """`base` with each of `keys` present in `document` read as `load` reads
     it; the reasons for every value refused.
@@ -477,15 +468,28 @@ def read_fields(
     Each field is read on its own and refused on its own: a document with one
     unusable value keeps every other, the shape `registry` already has where
     a bad port loses the field and not the row.
+
+    Each reason ends with what the field falls back to ("; using the
+    default"). `say_fallback=False` leaves that off, for a caller that
+    refuses the whole document on any reason, as a profile's import does:
+    nothing falls back there, because nothing is used.
     """
     wanted = frozenset(keys)
     reasons: list[str] = []
     settings = base
 
-    def take(field: str, value: object, reason: str | None) -> None:
+    def refuse(reason: str, fallback: str = "using the default") -> None:
+        reasons.append(f"{reason}; {fallback}" if say_fallback else reason)
+
+    def take(
+        field: str,
+        value: object,
+        reason: str | None,
+        fallback: str = "using the default",
+    ) -> None:
         nonlocal settings
         if reason is not None:
-            reasons.append(reason)
+            refuse(reason, fallback)
         if value is not None:
             settings = replace(settings, **{field: value})
 
@@ -502,10 +506,10 @@ def read_fields(
     # was applied with no entry checked (LWSM-1281). Refused like a value out of
     # range, so the fallback and the reason are the ones the user already sees.
     if "text_scale" in wanted and settings.text_scale not in TEXT_SIZE_STEPS:
-        reasons.append(
+        refuse(
             f"text_scale {settings.text_scale} is not one of the offered sizes "
-            f"{', '.join(str(step) for step in TEXT_SIZE_STEPS)}; using "
-            f"{base.text_scale}"
+            f"{', '.join(str(step) for step in TEXT_SIZE_STEPS)}",
+            f"using {base.text_scale}",
         )
         settings = replace(settings, text_scale=base.text_scale)
 
@@ -516,7 +520,11 @@ def read_fields(
     if "error_markers" in wanted:
         take("error_markers", *_markers_or_reason(document.get("error_markers")))
     if "update_skip" in wanted:
-        take("update_skip", *_skip_or_reason(document.get("update_skip")))
+        take(
+            "update_skip",
+            *_skip_or_reason(document.get("update_skip")),
+            "skipping nothing",
+        )
     return settings, reasons
 
 

@@ -219,7 +219,8 @@ Added at P02 (LWSM-1005), contract in
   `unknown`. **The preferences are validated by `settings.read_fields`, the
   reader `settings.load` uses**, so a value one refuses the other refuses.
   `merged_scan_roots` adds imported folders after the current ones, by
-  resolved path, skipping any missing here. Applying them is `__main__`'s
+  resolved path, skipping any missing here and stopping at
+  `MAX_PROFILE_SCAN_ROOTS`. Applying them is `__main__`'s
   `apply_preferences`, shared with Preferences' OK; the window asks first and
   hands over only after the project list's save was not refused.
 - **`src/lwsm/appearance.py`** — core, no Qt at all. `high_contrast()`, and

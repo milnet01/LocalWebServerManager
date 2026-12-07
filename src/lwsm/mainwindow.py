@@ -3953,6 +3953,17 @@ class MainWindow(QMainWindow):
             return
         try:
             loaded = registry.load_projects(Path(chosen))
+            # The extras refuse the whole import the same way, before anything
+            # is asked or written (LWSM-1558 INV-4). Read, and asked about,
+            # inside this `try` for the reason below.
+            extras = profile.read_extras(loaded.unknown)
+            refused = (*loaded.reasons, *extras.reasons)
+            use_preferences = (
+                not refused
+                and extras.preferences is not None
+                and self._apply_profile_extras is not None
+                and self._confirm_profile_preferences()
+            )
         except RegistryError as exc:
             self._refuse_import(str(exc))
             return
@@ -3965,30 +3976,26 @@ class MainWindow(QMainWindow):
                 )
             )
             return
-        if loaded.reasons:
-            for reason in loaded.reasons:
+        if refused:
+            for reason in refused:
                 log.info("import: %s", reason)
-            self._refuse_import(loaded.reasons[0])
+            self._refuse_import(refused[0])
             return
-        # The extras refuse the whole import the same way, before anything is
-        # asked or written (LWSM-1558 INV-4).
-        extras = profile.read_extras(loaded.unknown)
-        if extras.reasons:
-            for reason in extras.reasons:
-                log.info("import: %s", reason)
-            self._refuse_import(extras.reasons[0])
+        # The window may have closed, or a merge begun, while it asked.
+        if self._stopped:
             return
-        use_preferences = False
-        if extras.preferences is not None and self._apply_profile_extras is not None:
-            use_preferences = self._confirm_profile_preferences()
-            # The window may have closed, or a merge begun, while it asked.
-            if (
-                self._stopped
-                or self._rescan_in_flight
-                or self._rescan_pool is None
-                or self._import_signals is None
-            ):
-                return
+        if (
+            self._rescan_in_flight
+            or self._rescan_pool is None
+            or self._import_signals is None
+        ):
+            self._refuse_import(
+                QCoreApplication.translate(
+                    "ProjectRow",
+                    "a rescan began while the question was open; nothing was imported",
+                )
+            )
+            return
 
         self._import_extras = (extras, use_preferences) if extras.held else None
         self._rescan_in_flight = True
@@ -4014,9 +4021,14 @@ class MainWindow(QMainWindow):
                 merged, summarise_import(merged.counts), "import"
             )
             # Only once the projects are in (LWSM-1558 INV-8): a refused save
-            # applies no preference and adds no folder.
-            if saved and pending is not None:
+            # applies no preference and adds no folder, and says so.
+            if pending is not None and saved:
                 message = self._with_profile_extras(message, *pending)
+            elif pending is not None and self._apply_profile_extras is not None:
+                message += " " + QCoreApplication.translate(
+                    "ProjectRow",
+                    "The profile's preferences and scan folders were not applied.",
+                )
         except Exception as exc:
             log.exception("the import could not be applied")
             message = _filled(

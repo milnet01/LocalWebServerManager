@@ -57,6 +57,7 @@ class MergedRoots:
     roots: tuple[Path, ...]  # the current folders first, then `added`
     added: tuple[Path, ...]
     skipped: tuple[Path, ...]  # missing on this machine, or unstorable
+    over_limit: tuple[Path, ...]  # usable, but past MAX_PROFILE_SCAN_ROOTS
 
 
 def extras_payload(
@@ -120,7 +121,8 @@ def _preferences(value: object) -> tuple[Mapping[str, object] | None, list[str]]
             f"({quoted(', '.join(foreign))})"
         ]
     given = {key: item for key, item in value.items() if item is not None}
-    read, why = read_fields(given, given, Settings())
+    # No fallback in the reasons: a refused value refuses the import whole.
+    read, why = read_fields(given, given, Settings(), say_fallback=False)
     if why:
         return None, [f"{PREFERENCES_KEY}: {reason}" for reason in why]
     if not given:
@@ -155,21 +157,34 @@ def merged_scan_roots(current: Sequence[Path], imported: Sequence[Path]) -> Merg
     A folder is added only when it is a directory on this machine and the
     scan-roots file can store it (`scanroots.scan_root_problem`); any other is
     skipped, and named by the caller. "Already there" compares resolved paths,
-    so one folder spelled two ways is added once.
+    so one folder spelled two ways is added, or skipped, once.
+
+    The union stops at `MAX_PROFILE_SCAN_ROOTS`: past it the next export
+    would refuse. The usable folders left out come back in `over_limit`, for
+    the caller to name.
     """
     seen = {_identity(root) for root in current}
+    room = MAX_PROFILE_SCAN_ROOTS - len(current)
     added: list[Path] = []
     skipped: list[Path] = []
+    over_limit: list[Path] = []
     for root in imported:
         identity = _identity(root)
         if identity in seen:
             continue
+        seen.add(identity)
         if scan_root_problem(root) is not None or not _is_dir(root):
             skipped.append(root)
-            continue
-        seen.add(identity)
-        added.append(root)
-    return MergedRoots(tuple(current) + tuple(added), tuple(added), tuple(skipped))
+        elif len(added) >= room:
+            over_limit.append(root)
+        else:
+            added.append(root)
+    return MergedRoots(
+        tuple(current) + tuple(added),
+        tuple(added),
+        tuple(skipped),
+        tuple(over_limit),
+    )
 
 
 def _identity(root: Path) -> Path:

@@ -885,7 +885,8 @@ deliberately not JSON:
   `update_check` (never the geometry, `update_skip`, the Update
   window's size or `tray_notice_shown`); and `scan_roots`, a capped
   list of absolute folders (`profile.MAX_PROFILE_SCAN_ROOTS`). *Import profile…* merges the projects, adds
-  each new folder that exists here after the current ones, and
+  each new folder that exists here after the current ones, up to that
+  cap, and
   asks one yes/no question before applying the preferences. An
   older build reads the two keys as unknown and imports the projects
   only.

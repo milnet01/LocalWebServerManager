@@ -1249,7 +1249,11 @@ def test_a_profile_refuses_what_settings_json_refuses(
 
     assert len(from_file) == 1
     assert len(from_profile) == 1
-    assert from_file[0] in from_profile[0]
+    # The same reason, less what `settings.json` falls back to: a profile
+    # holding a refused value is not imported at all (review 2026-12-07 F3).
+    reason = from_profile[0].removeprefix("preferences: ")
+    assert from_file[0].startswith(reason + "; "), (from_file, from_profile)
+    assert "using" not in from_profile[0]
 
 
 @pytest.mark.parametrize(
@@ -1294,3 +1298,21 @@ def test_portable_payload_is_the_written_payload_restricted() -> None:
     assert settings.portable_payload(chosen) == {
         key: settings._payload(chosen)[key] for key in settings.PORTABLE_KEYS
     }
+
+
+@pytest.mark.parametrize(("key", "value"), REFUSED_PORTABLE_VALUES, ids=repr)
+def test_settings_json_reasons_still_say_what_they_fall_back_to(
+    tmp_path: Path, key: str, value: object
+) -> None:
+    """`settings.json` keeps every value but the refused one, so its reason
+    names the fallback; the profile's leaving it off must not reach here."""
+    path = write(
+        tmp_path / "settings.json",
+        {"schema_version": settings.SCHEMA_VERSION, key: value},
+    )
+
+    (reason,) = settings.load(path).reasons
+
+    assert reason.endswith(
+        ("; using the default", f"; using {Settings().text_scale}")
+    ), reason

@@ -3669,6 +3669,12 @@ def _profile_extras_for(new_root: Path, preferences: dict | None):
     return ProfileExtras(preferences, (new_root,), ())
 
 
+def _an_appimage(tmp_path: Path) -> Path:
+    path = tmp_path / "LocalWebServerManager.AppImage"
+    path.write_bytes(b"x")
+    return path
+
+
 PROFILE_VALUES = {
     "theme": "graphite",
     "text_scale": 150,
@@ -3696,7 +3702,10 @@ def test_a_profiles_preferences_apply_only_on_yes(qtbot, tmp_path, monkeypatch) 
     new_root = tmp_path / "from-profile"
     new_root.mkdir()
     scanroots.save_scan_roots((current,))
-    window, controller = build_window(tmp_path / "projects.json")
+    # An AppImage, the one install Preferences offers `update_check` to.
+    window, controller = build_window(
+        tmp_path / "projects.json", appimage=str(_an_appimage(tmp_path))
+    )
     qtbot.addWidget(window)
     try:
         extras = _profile_extras_for(new_root, PROFILE_VALUES)
@@ -3795,3 +3804,126 @@ def test_an_export_carries_the_live_preferences_and_the_stored_theme_id(
     assert preferences["text_scale"] == 125
     assert preferences["poll_interval_ms"] == 4000
     assert json.loads(pairs["scan_roots"]) == [str(r) for r in window.scan_roots()]
+
+
+def _applied_and_stored(qtbot, tmp_path, monkeypatch, preferences, **build):
+    """The real seam given `preferences` and a Yes: what it said, the
+    window, and the settings it saved."""
+    from lwsm.profile import ProfileExtras
+    from lwsm.settings import default_settings_path
+    from lwsm.settings import load as load_settings
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    window, controller = build_window(tmp_path / "projects.json", **build)
+    qtbot.addWidget(window)
+    try:
+        said = window._apply_profile_extras(ProfileExtras(preferences, None, ()), True)
+        exported = json.loads(dict(window._profile_extras())["preferences"])
+    finally:
+        controller.stop()
+    return said, window, load_settings(default_settings_path()).settings, exported
+
+
+@pytest.mark.gui
+def test_an_unknown_profile_theme_is_saved_as_the_theme_it_applied(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """Review 2026-12-07 F1: a theme this version has no palette for is shown
+    as the default, so the default is what is saved, as the theme menu would
+    save it, and the message names the id that was not used."""
+    from lwsm.theme import DEFAULT_THEME
+
+    said, window, stored, _ = _applied_and_stored(
+        qtbot, tmp_path, monkeypatch, {"theme": "from-a-newer-version"}
+    )
+
+    assert window.theme_id() == DEFAULT_THEME
+    assert stored.theme == DEFAULT_THEME
+    assert "from-a-newer-version" in said, said
+
+
+@pytest.mark.gui
+def test_a_text_size_the_desktop_refuses_is_not_saved(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """Review 2026-12-07 F2: `set_text_scale(..., remember=False)` changes
+    nothing on a desktop it cannot scale, so the size is not saved, and the
+    message says so where it said only "Preferences loaded."."""
+    from lwsm import mainwindow
+    from lwsm.profile import ProfileExtras
+    from lwsm.settings import default_settings_path
+    from lwsm.settings import load as load_settings
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    monkeypatch.setattr(window, "_base_point_size", 0)
+    try:
+        said = window._apply_profile_extras(
+            ProfileExtras({"text_scale": 150, "poll_interval_ms": 3000}, None, ()),
+            True,
+        )
+    finally:
+        controller.stop()
+
+    stored = load_settings(default_settings_path()).settings
+    assert window.text_scale() == mainwindow.MIN_TEXT_SCALE
+    assert stored.text_scale == mainwindow.MIN_TEXT_SCALE
+    assert stored.poll_interval_ms == 3000
+    assert "text size cannot be changed" in said, said
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("appimage", [True, False], ids=["appimage", "checkout"])
+def test_a_profiles_update_switch_is_taken_by_an_appimage_only(
+    qtbot, tmp_path, monkeypatch, appimage: bool
+) -> None:
+    """Review 2026-12-07 F6: Preferences offers `update_check` to an AppImage
+    only (LWSM-1548), and an import applies preferences exactly as Preferences
+    does (spec § 4.5), so a checkout keeps its own."""
+    said, _, stored, exported = _applied_and_stored(
+        qtbot,
+        tmp_path,
+        monkeypatch,
+        {"update_check": False, "poll_interval_ms": 3000},
+        appimage=str(_an_appimage(tmp_path)) if appimage else None,
+    )
+
+    assert "Preferences loaded." in said
+    assert stored.poll_interval_ms == 3000
+    assert stored.update_check is (not appimage)
+    assert exported["update_check"] is (not appimage)
+
+
+@pytest.mark.gui
+def test_every_portable_key_survives_an_import_and_the_next_export(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """Review 2026-12-07 F9: a key in `PORTABLE_KEYS` that `read_fields`,
+    `apply_preferences` or `profile_extras` does not handle comes back
+    here as its default. Every value below differs from the default, so each
+    key is seen."""
+    from dataclasses import replace
+
+    from lwsm.profile import read_extras
+    from lwsm.settings import PORTABLE_KEYS, Settings, portable_payload
+
+    assert set(PROFILE_VALUES) == set(PORTABLE_KEYS)
+    written = portable_payload(replace(Settings(), **PROFILE_VALUES))
+    defaults = portable_payload(Settings())
+    assert all(written[key] != defaults[key] for key in PORTABLE_KEYS)
+    extras = read_extras((("preferences", json.dumps(written)),))
+    assert extras.reasons == ()
+    assert extras.preferences == PROFILE_VALUES
+
+    said, _, stored, exported = _applied_and_stored(
+        qtbot,
+        tmp_path,
+        monkeypatch,
+        extras.preferences,
+        appimage=str(_an_appimage(tmp_path)),
+    )
+
+    assert "Preferences loaded." in said
+    assert exported == written
+    assert portable_payload(stored) == written

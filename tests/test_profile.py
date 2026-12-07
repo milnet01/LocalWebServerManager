@@ -198,3 +198,34 @@ def test_a_folder_the_scan_roots_file_cannot_hold_is_skipped(tmp_path: Path) -> 
 
     assert merged.added == ()
     assert merged.skipped == (odd,)
+
+
+def test_the_merge_stops_at_the_profile_limit_and_names_the_rest(
+    tmp_path: Path,
+) -> None:
+    """INV-10 (review 2026-12-07 F4): the union, not only the file's list, stays within
+    `MAX_PROFILE_SCAN_ROOTS`, so the next export is not refused. The folders
+    past it are named, never dropped silently."""
+    limit = profile.MAX_PROFILE_SCAN_ROOTS
+    current = tuple(tmp_path / f"current{n}" for n in range(limit - 2))
+    imported = tuple(tmp_path / f"new{n}" for n in range(5))
+    for folder in current + imported:
+        folder.mkdir()
+
+    merged = profile.merged_scan_roots(current, imported)
+
+    assert len(merged.roots) == limit
+    assert merged.added == imported[:2]
+    assert merged.over_limit == imported[2:]
+    assert merged.skipped == ()
+    assert profile.extras_payload(Settings(), merged.roots)
+
+
+def test_a_skipped_folder_is_named_once(tmp_path: Path) -> None:
+    """Review 2026-12-07 F10: one missing folder spelled two ways is one
+    folder, skipped or added."""
+    missing = tmp_path / "missing"
+
+    merged = profile.merged_scan_roots((), (missing, tmp_path / "x" / ".." / "missing"))
+
+    assert merged.skipped == (missing,)
