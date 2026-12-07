@@ -17006,6 +17006,8 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   window also refuses commands the trust gate can never vouch for (no
   project file named, not npm run), e.g. `python3 -m http.server`;
   whether to widen that is the user's call.
+  2026-12-07 user decision: keep the strict start-command check; widen
+  it only in a new item if a refused command is needed.
   **Layman:** A saved setting for choosing a project's start command exists, but nothing uses it yet and nothing is planned to.
   Kind: investigate.
   Source: in-session-2026-09-25, closing LWSM-1272 finding 6.
@@ -17351,6 +17353,9 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   tools other projects share: ask before swapping them (as LWSM-1414
   did for uv). User chose 2026-12-03 to file this for 0.8.0 rather
   than bump before the release.
+  2026-12-07: user asked to clear this with the Ants Terminal and
+  claude-config sessions first. Asked both (SendMessage); waiting on
+  their answers before any swap.
   **Layman:** Keep the project's build tools up to date.
   Kind: chore.
   Source: user-request-2026-12-03 (0.7.0 release pre-flight warnings).
