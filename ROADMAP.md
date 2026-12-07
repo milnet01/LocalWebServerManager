@@ -17050,6 +17050,11 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   The file is an on-disk format, so it is spec-first under
   CLAUDE.md's review cadence rule 2. Import never trusts a project
   by itself: the trust gate (trust.py) still asks.
+  2026-12-07 user decisions: (1) extend the existing profile file (File
+  > Export profile / Import profile, LWSM-1148) rather than a second
+  file (my recommendation, not asked separately); (2) an import whose
+  file holds preferences asks one yes/no question before applying them;
+  (3) the profile also carries the scan folders.
   **Layman:** Save your project list, ports and preferences to one file, and load it back on a new PC or after a reinstall.
   Kind: feature.
   Source: user-decision-2026-11-15.
