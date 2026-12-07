@@ -17068,7 +17068,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: feature.
   Source: user-decision-2026-11-15.
 
-- 📋 [LWSM-1558] **Export and import the app's settings as one file.**
+- ✅ [LWSM-1558] **Export and import the app's settings as one file.**
   Proposed by the orchestrator, accepted by the user 2026-11-15.
   The file is an on-disk format, so it is spec-first under
   CLAUDE.md's review cadence rule 2. Import never trusts a project
@@ -17082,6 +17082,10 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   review-contract at its 2-loop cap (12 verified findings, all fixed;
   the last loop's 5 fixes were read by no lane, so the build is their
   reader). Status accepted (2026-12-07). Ready to build.
+  2026-12-07: built 1151d4b; cold review lane F1-F10 closed in 108d42d
+  (10 fixed, 4 parts declined with reasons; record
+  docs/private/reviews/2026-12-07-LWSM-1558-review.md); spec folded back
+  (INV-10). Gate passed (3789).
   **Layman:** Save your project list, ports and preferences to one file, and load it back on a new PC or after a reinstall.
   Kind: feature.
   Source: user-decision-2026-11-15.
