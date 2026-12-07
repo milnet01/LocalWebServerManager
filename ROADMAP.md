@@ -17055,6 +17055,10 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   file (my recommendation, not asked separately); (2) an import whose
   file holds preferences asks one yes/no question before applying them;
   (3) the profile also carries the scan folders.
+  2026-12-07: spec docs/specs/LWSM-1558-profile-preferences.md passed
+  review-contract at its 2-loop cap (12 verified findings, all fixed;
+  the last loop's 5 fixes were read by no lane, so the build is their
+  reader). Status accepted (2026-12-07). Ready to build.
   **Layman:** Save your project list, ports and preferences to one file, and load it back on a new PC or after a reinstall.
   Kind: feature.
   Source: user-decision-2026-11-15.

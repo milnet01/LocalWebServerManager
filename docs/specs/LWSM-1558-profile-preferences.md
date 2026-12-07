@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # LWSM-1558 — Carry preferences and scan folders in the profile
 
-**Status:** spec draft (2026-12-07).
+**Status:** accepted (2026-12-07).
 **Kind:** implement.
 **Source:** ROADMAP LWSM-1558 (user-decision-2026-11-15; design choices 2026-12-07).
 **Layman:** *Export profile* also saves your preferences and the folders the app looks in, and *Import profile* offers to load them back on a new PC.
@@ -99,7 +99,8 @@ def portable_payload(settings: Settings) -> dict[str, object]:
 ```
 
 `load` calls `read_fields` with every known key, so `settings.json` keeps
-today's behaviour. A key absent from `document` leaves `base`'s value.
+today's behaviour. `read_fields` includes the `TEXT_SIZE_STEPS` check that
+`load` runs after its field loop. A key absent from `document` leaves `base`'s value.
 
 ### 4.3 The profile's extra half
 
@@ -131,6 +132,9 @@ def read_extras(unknown: tuple[tuple[str, str], ...]) -> ProfileExtras:
 A folder that is absolute but missing on this machine is not a refusal: it is
 § 4.5's skip.
 
+`preferences` holds only the keys the file gives a non-null value; a `null`
+reads as absent, as it does in `settings.json`.
+
 ### 4.4 Export
 
 `registry.export_profile` gains `extras: tuple[tuple[str, str], ...] = ()`,
@@ -144,6 +148,9 @@ which `__main__` supplies from the live values Preferences is seeded from
 two new public getters, `window.scan_roots()`).
 Live values, not a re-read of `settings.json`, for `open_settings`' reason: a
 save refused by one bad field leaves the applied values in memory only.
+Export refuses, naming the count, when the session has more than
+`MAX_PROFILE_SCAN_ROOTS` scan folders, so it never writes a profile its own
+import refuses.
 
 ### 4.5 Import
 
@@ -177,8 +184,10 @@ carries it (§ 9):
 - **Preferences**, when the answer was Yes: applied live exactly as
   Preferences applies them, plus `window.set_theme(…, save=False)` and
   `window.set_text_scale(…, remember=False)`, so neither saves on its own,
-  then saved through one `save_field` call.
-- **Scan folders**: the union, the current folders first in their order, then
+  then saved through one `save_field` call. Only the keys `preferences`
+  holds change; every other setting stays as it is.
+- **Scan folders**: the union, the current folders (`window.scan_roots()`, the
+  list Preferences is seeded from) first in their order, then
   each new folder that is a directory on this machine and whose
   `scanroots.scan_root_problem` is None, in file order; a duplicate is
   compared by resolved path. A folder that is missing or has a problem is
@@ -257,8 +266,9 @@ scan folders"* with the skipped ones named, when any were new.
 
 - **INV-9** — Importing never trusts a project and never starts one: the
   trust store is untouched by an import, as today (`NEVER_IMPORTED_FIELDS`).
-  *Test:* `tests/test_mainwindow.py`, import with preferences and folders into
-  a window whose `TrustStore` is a recording fake; it records no write.
+  *Test:* `tests/test_main.py`, the real `apply_profile_extras` that
+  `__main__` builds, given preferences and folders, with a recording
+  `Supervisor` and `TrustStore`; neither records a start or a write.
   *Breaks when:* the apply seam reaches `TrustStore` or `Supervisor.start`.
 
 ## 6. Failure modes
@@ -317,8 +327,9 @@ docstring.
 | INV-5 | `tests/test_mainwindow.py`, `tests/test_main.py` |
 | INV-6 | `tests/test_settings.py` (parametrised refusal parity) |
 | INV-7 | `tests/test_profile.py` (union) |
-| INV-8 | `tests/test_mainwindow.py` (failed merge) |
-| INV-9 | `tests/test_mainwindow.py` (recording `TrustStore`) |
+| INV-8 | `tests/test_mainwindow.py` (failed merge, refused save) |
+| INV-9 | `tests/test_main.py` (recording `Supervisor` and `TrustStore`) |
+| Export refuses past `MAX_PROFILE_SCAN_ROOTS` | **nothing** yet; no invariant names it |
 | `profile.py` imports no QtWidgets | `tests/test_layering.py` |
 | The question's wording and the message wording | **nothing** — a judgement on plain language |
 
