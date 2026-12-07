@@ -211,6 +211,17 @@ Added at P02 (LWSM-1005), contract in
   survived every other test. It **does not check that a theme id names a
   theme** — a core module may not import `theme.py` (`§ O1`), and
   `theme.theme_for_id` owns the fallback.
+- **`src/lwsm/profile.py`** — core, no Qt (LWSM-1558; contract in
+  [`docs/specs/LWSM-1558-profile-preferences.md`](../specs/LWSM-1558-profile-preferences.md)).
+  A profile's half beside its projects: `extras_payload` writes the
+  `preferences` and `scan_roots` keys, which `registry.export_profile` puts
+  beside the projects, and `read_extras` reads them back out of the load's
+  `unknown`. **The preferences are validated by `settings.read_fields`, the
+  reader `settings.load` uses**, so a value one refuses the other refuses.
+  `merged_scan_roots` adds imported folders after the current ones, by
+  resolved path, skipping any missing here. Applying them is `__main__`'s
+  `apply_preferences`, shared with Preferences' OK; the window asks first and
+  hands over only after the project list's save was not refused.
 - **`src/lwsm/appearance.py`** — core, no Qt at all. `high_contrast()`, and
   that is the whole surface. Added by LWSM-1244 for **Follow system**, and it
   holds the contrast preference alone because Qt already reports light/dark

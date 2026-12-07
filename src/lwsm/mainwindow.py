@@ -93,6 +93,7 @@ from lwsm import (
     browsers,
     openlink,
     placement,
+    profile,
     registry,
     scanner,
     update,
@@ -2676,6 +2677,10 @@ class MainWindow(QMainWindow):
         save_text_scale: Callable[[int], None] | None = None,
         choose_profile_to_save: Callable[[], str | None] | None = None,
         choose_profile_to_open: Callable[[], str | None] | None = None,
+        profile_extras: Callable[[], tuple[tuple[str, str], ...]] | None = None,
+        apply_profile_extras: Callable[[profile.ProfileExtras, bool], str]
+        | None = None,
+        confirm_profile_preferences: Callable[[], bool] | None = None,
         position: tuple[int, int] | None = None,
         size: tuple[int, int] | None = None,
         maximized: bool = False,
@@ -2931,6 +2936,21 @@ class MainWindow(QMainWindow):
             if choose_profile_to_open is not None
             else self._pick_profile_to_open
         )
+        # LWSM-1558. The preferences and scan folders a profile carries live in
+        # `__main__`, beside the controller and supervisor they apply to, so
+        # both halves are seams. Without them, export writes projects only and
+        # import leaves a profile's extras alone and asks nothing.
+        self._profile_extras = profile_extras
+        self._apply_profile_extras = apply_profile_extras
+        # Injected for `confirm`'s reason: a real modal in a test is a hang.
+        self._confirm_profile_preferences = (
+            confirm_profile_preferences
+            if confirm_profile_preferences is not None
+            else self._confirm_profile_preferences_dialog
+        )
+        # The extras of the import in flight and the user's answer, held from
+        # the question until the merge has been written (spec § 4.5 step 5).
+        self._import_extras: tuple[profile.ProfileExtras, bool] | None = None
         # The size the DESKTOP asked for, captured before we scale anything, so
         # every later step multiplies it rather than the size now on screen —
         # otherwise 150 % then 200 % lands at 300 % and 100 % never returns.
@@ -3858,8 +3878,9 @@ class MainWindow(QMainWindow):
         if not Path(chosen).suffix:
             chosen += ".json"
         try:
+            extras = self._profile_extras() if self._profile_extras is not None else ()
             registry.export_profile(
-                Path(chosen), self._controller.records(), load=self._load
+                Path(chosen), self._controller.records(), load=self._load, extras=extras
             )
         except RegistryNotDurable as exc:
             # Written: only its survival across a crash is in doubt, so it is
@@ -3949,7 +3970,27 @@ class MainWindow(QMainWindow):
                 log.info("import: %s", reason)
             self._refuse_import(loaded.reasons[0])
             return
+        # The extras refuse the whole import the same way, before anything is
+        # asked or written (LWSM-1558 INV-4).
+        extras = profile.read_extras(loaded.unknown)
+        if extras.reasons:
+            for reason in extras.reasons:
+                log.info("import: %s", reason)
+            self._refuse_import(extras.reasons[0])
+            return
+        use_preferences = False
+        if extras.preferences is not None and self._apply_profile_extras is not None:
+            use_preferences = self._confirm_profile_preferences()
+            # The window may have closed, or a merge begun, while it asked.
+            if (
+                self._stopped
+                or self._rescan_in_flight
+                or self._rescan_pool is None
+                or self._import_signals is None
+            ):
+                return
 
+        self._import_extras = (extras, use_preferences) if extras.held else None
         self._rescan_in_flight = True
         self._set_registry_writers_enabled(False)
         self._merge_base = self._controller.records()
@@ -3964,13 +4005,18 @@ class MainWindow(QMainWindow):
         if self._stopped or self._from_abandoned_worker():
             return
         message = ""
+        pending, self._import_extras = self._import_extras, None
         try:
             # The counts are from the records the import started from, so a
             # field the user edited meanwhile, which `_apply_merge` keeps, may
             # still be counted as restored (LWSM-1597).
-            message = self._apply_merge(
+            message, saved = self._apply_merge(
                 merged, summarise_import(merged.counts), "import"
             )
+            # Only once the projects are in (LWSM-1558 INV-8): a refused save
+            # applies no preference and adds no folder.
+            if saved and pending is not None:
+                message = self._with_profile_extras(message, *pending)
         except Exception as exc:
             log.exception("the import could not be applied")
             message = _filled(
@@ -3986,10 +4032,55 @@ class MainWindow(QMainWindow):
     def _on_import_failed(self, detail: str) -> None:
         if self._stopped or self._from_abandoned_worker():
             return
+        self._import_extras = None
         self._merge_watchdog.stop()
         self._rescan_in_flight = False
         self._set_registry_writers_enabled(True)
         self._refuse_import(detail)
+
+    def _with_profile_extras(
+        self, message: str, extras: profile.ProfileExtras, use_preferences: bool
+    ) -> str:
+        """`message` with what the apply seam did with the profile's extras."""
+        if self._apply_profile_extras is None:
+            return message
+        try:
+            applied = self._apply_profile_extras(extras, use_preferences)
+        except Exception:
+            # A bug, not a refusal: the projects are in, so say only this half
+            # failed rather than that the profile was not loaded.
+            log.exception("the profile's preferences could not be applied")
+            applied = QCoreApplication.translate(
+                "ProjectRow",
+                "The profile's preferences and folders could not be applied: "
+                "an internal error, recorded in the log",
+            )
+        return f"{message} {applied}" if message and applied else message or applied
+
+    def _confirm_profile_preferences_dialog(self) -> bool:
+        """Ask before a profile's preferences replace the user's (LWSM-1558).
+
+        No is the default and Escape, since saying no changes nothing."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setWindowTitle(
+            QCoreApplication.translate("ProjectRow", "Use the profile's preferences?")
+        )
+        box.setText(
+            QCoreApplication.translate(
+                "ProjectRow",
+                "This profile also holds preferences: theme, text size, refresh "
+                "interval, log size, error words, shortcuts and update checks. "
+                "Use them instead of yours?",
+            )
+        )
+        box.setStandardButtons(
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        box.setEscapeButton(QMessageBox.StandardButton.No)
+        return _answered(box) == QMessageBox.StandardButton.Yes
 
     def _refuse_import(self, detail: str) -> None:
         log.warning("the profile could not be imported: %s", detail)
@@ -3998,6 +4089,15 @@ class MainWindow(QMainWindow):
                 "%1", detail
             )
         )
+
+    def theme_id(self) -> str:
+        """The stored theme id: `follow-system` stays itself, never the
+        palette it resolves to here (LWSM-1558)."""
+        return self._theme_id
+
+    def text_scale(self) -> int:
+        """The text size in force, as a percentage of the desktop's."""
+        return self._text_scale
 
     def scan_roots(self) -> tuple[Path, ...]:
         """The folders a Rescan walks, or none when there is nothing to rescan.
@@ -6317,8 +6417,8 @@ class MainWindow(QMainWindow):
                     QLocale().toString(len(merged.records)),
                 ),
                 "rescan",
-            )
-        return self._apply_merge(merged, summarise_merge(merged.counts), "rescan")
+            )[0]
+        return self._apply_merge(merged, summarise_merge(merged.counts), "rescan")[0]
 
     def _with_current_user_half(
         self, records: list[ProjectRecord], base: list[ProjectRecord]
@@ -6380,8 +6480,11 @@ class MainWindow(QMainWindow):
             return merged
         return replace(merged, confirmed_port=now.confirmed_port)
 
-    def _apply_merge(self, merged: MergeResult, message: str, source: str) -> str:
-        """Write a merge and show it, whichever merge produced it.
+    def _apply_merge(
+        self, merged: MergeResult, message: str, source: str
+    ) -> tuple[str, bool]:
+        """Write a merge and show it, whichever merge produced it; the message,
+        and whether the save was not refused (`_saved_records`).
 
         Generalised out of `_apply_rescan` by LWSM-1148 rather than copied: the
         write gate, the `RegistryError` handling and the `self._load` refresh
@@ -6398,7 +6501,7 @@ class MainWindow(QMainWindow):
             # gets the summary. INV-6's bound already applies to the entries.
             log.info("%s: %s", source, reason)
 
-        return self._write_records(records, message, source)
+        return self._saved_records(records, message, source)
 
     def _write_records(
         self,
@@ -6408,7 +6511,22 @@ class MainWindow(QMainWindow):
         *,
         announce_set_aside: bool = False,
     ) -> str:
-        """Save a new project list and show it, whatever produced it.
+        """`_saved_records`' message alone, for the writers that need no more."""
+        return self._saved_records(
+            records, message, source, announce_set_aside=announce_set_aside
+        )[0]
+
+    def _saved_records(
+        self,
+        records: list[ProjectRecord],
+        message: str,
+        source: str,
+        *,
+        announce_set_aside: bool = False,
+    ) -> tuple[str, bool]:
+        """Save a new project list and show it, whatever produced it; the
+        message, and False only when the save was refused (LWSM-1558). No write
+        needed, or a write not made durable, counts as saved.
 
         Every writer goes through here, because the three rules are the same
         each time and each is one somebody has already got wrong once: the
@@ -6426,8 +6544,8 @@ class MainWindow(QMainWindow):
         # changed nothing at all and still reported success — the shape this
         # project has now met several times, where a mechanism that did nothing
         # is indistinguishable from one that found nothing to do.
+        saved = True
         if self._projects_file is not None and self._should_write(records):
-            saved = True
             set_aside: Path | None = None
             # Where an exception's own text already names the set-aside file,
             # so the message must not name it twice (LWSM-1495).
@@ -6482,7 +6600,7 @@ class MainWindow(QMainWindow):
                 )
 
         self._controller.set_records(records)
-        return message
+        return message, saved
 
     def _should_write(self, records: list[ProjectRecord]) -> bool:
         """Exactly one trigger, plus first run.

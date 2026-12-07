@@ -1,0 +1,200 @@
+"""LWSM-1558 — the profile's preferences and scan folders (`profile.py`).
+
+Core: no QtWidgets here, as the module it tests (`coding-overrides.md` § O1).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from lwsm import profile, registry, settings
+from lwsm.registry import LoadResult, ProjectRecord
+from lwsm.settings import Settings
+
+# Every key `settings.json` writes that describes this machine or this install
+# rather than a choice the user would carry (spec § 3).
+NEVER_EXPORTED = {
+    "x",
+    "y",
+    "width",
+    "height",
+    "maximized",
+    "update_skip",
+    "update_window_width",
+    "update_window_height",
+    "tray_notice_shown",
+}
+
+
+def every_key_set() -> Settings:
+    """A session whose settings hold a non-default value in every key."""
+    return replace(
+        Settings(),
+        theme="graphite",
+        text_scale=150,
+        poll_interval_ms=2000,
+        log_max_mib=12,
+        x=10,
+        y=20,
+        width=800,
+        height=600,
+        maximized=True,
+        single_key_shortcuts=False,
+        error_markers=("panic:",),
+        update_check=False,
+        update_skip="0.6.0",
+        update_window_width=500,
+        update_window_height=400,
+        tray_notice_shown=True,
+    )
+
+
+def test_export_writes_exactly_the_portable_preferences_and_the_folders(
+    tmp_path: Path,
+) -> None:
+    """INV-1. Dies on `extras_payload` serialising `_payload` whole."""
+    path = tmp_path / "profile.json"
+    roots = (Path("/home/user/Projects"), Path("/srv/sites"))
+    registry.export_profile(
+        path,
+        [ProjectRecord(path=Path("/srv/a"), name="a")],
+        load=LoadResult([], [], 0),
+        extras=profile.extras_payload(every_key_set(), roots),
+    )
+
+    document = json.loads(path.read_text(encoding="utf-8"))
+
+    assert list(document["preferences"]) == list(settings.PORTABLE_KEYS)
+    assert document["preferences"] == {
+        "theme": "graphite",
+        "text_scale": 150,
+        "poll_interval_ms": 2000,
+        "log_max_mib": 12,
+        "single_key_shortcuts": False,
+        "error_markers": ["panic:"],
+        "update_check": False,
+    }
+    assert document["scan_roots"] == ["/home/user/Projects", "/srv/sites"]
+    assert not NEVER_EXPORTED & set(document)
+    assert not NEVER_EXPORTED & set(document["preferences"])
+    assert document["schema_version"] == 1
+
+
+def test_the_portable_keys_are_every_written_key_but_the_machine_ones() -> None:
+    """A key added to `settings.json` must be sorted into one side or the
+    other, or it is silently never carried."""
+    written = set(settings._payload(Settings())) - {"schema_version"}
+
+    assert set(settings.PORTABLE_KEYS) == written - NEVER_EXPORTED
+
+
+def test_an_export_refuses_more_folders_than_its_own_import_takes() -> None:
+    """Export never writes a profile its own import refuses (spec § 4.4)."""
+    too_many = tuple(
+        Path(f"/srv/{n}") for n in range(profile.MAX_PROFILE_SCAN_ROOTS + 1)
+    )
+
+    with pytest.raises(registry.RegistryError, match=str(len(too_many))):
+        profile.extras_payload(Settings(), too_many)
+    assert profile.extras_payload(Settings(), too_many[:-1])
+
+
+def extras_of(document: dict) -> profile.ProfileExtras:
+    return profile.read_extras(
+        tuple((key, json.dumps(value)) for key, value in document.items())
+    )
+
+
+def test_read_extras_round_trips_what_export_writes() -> None:
+    roots = (Path("/home/user/Projects"),)
+    chosen = every_key_set()
+
+    extras = profile.read_extras(profile.extras_payload(chosen, roots))
+
+    assert extras.reasons == ()
+    assert extras.scan_roots == roots
+    assert extras.preferences == {
+        key: getattr(chosen, key) for key in settings.PORTABLE_KEYS
+    }
+
+
+def test_a_profile_without_the_keys_has_no_extras() -> None:
+    """A 0.7.0 profile; any other top-level key is not ours to read."""
+    extras = extras_of({"later_key": 1})
+
+    assert extras == profile.ProfileExtras(None, None, ())
+
+
+def test_a_null_preference_reads_as_absent() -> None:
+    extras = extras_of({"preferences": {"theme": None, "text_scale": 150}})
+
+    assert extras.reasons == ()
+    assert extras.preferences == {"text_scale": 150}
+
+
+@pytest.mark.parametrize(
+    ("document", "fragment"),
+    [
+        ({"preferences": ["theme"]}, "not an object"),
+        ({"preferences": {"geometry": 1}}, "geometry"),
+        ({"preferences": {"x": 10}}, "x"),
+        ({"preferences": {"text_scale": 130}}, "text_scale"),
+        ({"scan_roots": "/srv"}, "not a list"),
+        ({"scan_roots": ["/srv", 7]}, "not a list"),
+        ({"scan_roots": ["relative/folder"]}, "relative/folder"),
+        (
+            {
+                "scan_roots": [
+                    f"/srv/{n}" for n in range(profile.MAX_PROFILE_SCAN_ROOTS + 1)
+                ]
+            },
+            str(profile.MAX_PROFILE_SCAN_ROOTS),
+        ),
+    ],
+    ids=repr,
+)
+def test_an_unusable_extra_is_refused_with_a_reason(
+    document: dict, fragment: str
+) -> None:
+    """Spec § 4.3's refusals, each named."""
+    extras = extras_of(document)
+
+    assert extras.reasons
+    assert fragment in extras.reasons[0]
+
+
+def test_imported_folders_are_added_after_the_current_ones(tmp_path: Path) -> None:
+    """INV-7. Dies on the union replacing the list, or comparing unresolved
+    strings: `dup` is spelled through `..` and must still count as present."""
+    current_a = tmp_path / "a"
+    current_b = tmp_path / "b"
+    new_1 = tmp_path / "new1"
+    new_2 = tmp_path / "new2"
+    for folder in (current_a, current_b, new_1, new_2):
+        folder.mkdir()
+    duplicate = tmp_path / "b" / ".." / "a"
+    missing = tmp_path / "missing"
+
+    merged = profile.merged_scan_roots(
+        (current_a, current_b), (new_1, duplicate, missing, new_2)
+    )
+
+    assert merged.roots == (current_a, current_b, new_1, new_2)
+    assert merged.added == (new_1, new_2)
+    assert merged.skipped == (missing,)
+
+
+def test_a_folder_the_scan_roots_file_cannot_hold_is_skipped(tmp_path: Path) -> None:
+    """INV-7's `scan_root_problem` half: a directory whose name ends in a
+    space exists and is absolute, and would come back as another folder."""
+    odd = tmp_path / "trailing "
+    odd.mkdir()
+
+    merged = profile.merged_scan_roots((), (odd,))
+
+    assert merged.added == ()
+    assert merged.skipped == (odd,)

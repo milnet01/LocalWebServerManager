@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -68,11 +68,12 @@ def build_window(
     `APPIMAGE` read before the scrub, through `update.install_kind`.
     """
     from lwsm import autostart
-    from lwsm.configfile import ConfigFileError, ConfigFileNotDurable
+    from lwsm.configfile import ConfigFileError, ConfigFileNotDurable, quoted
     from lwsm.controller import ProjectController
     from lwsm.mainwindow import MainWindow, RescanContext, UpdateContext
     from lwsm.placement import pair_or_none
     from lwsm.ports import PortProbe
+    from lwsm.profile import ProfileExtras, extras_payload, merged_scan_roots
     from lwsm.registry import (
         LoadResult,
         ProjectsFile,
@@ -356,25 +357,67 @@ def build_window(
         finally:
             dialog.deleteLater()
 
+        values: dict[str, object] = {
+            "poll_interval_ms": poll_ms,
+            "log_max_mib": log_mib,
+            "single_key_shortcuts": shortcuts,
+            "error_markers": markers,
+        }
+        # Read at the next start; nothing to apply now.
+        if chosen_update_check is not None:
+            values["update_check"] = chosen_update_check
+        message = apply_preferences(
+            values, roots, also=(lambda: change_login_entry(chosen_login),)
+        )
+        if message:
+            window.set_status_message(message)
+
+    def apply_preferences(
+        values: Mapping[str, object] | None,
+        roots: Sequence[Path] | None,
+        *,
+        also: Sequence[Callable[[], None]] = (),
+    ) -> str:
+        """Apply, then save, with one message, or "" when every save worked.
+
+        Preferences' OK and a profile's import both come here (LWSM-1558), so
+        the two cannot apply or save differently. `values` holds only the
+        settings to change, keyed as `settings.json` keys them, or None for
+        none; `roots` is the whole new folder list, or None to leave it.
+        `also` is a further write whose failure belongs in the same message:
+        Preferences' start-at-login entry, which a profile never carries.
+        """
+        nonlocal update_check
+        changes = dict(values or {})
+        # Typed values, read as `Settings` holds them.
+        chosen = replace(Settings(), **changes)
         # Applied BEFORE the save, and applied even if the save then fails. A
         # setting the user can watch working is worth more than one that only
         # reached a file they cannot see, and the failure is reported either
         # way. Both take effect on the next tick: the timer honours a new
         # interval while running, and `rotate_if_needed` re-reads the cap.
-        controller.set_poll_interval_ms(poll_ms)
-        supervisor.max_log_bytes = log_mib * 1024 * 1024
-        window.set_single_key_shortcuts(shortcuts)
-        window.set_error_markers(markers)
-        # `or scan_root_fallback()`, because an empty list is not "scan
-        # nowhere" anywhere else: `default_scan_roots` resolves an empty file
-        # to the fallback, so applying `()` literally here made this session
-        # disagree with the next one (LWSM-1213).
-        window.set_scan_roots(roots or scan_root_fallback())
-        # Read at the next start; nothing to apply now.
-        update_fields: dict[str, object] = {}
-        if chosen_update_check is not None:
-            update_check = chosen_update_check
-            update_fields["update_check"] = chosen_update_check
+        # The theme and text size save through the one `save_field` below,
+        # not on their own.
+        if "theme" in changes:
+            window.set_theme(chosen.theme, save=False)
+        if "text_scale" in changes:
+            window.set_text_scale(chosen.text_scale, remember=False)
+        if "poll_interval_ms" in changes:
+            controller.set_poll_interval_ms(chosen.poll_interval_ms)
+        if "log_max_mib" in changes:
+            supervisor.max_log_bytes = chosen.log_max_mib * 1024 * 1024
+        if "single_key_shortcuts" in changes:
+            window.set_single_key_shortcuts(chosen.single_key_shortcuts)
+        if "error_markers" in changes:
+            window.set_error_markers(chosen.error_markers)
+        if roots is not None:
+            # `or scan_root_fallback()`, because an empty list is not "scan
+            # nowhere" anywhere else: `default_scan_roots` resolves an empty
+            # file to the fallback, so applying `()` literally here made this
+            # session disagree with the next one (LWSM-1213).
+            window.set_scan_roots(roots or scan_root_fallback())
+        if "update_check" in changes:
+            update_check = chosen.update_check
 
         # Two files, two attempts, ONE message. Sharing the `try` meant a
         # refusal of the first skipped the second entirely — and `save_field`
@@ -390,19 +433,15 @@ def build_window(
         # A file written but not made durable is not a failure: both writers
         # have a type for it, caught first, as `MainWindow._save_setting` does
         # (review-code 2026-10-08 L08-L3; L07-M1's mechanism).
+        writes: list[Callable[[], None]] = []
+        if changes:
+            writes.append(lambda: save_field(**changes))
+        if roots is not None:
+            writes.append(lambda: save_scan_roots(roots))
+        writes.extend(also)
         failures: list[str] = []
         not_durable: list[str] = []
-        for write in (
-            lambda: save_field(
-                poll_interval_ms=poll_ms,
-                log_max_mib=log_mib,
-                single_key_shortcuts=shortcuts,
-                error_markers=markers,
-                **update_fields,
-            ),
-            lambda: save_scan_roots(roots),
-            lambda: change_login_entry(chosen_login),
-        ):
+        for write in writes:
             try:
                 write()
             except (SettingsNotDurable, ConfigFileNotDurable) as exc:
@@ -416,8 +455,51 @@ def build_window(
             parts.append(
                 "Settings saved, but may not survive a crash: " + "; ".join(not_durable)
             )
-        if parts:
-            window.set_status_message(" ".join(parts))
+        return " ".join(parts)
+
+    def apply_profile_extras(extras: ProfileExtras, use_preferences: bool) -> str:
+        """What an import does with a profile's preferences and folders,
+        once its projects are in (LWSM-1558 § 4.5); the text for the status
+        line. The preferences only on a yes; new folders always, added after
+        the current ones. Nothing is trusted, started or rescanned."""
+        values = extras.preferences if use_preferences else None
+        merged = merged_scan_roots(window.scan_roots(), extras.scan_roots or ())
+        failed = apply_preferences(values, merged.roots if merged.added else None)
+        parts: list[str] = []
+        if extras.preferences is not None:
+            parts.append(
+                "Preferences loaded."
+                if values is not None
+                else "Preferences not changed."
+            )
+        if merged.added:
+            count = len(merged.added)
+            parts.append(f"Added {count} scan folder{'s' if count != 1 else ''}.")
+        if merged.skipped:
+            parts.append(
+                "Not added, missing here or unusable: "
+                + ", ".join(quoted(str(root)) for root in merged.skipped)
+                + "."
+            )
+        if failed:
+            parts.append(failed)
+        return " ".join(parts)
+
+    def profile_extras() -> tuple[tuple[str, str], ...]:
+        """The preferences and folders an export writes, from the live values
+        Preferences is seeded from, not a re-read of `settings.json`: a save
+        refused by one bad field leaves the applied values in memory only."""
+        live = Settings(
+            # The stored id, so `follow-system` stays itself.
+            theme=window.theme_id(),
+            text_scale=window.text_scale(),
+            poll_interval_ms=controller.poll_interval_ms,
+            log_max_mib=supervisor.max_log_bytes // (1024 * 1024),
+            single_key_shortcuts=window.single_key_shortcuts(),
+            error_markers=window.error_markers(),
+            update_check=update_check,
+        )
+        return extras_payload(live, window.scan_roots())
 
     def change_login_entry(wanted: bool | None) -> None:
         """Write or remove the entry, only when the switch changed it."""
@@ -489,6 +571,8 @@ def build_window(
         text_scale=stored.text_scale,
         save_text_scale=save_text_scale,
         open_settings=open_settings,
+        profile_extras=profile_extras,
+        apply_profile_extras=apply_profile_extras,
         position=pair_or_none(stored.x, stored.y),
         size=pair_or_none(stored.width, stored.height),
         maximized=stored.maximized,

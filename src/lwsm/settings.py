@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
 from pathlib import Path
@@ -420,6 +420,106 @@ def _markers_or_reason(value: object) -> tuple[tuple[str, ...] | None, str | Non
     return markers, None
 
 
+# The keys a profile carries (LWSM-1558): the user's choices, never this
+# machine's window geometry or this install's history, which describe a screen
+# and an install the profile may never reach.
+PORTABLE_KEYS: tuple[str, ...] = (
+    "theme",
+    "text_scale",
+    "poll_interval_ms",
+    "log_max_mib",
+    "single_key_shortcuts",
+    "error_markers",
+    "update_check",
+)
+
+# Every bounded integer `read_fields` reads, as (key, low, high, noun).
+_BOUNDED_FIELDS: tuple[tuple[str, int, int, str], ...] = (
+    ("text_scale", MIN_TEXT_SCALE, MAX_TEXT_SCALE, "percentage"),
+    (
+        "poll_interval_ms",
+        MIN_POLL_INTERVAL_MS,
+        MAX_POLL_INTERVAL_MS,
+        "number of milliseconds",
+    ),
+    ("log_max_mib", MIN_LOG_MAX_MIB, MAX_LOG_MAX_MIB, "number of mebibytes"),
+    # Geometry (ADR-0007). Coordinates may be negative — a second monitor
+    # to the left of the primary one is at a negative x, and refusing that
+    # would strand the window of anyone whose desk is arranged that way.
+    ("x", MIN_WINDOW_COORD, MAX_WINDOW_COORD, "coordinate"),
+    ("y", MIN_WINDOW_COORD, MAX_WINDOW_COORD, "coordinate"),
+    ("width", MIN_WINDOW_PX, MAX_WINDOW_PX, "number of pixels"),
+    ("height", MIN_WINDOW_PX, MAX_WINDOW_PX, "number of pixels"),
+    ("update_window_width", MIN_WINDOW_PX, MAX_WINDOW_PX, "number of pixels"),
+    ("update_window_height", MIN_WINDOW_PX, MAX_WINDOW_PX, "number of pixels"),
+)
+
+_BOOL_FIELDS = (
+    "maximized",
+    "single_key_shortcuts",
+    "update_check",
+    "tray_notice_shown",
+)
+
+
+def read_fields(
+    document: Mapping[str, object], keys: Iterable[str], base: Settings
+) -> tuple[Settings, list[str]]:
+    """`base` with each of `keys` present in `document` read as `load` reads
+    it; the reasons for every value refused.
+
+    The one validator for `settings.json` and a profile's preferences
+    (LWSM-1558), so a value one refuses the other refuses too. A key absent
+    from `document`, or `null` there, leaves `base`'s value, and so does a
+    refused one. A key no field here reads, such as `schema_version`, is
+    ignored.
+
+    Each field is read on its own and refused on its own: a document with one
+    unusable value keeps every other, the shape `registry` already has where
+    a bad port loses the field and not the row.
+    """
+    wanted = frozenset(keys)
+    reasons: list[str] = []
+    settings = base
+
+    def take(field: str, value: object, reason: str | None) -> None:
+        nonlocal settings
+        if reason is not None:
+            reasons.append(reason)
+        if value is not None:
+            settings = replace(settings, **{field: value})
+
+    if "theme" in wanted:
+        take("theme", *_theme_or_reason(document.get("theme")))
+    for field, low, high, noun in _BOUNDED_FIELDS:
+        if field in wanted:
+            take(
+                field,
+                *_bounded_int_or_reason(field, document.get(field), low, high, noun),
+            )
+
+    # In range is not enough: the menu offers steps, and a value between them
+    # was applied with no entry checked (LWSM-1281). Refused like a value out of
+    # range, so the fallback and the reason are the ones the user already sees.
+    if "text_scale" in wanted and settings.text_scale not in TEXT_SIZE_STEPS:
+        reasons.append(
+            f"text_scale {settings.text_scale} is not one of the offered sizes "
+            f"{', '.join(str(step) for step in TEXT_SIZE_STEPS)}; using "
+            f"{base.text_scale}"
+        )
+        settings = replace(settings, text_scale=base.text_scale)
+
+    for field in _BOOL_FIELDS:
+        if field in wanted:
+            take(field, *_bool_or_reason(field, document.get(field)))
+
+    if "error_markers" in wanted:
+        take("error_markers", *_markers_or_reason(document.get("error_markers")))
+    if "update_skip" in wanted:
+        take("update_skip", *_skip_or_reason(document.get("update_skip")))
+    return settings, reasons
+
+
 def load(path: Path) -> LoadResult:
     """Read `path`, or return the defaults and say why.
 
@@ -492,81 +592,15 @@ def load(path: Path) -> LoadResult:
             f"not {SCHEMA_VERSION}; read as version {SCHEMA_VERSION}"
         )
 
-    settings = Settings()
-    theme, reason = _theme_or_reason(document.get("theme"))
-    if reason is not None:
+    # Every key this build writes, through the reader a profile uses too
+    # (LWSM-1558), so the two documents cannot accept different values.
+    known = _payload(Settings()).keys()
+    settings, field_reasons = read_fields(document, known, Settings())
+    for reason in field_reasons:
         reasons.note(reason)
-    if theme is not None:
-        settings = replace(settings, theme=theme)
-
-    # Each field is read on its own and refused on its own: a file with one
-    # unusable value keeps every other, the shape `registry` already has where
-    # a bad port loses the field and not the row.
-    for field, low, high, noun in (
-        ("text_scale", MIN_TEXT_SCALE, MAX_TEXT_SCALE, "percentage"),
-        (
-            "poll_interval_ms",
-            MIN_POLL_INTERVAL_MS,
-            MAX_POLL_INTERVAL_MS,
-            "number of milliseconds",
-        ),
-        ("log_max_mib", MIN_LOG_MAX_MIB, MAX_LOG_MAX_MIB, "number of mebibytes"),
-        # Geometry (ADR-0007). Coordinates may be negative — a second monitor
-        # to the left of the primary one is at a negative x, and refusing that
-        # would strand the window of anyone whose desk is arranged that way.
-        ("x", MIN_WINDOW_COORD, MAX_WINDOW_COORD, "coordinate"),
-        ("y", MIN_WINDOW_COORD, MAX_WINDOW_COORD, "coordinate"),
-        ("width", MIN_WINDOW_PX, MAX_WINDOW_PX, "number of pixels"),
-        ("height", MIN_WINDOW_PX, MAX_WINDOW_PX, "number of pixels"),
-        ("update_window_width", MIN_WINDOW_PX, MAX_WINDOW_PX, "number of pixels"),
-        ("update_window_height", MIN_WINDOW_PX, MAX_WINDOW_PX, "number of pixels"),
-    ):
-        number, reason = _bounded_int_or_reason(
-            field, document.get(field), low, high, noun
-        )
-        if reason is not None:
-            reasons.note(reason)
-        if number is not None:
-            settings = replace(settings, **{field: number})
-
-    # In range is not enough: the menu offers steps, and a value between them
-    # was applied with no entry checked (LWSM-1281). Refused like a value out of
-    # range, so the fallback and the reason are the ones the user already sees.
-    if settings.text_scale not in TEXT_SIZE_STEPS:
-        reasons.note(
-            f"text_scale {settings.text_scale} is not one of the offered sizes "
-            f"{', '.join(str(step) for step in TEXT_SIZE_STEPS)}; using "
-            f"{MIN_TEXT_SCALE}"
-        )
-        settings = replace(settings, text_scale=MIN_TEXT_SCALE)
-
-    for field in (
-        "maximized",
-        "single_key_shortcuts",
-        "update_check",
-        "tray_notice_shown",
-    ):
-        flag, reason = _bool_or_reason(field, document.get(field))
-        if reason is not None:
-            reasons.note(reason)
-        if flag is not None:
-            settings = replace(settings, **{field: flag})
-
-    markers, reason = _markers_or_reason(document.get("error_markers"))
-    if reason is not None:
-        reasons.note(reason)
-    if markers is not None:
-        settings = replace(settings, error_markers=markers)
-
-    skip, reason = _skip_or_reason(document.get("update_skip"))
-    if reason is not None:
-        reasons.note(reason)
-    if skip is not None:
-        settings = replace(settings, update_skip=skip)
 
     # Read the way every field here is read: one that will not re-serialise
     # loses only itself, with a reason. Nothing is interpreted.
-    known = _payload(Settings()).keys()
     # One key at a time: encoded together, one refused value lost them all
     # (LWSM-1467).
     kept, lost = encode_each(
@@ -627,6 +661,12 @@ def _payload(settings: Settings) -> dict[str, object]:
         "update_window_height": settings.update_window_height,
         "tray_notice_shown": settings.tray_notice_shown,
     }
+
+
+def portable_payload(settings: Settings) -> dict[str, object]:
+    """`_payload` restricted to PORTABLE_KEYS, in its order (LWSM-1558)."""
+    payload = _payload(settings)
+    return {key: payload[key] for key in PORTABLE_KEYS}
 
 
 def save(path: Path, settings: Settings) -> None:

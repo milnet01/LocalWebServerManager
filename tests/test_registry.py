@@ -4603,3 +4603,37 @@ def test_changing_the_start_command_forgets_the_usual_start_time() -> None:
             before, launcher_override="node app.js", usual_start_seconds=None
         )
     )
+
+
+def test_the_0_7_0_loader_reads_a_0_8_0_profile_as_projects_only(
+    tmp_path: Path,
+) -> None:
+    """LWSM-1558 INV-3, a conformance test: the loader already passes it, and it
+    is here so a `schema_version` bump, or a key written in a shape
+    `encode_each` cannot keep, fails it. The fixture is a 0.8.0 profile."""
+    profile = tmp_path / "profile.json"
+    profile.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "projects": [{"path": "/srv/a", "name": "a"}],
+                "preferences": {
+                    "theme": "midnight",
+                    "text_scale": 125,
+                    "poll_interval_ms": 1000,
+                    "log_max_mib": 5,
+                    "single_key_shortcuts": True,
+                    "error_markers": ["Traceback", "ERROR"],
+                    "update_check": True,
+                },
+                "scan_roots": ["/home/user/Projects", "/srv/sites"],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    loaded = load_projects(profile)
+
+    assert loaded.reasons == []
+    assert [record.name for record in loaded.records] == ["a"]
+    assert [key for key, _ in loaded.unknown] == ["preferences", "scan_roots"]

@@ -877,6 +877,18 @@ deliberately not JSON:
   the setting that decides whether the app finds anything at all.
   An empty file means "use the default" — the format has no way
   to say "scan nowhere" (LWSM-1213).
+- A **profile**, written by *File > Export profile…* to a file the
+  user names — a `projects.json` (`schema_version` 1) with two
+  optional top-level keys (LWSM-1558): `preferences`, the portable
+  `settings.json` keys `theme`, `text_scale`, `poll_interval_ms`,
+  `log_max_mib`, `single_key_shortcuts`, `error_markers` and
+  `update_check` (never the geometry, `update_skip`, the Update
+  window's size or `tray_notice_shown`); and `scan_roots`, a capped
+  list of absolute folders (`profile.MAX_PROFILE_SCAN_ROOTS`). *Import profile…* merges the projects, adds
+  each new folder that exists here after the current ones, and
+  asks one yes/no question before applying the preferences. An
+  older build reads the two keys as unknown and imports the projects
+  only.
 
 **The scan roots stay in their own file now that the Settings
 dialog exists** (LWSM-1018, settled with the user 2026-08-21).

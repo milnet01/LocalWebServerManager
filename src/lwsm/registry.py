@@ -2164,8 +2164,13 @@ def export_profile(
     records: Sequence[ProjectRecord],
     *,
     load: LoadResult | RegistryError,
+    extras: tuple[tuple[str, str], ...] = (),
 ) -> None:
     """Write `records` to a user-chosen path, or raise `RegistryError`.
+
+    `extras` are written as top-level keys beside the projects, as
+    `_encoded` writes a load's `unknown`: the preferences and scan folders
+    `profile.extras_payload` builds (LWSM-1558).
 
     The gate is NOT `save_projects`' gate, and the difference is what each
     write would destroy. There, the risk is overwriting a recoverable registry,
@@ -2229,7 +2234,7 @@ def export_profile(
             "were refused at load and the profile would be incomplete"
         )
 
-    data = _encoded(path, records)
+    data = _encoded(path, records, extras)
     try:
         write_atomically(path, data, prefix=".profile-", sweep_stale=False)
     except ConfigFileNotDurable as exc:

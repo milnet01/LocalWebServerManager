@@ -40,6 +40,7 @@ from lwsm import (
     update_key,
 )
 from lwsm import controller as controller_module
+from lwsm import profile as profile_module
 from lwsm.__main__ import build_window
 from lwsm.browsers import Browser
 from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, display_text
@@ -59,7 +60,7 @@ from lwsm.registry import (
     RegistryError,
     RegistryMissing,
 )
-from lwsm.settings import SettingsError
+from lwsm.settings import Settings, SettingsError
 from lwsm.theme import DEFAULT_THEME, FOLLOW_SYSTEM, THEMES, Theme
 from lwsm.usage import Usage
 
@@ -6541,6 +6542,8 @@ def profile_window(
     load=None,
     saves: list | None = None,
     rescan: bool = True,
+    save_raises: Exception | None = None,
+    **seams,
 ) -> tuple[MainWindow, ProjectController]:
     """A window whose registry is reachable and whose file dialogs are fakes.
 
@@ -6551,6 +6554,8 @@ def profile_window(
     controller = build_controller(built, list(records), FakeProbe())
 
     def fake_save(path, merged, *, load) -> None:
+        if save_raises is not None:
+            raise save_raises
         if saves is not None:
             saves.append((path, list(merged), load))
 
@@ -6574,6 +6579,7 @@ def profile_window(
         load=load if load is not None else LoadResult([], [], 0),
         choose_profile_to_save=lambda: to_save,
         choose_profile_to_open=lambda: to_open,
+        **seams,
     )
     qtbot.addWidget(window)
     return window, controller
@@ -14004,3 +14010,322 @@ def test_the_start_command_window_is_given_the_detected_and_the_chosen(
     assert built_with == [
         (shown.path, "a", ("./start.sh",), "node app.js", "a.service")
     ]
+
+
+# --- LWSM-1558: preferences and scan folders in the profile -------------------
+
+
+def write_profile_with(tmp_path: Path, projects: list[dict], **extras: object) -> Path:
+    profile = tmp_path / "profile.json"
+    profile.write_text(
+        json.dumps({"schema_version": 1, "projects": projects, **extras}),
+        encoding="utf-8",
+    )
+    return profile
+
+
+class ExtrasSeams:
+    """The question and the apply seam, recording every call.
+
+    The question records rather than failing the test when it should not have
+    been asked: it runs inside a menu slot, where an exception is swallowed
+    (`docs/claude/traps.md`)."""
+
+    def __init__(self, answers: tuple[bool, ...] = ()) -> None:
+        self.answers = list(answers)
+        self.asked = 0
+        self.applied: list[tuple[profile_module.ProfileExtras, bool]] = []
+
+    def ask(self) -> bool:
+        self.asked += 1
+        return self.answers.pop(0) if self.answers else False
+
+    def apply(self, extras: profile_module.ProfileExtras, use: bool) -> str:
+        self.applied.append((extras, use))
+        return "Extras applied."
+
+    def kwargs(self) -> dict:
+        return {
+            "confirm_profile_preferences": self.ask,
+            "apply_profile_extras": self.apply,
+        }
+
+
+PROFILE_PREFERENCES = {"theme": "graphite", "text_scale": 150}
+
+
+def test_a_profile_without_extras_imports_as_before(qtbot, built, tmp_path) -> None:
+    """LWSM-1558 INV-2. Dies on asking whenever a profile loads, rather than
+    when it holds preferences, and on handing the apply seam a 0.7.0 file."""
+    seams = ExtrasSeams()
+    saves: list = []
+    profile = write_profile(tmp_path, [{"path": "/srv/a", "name": "a-from-profile"}])
+    window, controller = profile_window(
+        qtbot,
+        built,
+        two_rows(),
+        tmp_path,
+        to_open=str(profile),
+        saves=saves,
+        **seams.kwargs(),
+    )
+
+    window._import_action.trigger()
+    qtbot.waitUntil(lambda: "Import:" in message_of(window), timeout=3000)
+
+    assert controller.records()[0].name == "a-from-profile"
+    assert seams.asked == 0
+    assert seams.applied == []
+    assert "Extras applied." not in message_of(window)
+
+
+@pytest.mark.parametrize(
+    ("extras", "fragment"),
+    [
+        ({"preferences": {"text_scale": 130}}, "text_scale"),
+        ({"preferences": {"geometry": [0, 0, 800, 600]}}, "geometry"),
+        ({"scan_roots": ["relative/folder"]}, "relative/folder"),
+    ],
+    ids=["text_scale", "geometry", "relative"],
+)
+def test_a_profile_with_refused_extras_imports_nothing(
+    qtbot, built, tmp_path, monkeypatch, extras: dict, fragment: str
+) -> None:
+    """LWSM-1558 INV-4. Dies on reading the extras after the merge starts, or
+    on refusing only the extras and importing the projects."""
+    merges: list = []
+    real = registry.merge_imported
+
+    def recording(stored, imported):
+        merges.append(imported)
+        return real(stored, imported)
+
+    monkeypatch.setattr(registry, "merge_imported", recording)
+    seams = ExtrasSeams()
+    saves: list = []
+    profile = write_profile_with(
+        tmp_path, [{"path": "/srv/a", "name": "a-from-profile"}], **extras
+    )
+    window, controller = profile_window(
+        qtbot,
+        built,
+        two_rows(),
+        tmp_path,
+        to_open=str(profile),
+        saves=saves,
+        **seams.kwargs(),
+    )
+    before = controller.records()
+
+    window._import_action.trigger()
+    for _ in range(3):
+        qtbot.wait(20)
+
+    assert merges == []
+    assert saves == []
+    assert controller.records() == before
+    assert seams.asked == 0
+    assert seams.applied == []
+    assert "Profile not loaded" in message_of(window)
+    assert fragment in message_of(window)
+
+
+def test_preferences_change_only_when_the_user_says_yes(qtbot, built, tmp_path) -> None:
+    """LWSM-1558 INV-5, the window's half: the answer is asked once per
+    import and handed to the apply seam, No first and then Yes. The projects
+    import either way; the second import needs no write and still applies."""
+    seams = ExtrasSeams(answers=(False, True))
+    saves: list = []
+    profile = write_profile_with(
+        tmp_path,
+        [{"path": "/srv/a", "name": "a-from-profile"}],
+        preferences=PROFILE_PREFERENCES,
+        scan_roots=[str(tmp_path)],
+    )
+    window, controller = profile_window(
+        qtbot,
+        built,
+        two_rows(),
+        tmp_path,
+        to_open=str(profile),
+        saves=saves,
+        **seams.kwargs(),
+    )
+
+    window._import_action.trigger()
+    qtbot.waitUntil(lambda: len(seams.applied) == 1, timeout=3000)
+    assert controller.records()[0].name == "a-from-profile"
+    assert "Extras applied." in message_of(window)
+    qtbot.waitUntil(window._import_action.isEnabled, timeout=3000)
+    window._import_action.trigger()
+    qtbot.waitUntil(lambda: len(seams.applied) == 2, timeout=3000)
+
+    assert seams.asked == 2
+    assert [use for _, use in seams.applied] == [False, True]
+    extras = seams.applied[0][0]
+    assert extras.preferences == {"theme": "graphite", "text_scale": 150}
+    assert extras.scan_roots == (tmp_path,)
+
+
+def test_a_profile_with_folders_only_asks_nothing(qtbot, built, tmp_path) -> None:
+    """The question is about preferences, so a profile with none asks nothing,
+    and its folders still reach the apply seam."""
+    seams = ExtrasSeams()
+    profile = write_profile_with(
+        tmp_path, [{"path": "/srv/a", "name": "a"}], scan_roots=[str(tmp_path)]
+    )
+    window, _ = profile_window(
+        qtbot, built, two_rows(), tmp_path, to_open=str(profile), **seams.kwargs()
+    )
+
+    window._import_action.trigger()
+    qtbot.waitUntil(lambda: len(seams.applied) == 1, timeout=3000)
+
+    assert seams.asked == 0
+    assert seams.applied[0][1] is False
+
+
+def test_closing_the_window_during_the_question_abandons_the_import(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """Spec § 6: the import is abandoned before the merge starts."""
+    merges: list = []
+    monkeypatch.setattr(
+        registry, "merge_imported", lambda stored, imported: merges.append(imported)
+    )
+    profile = write_profile_with(
+        tmp_path, [{"path": "/srv/a", "name": "a"}], preferences=PROFILE_PREFERENCES
+    )
+    applied: list = []
+
+    def closing() -> bool:
+        window.shutdown()
+        return True
+
+    window, _ = profile_window(
+        qtbot,
+        built,
+        two_rows(),
+        tmp_path,
+        to_open=str(profile),
+        confirm_profile_preferences=closing,
+        apply_profile_extras=lambda extras, use: applied.append(use) or "",
+    )
+
+    window._import_action.trigger()
+    for _ in range(3):
+        qtbot.wait(20)
+
+    assert merges == []
+    assert applied == []
+
+
+def test_extras_are_not_applied_when_the_merge_fails(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1558 INV-8, through `_on_import_failed`."""
+
+    def broken(_stored, _imported):
+        raise OSError("the share went away")
+
+    monkeypatch.setattr(registry, "merge_imported", broken)
+    seams = ExtrasSeams(answers=(True,))
+    profile = write_profile_with(
+        tmp_path, [{"path": "/srv/a", "name": "a"}], preferences=PROFILE_PREFERENCES
+    )
+    window, _ = profile_window(
+        qtbot, built, two_rows(), tmp_path, to_open=str(profile), **seams.kwargs()
+    )
+
+    window._import_action.trigger()
+    qtbot.waitUntil(lambda: "Profile not loaded" in message_of(window), timeout=3000)
+
+    assert seams.applied == []
+
+
+def test_extras_are_not_applied_when_applying_the_merge_raises(
+    qtbot, built, tmp_path
+) -> None:
+    """LWSM-1558 INV-8, an `_apply_merge` that raises."""
+    seams = ExtrasSeams(answers=(True,))
+    profile = write_profile_with(
+        tmp_path, [{"path": "/srv/a", "name": "a"}], preferences=PROFILE_PREFERENCES
+    )
+    window, _ = profile_window(
+        qtbot, built, two_rows(), tmp_path, to_open=str(profile), **seams.kwargs()
+    )
+
+    def boom(*_args, **_kwargs):
+        raise ValueError("merge exploded")
+
+    window._apply_merge = boom
+
+    window._import_action.trigger()
+    qtbot.waitUntil(lambda: "merge exploded" in message_of(window), timeout=3000)
+
+    assert seams.applied == []
+
+
+def test_extras_are_not_applied_when_the_project_list_save_is_refused(
+    qtbot, built, tmp_path
+) -> None:
+    """LWSM-1558 INV-8, a refused save: `_write_records` catches it and
+    returns only a message, so it must also say the save was refused."""
+    seams = ExtrasSeams(answers=(True,))
+    profile = write_profile_with(
+        tmp_path,
+        [{"path": "/srv/a", "name": "a-from-profile"}],
+        preferences=PROFILE_PREFERENCES,
+    )
+    window, _ = profile_window(
+        qtbot,
+        built,
+        two_rows(),
+        tmp_path,
+        to_open=str(profile),
+        save_raises=registry.RegistryError("the disk is full"),
+        **seams.kwargs(),
+    )
+
+    window._import_action.trigger()
+    qtbot.waitUntil(lambda: "the disk is full" in message_of(window), timeout=3000)
+
+    assert seams.applied == []
+
+
+def test_export_writes_what_the_extras_seam_gives(qtbot, built, tmp_path) -> None:
+    """Spec § 4.4: the two keys come from the `profile_extras` seam."""
+    saved = tmp_path / "saved.json"
+    pairs = profile_module.extras_payload(
+        dataclasses.replace(Settings(), theme="graphite"), (tmp_path,)
+    )
+    window, _ = profile_window(
+        qtbot,
+        built,
+        two_rows(),
+        tmp_path,
+        to_save=str(saved),
+        profile_extras=lambda: pairs,
+    )
+
+    window._export_action.trigger()
+
+    document = json.loads(saved.read_text(encoding="utf-8"))
+    assert document["preferences"]["theme"] == "graphite"
+    assert document["scan_roots"] == [str(tmp_path)]
+
+
+def test_an_export_refused_by_the_extras_seam_says_so(qtbot, built, tmp_path) -> None:
+    saved = tmp_path / "saved.json"
+
+    def too_many():
+        raise registry.RegistryError("not exporting 65 scan folders")
+
+    window, _ = profile_window(
+        qtbot, built, two_rows(), tmp_path, to_save=str(saved), profile_extras=too_many
+    )
+
+    window._export_action.trigger()
+
+    assert not saved.exists()
+    assert "65 scan folders" in message_of(window)

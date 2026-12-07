@@ -42,6 +42,7 @@ CORE_MODULES = [
     "placement.py",
     "service.py",
     "ports.py",
+    "profile.py",
     "registry.py",
     "scanner.py",
     "scanroots.py",

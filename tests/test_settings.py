@@ -1197,3 +1197,100 @@ def test_a_tray_notice_flag_that_is_not_a_boolean_is_refused(tmp_path: Path) -> 
     result = settings.load(path)
     assert result.settings.tray_notice_shown is False
     assert any("tray_notice_shown" in reason for reason in result.reasons)
+
+
+# --- LWSM-1558: one validator for settings.json and a profile ----------------
+
+# The refused values the `load` tests above use, one or more per portable key.
+REFUSED_PORTABLE_VALUES = [
+    ("theme", 7),
+    ("theme", ""),
+    ("theme", "x" * 65),
+    ("text_scale", 99),
+    ("text_scale", 137),
+    ("text_scale", "150"),
+    ("text_scale", 150.0),
+    ("text_scale", True),
+    ("poll_interval_ms", settings.MIN_POLL_INTERVAL_MS - 1),
+    ("poll_interval_ms", 1.5),
+    ("log_max_mib", settings.MAX_LOG_MAX_MIB + 1),
+    ("log_max_mib", True),
+    ("single_key_shortcuts", 0),
+    ("single_key_shortcuts", "false"),
+    ("error_markers", "ERROR"),
+    ("error_markers", ["ERROR", ""]),
+    ("error_markers", ["ERROR", "two\nlines"]),
+    ("update_check", 1),
+    ("update_check", "true"),
+]
+
+
+def test_every_portable_key_has_a_refused_value_below() -> None:
+    assert {key for key, _ in REFUSED_PORTABLE_VALUES} == set(settings.PORTABLE_KEYS)
+
+
+@pytest.mark.parametrize(("key", "value"), REFUSED_PORTABLE_VALUES, ids=repr)
+def test_a_profile_refuses_what_settings_json_refuses(
+    tmp_path: Path, key: str, value: object
+) -> None:
+    """LWSM-1558 INV-6. Dies on `read_extras` validating with its own copy of
+    the rules: the same value is refused by both, for the same reason."""
+    from lwsm import profile
+
+    path = write(
+        tmp_path / "settings.json",
+        {"schema_version": settings.SCHEMA_VERSION, key: value},
+    )
+
+    from_file = settings.load(path).reasons
+    from_profile = profile.read_extras(
+        (("preferences", json.dumps({key: value})),)
+    ).reasons
+
+    assert len(from_file) == 1
+    assert len(from_profile) == 1
+    assert from_file[0] in from_profile[0]
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("theme", "graphite"),
+        ("text_scale", 175),
+        ("poll_interval_ms", 2500),
+        ("log_max_mib", 64),
+        ("single_key_shortcuts", False),
+        ("error_markers", ["panic:"]),
+        ("update_check", False),
+    ],
+    ids=repr,
+)
+def test_read_fields_reads_a_key_as_load_does_and_keeps_the_rest(
+    key: str, value: object
+) -> None:
+    """A key absent from the document leaves `base`'s value (spec § 4.2)."""
+    base = replace(Settings(), theme="emerald", text_scale=150, maximized=True)
+
+    read, reasons = settings.read_fields({key: value}, settings.PORTABLE_KEYS, base)
+
+    assert reasons == []
+    expected = tuple(value) if isinstance(value, list) else value
+    assert getattr(read, key) == expected
+    assert read == replace(base, **{key: expected})
+
+
+def test_read_fields_reads_only_the_keys_it_is_given() -> None:
+    read, reasons = settings.read_fields(
+        {"theme": "graphite", "maximized": True}, ("theme",), Settings()
+    )
+
+    assert reasons == []
+    assert read == replace(Settings(), theme="graphite")
+
+
+def test_portable_payload_is_the_written_payload_restricted() -> None:
+    chosen = replace(Settings(), theme="graphite", maximized=True)
+
+    assert settings.portable_payload(chosen) == {
+        key: settings._payload(chosen)[key] for key in settings.PORTABLE_KEYS
+    }

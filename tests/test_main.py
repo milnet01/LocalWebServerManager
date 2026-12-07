@@ -3658,3 +3658,140 @@ def test_the_launch_token_is_kept_for_the_first_show_and_then_dropped(
 
     assert at_show == ([] if hidden else ["kwin-7"])
     assert in_loop == [None]
+
+
+# --- LWSM-1558: a profile's preferences and scan folders -----------------------
+
+
+def _profile_extras_for(new_root: Path, preferences: dict | None):
+    from lwsm.profile import ProfileExtras
+
+    return ProfileExtras(preferences, (new_root,), ())
+
+
+PROFILE_VALUES = {
+    "theme": "graphite",
+    "text_scale": 150,
+    "poll_interval_ms": 3000,
+    "log_max_mib": 32,
+    "single_key_shortcuts": False,
+    "error_markers": ("panic:",),
+    "update_check": False,
+}
+
+
+@pytest.mark.gui
+def test_a_profiles_preferences_apply_only_on_yes(qtbot, tmp_path, monkeypatch) -> None:
+    """LWSM-1558 INV-5, the entry point's half. On No (`apply_preferences`
+    given `values=None`) no setting changes, live or on disk, while the new
+    folder is still added and saved; on Yes every preference is applied and saved
+    through one write."""
+    from lwsm.scanroots import default_scan_roots
+    from lwsm.settings import default_settings_path
+    from lwsm.settings import load as load_settings
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    current = tmp_path / "current"
+    current.mkdir()
+    new_root = tmp_path / "from-profile"
+    new_root.mkdir()
+    scanroots.save_scan_roots((current,))
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        extras = _profile_extras_for(new_root, PROFILE_VALUES)
+
+        said = window._apply_profile_extras(extras, False)
+
+        assert "Preferences not changed." in said
+        assert "Added 1 scan folder." in said
+        assert window.scan_roots() == (current, new_root)
+        assert default_scan_roots() == (current, new_root)
+        assert not default_settings_path().exists()
+        assert controller._timer.interval() == 1000
+        assert window.theme_id() != "graphite"
+        assert window.single_key_shortcuts() is True
+
+        said = window._apply_profile_extras(extras, True)
+
+        assert "Preferences loaded." in said
+        # Already there, so nothing is added a second time.
+        assert "Added" not in said
+        assert window.scan_roots() == (current, new_root)
+        stored = load_settings(default_settings_path()).settings
+        for key, value in PROFILE_VALUES.items():
+            assert getattr(stored, key) == value, key
+        assert controller._timer.interval() == 3000
+        assert controller._supervisor.max_log_bytes == 32 * 1024 * 1024
+        assert window.theme_id() == "graphite"
+        assert window.text_scale() == 150
+        assert window.single_key_shortcuts() is False
+        assert window.error_markers() == ("panic:",)
+    finally:
+        controller.stop()
+
+
+@pytest.mark.gui
+def test_applying_a_profile_never_trusts_or_starts_anything(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1558 INV-9: the real seam, given preferences and folders, reaches
+    neither the trust store nor the supervisor's start."""
+    from lwsm.stores import TrustStore
+    from lwsm.supervisor import Supervisor
+
+    calls: list[str] = []
+
+    def recorder(name: str):
+        def record(*_args, **_kwargs):
+            calls.append(name)
+
+        return record
+
+    for name in ("start", "run_action"):
+        monkeypatch.setattr(Supervisor, name, recorder(f"Supervisor.{name}"))
+    for name in ("confirm", "confirm_command", "revoke"):
+        monkeypatch.setattr(TrustStore, name, recorder(f"TrustStore.{name}"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    new_root = tmp_path / "from-profile"
+    new_root.mkdir()
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        said = window._apply_profile_extras(
+            _profile_extras_for(new_root, PROFILE_VALUES), True
+        )
+    finally:
+        controller.stop()
+
+    assert "Preferences loaded." in said
+    assert calls == []
+
+
+@pytest.mark.gui
+def test_an_export_carries_the_live_preferences_and_the_stored_theme_id(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """Spec § 4.4: live values, not a re-read of `settings.json`, and
+    `follow-system` written as itself rather than the palette it resolves to."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    config = tmp_path / "config" / "localwebservermanager"
+    config.mkdir(parents=True)
+    (config / "settings.json").write_text(
+        json.dumps({"schema_version": 1, "theme": "follow-system", "text_scale": 125}),
+        encoding="utf-8",
+    )
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        controller.set_poll_interval_ms(4000)
+
+        pairs = dict(window._profile_extras())
+    finally:
+        controller.stop()
+
+    preferences = json.loads(pairs["preferences"])
+    assert preferences["theme"] == "follow-system"
+    assert preferences["text_scale"] == 125
+    assert preferences["poll_interval_ms"] == 4000
+    assert json.loads(pairs["scan_roots"]) == [str(r) for r in window.scan_roots()]
