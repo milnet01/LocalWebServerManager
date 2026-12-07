@@ -24,8 +24,8 @@ DIST="$ROOT/dist"
 WORK="$DIST/.appimage-build"
 
 # Pinned by digest; the tag is in the comment because podman refuses both.
-# python:3.13.16-slim-bookworm — keep the version equal to .python-version.
-BUILD_IMAGE="docker.io/library/python@sha256:73aa5faee130c60da030e105ec971ccf57473fbd22ce73bd6fc9ba99a40b838d"
+# python:3.13.18-slim-bookworm — keep the version equal to .python-version.
+BUILD_IMAGE="docker.io/library/python@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3"
 # debian:13-slim
 SMOKE_BASE_13="docker.io/library/debian@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2"
 # debian:12-slim — the README's oldest system (glibc 2.36)

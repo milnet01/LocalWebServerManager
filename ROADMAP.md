@@ -17356,6 +17356,18 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   2026-12-07: user asked to clear this with the Ants Terminal and
   claude-config sessions first. Asked both (SendMessage); waiting on
   their answers before any swap.
+  2026-12-07 claude-config answer: uv 0.13.12 and Python 3.13.18 OK now;
+  shellcheck only through zypper (openSUSE has 0.12.0-1.1) and only when
+  the user says so, after telling finbreak (pins 0.11.0); never shadow a
+  system tool from ~/.local/bin; keep our shellcheck pin at 0.11.0 for
+  now. Proposed machine-wide rule for a know_how entry once the user
+  agrees. Still waiting on Ants Terminal.
+  2026-12-07: Ants Terminal and frameledger answered: no breakage
+  (frameledger runs `uvx uv@0.13.5`; Paperkist only prints its pin).
+  Python bumped to 3.13.18 (.python-version, AppImage build image digest
+  checked against Docker Hub). uv swap in ~/.local/bin was refused by
+  the permission check; waiting on the user. shellcheck stays 0.11.0
+  until the user runs the zypper update, after telling finbreak.
   **Layman:** Keep the project's build tools up to date.
   Kind: chore.
   Source: user-request-2026-12-03 (0.7.0 release pre-flight warnings).
