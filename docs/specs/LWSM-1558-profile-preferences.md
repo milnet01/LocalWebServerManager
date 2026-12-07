@@ -84,15 +84,22 @@ profile as projects only.
 ```python
 # src/lwsm/settings.py
 PORTABLE_KEYS: tuple[str, ...] = (
-    "theme", "text_scale", "poll_interval_ms", "log_max_mib",
-    "single_key_shortcuts", "error_markers", "update_check",
+    "theme",
+    "text_scale",
+    "poll_interval_ms",
+    "log_max_mib",
+    "single_key_shortcuts",
+    "error_markers",
+    "update_check",
 )
+
 
 def read_fields(
     document: Mapping[str, object], keys: Iterable[str], base: Settings
 ) -> tuple[Settings, list[str]]:
     """`base` with each of `keys` present in `document` read as `load` reads
     it; the reasons for every value refused."""
+
 
 def portable_payload(settings: Settings) -> dict[str, object]:
     """`_payload` restricted to PORTABLE_KEYS, in its order."""
@@ -112,10 +119,14 @@ A new core module, `src/lwsm/profile.py` (QtCore at most, per
 class ProfileExtras:
     preferences: Mapping[str, object] | None  # validated values, PORTABLE_KEYS only
     scan_roots: tuple[Path, ...] | None
-    reasons: tuple[str, ...]                  # empty when both read cleanly
+    reasons: tuple[str, ...]  # empty when both read cleanly
 
-def extras_payload(settings: Settings, roots: Sequence[Path]) -> tuple[tuple[str, str], ...]:
+
+def extras_payload(
+    settings: Settings, roots: Sequence[Path]
+) -> tuple[tuple[str, str], ...]:
     """The two keys as (key, JSON text) pairs, the shape `_encoded`'s `unknown` takes."""
+
 
 def read_extras(unknown: tuple[tuple[str, str], ...]) -> ProfileExtras:
     """The two keys from a profile's `LoadResult.unknown`; other keys ignored."""
