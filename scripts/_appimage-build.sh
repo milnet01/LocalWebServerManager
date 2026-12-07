@@ -74,8 +74,8 @@ sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' /src/packaging/appimage-exclu
 echo "-- checking the bundle can verify an update --"
 # LWSM-1548 INV-19. Without cryptography's compiled binding the app refuses
 # every update, and nothing else in the build or the smoke launch would notice.
-if ! find /tmp/dist/lwsm -path '*/cryptography/hazmat/bindings/_rust.abi3.so' \
-    -print -quit | grep -q .; then
+if [ -z "$(find /tmp/dist/lwsm -path '*/cryptography/hazmat/bindings/_rust.abi3.so' \
+    -print -quit)" ]; then
     echo "_appimage-build: the frozen app lacks cryptography/hazmat/bindings/_rust.abi3.so; it could not verify an update" >&2
     exit 1
 fi
@@ -83,7 +83,7 @@ fi
 # for an update fails, and a failed check shows nothing (spec § 4.4). The
 # smoke run is offline, so only this notices (LWSM-1614).
 for needed in '*/plugins/tls/libqopensslbackend.so' '*/libssl.so.3' '*/libcrypto.so.3'; do
-    if ! find /tmp/dist/lwsm -path "$needed" -print -quit | grep -q .; then
+    if [ -z "$(find /tmp/dist/lwsm -path "$needed" -print -quit)" ]; then
         echo "_appimage-build: the frozen app lacks $needed; it could not fetch an update over HTTPS" >&2
         exit 1
     fi

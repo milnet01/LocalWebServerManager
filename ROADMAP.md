@@ -17346,7 +17346,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: pre-push-hang-2026-11-18.
   Lanes: tests, mainwindow.
 
-- 📋 [LWSM-1622] **Bump the shellcheck, uv and Python pins the release pre-flight reports as behind.**
+- ✅ [LWSM-1622] **Bump the shellcheck, uv and Python pins the release pre-flight reports as behind.**
   local-release.sh 0.7.0 warned, 2026-12-03: SHELLCHECK_VERSION 0.11.0
   (0.12.0 out), UV_VERSION 0.13.10 (0.13.12 out), .python-version
   3.13.16 (3.13.18 uv can install). shellcheck and uv are machine-wide
@@ -17372,6 +17372,11 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   setup-uv to v10.4.2). Left: shellcheck 0.12.0, which waits for the
   user's zypper update (tell finbreak first), then SHELLCHECK_VERSION
   and its SHA-256.
+  2026-12-07: shellcheck 0.12.0 pinned (user updated the system copy via
+  zypper; finbreak told first-hand by message). SHA-256 taken from the
+  release tarball. 0.12.0 adds SC2337 (grep -q at the end of a pipe
+  under pipefail); the two checks in scripts/_appimage-build.sh now test
+  find's output with [ -z "$(...)" ] instead. All three pins done.
   **Layman:** Keep the project's build tools up to date.
   Kind: chore.
   Source: user-request-2026-12-03 (0.7.0 release pre-flight warnings).
