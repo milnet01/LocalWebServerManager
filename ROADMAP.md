@@ -16824,6 +16824,10 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   with a ticked project), and retiring the sibling trays, which waits on
   LWSM-1029. Untested: __main__'s replay of the notice to a tray that
   registers after the first poll.
+  2026-12-07: user said "do as you recommend". Decision: the user's
+  log-out-and-in check runs on the released 0.8.0, reached through the
+  app's own updater, not on a hand-built test copy. LWSM-1027 stays in
+  progress until then; LWSM-1626 follows it.
   Lanes: ui, core, tests.
 
 - ✅ [LWSM-1042] **P09: crash-loop guard.**
@@ -17008,6 +17012,12 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   whether to widen that is the user's call.
   2026-12-07 user decision: keep the strict start-command check; widen
   it only in a new item if a refused command is needed.
+  2026-12-07: user said "do as you recommend" on widening the trust
+  gate. Decision: keep refusing commands that name no project file (e.g.
+  `python3 -m http.server`). The trust confirmation is bound to a file's
+  contents; a bare command line has none to bind to. Workaround the
+  window already names: put the command in a one-line script in the
+  project folder (./serve.sh). No code change.
   **Layman:** A saved setting for choosing a project's start command exists, but nothing uses it yet and nothing is planned to.
   Kind: investigate.
   Source: in-session-2026-09-25, closing LWSM-1272 finding 6.
