@@ -325,7 +325,7 @@ exists for a launcher.
 
 **`hidden` and `launcher_override` are preserved and not acted on.** The merge
 carries them through as user-owned, and **nothing in this item reads either.**
-ADR-0005 says hidden projects are not polled and drop out of the list; that
+ADR-0005 then said hidden projects are not polled and drop out of the list; that
 behaviour needs a controller change and a UI affordance for un-hiding, neither
 of which this item builds, and a hand-set `"hidden": true` that silently removed
 a row with no way to bring it back would be worse than one that does nothing

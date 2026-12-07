@@ -97,9 +97,12 @@ disagreement is reported.**
   of 80 would be accepted here and turn into an unexplained
   launcher crash later, which is precisely the silent-failure
   shape ADR-0002 rule 4 exists to prevent.
-- **Hidden projects are not polled.** Hiding a project removes it
-  from the list and from the status loop; it keeps its record and
-  its overrides, and un-hiding restores both.
+- **Hidden projects are still polled.** Hiding a project removes it
+  from the list only; it keeps its record and its overrides. Its
+  status stays current, so **Show hidden projects** brings it back
+  with the right state, and a server of ours it runs is still
+  stopped and reported like any other (amended 2026-12-07,
+  LWSM-1620).
 - Writes are atomic (temp file, `fsync`, `os.replace`) and the
   file carries a `schema_version`; an unrecognised version is
   refused with a clear message rather than partially parsed.

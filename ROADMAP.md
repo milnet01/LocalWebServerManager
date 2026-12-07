@@ -17267,10 +17267,15 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03.
   Lanes: service, openlink.
 
-- 📋 [LWSM-1620] **Decide whether hidden projects are polled, and make ADR-0005 and the controller agree.**
+- ✅ [LWSM-1620] **Decide whether hidden projects are polled, and make ADR-0005 and the controller agree.**
   Review lane 07's open question 2: ADR-0005 says hidden projects are
   not polled; the controller classifies hidden records and health-checks
   their ports. Decide which side is right, then fix that one.
+  2026-12-07: decided, no code changed. The controller is right: a
+  hidden project stays polled, so Show hidden projects brings it back
+  with a current status, and a server of ours it runs is still stopped
+  and reported. ADR-0005 amended to say so; LWSM-1131's quotation of the
+  old wording put in the past tense.
   **Layman:** Settle whether hidden projects are still checked in the background.
   Kind: investigate.
   Source: review-code-2026-12-03.
