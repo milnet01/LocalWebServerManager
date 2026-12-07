@@ -16977,7 +16977,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   ADR-0004, which probes TCP only.
   Lanes: core.
 
-- 📋 [LWSM-1314] **`launcher_override` is stored and round-tripped, and no item builds the feature that would read it.**
+- ✅ [LWSM-1314] **`launcher_override` is stored and round-tripped, and no item builds the feature that would read it.**
   ADR-0005 lists a launcher override among the user-owned fields, and
   the registry stores it. The LWSM-1131 spec § 4.3 keeps it inert on
   purpose. Unlike `start_at_login` (LWSM-1027), no roadmap item builds
@@ -16998,6 +16998,14 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   2026-12-07 user decision: set it from its own row menu entry, "Start
   command…", opening a small window that shows the detected command,
   takes the user's own, and has a button to go back to the detected one.
+  2026-12-07: built (57de6ac). Row menu "Start command…" opens a window
+  showing the detected command, taking the user's own, with a button
+  back to the detected one. Every start reads
+  ProjectRecord.effective_argv; the trust gate asks once about a new
+  command; a stored command that cannot be split refuses the start. The
+  window also refuses commands the trust gate can never vouch for (no
+  project file named, not npm run), e.g. `python3 -m http.server`;
+  whether to widen that is the user's call.
   **Layman:** A saved setting for choosing a project's start command exists, but nothing uses it yet and nothing is planned to.
   Kind: investigate.
   Source: in-session-2026-09-25, closing LWSM-1272 finding 6.
