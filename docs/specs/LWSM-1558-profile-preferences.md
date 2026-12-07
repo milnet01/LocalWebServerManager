@@ -139,7 +139,9 @@ through a new seam, `profile_extras: Callable[[], tuple[tuple[str, str], ...]]`,
 which `__main__` supplies from the live values Preferences is seeded from
 (`controller.poll_interval_ms`, `supervisor.max_log_bytes`,
 `window.single_key_shortcuts()`, `window.error_markers()`, the session's
-`update_check`, the window's theme and text scale, `window.scan_roots()`).
+`update_check`, the window's stored theme id (`follow-system` stays
+`follow-system`, not the palette it resolves to here) and text scale through
+two new public getters, `window.scan_roots()`).
 Live values, not a re-read of `settings.json`, for `open_settings`' reason: a
 save refused by one bad field leaves the applied values in memory only.
 
@@ -156,24 +158,32 @@ save refused by one bad field leaves the applied values in memory only.
    interval, log size, error words, shortcuts and update checks. Use them
    instead of yours?"* The answer is held for step 5.
 4. The project merge, unchanged (`_ImportTask`, `merge_imported`).
-5. In `_on_import_done`, only after `_apply_merge` succeeded: hand the
-   extras and the answer to a new seam,
+5. In `_on_import_done`, only after `_apply_merge` returned without raising
+   and the project list's save was not refused, and only when the file held
+   either key: hand the extras and the answer to a new seam,
    `apply_profile_extras: Callable[[ProfileExtras, bool], str]`, and add its
-   returned text to the status message.
+   returned text to the status message. `_write_records` catches a refused
+   save and returns only a message, so it must also tell its caller the save
+   was refused. A merge that needed no write counts as applied.
 
 `__main__` supplies the seam. It shares one function with `open_settings`,
-`apply_preferences(values, roots)`, which holds today's "apply, then save
-both files, one message" body, so an import and Preferences' OK cannot apply
-or save differently:
+`apply_preferences(values, roots)`, which holds today's "apply, then save,
+one message" body for the preferences and the scan folders, so an import and
+Preferences' OK cannot apply or save differently. `values` is `None` when the
+answer was No or the file held no preferences. The start-at-login write stays
+in `open_settings`, outside the shared function, because a profile never
+carries it (§ 9):
 
 - **Preferences**, when the answer was Yes: applied live exactly as
-  Preferences applies them, plus `window.set_theme` and
-  `window.set_text_scale`, then saved through `save_field`.
+  Preferences applies them, plus `window.set_theme(…, save=False)` and
+  `window.set_text_scale(…, remember=False)`, so neither saves on its own,
+  then saved through one `save_field` call.
 - **Scan folders**: the union, the current folders first in their order, then
-  each new folder whose `scanroots.scan_root_problem` is None, in file order;
-  a duplicate is compared by resolved path. A folder with a problem is skipped
-  and named in the message. Saved through `save_scan_roots`. Nothing is
-  rescanned.
+  each new folder that is a directory on this machine and whose
+  `scanroots.scan_root_problem` is None, in file order; a duplicate is
+  compared by resolved path. A folder that is missing or has a problem is
+  skipped and named in the message. Saved through `save_scan_roots`. Nothing
+  is rescanned.
 
 The message adds, after the merge summary: *"Preferences loaded."* or
 *"Preferences not changed."* (only when the file held them), and *"Added N
@@ -192,8 +202,8 @@ scan folders"* with the skipped ones named, when any were new.
   imports exactly as it does today: no question asked, no setting and no scan
   folder changed.
   *Test:* `tests/test_mainwindow.py`, import a fixture written without the two
-  keys with a question seam that fails the test if called; settings and roots
-  seams record no call.
+  keys with a question seam that fails the test if called; the
+  `apply_profile_extras` seam records no call.
   *Breaks when:* step 3 asks whenever the profile loads, rather than when
   `preferences` is present.
 
@@ -217,8 +227,8 @@ scan folders"* with the skipped ones named, when any were new.
   import.
   *Test:* `tests/test_mainwindow.py`, the same profile imported twice with the
   question seam answering No then Yes; the apply seam's `bool` is False then
-  True, and `tests/test_main.py` checks `apply_preferences` is not called for
-  False.
+  True, and `tests/test_main.py` checks `apply_preferences` receives
+  `values=None` for False.
   *Breaks when:* the answer is not passed through, or the seam applies
   preferences regardless of it.
 
@@ -230,18 +240,20 @@ scan folders"* with the skipped ones named, when any were new.
   *Breaks when:* `read_extras` validates with its own copy of the rules.
 
 - **INV-7** — Imported scan folders are added, never replace: every current
-  folder stays, in its order, and a folder already present (by resolved path)
-  or with a `scan_root_problem` is not added.
+  folder stays, in its order, and a folder already present (by resolved path),
+  missing on this machine, or with a `scan_root_problem` is not added.
   *Test:* `tests/test_profile.py`, the union function with a current list, a
   profile list holding a duplicate spelling, a missing folder and two new ones.
   *Breaks when:* the union replaces the list, or compares unresolved strings.
 
 - **INV-8** — Nothing from the extras is applied unless the project merge was
-  applied: a merge that fails or is abandoned applies no preference and adds
-  no folder.
-  *Test:* `tests/test_mainwindow.py`, `_on_import_failed` and an
-  `_apply_merge` that raises; the apply seam records no call.
-  *Breaks when:* extras are applied in step 3 or before `_apply_merge`.
+  applied: a merge that fails, is abandoned, or whose save of the project list
+  is refused applies no preference and adds no folder.
+  *Test:* `tests/test_mainwindow.py`, `_on_import_failed`, an `_apply_merge`
+  that raises, and a project-list save that raises `RegistryError`; the apply
+  seam records no call.
+  *Breaks when:* extras are applied in step 3, before `_apply_merge`, or
+  after a refused save.
 
 - **INV-9** — Importing never trusts a project and never starts one: the
   trust store is untouched by an import, as today (`NEVER_IMPORTED_FIELDS`).
