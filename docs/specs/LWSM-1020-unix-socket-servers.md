@@ -104,6 +104,7 @@ sockets: frozenset[str] = frozenset()
 # Who listens on each of those, where one process or one server can be named.
 socket_holders: Mapping[str, int] = field(default_factory=dict)
 
+
 def socket_bound(self, path: str) -> bool: ...
 def socket_holder(self, path: str) -> int | None: ...
 ```

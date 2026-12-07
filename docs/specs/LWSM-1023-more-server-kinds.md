@@ -161,7 +161,9 @@ _LARAVEL_PORT = re.compile(r"""^\s*SERVER_PORT\s*=\s*(["']?)(\d{1,5})\1\s*(?:\#.
 # Only the top-level key `port`, at column 0.
 _JEKYLL_PORT = re.compile(r"""^port\s*:\s*(["']?)(\d{1,5})\1\s*(?:\#.*)?$""")
 # Go's net/http takes an address string: ":8080", "localhost:8080".
-_GO_ADDRESS = re.compile(r"""["`](?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])?:(\d{1,5})["`]""")
+_GO_ADDRESS = re.compile(
+    r"""["`](?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])?:(\d{1,5})["`]"""
+)
 ```
 
 - **Rule 11** offers each line to port rule 1, then port rule 2, then
@@ -219,13 +221,20 @@ existing two-element interpreter form:
 
 ```python
 HUGO_CONFIG_FILES: tuple[str, ...] = (
-    "hugo.toml", "hugo.yaml", "hugo.json", "config.toml", "config.yaml", "config.json",
+    "hugo.toml",
+    "hugo.yaml",
+    "hugo.json",
+    "config.toml",
+    "config.yaml",
+    "config.json",
 )
 
 # A known command prefix, and where its file is: argv[i], a fixed name, or a
 # function of the project. Further arguments may follow the prefix; they are
 # part of the fingerprinted argv like every other argument.
-_SHAPES: tuple[tuple[tuple[str, ...], int | str | Callable[[Path], str | None]], ...] = (
+_SHAPES: tuple[
+    tuple[tuple[str, ...], int | str | Callable[[Path], str | None]], ...
+] = (
     (("python3", "manage.py", "runserver"), 1),
     (("php", "artisan", "serve"), 1),
     (("bundle", "exec", "jekyll", "serve"), "Gemfile"),
