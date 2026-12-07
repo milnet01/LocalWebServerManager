@@ -17368,6 +17368,10 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   checked against Docker Hub). uv swap in ~/.local/bin was refused by
   the permission check; waiting on the user. shellcheck stays 0.11.0
   until the user runs the zypper update, after telling finbreak.
+  2026-12-07: uv 0.13.12 pinned (user installed it; 71f7dee also bumps
+  setup-uv to v10.4.2). Left: shellcheck 0.12.0, which waits for the
+  user's zypper update (tell finbreak first), then SHELLCHECK_VERSION
+  and its SHA-256.
   **Layman:** Keep the project's build tools up to date.
   Kind: chore.
   Source: user-request-2026-12-03 (0.7.0 release pre-flight warnings).
