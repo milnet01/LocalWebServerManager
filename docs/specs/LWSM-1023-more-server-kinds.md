@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # LWSM-1023 — Recognise seven more kinds of web project
 
-**Status:** spec draft (2026-12-07).
+**Status:** accepted (2026-12-07).
 **Kind:** feature.
 **Source:** ROADMAP LWSM-1023 (user-2026-08-03; built from public sample projects, user decision 2026-12-07).
 **Pairs with:** LWSM-1006 — this item amends its § 4.4, § 4.6 and INV-6 (§ 11).
@@ -16,10 +16,11 @@ machines other than its author's.
 After this ships, a scan lists a project of each of these kinds with a
 launcher the trust gate can check, and a port: the one the project declares
 where a rule can read it, else the framework's documented default, labelled
-as a default. A Start command the user types for one of these servers is
-accepted by the trust gate too. Every project 0.7.0 already detects keeps
-its detected kind, command and port unless it carries one of the new
-markers (§ 4.2), and 0.7.0 still reads every file 0.8.0 writes (§ 13).
+as a default. A Start command the user types for one of these servers in
+a § 4.6 shape is accepted by the trust gate too. Every project 0.7.0
+already detects keeps its detected kind, command and port unless it
+carries one of the new markers (§ 4.2) or Astro evidence (§ 4.3), and
+0.7.0 still reads every file 0.8.0 writes (§ 13).
 
 ## 2. Problem
 
@@ -43,27 +44,28 @@ markers (§ 4.2), and 0.7.0 still reads every file 0.8.0 writes (§ 13).
 
 ## 3. Scope decisions (agreed with the user)
 
+- **This item builds Laravel, Rails, Django, Hugo, Jekyll, ASP.NET Core and
+  Go detection, and Astro's default port** (user, 2026-12-07).
 - **Rules are built from public sample projects** (user, 2026-12-07), since
   no project on the author's machine needs them. § 4.9 names each sample.
 - **The app serves general users** (user, 2026-12-07). The spec and its
   fixtures use generic names only.
-- **Docker Compose and the plain PHP built-in server are deferred**
-  (drafting; user's call, § 15). Reasons in § 8.
-- **Framework rules match before `package.json`** (drafting; user's call,
-  § 15). A framework's own entry file is stronger evidence of the server
+- **Docker Compose and the plain PHP built-in server are split out to
+  LWSM-1628** (user, 2026-12-07). Reasons in § 8.
+- **Framework rules match before `package.json`** (user, 2026-12-07). A framework's own entry file is stronger evidence of the server
   than a `dev` script, which in a mixed project usually runs the asset
   watcher.
-- **No port is passed on the command line** (drafting; user's call, § 15).
-  The app keeps delivering the port through `PORT` alone (ADR-0002). Six of
+- **This item passes no port on the command line** (user, 2026-12-07);
+  passing it the way each framework expects is LWSM-1629, in 0.8.0. Until
+  then the app delivers the port through `PORT` alone (ADR-0002). Six of
   the new kinds ignore `PORT`, so a port override on one shows *running
   (wrong port)*, ADR-0002's existing honest state; a typed Start command
-  carrying the port is the way to move one (§ 6).
+  carrying the port moves one, except Astro's (§ 6).
 - **Commands are run from the `PATH`**, as launcher rule 3 runs `python3`
   today (drafting): no project virtualenv or version manager is chosen.
 - **New `LauncherKind` values, no new `PortRule` member, no schema bump**
   (drafting; § 4.8, § 13).
-- **The sample projects are read, never run** (drafting; user's call,
-  § 15): the defaults cite each framework's documentation.
+- **The sample projects are read, never run** (user, 2026-12-07): the defaults cite each framework's documentation.
 
 ## 4. Design
 
@@ -72,18 +74,20 @@ markers (§ 4.2), and 0.7.0 still reads every file 0.8.0 writes (§ 13).
 Launcher rule numbers are ids, as port rule and invariant numbers are:
 rules 0 to 4 keep theirs, the new ones take 5 to 11, and § 4.2 states the
 order they are tried in. Every path is at the project root unless shown
-with a directory. A *regular file* is one that is not a symlink, judged by
-`scanner._is_plain_file` or read through `scanner._read_project_file`,
-whose `scanner._open_source` refuses a symlink in any component (LWSM-1332).
+with a directory. A *regular file* is one that is not a symlink. A root file is judged by
+`scanner._is_plain_file`; a path holding a directory (`bin/rails`,
+`config/application.rb`) is read through `scanner._read_project_file`,
+whose `scanner._open_source` refuses a symlink in any component (LWSM-1332),
+because `_is_plain_file`'s `lstat` follows a symlinked directory.
 
 | # | Matches | `kind` | `argv` | Trust file (§ 4.6) |
 |---|---|---|---|---|
 | 5 | regular file `artisan` | `PHP` | `("php", "artisan", "serve")` | `artisan` |
 | 6 | executable regular `bin/rails` and regular `config/application.rb` | `RUBY` | `("./bin/rails", "server")` | `bin/rails` |
 | 7 | regular file `manage.py` | `PYTHON` | `("python3", "manage.py", "runserver")` | `manage.py` |
-| 8 | the first regular file of `HUGO_CONFIG_FILES` (below) | `HUGO` | `("hugo", "server")` | that file |
+| 8 | the file `trust.hugo_config` names (§ 4.6), when it is a regular file | `HUGO` | `("hugo", "server")` | that file |
 | 9 | regular `_config.yml`, and a regular `Gemfile` with a `gem` line naming `jekyll` or `github-pages` | `RUBY` | `("bundle", "exec", "jekyll", "serve")` | `Gemfile` |
-| 10 | exactly one regular `*.csproj` whose text holds the SDK name `Microsoft.NET.Sdk.Web` as a whole token | `DOTNET` | `("dotnet", "run", "--project", "<name>.csproj")` | that `.csproj` |
+| 10 | exactly one regular `*.csproj`, and its text holds the SDK name `Microsoft.NET.Sdk.Web` as a whole token | `DOTNET` | `("dotnet", "run", "--project", "<name>.csproj")` | that `.csproj` |
 | 11 | regular `go.mod`, and at least one root `*.go` file (not `*_test.go`) whose first `package` clause is `package main` | `GO` | `("go", "run", ".")` | `go.mod` |
 
 `HUGO_CONFIG_FILES` is `hugo.toml`, `hugo.yaml`, `hugo.json`, then the
@@ -127,6 +131,8 @@ lines).
   the new rule after the 0.8.0 rescan. Its `argv` changes, so the trust gate
   asks again before its next Start (ADR-0003's re-arm), showing the new
   command. A project with none of the markers is unaffected (INV-6).
+  A stray `manage.py` is such a marker: beside `serve.py` or `serve.mjs` it
+  now gives `python3 manage.py runserver` on 8000 (§ 7, § 11).
 
 ### 4.3 Where each kind's port comes from
 
@@ -216,18 +222,24 @@ HUGO_CONFIG_FILES: tuple[str, ...] = (
     "hugo.toml", "hugo.yaml", "hugo.json", "config.toml", "config.yaml", "config.json",
 )
 
-# A known command prefix, and where its file is: argv[i], a fixed name, or the
-# first present of several. Further arguments may follow the prefix; they are
+# A known command prefix, and where its file is: argv[i], a fixed name, or a
+# function of the project. Further arguments may follow the prefix; they are
 # part of the fingerprinted argv like every other argument.
-_SHAPES: tuple[tuple[tuple[str, ...], int | str | tuple[str, ...]], ...] = (
+_SHAPES: tuple[tuple[tuple[str, ...], int | str | Callable[[Path], str | None]], ...] = (
     (("python3", "manage.py", "runserver"), 1),
     (("php", "artisan", "serve"), 1),
     (("bundle", "exec", "jekyll", "serve"), "Gemfile"),
     (("go", "run", "."), "go.mod"),
     (("dotnet", "run", "--project"), 3),  # needs argv[3]
-    (("hugo", "server"), HUGO_CONFIG_FILES),
+    (("hugo", "server"), hugo_config),
 )
 ```
+
+`trust.hugo_config(project)` returns the first name of `HUGO_CONFIG_FILES`
+present at the project root (`os.path.lexists`, so a symlink counts),
+under § 4.1's `archetypes` condition, else `None`. Rule 8 calls it too, so
+detection and the gate cannot name different files; `validate_launcher`
+refuses a named symlink that leaves the project.
 
 - `launcher_path` returns the named file through `_as_written`, unresolved,
   exactly as for the existing shapes. Rule 6's `./bin/rails` already takes
@@ -239,11 +251,13 @@ _SHAPES: tuple[tuple[tuple[str, ...], int | str | tuple[str, ...]], ...] = (
   format.
 - A prefix with a different argument in a fixed position matches no shape:
   `python3 manage.py migrate` is still refused, as `bash -x start.sh` is.
+- `go`, `dotnet`, `bundle` and `hugo` take a subcommand, never a file, so an
+  argv starting with one that matches no whole prefix names no file, as
+  `npm` does. Without this, `dotnet run` would reach the two-element form
+  and name a file called `run`.
 - The trust dialog shows the named file as the resolved path, as it does
   for `serve.py` today. For rule 8 that is the config file, and for rules
   9 and 11 a manifest; the dialog's wording is unchanged.
-- `scanner.py` imports `HUGO_CONFIG_FILES` from `trust.py`, so detection
-  and the gate cannot disagree about which file a Hugo site runs from.
 
 The table is what a launcher rule may emit: INV-2 holds every rule's argv
 to it.
@@ -336,17 +350,18 @@ read, and its `why` names the sample.
   differs from every prefix in a fixed position names no file.
   *Test:* `tests/test_trust.py::test_a_near_shape_is_still_refused`,
   with `python3 manage.py migrate`, `php artisan tinker` and `dotnet run`
-  (no `--project`), each refused by `check_launcher`.
+  (no `--project`), in a project holding a regular file named `run`, each
+  refused by `check_launcher`.
   *Breaks when:* matching compares `argv[:2]` only, so `python3 manage.py
   migrate` is fingerprinted as though it were the server.
 
 - **INV-5** — A new shape's file meets `validate_launcher`'s refusals.
   *Test:* `tests/test_supervisor.py::test_a_new_shape_with_a_file_outside_the_project_is_refused`,
-  with `manage.py`, `Gemfile` and `go.mod` each a symlink to a file
-  outside the project.
-  *Breaks when:* a fixed-name entry resolves the name before
-  `validate_launcher` sees it, so the target is checked as if it were
-  inside.
+  with `manage.py`, `Gemfile`, `go.mod` and `hugo.toml` each a symlink to
+  a file outside the project, each refused with `validate_launcher`'s
+  "outside the project directory" reason.
+  *Breaks when:* a shape returns `None` for a symlinked file, so the
+  refusal is the unrecognised-shape one and containment is never checked.
 
 - **INV-6** — Every corpus fixture that existed before this item keeps its
   kind, argv, port, rule and source.
@@ -359,9 +374,11 @@ read, and its `why` names the sample.
   and § 4.3's port, rule and source.
   *Test:* the corpus test in `tests/test_scanner.py`, one fixture per kind
   from § 4.9 (`laravel-skeleton`, `rails-new`, `django-startproject`,
-  `hugo-basic`, `jekyll-new`, `dotnet-web`, `go-wiki`, `astro-basics`).
-  *Breaks when:* a fixture takes its default from the wrong row, as Vite's
-  5173 for the Astro sample that also lists `vite`.
+  `hugo-basic`, `jekyll-new`, `dotnet-web`, `go-wiki`, `astro-basics`),
+  plus `astro-with-vite`: `astro` and `vite` both dependencies, detected on
+  4321 with source `Astro`.
+  *Breaks when:* Vite is checked before Astro, and `astro-with-vite` comes
+  back on 5173.
 
 - **INV-8** — Laravel's `.env` gives a port only through `SERVER_PORT`.
   *Test:* corpus fixture `laravel-db-port`: an `.env` holding
@@ -387,9 +404,12 @@ read, and its `why` names the sample.
 
 - **INV-11** — No file a new rule reads is opened through a symlink, and
   the listing counts no symlink.
-  *Test:* corpus fixtures `rails-bin-link` (`bin` a symlink to a directory
-  outside the project) and `dotnet-linked-csproj` (the only `.csproj` a
-  symlink), each not detected by its rule, each with a reason in `skipped`.
+  *Test:* `tests/test_scanner.py::test_a_new_rule_follows_no_symlink`: a
+  project whose `bin` is a symlink to a directory outside it holding
+  `rails`, beside a regular `config/application.rb`, is not detected as
+  `RUBY` and has a reason naming `bin/rails` in `skipped`; a project with
+  one regular web `.csproj` and one symlinked `.csproj` is detected by
+  rule 10 on the regular one.
   *Breaks when:* rule 6 opens `bin/rails` with `open()`, or `_root_files`
   calls `is_file()` with its default `follow_symlinks=True`.
 
@@ -416,7 +436,9 @@ this item must keep at its new shapes; INV-11 states `_open_source`'s.
 - **The server ignores `PORT`** (Laravel, Django, Hugo, Jekyll, ASP.NET
   Core, Astro): an override shows *running (wrong port)*. The user types a
   Start command carrying the port, such as `python3 manage.py runserver
-  8001`, which INV-4's prefix rule accepts.
+  8001`, which INV-4's prefix rule accepts. Astro is the exception: the
+  gate accepts `npm run <script>` with no further argument
+  (`trust.is_npm_run`), so a typed command cannot carry its port.
 - **The framework moves to the next free port when its own is busy**
   (Laravel's `--tries`, Astro): the pre-flight refuses Start while the
   effective port is held, so this happens only in a race, and the
@@ -431,7 +453,9 @@ this item must keep at its new shapes; INV-11 states `_open_source`'s.
 - **A layout the rules do not reach**: a Go `main` package under `cmd/`, two
   `.csproj` files, a Hugo site with a bare `config.toml` and no
   `archetypes`, a Jekyll site with no `Gemfile`. Not detected by the new
-  rule; the user sets a Start command.
+  rule. A typed Start command passes the gate only in a § 4.6 shape, which
+  covers two `.csproj` files (`dotnet run --project <name>.csproj`); for
+  the others the user writes a `start.sh` (rule 1).
 
 ## 7. Tests
 
@@ -441,7 +465,9 @@ and INV-4 in `tests/test_trust.py`, INV-5 in `tests/test_supervisor.py`,
 INV-12 in `tests/test_registry.py`. New fixtures go in
 `tests/scanner_fixtures.py`'s `CORPUS`, derived from § 4.9's samples and
 holding no downloaded file. `tests/test_trust.py` is created if no trust
-test file exists when the build starts. Each new test is seen red against
+test file exists when the build starts.
+`tests/test_scanner.py::test_a_framework_default_needs_evidence_the_launcher_can_reach`'s
+`node-with-manage` case now expects 8000, by rule 7. Each new test is seen red against
 the pre-change tree before the code that passes it lands. INV-3 and INV-6
 are conformance tests the pre-change tree already passes, and their
 docstrings say so.
@@ -466,7 +492,7 @@ docstrings say so.
   detects every Laravel skeleton as `npm run dev`, which serves no page.
 - **Passing the port as an argument to kinds that ignore `PORT`.** Makes
   overrides work for six kinds, but the fingerprinted argv would change
-  with the port, re-arming the gate on each override; its own item (§ 9).
+  with the port, re-arming the gate on each override; LWSM-1629 (§ 9).
 - **New `PortRule` members per framework.** 0.7.0 refuses an unknown rule
   name in `port_from` (`registry._finding_or_reason`), losing the
   provenance on every downgrade, for a distinction `source` already carries.
@@ -478,10 +504,10 @@ docstrings say so.
 
 ## 9. Out of scope
 
-- Docker Compose services — deferred; not yet queued.
-- The plain PHP built-in server — deferred; not yet queued.
-- Passing the port as an argument to servers that ignore `PORT` — deferred;
-  not yet queued.
+- Docker Compose services — LWSM-1628.
+- The plain PHP built-in server — LWSM-1628.
+- Passing the port as an argument to servers that ignore `PORT` — LWSM-1629,
+  in 0.8.0.
 - Choosing a project's virtualenv or version manager, and the environment
   variables those need — deferred; not yet queued.
 - Reading Astro's `astro.config.mjs` `server.port` and Rails'
@@ -498,11 +524,11 @@ docstrings say so.
 | INV-4 | `tests/test_trust.py::test_a_near_shape_is_still_refused` |
 | INV-5 | `tests/test_supervisor.py::test_a_new_shape_with_a_file_outside_the_project_is_refused` |
 | INV-6 | `tests/test_scanner.py` corpus test (pre-existing fixtures) |
-| INV-7 | `tests/test_scanner.py` corpus test (one fixture per kind) |
+| INV-7 | `tests/test_scanner.py` corpus test (one fixture per kind, and `astro-with-vite`) |
 | INV-8 | `tests/test_scanner.py` corpus test (`laravel-db-port`) |
 | INV-9 | `tests/test_scanner.py` corpus test (`jekyll-livereload`) |
 | INV-10 | `tests/test_scanner.py` corpus test (`dotnet-profiles`) |
-| INV-11 | `tests/test_scanner.py` corpus test (`rails-bin-link`, `dotnet-linked-csproj`) |
+| INV-11 | `tests/test_scanner.py::test_a_new_rule_follows_no_symlink` |
 | INV-12 | `tests/test_registry.py::test_an_exported_profile_holds_only_kinds_0_7_reads` |
 | § 4.4 defaults match each framework | **nothing** — the samples are read, not run |
 | § 4.9 fixtures match their samples | **nothing** — checked once, at build time |
@@ -514,12 +540,14 @@ docstrings say so.
   rules 5 to 11, pointing here; § 4.6's per-kind evidence table gains the
   new defaults; INV-6 is annotated "amended by LWSM-1023" for the order.
 - `docs/design.md` § Detection rules: the launcher list, port rule 3's
-  framework list and the *Runtime kind* sentence.
+  framework list, its stray-`manage.py` sentence, its "Every launcher rule
+  below matches at the project root" sentence (rules 6 and 10 read below
+  it) and the *Runtime kind* sentence.
 - `docs/claude/module-map.md`: the `scanner.py` and `trust.py` entries
   (the shape table).
 - `README.md`: the kinds of project the app finds.
 - `CHANGELOG.md` `[Unreleased]`: one entry, naming the detection change for
-  mixed projects (§ 4.2).
+  mixed projects (§ 4.2) and Astro's port (§ 4.3).
 
 ## 12. Cold-eyes loop log
 
@@ -539,8 +567,7 @@ No file gains a key or a `schema_version`.
 **0.7.0 reading a 0.8.0 `projects.json`.** A new `kind` value is refused as
 a field (`registry._kind_or_reason`): the record loads with `kind` empty,
 startup shows one reason per such record, and 0.7.0's next save writes
-`null`. 0.7.0's rescan finds no rule for the project and flags it
-*missing*, never deleting it. At Start, `./bin/rails server` passes 0.7.0's
+`null`. At Start, `./bin/rails server` passes 0.7.0's
 gate; every other new argv is refused, by LWSM-1228's refusal or, for
 `hugo server`, because 0.7.0 takes `server` as a file that is not there.
 Back on 0.8.0, a rescan restores `kind`.
@@ -554,15 +581,4 @@ and per-line caps and the scan budget. No new dependency.
 
 ## 15. Open questions
 
-Each is the user's call; the recommendation is the spec as drafted.
-
-1. **Defer Docker Compose and the plain PHP server?** Recommended: yes (§ 8).
-2. **Framework rules before `package.json`?** Recommended: yes. It changes
-   detection for a project 0.7.0 found through `package.json` that also
-   holds `artisan`, `bin/rails`, `manage.py`, a Hugo or Jekyll config, a
-   web `.csproj` or a Go main package, and the user confirms the new
-   command before it runs.
-3. **Leave the port on `PORT` only?** Recommended: yes, with a separate
-   item for passing it as an argument.
-4. **Read the samples without running them?** Recommended: yes; running
-   them means installing six toolchains and executing downloaded code.
+None. § 3 records the user's decisions.
