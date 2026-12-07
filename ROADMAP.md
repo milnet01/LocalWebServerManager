@@ -16904,7 +16904,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: feature.
   Source: user-decision-2026-10-08.
 
-- 📋 [LWSM-1508] **Decide whether two copies sharing app.log during a quit overlap needs fixing.**
+- ✅ [LWSM-1508] **Decide whether two copies sharing app.log during a quit overlap needs fixing.**
   Priority: LOW.
   Found while building LWSM-1447. `main` now releases the single-instance
   socket before `close_supervisor` waits for stops in flight, so a relaunch
@@ -16926,6 +16926,14 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   LWSM-1447 ruling, not settled by it.
   2026-11-14: planned for 0.8.0, where the app starts unattended and a
   quit-and-relaunch overlap is likelier.
+  2026-12-07: decided and fixed (78ec2f5). The adopt half was real: a
+  stop queued behind the four stop workers left its started.json entry
+  after the freeze, so a relaunch adopted a server the quitting copy
+  then killed, and showed it failed with a "stopped on its own" notice
+  (LWSM-1555). The freeze now writes the file once more without the
+  queued stops' entries. The app.log half: no change; a lost generation
+  needs a rotation inside the few seconds of overlap the user accepted
+  (LWSM-1447).
   **Layman:** After quitting while servers are still stopping, a quick relaunch and the old copy can both write the app's log for a few seconds.
   Kind: investigate.
   Source: lwsm-1447-build-2026-11-05.
