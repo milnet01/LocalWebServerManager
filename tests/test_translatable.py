@@ -28,6 +28,7 @@ SOURCES = [
     REPO / "src" / "lwsm" / "logpanel.py",
     REPO / "src" / "lwsm" / "updatedialog.py",
     REPO / "src" / "lwsm" / "actionsdialog.py",
+    REPO / "src" / "lwsm" / "startcommanddialog.py",
 ]
 
 
@@ -86,6 +87,7 @@ def test_each_module_uses_exactly_one_context(extracted) -> None:
         "LogPanel",
         "UpdateDialog",
         "ActionsDialog",
+        "StartCommandDialog",
     }, sorted(extracted)
 
 

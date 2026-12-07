@@ -787,3 +787,10 @@ every light test beside it.
   what `actions.parse` accepts. `MainWindow.edit_custom_actions` saves the
   result and confirms the commands added or changed. A command runs through
   `Supervisor.run_action`, kept apart from the servers in `processes`.
+- **`src/lwsm/startcommanddialog.py`** — UI layer (LWSM-1314).
+  `StartCommandDialog`, the *Start command…* window: the detected launcher,
+  the user's own command, and a button back to the detected one. OK accepts
+  only what `registry.parse_start_command` accepts.
+  `MainWindow.change_start_command` saves it as `launcher_override`, and
+  every start reads `ProjectRecord.effective_argv`, so the trust gate asks
+  about the new argv as about any changed launcher.

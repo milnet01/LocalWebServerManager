@@ -1,0 +1,180 @@
+"""The *Start command…* window: the command a project is started with (LWSM-1314).
+
+UI module. It shows the launcher the scan detected, takes the user's own
+command, and offers to go back to the detected one; `MainWindow` saves the
+answer. What a command may be is `registry.parse_start_command`'s rule, which
+OK asks before it accepts.
+"""
+
+from __future__ import annotations
+
+import shlex
+from pathlib import Path
+
+from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from lwsm import registry, trust
+from lwsm.configfile import display_text
+
+# Every string goes through the one context "StartCommandDialog", repeated as
+# a literal because `pyside6-lupdate` skips a call whose context is not one.
+
+
+class StartCommandDialog(QDialog):
+    """OK saves the typed command; *Use the detected command* clears it."""
+
+    def __init__(
+        self,
+        project: Path,
+        name: str,
+        detected: tuple[str, ...],
+        current: str | None,
+        unit: str | None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._project = project
+        # None until answered; "" means the detected command (`chosen`).
+        self._chosen: str | None = None
+        self.setModal(True)
+        self.setWindowTitle(
+            QCoreApplication.translate(
+                "StartCommandDialog", "Start command for %1"
+            ).replace("%1", display_text(name))
+        )
+
+        # Read-only rather than a label, so it can be selected and copied, and a
+        # magnifier user can Tab to it.
+        self.detected_edit = QLineEdit(
+            shlex.join(detected)
+            if detected
+            else QCoreApplication.translate("StartCommandDialog", "None found"),
+            self,
+        )
+        self.detected_edit.setReadOnly(True)
+        self.detected_edit.setAccessibleName(
+            QCoreApplication.translate("StartCommandDialog", "Detected command")
+        )
+        self.command_edit = QLineEdit(current or "", self)
+        self.command_edit.setAccessibleName(
+            QCoreApplication.translate("StartCommandDialog", "Your command")
+        )
+        self.reset_button = QPushButton(
+            QCoreApplication.translate(
+                "StartCommandDialog", "&Use the detected command"
+            ),
+            self,
+        )
+        self.reset_button.setAccessibleName(
+            QCoreApplication.translate("StartCommandDialog", "Use the detected command")
+        )
+        self.reset_button.clicked.connect(self.use_detected)
+
+        detected_label = QLabel(
+            QCoreApplication.translate("StartCommandDialog", "D&etected command"), self
+        )
+        detected_label.setBuddy(self.detected_edit)
+        command_label = QLabel(
+            QCoreApplication.translate("StartCommandDialog", "&Your command"), self
+        )
+        command_label.setBuddy(self.command_edit)
+        form = QFormLayout()
+        form.addRow(detected_label, self.detected_edit)
+        form.addRow(command_label, self.command_edit)
+
+        explanation = QLabel(
+            QCoreApplication.translate(
+                "StartCommandDialog",
+                "Run in the project's folder without a shell; quotes group "
+                "words, as in a terminal. It must run a file in the folder, "
+                "as ./serve.sh or python3 app.py do, or be npm run with a "
+                "script name.",
+            ),
+            self,
+        )
+        explanation.setWordWrap(True)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(explanation)
+        if unit is not None:
+            # The service starts it, never the argv (ADR-0003's amendment).
+            self.unit_note = QLabel(
+                QCoreApplication.translate(
+                    "StartCommandDialog",
+                    "This project runs as the service %1, which starts it. "
+                    "The command is used when the app starts the project itself.",
+                ).replace("%1", display_text(unit)),
+                self,
+            )
+            self.unit_note.setWordWrap(True)
+            layout.addWidget(self.unit_note)
+        # Where OK's refusal is shown, under the fields.
+        self.error_label = QLabel(self)
+        self.error_label.setWordWrap(True)
+        layout.addWidget(self.error_label)
+
+        self._box = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
+            self,
+        )
+        self._box.addButton(self.reset_button, QDialogButtonBox.ButtonRole.ResetRole)
+        for button in self._box.buttons():
+            button.setAccessibleName(button.text().replace("&", ""))
+        self._box.accepted.connect(self.try_accept)
+        self._box.rejected.connect(self.reject)
+        layout.addWidget(self._box)
+
+    def try_accept(self) -> None:
+        """OK: accept a command `parse_start_command` accepts, else say why."""
+        text = self.command_edit.text().strip()
+        if not text:
+            self.error_label.setText(
+                QCoreApplication.translate(
+                    "StartCommandDialog",
+                    "Type a command, or choose Use the detected command.",
+                )
+            )
+            return
+        try:
+            argv = registry.parse_start_command(text)
+        except ValueError as exc:
+            self.error_label.setText(
+                QCoreApplication.translate(
+                    "StartCommandDialog", "The command cannot be used: %1."
+                ).replace("%1", str(exc))
+            )
+            return
+        # The shapes `Supervisor.check_launcher` can vouch for; any other is
+        # refused at every Start, so it is refused here, where it can be fixed.
+        if trust.launcher_path(self._project, argv) is None and not (
+            trust.is_npm_run(argv)
+        ):
+            self.error_label.setText(
+                QCoreApplication.translate(
+                    "StartCommandDialog",
+                    "The app can only run a command that names a file in the "
+                    "project's folder, such as ./serve.sh or python3 app.py, "
+                    "or npm run with a script name.",
+                )
+            )
+            return
+        self._chosen = text
+        self.accept()
+
+    def use_detected(self) -> None:
+        self._chosen = ""
+        self.accept()
+
+    def chosen(self) -> str | None:
+        """The command to save, "" for the detected one, None if not answered."""
+        return self._chosen

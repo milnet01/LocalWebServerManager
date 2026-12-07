@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import MISSING as _NO_DEFAULT
@@ -271,6 +272,20 @@ class ProjectRecord:
             return self.confirmed_port
         return self.port
 
+    @property
+    def effective_argv(self) -> tuple[str, ...]:
+        """The start command the user chose, else the detected launcher.
+
+        The one place a start reads its argv (LWSM-1314), so a Start, a
+        restart and a login start cannot disagree about what runs. Raises
+        `ValueError` with `parse_start_command`'s reason when the stored
+        command cannot be used: the file is hand-editable, and running the
+        detected launcher instead would run something the user replaced.
+        """
+        if self.launcher_override is None:
+            return self.argv
+        return parse_start_command(self.launcher_override)
+
 
 # The record's two halves, as explicit membership rather than two types:
 # `ProjectController` and `ProjectRow` read `path`, `name` and `effective_port`
@@ -328,6 +343,34 @@ def override_from_text(text: str) -> int | None:
     if not (text.isascii() and text.isdigit() and low <= int(text) <= high):
         raise ValueError(text)
     return int(text)
+
+
+def parse_start_command(text: str) -> tuple[str, ...]:
+    """A start command as the argv it runs; ValueError with the reason if refused.
+
+    Split as a POSIX shell splits a line, then run without a shell in the
+    project folder, as a detected launcher is (ADR-0003): quotes group words,
+    and `|`, `&&` or `$VAR` are passed through as plain arguments.
+    """
+    try:
+        argv = tuple(shlex.split(text))
+    except ValueError as exc:
+        raise ValueError(f"it cannot be read ({exc})") from None
+    if not argv:
+        raise ValueError("it is empty")
+    return argv
+
+
+def with_launcher_override(record: ProjectRecord, command: str | None) -> ProjectRecord:
+    """`record` with its start command set, or the detected one restored for
+    None, forgetting its usual start time if the command changed (LWSM-1314).
+
+    The time was learned from the old command, as `with_port_override`'s
+    confirmed port was observed on the old port.
+    """
+    if command == record.launcher_override:
+        return record
+    return replace(record, launcher_override=command, usual_start_seconds=None)
 
 
 def with_port_override(record: ProjectRecord, port: int | None) -> ProjectRecord:
@@ -1914,9 +1957,9 @@ def merge(
         if not (changed or not_reobserved or unapplied):
             counts[UNCHANGED] += 1
 
-        # Only `port_override` participates: `launcher_override` is stored but is
-        # mapped to no detected field in this item, so there is nothing for it to
-        # differ from.
+        # Only `port_override` participates. `launcher_override` replaces the
+        # detected launcher at start (`ProjectRecord.effective_argv`) without
+        # being compared with it, so a moved launcher flags nothing here.
         if record.port_override is not None and updated.port != record.port:
             flag(
                 OVERRIDE_DIFFERS,

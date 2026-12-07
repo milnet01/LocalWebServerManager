@@ -128,6 +128,7 @@ from lwsm.settings import (
     TEXT_SIZE_STEPS,
     SettingsNotDurable,
 )
+from lwsm.startcommanddialog import StartCommandDialog
 from lwsm.supervisor import ActionOutcome
 from lwsm.theme import (
     DEFAULT_THEME,
@@ -1343,6 +1344,9 @@ class ProjectRow(QFrame):
         # offers the same action as a button (`offer_port_change`).
         self.change_port_action = QAction(self)
         self.addAction(self.change_port_action)
+        # LWSM-1314: the command a start runs, in place of the detected one.
+        self.start_command_action = QAction(self)
+        self.addAction(self.start_command_action)
         # LWSM-1029: the project's own entries, after a separator, then the
         # window that edits them. The entries are inserted before
         # `custom_actions_action` by `_sync_custom_entries`.
@@ -2387,6 +2391,9 @@ class ProjectRow(QFrame):
         )
         self.change_port_action.setText(
             QCoreApplication.translate("ProjectRow", "Change the &port…")
+        )
+        self.start_command_action.setText(
+            QCoreApplication.translate("ProjectRow", "Start co&mmand…")
         )
         self.custom_actions_action.setText(
             QCoreApplication.translate("ProjectRow", "Custom ac&tions…")
@@ -5674,6 +5681,54 @@ class MainWindow(QMainWindow):
         )
         return text if accepted else None
 
+    def change_start_command(self, path: Path) -> None:
+        """Ask for the command that starts the project, and save it (LWSM-1314).
+
+        `change_port`'s shape. An empty answer is the window's *Use the
+        detected command*, which removes the override. Nothing is trusted
+        here: the next Start asks about the new argv, as for any changed
+        launcher (ADR-0003).
+        """
+        record = self._record_at(path)
+        if record is None:
+            return
+        answer = self._ask_start_command(record)
+        if answer is None:
+            return
+        command = answer or None
+        records = [
+            registry.with_launcher_override(r, command) if r.path == path else r
+            for r in self._controller.records()
+        ]
+        template = (
+            QCoreApplication.translate(
+                "ProjectRow", "%1 uses its detected command from its next start"
+            )
+            if command is None
+            else QCoreApplication.translate(
+                "ProjectRow", "%1 uses your command from its next start"
+            )
+        )
+        message = _filled(template, display_text(record.name))
+        self.set_status_message(self._write_records(records, message, "start command"))
+
+    def _ask_start_command(self, record: ProjectRecord) -> str | None:
+        """The command chosen, "" for the detected one, or None if cancelled.
+
+        A seam, as `_ask_port` is: the dialog is modal.
+        """
+        self._show_before_asking()
+        dialog = StartCommandDialog(
+            record.path,
+            record.name,
+            record.argv,
+            record.launcher_override,
+            record.unit,
+            self,
+        )
+        accepted = _answered(dialog) == QDialog.DialogCode.Accepted
+        return dialog.chosen() if accepted else None
+
     # -- custom actions (LWSM-1029) ----------------------------------------
 
     def run_custom_action(self, path: Path, index: int) -> None:
@@ -6511,6 +6566,9 @@ class MainWindow(QMainWindow):
                 )
                 widget.change_port_action.triggered.connect(
                     lambda _checked=False, p=path: self.change_port(p)
+                )
+                widget.start_command_action.triggered.connect(
+                    lambda _checked=False, p=path: self.change_start_command(p)
                 )
                 widget.show_output_action.triggered.connect(
                     lambda _checked=False, p=path: self.show_output(p)

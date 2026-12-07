@@ -655,7 +655,8 @@ correctness one, and the poll skips a tick rather than queueing.
    message naming the holder (or saying plainly that the holder
    cannot be inspected — see *Error handling*). The user can pick
    another port and retry.
-2. **Spawn.** `Supervisor` runs the project's own launcher from
+2. **Spawn.** `Supervisor` runs the project's own launcher, or the
+   command the user chose with **Start command…** (LWSM-1314), from
    the project directory, in a new session, with `PORT` set to
    the effective port and `LWSM_MANAGED=1` so the sibling
    suppresses its own tray (ADR-0002, ADR-0003, ADR-0006). Where
@@ -667,6 +668,10 @@ correctness one, and the poll skips a tick rather than queueing.
    whole of what this app adds to the environment — ADR-0003's
    allowlist governs the rest. A `systemd` project gets no
    `BROWSER`.
+   A chosen command is split as a shell splits a line and run
+   without a shell. A new one is asked about once, as a changed
+   launcher is (ADR-0003), and one that cannot be split refuses the
+   start rather than running the detected launcher.
    **A `systemd` project takes a different path**: the launcher is
    `systemctl --user start <unit>`, and because systemd starts the
    unit in its own environment rather than the caller's, **both
@@ -824,7 +829,8 @@ These files live under XDG paths, and `scan-roots` is
 deliberately not JSON:
 
 - `~/.config/localwebservermanager/projects.json` — the registry:
-  one record per project (path, display name, launcher, declared
+  one record per project (path, display name, launcher, the
+  user's start command (`launcher_override`), declared
   port, port override, `confirmed_port`, runtime kind, hidden
   flag, notes, `actions`, `browser` (a desktop-entry id),
   `start_at_login` (LWSM-1027), `added` timestamp), plus a

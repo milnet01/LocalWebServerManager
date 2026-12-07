@@ -4538,3 +4538,68 @@ def test_an_import_never_grows_the_list_past_the_record_cap(tmp_path: Path) -> N
     assert len(result.records) == registry.MAX_RECORDS
     assert any("not added" in reason and "full" in reason for reason in result.reasons)
     assert result.counts[registry.NEW] == 1
+
+
+# --- LWSM-1314: the start command the user chose ------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "argv"),
+    [
+        ("python3 -m http.server", ("python3", "-m", "http.server")),
+        ('./serve.sh "my site" --fast', ("./serve.sh", "my site", "--fast")),
+        ("  npm run dev  ", ("npm", "run", "dev")),
+        ("a | b && $HOME", ("a", "|", "b", "&&", "$HOME")),
+    ],
+    ids=["words", "quoted", "trimmed", "no-shell"],
+)
+def test_a_start_command_splits_as_a_shell_would_and_runs_none(
+    text: str, argv: tuple[str, ...]
+) -> None:
+    """Split as a POSIX shell splits a line, then run as an argv: shell syntax
+    is passed through as plain arguments, never interpreted."""
+    assert registry.parse_start_command(text) == argv
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [('run "oops', "cannot be read"), ("   ", "empty"), ("", "empty")],
+    ids=["unclosed-quote", "blank", "empty"],
+)
+def test_a_start_command_that_cannot_run_is_refused_with_why(
+    text: str, reason: str
+) -> None:
+    with pytest.raises(ValueError, match=reason):
+        registry.parse_start_command(text)
+
+
+def test_the_effective_argv_is_the_users_command_else_the_detected_one() -> None:
+    detected = ProjectRecord(path=Path("/srv/a"), name="a", argv=("./start.sh",))
+
+    assert detected.effective_argv == ("./start.sh",)
+    chosen = dataclasses.replace(detected, launcher_override="python3 app.py")
+    assert chosen.effective_argv == ("python3", "app.py")
+    broken = dataclasses.replace(detected, launcher_override='run "oops')
+    with pytest.raises(ValueError, match="cannot be read"):
+        _ = broken.effective_argv
+
+
+def test_changing_the_start_command_forgets_the_usual_start_time() -> None:
+    """The time was learned from the old command; an unchanged one keeps it."""
+    before = ProjectRecord(
+        path=Path("/srv/a"),
+        name="a",
+        argv=("./start.sh",),
+        launcher_override="python3 app.py",
+        usual_start_seconds=7,
+    )
+
+    assert registry.with_launcher_override(before, "python3 app.py") is before
+    reset = registry.with_launcher_override(before, None)
+    assert reset.launcher_override is None
+    assert reset.usual_start_seconds is None
+    assert registry.with_launcher_override(before, "node app.js") == (
+        dataclasses.replace(
+            before, launcher_override="node app.js", usual_start_seconds=None
+        )
+    )

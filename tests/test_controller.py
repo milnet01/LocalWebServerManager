@@ -6244,3 +6244,111 @@ def test_only_a_start_of_ours_that_comes_up_is_measured(
     assert row.status is expected
     assert row.starting_for is None, "the row must have left `starting`"
     assert controller.records()[0].usual_start_seconds == 40
+
+
+# --- LWSM-1314: a start runs the command the user chose -----------------------
+
+
+def test_a_start_runs_the_users_command_in_place_of_the_detected_one(
+    qtbot, controllers
+) -> None:
+    supervisor = FakeSupervisor()
+    chosen = replace(startable(), launcher_override='python3 -m http.server "8 0"')
+    controller = supervised(controllers, [chosen], FakeProbe(), supervisor)
+
+    assert controller.start_project(Path("/srv/a"))
+
+    assert supervisor.started == [
+        (Path("/srv/a"), ("python3", "-m", "http.server", "8 0"), 5005)
+    ]
+
+
+def test_a_start_command_that_cannot_be_split_refuses_and_names_the_project(
+    qtbot, controllers
+) -> None:
+    """Never a silent fall-back to the detected launcher, which the user
+    replaced; the login check refuses it the same way."""
+    supervisor = FakeSupervisor()
+    broken = replace(startable(), launcher_override='run "oops')
+    controller = supervised(controllers, [broken], FakeProbe(), supervisor)
+    failures: list[str] = []
+    controller.action_failed.connect(lambda _path, text: failures.append(text))
+
+    assert not controller.start_project(Path("/srv/a"))
+
+    assert supervisor.started == []
+    assert len(failures) == 1
+    assert failures[0].startswith("a was not started: its start command")
+    assert "cannot be read" in failures[0]
+    assert "Start command…" in failures[0]
+    assert controller.rows()[0].status is not ProjectStatus.STARTING
+    assert controller.launcher_check(Path("/srv/a")) == failures[0]
+
+
+def test_a_users_command_starts_a_project_with_no_detected_launcher(
+    qtbot, controllers
+) -> None:
+    supervisor = FakeSupervisor()
+    bare = ProjectRecord(
+        path=Path("/srv/a"), name="a", port=5005, launcher_override="./go.sh"
+    )
+    controller = supervised(controllers, [bare], FakeProbe(), supervisor)
+
+    assert controller.start_project(Path("/srv/a"))
+    assert supervisor.started[0][1] == ("./go.sh",)
+
+
+def test_the_login_check_vets_the_users_command(qtbot, controllers) -> None:
+    """Ticking start-at-login asks about the command a login start will run."""
+
+    class CheckingSupervisor(FakeSupervisor):
+        def __init__(self) -> None:
+            super().__init__()
+            self.checked: list[tuple[str, ...]] = []
+
+        def check_launcher(self, resolved_project, argv):
+            self.checked.append(tuple(argv))
+
+    supervisor = CheckingSupervisor()
+    chosen = replace(startable(), launcher_override="node app.js")
+    controller = supervised(controllers, [chosen], FakeProbe(), supervisor)
+
+    assert controller.launcher_check(Path("/srv/a")) is None
+    assert supervisor.checked == [("node", "app.js")]
+
+
+def test_a_new_start_command_is_asked_about_though_the_detected_one_is_trusted(
+    qtbot, controllers, tmp_path
+) -> None:
+    """A real `Supervisor` and trust store: the yes given to `./start.sh`
+    does not cover the user's command, so the first Start asks about exactly
+    that argv and spawns nothing."""
+    project = tmp_path / "site"
+    project.mkdir()
+    launcher = project / "start.sh"
+    launcher.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    launcher.chmod(0o700)
+    (project / "serve.py").write_text("print('hi')\n", encoding="utf-8")
+    supervisor = Supervisor(probe=FakeProbe(), log_dir=tmp_path / "logs")
+    supervisor.trust.confirm(project, launcher_fingerprint(project, ("./start.sh",)))
+    chosen = ProjectRecord(
+        path=project,
+        name="site",
+        argv=("./start.sh",),
+        launcher_override="python3 serve.py",
+    )
+    controller = supervised(controllers, [chosen], FakeProbe(), supervisor)
+    asked: list[LauncherUntrusted] = []
+    controller.confirmation_required.connect(lambda _p, refusal: asked.append(refusal))
+    failures: list[str] = []
+    controller.action_failed.connect(lambda _p, text: failures.append(text))
+    try:
+        assert not controller.start_project(project)
+        assert failures == []
+
+        assert [refusal.argv for refusal in asked] == [("python3", "serve.py")]
+        assert not supervisor.running(), "nothing spawned before the yes"
+    finally:
+        for path in list(supervisor.running()):
+            supervisor.stop(path, grace=0.5)
+        supervisor.close()

@@ -439,6 +439,29 @@ def _port_conflict(name: str, refusal: PortAlreadyBound) -> str:
     )
 
 
+def _start_argv(record: ProjectRecord) -> tuple[str, ...] | str:
+    """The argv a start of `record` runs, or why it cannot start (LWSM-1314).
+
+    Shared by `start_project` and `launcher_check`, so a login start is
+    vetted against the same command it will run. A stored command that cannot
+    be split refuses rather than falling back to the detected launcher.
+    """
+    name = display_text(record.name)
+    try:
+        argv = record.effective_argv
+    except ValueError as exc:
+        return (
+            f"{name} was not started: its start command cannot be used, "
+            f"because {exc} — change it with Start command… in its menu"
+        )
+    if not argv:
+        # An honest refusal rather than a guess. The launcher is a detected
+        # field, so the answer is a rescan, and saying so is more use than
+        # "failed to start".
+        return f"{name} has no launcher recorded — run Rescan first"
+    return argv
+
+
 @dataclass(frozen=True)
 class RowView:
     """Everything one row renders.
@@ -1767,22 +1790,16 @@ class ProjectController(QObject):
             self._set_overlay(path, ProjectStatus.STARTING, service=True, timed=True)
             self._run_service_verb(path, "start", unit, adopted=unit != record.unit)
             return True
-        if not record.argv:
-            # An honest refusal rather than a guess. The launcher is a detected
-            # field, so the answer is a rescan, and saying so is more use than
-            # "failed to start".
-            self.action_failed.emit(
-                path,
-                f"{display_text(record.name)} has no launcher recorded — "
-                "run Rescan first",
-            )
+        argv = _start_argv(record)
+        if isinstance(argv, str):
+            self.action_failed.emit(path, argv)
             return False
         chosen = browsers.by_id(self._browsers, record.browser)
         try:
             self._supervisor.start(
                 record.path,
                 record.name,
-                record.argv,
+                argv,
                 record.effective_port,
                 browser=None if chosen is None else browsers.browser_variable(chosen),
             )
@@ -1998,13 +2015,11 @@ class ProjectController(QObject):
             return claimed
         if self._adopted_unit(path) or record.unit:
             return None
-        if not record.argv:
-            return (
-                f"{display_text(record.name)} has no launcher recorded — "
-                "run Rescan first"
-            )
+        argv = _start_argv(record)
+        if isinstance(argv, str):
+            return argv
         try:
-            self._supervisor.check_launcher(record.path.resolve(), tuple(record.argv))
+            self._supervisor.check_launcher(record.path.resolve(), argv)
         except LauncherUntrusted as refusal:
             return refusal
         except (LauncherRefused, OSError) as exc:

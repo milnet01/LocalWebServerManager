@@ -324,7 +324,8 @@ already fixes the override/detected precedence for ports, and no equivalent
 exists for a launcher.
 
 **`hidden` and `launcher_override` are preserved and not acted on.** The merge
-carries them through as user-owned, and **nothing in this item reads either.**
+carries them through as user-owned, and **nothing in this item reads either**
+(LWSM-1314 later made a start use `launcher_override`).
 ADR-0005 then said hidden projects are not polled and drop out of the list; that
 behaviour needs a controller change and a UI affordance for un-hiding, neither
 of which this item builds, and a hand-set `"hidden": true` that silently removed
@@ -762,7 +763,7 @@ scratch. Both are honest limits of a unit suite.
 | § 4.4 the worker's catch-all | `test_mainwindow.py::test_a_rescan_that_raises_re_enables_the_button` (`gui`) |
 | § 4.1 per-field unknown table | `test_registry.py::test_a_units_none_is_a_real_value_and_does_overwrite` (`unit`, `kind`), `::test_an_empty_argv_is_a_real_value_and_does_overwrite`, and INV-2's test for `port` |
 | § 4.2 duplicate still polled | **nothing** — a stated limitation (§ 9), not a rule; no channel carries the excluded set to the poller |
-| § 4.3 `hidden` / `launcher_override` preserved but inert | **nothing** — deliberate; LWSM-1007's INV-3 round-trip proves they survive, and nothing reads them |
+| § 4.3 `hidden` / `launcher_override` preserved but inert | **nothing** — deliberate; LWSM-1007's INV-3 round-trip proves they survive, and nothing in this item reads them |
 | § 4.1 a clean read clears a stored port | `test_registry.py::test_a_clean_read_declaring_no_port_clears_a_stored_one`, `test_scanner.py::test_a_project_says_whether_every_file_was_read_cleanly` |
 | § 9 Start refused for a duplicate-port claimant | `test_controller.py::test_a_later_claimant_on_a_port_is_refused_at_start` (LWSM-1205) |
 

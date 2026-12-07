@@ -13925,3 +13925,82 @@ def test_saving_the_window_writes_the_actions_and_confirms_new_commands(
     assert trust.commands == [
         (rec.path, actions_module.command_fingerprint(rec.path, new.argv))
     ]
+
+
+# --- LWSM-1314: the row menu's Start command… ---------------------------------
+
+
+@pytest.mark.parametrize(
+    ("answer", "override", "message"),
+    [
+        ("python3 app.py", "python3 app.py", "a uses your command from its next start"),
+        ("", None, "a uses its detected command from its next start"),
+        (None, "./mine.sh", ""),
+    ],
+    ids=["your command", "back to detected", "cancelled"],
+)
+def test_the_menu_sets_the_start_command(
+    qtbot, built, tmp_path, monkeypatch, answer, override, message
+) -> None:
+    """Saved through `_write_records`, so it survives a restart; a changed
+    command forgets the start time learned from the old one. Cancel saves
+    nothing."""
+    saves: list = []
+    before = dataclasses.replace(
+        record("a", 3000),
+        argv=("./start.sh",),
+        launcher_override="./mine.sh",
+        usual_start_seconds=4,
+    )
+    window, controller = browser_window(qtbot, built, tmp_path, [before], saves)
+    asked: list[ProjectRecord] = []
+
+    def ask(shown: ProjectRecord) -> str | None:
+        asked.append(shown)
+        return answer
+
+    monkeypatch.setattr(window, "_ask_start_command", ask)
+    row_named(window, "a").start_command_action.trigger()
+
+    assert asked == [before]
+    after = controller.records()[0]
+    assert after.launcher_override == override
+    assert message_of(window) == message
+    if answer is None:
+        assert after == before
+        assert not saves
+    else:
+        assert after.usual_start_seconds is None
+        assert saves[-1][1][0].launcher_override == override
+
+
+def test_the_start_command_window_is_given_the_detected_and_the_chosen(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """Every other test replaces `_ask_start_command`, so this one reads what
+    the modal window is actually handed."""
+    shown = dataclasses.replace(
+        record("a", 3000),
+        argv=("./start.sh",),
+        launcher_override="node app.js",
+        unit="a.service",
+    )
+    window, _ = browser_window(qtbot, built, tmp_path, [shown])
+    built_with: list[tuple] = []
+
+    class Recording:
+        def __init__(self, *args) -> None:
+            built_with.append(args[:5])
+
+        def chosen(self) -> str:
+            return "node other.js"
+
+    monkeypatch.setattr(mainwindow, "StartCommandDialog", Recording)
+    monkeypatch.setattr(
+        mainwindow, "_answered", lambda _d: mainwindow.QDialog.DialogCode.Accepted
+    )
+
+    assert window._ask_start_command(shown) == "node other.js"
+    assert built_with == [
+        (shown.path, "a", ("./start.sh",), "node app.js", "a.service")
+    ]
