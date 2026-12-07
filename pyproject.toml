@@ -32,7 +32,7 @@ dependencies = [
     # Checks the Ed25519 signature on a downloaded update (LWSM-1548). A
     # hand-written verifier was rejected: a subtle mistake there accepts a fake
     # update. scripts/_appimage-build.sh fails a bundle missing its binding.
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
 ]
 
 [project.optional-dependencies]
