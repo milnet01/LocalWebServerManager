@@ -16974,6 +16974,9 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Django, Hugo, Jekyll, .NET, Go and Astro's port now; Docker Compose
   and plain PHP split out to LWSM-1628; per-framework port passing split
   out to LWSM-1629.
+  2026-12-07: spec ACCEPTED after review-contract's 2-loop cap (13
+  verified, all fixed; loop 2's fixes read by no lane, the build is
+  their reader). Builds after LWSM-1558.
   Lanes: core.
 
 - 📋 [LWSM-1020] **Unix-socket servers.**
@@ -16996,6 +16999,9 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   (docs/specs/LWSM-1020-unix-socket-servers.md): Open greyed out with a
   reason on a socket project; the user types the socket path in a 'Unix
   socket…' row menu entry, no detection yet.
+  2026-12-07: spec ACCEPTED after review-contract's 2-loop cap (17
+  found, 13 fixed, 4 declined; loop 2's fixes read by no lane). Open:
+  status wording (§ 15, drafts stand). Builds after LWSM-1023.
   Lanes: core.
 
 - ✅ [LWSM-1314] **`launcher_override` is stored and round-tripped, and no item builds the feature that would read it.**
