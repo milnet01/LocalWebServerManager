@@ -50,7 +50,7 @@ dev = [
     "pytest-randomly==5.1.0",
     # LWSM-1329. Runs the suite on several processes; scripts/local-ci.sh
     # sets how many.
-    "pytest-xdist==3.8.0",
+    "pytest-xdist==3.9.0",
     "ruff==0.17.6",
     # LWSM-1416. The gate's YAML linter, here rather than in
     # scripts/ci-tools.env so uv.lock pins its dependencies with hashes too.
