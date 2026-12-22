@@ -12,6 +12,9 @@ click it, which is a hang rather than a failure — the same reason
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -591,6 +594,49 @@ def test_leaving_asks_once_more_than_one_setting_changed(qtbot, monkeypatch) -> 
     dialog.reject()
     assert len(asked) == 1
     assert not dialog.isVisible()
+
+
+_ENDED_BY_THE_SESSION = """
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QWidget
+from lwsm import controls, themedialog
+from lwsm.settingsdialog import SettingsDialog
+
+app = controls.Application(["lwsm"])
+app.setQuitOnLastWindowClosed(False)
+asked = []
+themedialog.ThemeDialog.exec = lambda question: asked.append(question) or 0
+window = QWidget()
+window.show()
+dialog = SettingsDialog(roots=[], poll_interval_ms=1000, log_max_mib=5, parent=window)
+dialog._log.setValue(6)
+dialog._poll.setValue(2000)
+
+def end():
+    dialog.reject()
+    print("escape", len(asked), dialog.isVisible())
+    app.quit()
+
+QTimer.singleShot(0, dialog.exec)
+QTimer.singleShot(50, end)
+QTimer.singleShot(10000, lambda: app.exit(3))
+code = app.exec()
+print("end", len(asked), code, app.ending)
+"""
+
+
+def test_the_end_of_the_session_asks_nothing() -> None:
+    """The app ends whatever is answered, and the question held up the logout. In
+    a process of its own: the suite's application is not this one."""
+    ran = subprocess.run(
+        [sys.executable, "-c", _ENDED_BY_THE_SESSION],
+        env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert ran.stdout.splitlines() == ["escape 1 True", "end 1 0 False"], ran.stderr
 
 
 @pytest.mark.parametrize("which", ["folders", "markers"])

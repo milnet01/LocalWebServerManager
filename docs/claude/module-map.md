@@ -335,8 +335,9 @@ Added at P02 (LWSM-1005), contract in
   since its text scrolls. A theme action that
   fails is said the same way, never in the banner. `discards_changes` asks
   before a window with unsaved changes closes, and `MainWindow.request_quit`
-  gives up where one stays open. **A test that leaves such a
-  window open hangs**: pytest-qt closes it, and nobody answers.
+  gives up where one stays open. `main` runs `controls.Application`, which
+  knows when a logout is ending it, and nothing is asked then. **A test that
+  leaves such a window open hangs**: pytest-qt closes it, and nobody answers.
 - **`src/lwsm/outline.py`** — UI layer, names no colour. **`OutlineStyle`**
   (LWSM-1337, LWSM-1349), a proxy over Fusion that paints each control's
   outline in `Mid` and a thick focus ring in `Highlight` after Fusion has

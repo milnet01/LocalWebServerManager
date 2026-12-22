@@ -1294,8 +1294,10 @@ def main(argv: list[str] | None = None) -> int:
     # Qt permits one QApplication per process, and a test session already has
     # one, so reuse it rather than raising. Checked by type, because
     # `instance()` is typed as the `QCoreApplication` base (LWSM-1066).
+    from lwsm.controls import Application
+
     existing = QApplication.instance()
-    app = existing if isinstance(existing, QApplication) else QApplication([])
+    app = existing if isinstance(existing, QApplication) else Application([])
     # Before the scrub below removes it (LWSM-1548 INV-1). Only a frozen build
     # with a real file is an AppImage: a checkout started from inside another
     # AppImage's environment inherits the variable.

@@ -8415,8 +8415,9 @@ class MainWindow(QMainWindow):
         the tray saved its geometry when it was hidden, and one started in the
         tray has none to save.
 
-        Not where the user keeps editing in an open dialog: `QApplication.quit`
-        asks each to close too, but ends the app whatever a dialog answers.
+        Not where the user keeps editing in an open dialog. `QApplication.quit`
+        asks each to close too, but once this window has gone it ends the app
+        whatever a dialog answers.
         """
         if not self._open_dialogs_close():
             return

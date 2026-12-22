@@ -111,7 +111,8 @@ pans it. Everything below follows from that one fact:
 - **One key never throws work away.** Escape asks before it drops the
   changes in the Custom actions window or a list in Preferences, or
   more than one other change there or in the action form, with *Keep
-  editing* the default, and a quit then leaves the app open. A held
+  editing* the default, and a quit then leaves the app open. A logout
+  asks nothing where Qt can tell it is one, which is on X11. A held
   Enter acts once (LWSM-1637).
 - **Nothing important is hover-only, so nothing is icon-only.**
   Hover states are easy to miss at magnification and impossible to
@@ -299,7 +300,7 @@ LWSM-1032 landed them alongside the four:
 | Feedback appears next to its control | assert an error's rect overlaps the row that raised it |
 | The wheel never changes a value | turn the wheel, through the window system, over the browser picker, the custom action form's kind box and each Preferences number box: no value changes, and over the picker the list scrolls. And no module but `controls.py` builds or subclasses a Qt control the wheel changes, read from the source, so a new box cannot arrive without it |
 | The window does not change size under the user | take a project through every state text, at 100 % and 200 % text: the window and its smallest size stay the same, nothing is cut off, and the buttons stay put while the count grows. A project with a long name widens the window, and taking it away gives back the user's size, as closing the log panel does; that size is also what is saved. A size the user chose since, a maximised window and a tiled one stay as they are, also when the first project arrives. On a small screen the smallest size stays inside it, the larger size is still what is saved, and moving to a row shows where the row starts |
-| One key never throws work away | leave the Custom actions window by Escape, Cancel and its close button with a change made: one question, *Keep editing* its default. The same for its form and Preferences with two fields changed, or one list in Preferences. Quit from the tray with such a window open, and keep editing: the app stays open. A repeated Enter, sent to each kind of button, presses none |
+| One key never throws work away | leave the Custom actions window by Escape, Cancel and its close button with a change made: one question, *Keep editing* its default. The same for its form and Preferences with two fields changed, or one list in Preferences. Quit from the tray with such a window open, and keep editing: the app stays open; end the session: nothing is asked. A repeated Enter, sent to each kind of button, presses none |
 | A message away from the focus is said | assert one announcement holding the text shown, for each way the Custom actions and Start command windows refuse **OK**, each failed update, and an update found at start-up; and that a refusal leaves the focus in the field it is about |
 | Nothing important is hover-only, so nothing is icon-only | assert every clickable widget says what it is at rest — visible text or a non-empty accessible name, with no pointer over it — and that every menu entry has text. Stated as what the check RUNS: it was described here as a hover-free *reachability* assertion until 2026-09-02, which is a different test and would have duplicated T8's keyboard row while deleting the only window-wide naming check. This is also where the accessible-name half of the icon-only floor is met; the tooltip half has no assertion because there is nothing to drive — measured 2026-09-02, the only text-less clickable widget is the filter box, an input rather than a button |
 | Focus is never stolen | drive a poll cycle during editing; assert focus did not move |

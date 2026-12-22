@@ -4,7 +4,8 @@ UI module (LWSM-1637). Each rule here comes from
 `docs/design-accessibility.md`: the wheel scrolls and never changes a value, a
 target is never too small to hit, a list reports the focus only while it has
 it, a message that appears away from the focus is also said, and a held Enter
-acts once.
+acts once. `Application` is here too, light enough for a second launch that
+only hands over to the first.
 """
 
 from __future__ import annotations
@@ -24,12 +25,31 @@ from PySide6.QtGui import (
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QListWidget,
     QPlainTextEdit,
     QSpinBox,
     QWidget,
 )
+
+
+class Application(QApplication):
+    """Knows when the end of the session is ending it (LWSM-1637)."""
+
+    ending = False
+
+    def event(self, event: QEvent) -> bool:
+        """Qt sends `Quit` at a logout on X11, and asks each window to close.
+        `MainWindow.request_quit` sends it too, with every dialog closed by then."""
+        if event.type() != QEvent.Type.Quit:
+            return super().event(event)
+        self.ending = True
+        try:
+            return super().event(event)
+        finally:
+            self.ending = False
+
 
 # The smallest a clickable target may be, in logical pixels at 100 % text
 # (`design-accessibility.md` § Accessibility). A floor, never a size, so the

@@ -30,6 +30,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QGuiApplication, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -41,6 +42,7 @@ from PySide6.QtWidgets import (
 
 from lwsm.configfile import display_text
 from lwsm.contrast import Shortfall
+from lwsm.controls import Application
 from lwsm.mainwindow import MIN_TARGET_PX, _filled, state_word
 from lwsm.theme import TOKEN_BY_STATE
 from lwsm.themefile import Replaced, ThemeFile
@@ -455,8 +457,12 @@ def discards_changes(parent: QWidget) -> bool:
     """Ask whether to leave `parent` without saving what was changed in it.
 
     Escape is one key, and it threw the changes away with no way back
-    (LWSM-1637). Enter and Escape here both keep editing.
+    (LWSM-1637). Enter and Escape here both keep editing. Not asked at a
+    logout, which would wait for the answer.
     """
+    app = QApplication.instance()
+    if isinstance(app, Application) and app.ending:
+        return True
     dialog = ThemeDialog(
         Question(
             title=QCoreApplication.translate("ThemeDialog", "Unsaved changes"),
