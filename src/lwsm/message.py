@@ -54,10 +54,12 @@ class Message(str):
     source: str
     values: tuple[str, ...]
 
-    def __new__(cls, source: str, *values: object) -> Message:
+    # `object`, because PySide6's stubs give that as QT_TRANSLATE_NOOP's result.
+    def __new__(cls, source: object, *values: object) -> Message:
+        template = str(source)
         kept = tuple(v if isinstance(v, str) else str(v) for v in values)
-        self = super().__new__(cls, filled(source, *kept))
-        self.source = source
+        self = super().__new__(cls, filled(template, *kept))
+        self.source = template
         self.values = kept
         return self
 
