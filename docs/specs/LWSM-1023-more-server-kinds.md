@@ -169,7 +169,7 @@ port in use is the default or one the project declares: it does not disagree
 about where this command listens (LWSM-1631). The README's number is one when it
 differs. Rules 0 to 4 and rule 11, which has no default, rank these sources and
 report their conflicts as before. For them too a compose file offers only a web
-service's port, never a database's (LWSM-1638).
+service's port, never a database's (LWSM-1628 § 4.3).
 
 | # | Port-bearing content | Rule recorded | Default (port rule 3) |
 |---|---|---|---|

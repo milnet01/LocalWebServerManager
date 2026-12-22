@@ -165,8 +165,15 @@ variable gives none, and the first observed run teaches it as `confirmed_port`.
 
 **Another rule's project beside a Compose file** takes that file's port only from
 a web service, read by the same reader (`compose.web_host_ports`), and only when
-one port is left (LWSM-1638). A service with `extends` or `<<` counts there, since
-the ports it gives are written out.
+one port is left (LWSM-1638). A service with `extends` or `<<` counts there, by
+the ports it writes out. One with `profiles` counts where no web service is
+without: the project's own script may name the profile.
+
+Where that finds no port and the file may give one the reader does not follow
+(`extends`, `include`, an alias or a one-line map as ports, `ports` under an
+`x-` key, or no `services` key), no port is used, not even one from a source ranked
+below, and `skipped` says why. The reading is then not clean, so a rescan keeps the
+stored and the confirmed port. A database's service raises no such doubt.
 
 ### 4.4 The command and the trust gate
 

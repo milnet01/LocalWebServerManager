@@ -23,12 +23,13 @@ import stat
 import time
 import warnings
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 import lwsm
-from lwsm import scanner, trust
+from lwsm import registry, scanner, trust
 from lwsm.configfile import quoted
 from lwsm.scanner import (
     Confidence,
@@ -4861,7 +4862,13 @@ def test_a_linked_folder_without_the_file_is_not_reported(tmp_path: Path) -> Non
         (
             "  docs:\n    image: acme/docs\n    profiles: [docs]\n"
             "    ports:\n      - 9000:80\n",
-            None,
+            9000,
+        ),
+        (
+            "  docs:\n    image: acme/docs\n    profiles: [docs]\n"
+            "    ports:\n      - 9000:80\n"
+            "  web:\n    image: acme/web\n    ports:\n      - 8080:80\n",
+            8080,
         ),
         (
             "  web:\n    image: acme/web\n    ports:\n      - 8080:80/tcp\n"
@@ -4884,6 +4891,7 @@ def test_a_linked_folder_without_the_file_is_not_reported(tmp_path: Path) -> Non
         "database",
         "udp",
         "profile",
+        "profile beside one without",
         "web beside database",
         "merged",
         "two webs",
@@ -4908,3 +4916,84 @@ def test_a_script_project_takes_only_a_web_service_s_compose_port(
 
     expected = PortFinding(port, PortRule.COMPOSE, "compose.yaml") if port else None
     assert found.port == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'x-web: &web\n  ports: ["8080:80"]\nservices:\n  web:\n    <<: *web\n',
+        "web:\n  image: acme/web\n  ports:\n    - 8080:80\n",
+        "include:\n  - web.yaml\nservices:\n  db:\n    image: postgres:16\n",
+        "services:\n  web:\n    extends: base\n",
+        "services:\n  web:\n    ports: *web\n",
+        "services:\n  web: {ports: ['8080:80']}\n",
+        "services: {web: {ports: ['8080:80']}}\n",
+    ],
+    ids=["x- key", "no services", "include", "extends", "alias", "one line", "all"],
+)
+def test_a_compose_port_the_reader_cannot_follow_is_said(
+    tmp_path: Path, text: str
+) -> None:
+    """The file may give the port, so the README's is not used in its place, and
+    the reading is not clean: a rescan then keeps the port that is stored."""
+    files = {"start.sh": "exec ./server\n", "compose.yaml": text}
+    files["README.md"] = "Open http://localhost:3000\n"
+    make_project(tmp_path, "proj", files, "start.sh")
+
+    result = scan_root(tmp_path)
+
+    found = by_name(result)["proj"]
+    assert found.port is None
+    assert found.read_cleanly is False
+    assert any("compose.yaml may give its port" in reason for reason in result.skipped)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "services:\n  db:\n    image: postgres:16\n    ports: *db\n",
+        "x-env: &env\n  A: b\nservices:\n  app:\n    <<: *env\n",
+        "services:\n  dns:\n    ports:\n      - 5353:53/udp\n",
+        "services:\n  app:\n    image: acme/app\n    # ports: none\n",
+    ],
+    ids=["database", "anchor without ports", "udp", "comment"],
+)
+def test_a_compose_file_that_gives_no_web_port_leaves_the_others(
+    tmp_path: Path, text: str
+) -> None:
+    """The other half: not every anchor is a doubt, or no such project would
+    ever have a port."""
+    files = {"start.sh": "exec ./server\n", "compose.yaml": text}
+    files["README.md"] = "Open http://localhost:3000\n"
+    make_project(tmp_path, "proj", files, "start.sh")
+
+    found = by_name(scan_root(tmp_path))["proj"]
+
+    assert (found.port and found.port.port, found.read_cleanly) == (3000, True)
+
+
+def test_a_declared_port_needs_no_compose_file(tmp_path: Path) -> None:
+    files = {"start.sh": "PORT=4000\nexec ./server\n"}
+    files["compose.yaml"] = "services:\n  web:\n    extends: base\n"
+    make_project(tmp_path, "proj", files, "start.sh")
+
+    found = by_name(scan_root(tmp_path))["proj"]
+
+    assert (found.port and found.port.port, found.read_cleanly) == (4000, True)
+
+
+def test_a_rescan_keeps_the_port_a_compose_file_no_longer_shows(
+    tmp_path: Path,
+) -> None:
+    """Through the merge: the stored and the confirmed port both went."""
+    files = {"start.sh": "exec ./server\n"}
+    files["compose.yaml"] = "x-w: &w\n  ports: ['8080:80']\nservices:\n  w: *w\n"
+    project = make_project(tmp_path, "proj", files, "start.sh")
+    first = registry.merge([], scan_root(tmp_path), (tmp_path,), lambda: "now")
+    stored = replace(first.records[0], port=8080, confirmed_port=8081)
+
+    merged = registry.merge([stored], scan_root(tmp_path), (tmp_path,), lambda: "now")
+
+    (record,) = merged.records
+    assert record.path == project
+    assert (record.port, record.confirmed_port) == (8080, 8081)

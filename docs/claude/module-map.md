@@ -683,7 +683,8 @@ Added later, both core with no Qt at all:
   Everything that knows Docker Compose: `compose_files`, the one statement of
   which files count, for the scanner and the gate; `web_project`, a line reader
   that answers "unclear" where it cannot follow the YAML; `web_host_ports`, the
-  same reader for the port of another kind of project beside a Compose file; `command`, the argv
+  same reader for the port of another kind of project beside a Compose file,
+  which also says when the file may give a port it cannot follow; `command`, the argv
   that is run (`Supervisor.compose_up` runs the one its gate hashed); `read`,
   `read_own`, `own`, `start_checks` and `stop`, which take an injected
   `Run`. **The only commands here that change anything are `up` and `docker

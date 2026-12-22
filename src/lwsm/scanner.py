@@ -2412,16 +2412,6 @@ def _env_port(lines: Sequence[str], source: str) -> PortFinding | None:
     return _one_port(found, PortRule.ENV_FILE, source)
 
 
-def _compose_port(lines: Sequence[str], source: str) -> PortFinding | None:
-    """The one port the file's web services publish, by launcher rule 13's reader.
-
-    A database's port, a UDP one, or one of a service that `docker compose up`
-    alone does not start, is not where the project is served (LWSM-1628 § 4.3).
-    """
-    ports = compose.web_host_ports([lines])
-    return _one_port([str(port) for port in ports], PortRule.COMPOSE, source)
-
-
 def _readme_port(lines: Sequence[str], source: str) -> PortFinding | None:
     found = [m.group(1) for line in lines for m in _README_ADDRESS.finditer(line)]
     return _one_port(found, PortRule.README, source)
@@ -2445,27 +2435,34 @@ def _settle_port(
 
     A framework default that is outranked is not reported as a conflict:
     nobody wrote it, and a declared port overriding it is the ordinary case.
+
+    A Compose file whose ports the reader does not follow may name the port. No
+    source ranked below it is used then, and a reason is noted, so a rescan
+    keeps the port it has rather than one worth less.
     """
     found: dict[PortRule, list[PortFinding]] = {}
 
-    def read(
-        filename: str, parse: Callable[[Sequence[str], str], PortFinding | None]
-    ) -> bool:
-        lines = _read_project_file(candidate, filename, quoted, deadline, note)
-        if lines is None:
-            return False
-        finding = parse(lines, filename)
+    def keep(finding: PortFinding | None) -> None:
         if finding is not None:
             found.setdefault(finding.rule, []).append(finding)
-        return True
 
-    read(".env.local", _env_port)
-    read(".env", _env_port)
+    for filename in (".env.local", ".env"):
+        env = _read_project_file(candidate, filename, quoted, deadline, note)
+        keep(_env_port(env or (), filename))
+    unfollowed: str | None = None
     for filename in compose.COMPOSE_FILES:
+        lines = _read_project_file(candidate, filename, quoted, deadline, note)
+        if lines is None:
+            continue
+        # A database's port, or a UDP one, is not where a project is served.
+        host = compose.web_host_ports(lines)
+        ports = [str(port) for port in host.ports]
+        keep(_one_port(ports, PortRule.COMPOSE, filename))
+        unfollowed = filename if host.unclear else None
         # Compose itself reads the first of these it finds.
-        if read(filename, _compose_port):
-            break
-    read("README.md", _readme_port)
+        break
+    readme = _read_project_file(candidate, "README.md", quoted, deadline, note)
+    keep(_readme_port(readme or (), "README.md"))
 
     declared = default = None
     if launcher.port is not None:
@@ -2473,6 +2470,18 @@ def _settle_port(
             default = launcher.port
         else:
             declared = launcher.port
+    if (
+        unfollowed is not None
+        and PortRule.COMPOSE in launcher.outranks_default
+        and declared is None
+        and PortRule.ENV_FILE not in found
+    ):
+        note(
+            f"{quoted}: {unfollowed} may give its port by extends, include, an "
+            "alias, an x- key or no services key, which this app does not read, "
+            "so its port is not known"
+        )
+        return None, ()
     general = [
         *found.get(PortRule.ENV_FILE, ()),
         *found.get(PortRule.COMPOSE, ()),

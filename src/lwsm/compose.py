@@ -226,6 +226,21 @@ class _Service:
     on_host_network: bool = False
     # Holds something the reader does not follow, so nothing is said of it.
     unclear: bool = False
+    # That something may be, or may add, its published ports.
+    ports_unclear: bool = False
+
+
+@dataclass
+class _Reading:
+    """What the files read so far say, one file after the other."""
+
+    services: dict[str, _Service] = field(default_factory=dict)
+    # A top-level key adds services the reader cannot see.
+    unclear: bool = False
+    # The text gives ports the reader puts in no service: under an `x-` key a
+    # service may merge in, in an old file with no `services:`, or in a file
+    # this one includes.
+    stray_ports: bool = False
 
 
 class WebProject(NamedTuple):
@@ -248,13 +263,13 @@ def web_project(files: Iterable[Sequence[str]]) -> WebProject:
     No YAML parser: this asks three questions of a file, and what it cannot
     follow makes no web service. Every step is linear in the text.
     """
-    services: dict[str, _Service] = {}
-    unclear = False
+    read = _Reading()
     for lines in files:
-        unclear = _read_services(lines, services) or unclear
+        _read_services(lines, read)
+    unclear = read.unclear
     found = profiled = on_host_network = False
     port: int | None = None
-    for service in services.values():
+    for service in read.services.values():
         unclear = unclear or service.unclear
         if service.unclear:
             continue
@@ -269,23 +284,38 @@ def web_project(files: Iterable[Sequence[str]]) -> WebProject:
     return WebProject(found, port, unclear, profiled, on_host_network)
 
 
-def web_host_ports(files: Iterable[Sequence[str]]) -> tuple[int, ...]:
-    """Every fixed host port of a service that could be a web server and that
-    `docker compose up` alone starts, read as `web_project` reads.
+class HostPorts(NamedTuple):
+    """What a Compose file says to a project that another launcher rule found."""
 
-    A service holding text the reader does not follow counts here: the ports it
-    does give are written out.
+    ports: tuple[int, ...]
+    # None was read, and the text may give one the reader does not follow.
+    unclear: bool
+
+
+def web_host_ports(lines: Sequence[str]) -> HostPorts:
+    """Every fixed host port of the web services in one file, read as
+    `web_project` reads.
+
+    A service with `profiles` counts where no web service is without: the
+    project's own script may name the profile. One holding text the reader does
+    not follow counts too, by the ports it writes out.
     """
-    services: dict[str, _Service] = {}
-    for lines in files:
-        _read_services(lines, services)
-    return tuple(
+    read = _Reading()
+    _read_services(lines, read)
+    services = read.services.values()
+    web = [service for service in services if _web_ports(service)]
+    always = [service for service in web if not service.has_profiles]
+    ports = tuple(
         host
-        for service in services.values()
-        if not service.has_profiles
+        for service in always or web
         for host in _web_ports(service)
         if host is not None
     )
+    unclear = read.stray_ports or any(
+        service.ports_unclear and not is_backing_image(service.image)
+        for service in services
+    )
+    return HostPorts(ports, unclear and not ports)
 
 
 def _web_ports(service: _Service) -> list[int | None]:
@@ -297,10 +327,8 @@ def _web_ports(service: _Service) -> list[int | None]:
     ]
 
 
-def _read_services(lines: Sequence[str], services: dict[str, _Service]) -> bool:
-    """Add one file's services to `services`. True when a top-level key adds
-    services the reader cannot see."""
-    unclear = False
+def _read_services(lines: Sequence[str], read: _Reading) -> None:
+    """Add one file's services to `read`, and what it could not place."""
     inside = False  # under the top-level `services:`
     service_indent: int | None = None
     property_indent: int | None = None
@@ -317,10 +345,14 @@ def _read_services(lines: Sequence[str], services: dict[str, _Service]) -> bool:
                 continue
             key, value = _key_value(body)
             inside = key == "services"
-            unclear = unclear or key == "include" or (inside and not _opens(value))
+            one_line = inside and not _opens(value)
+            read.unclear = read.unclear or key == "include" or one_line
+            if key == "include" or not inside or one_line:
+                read.stray_ports |= key == "include" or _names_ports(value)
             service_indent = property_indent = current = ports = None
             continue
         if not inside:
+            read.stray_ports |= _names_ports(body)
             continue
         if service_indent is None:
             service_indent = indent
@@ -328,10 +360,12 @@ def _read_services(lines: Sequence[str], services: dict[str, _Service]) -> bool:
             key, value = _key_value(body)
             property_indent = ports = None
             if key is None:
-                current, unclear = None, True
+                current, read.unclear = None, True
+                read.stray_ports |= _names_ports(body)
                 continue
-            current = services.setdefault(key, _Service())
+            current = read.services.setdefault(key, _Service())
             current.unclear = current.unclear or key == "<<" or not _opens(value)
+            current.ports_unclear |= _names_ports(value)
             continue
         if current is None:
             continue
@@ -344,14 +378,23 @@ def _read_services(lines: Sequence[str], services: dict[str, _Service]) -> bool:
                 ports.add(body, is_item)
             continue
         ports = _read_property(current, body)
-    return unclear
+
+
+def _names_ports(text: str) -> bool:
+    """Whether text the reader does not follow holds a `ports` key."""
+    return _PORTS_KEY.search(text) is not None
+
+
+_PORTS_KEY = re.compile(r"""(?<![\w.-])["']?ports["']?\s*:""")
 
 
 def _read_property(service: _Service, body: str) -> _PortList | None:
     """One `key: value` of a service; the open list when it is `ports:`."""
     key, value = _key_value(body)
     if key in ("extends", "<<"):
+        # What `<<` merges in is in this file, so `stray_ports` answers for it.
         service.unclear = True
+        service.ports_unclear |= key == "extends"
     elif key == "image":
         # An alias stands for a value the reader does not look up.
         service.unclear = service.unclear or value.startswith("*")
@@ -368,7 +411,7 @@ def _read_property(service: _Service, body: str) -> _PortList | None:
             for item in inner[1:-1].split(","):
                 _add_short(service, _unquoted(item.strip()))
         else:
-            service.unclear = True
+            service.unclear = service.ports_unclear = True
     return None
 
 
@@ -386,7 +429,7 @@ class _PortList:
             self._long, self._at = {}, None
             body = body[1:].lstrip(" ")
             if body.startswith(("{", "*", "[", "!", "<<")):
-                self._service.unclear = True
+                self._service.unclear = self._service.ports_unclear = True
                 return
             key, value = _key_value(body)
             if key is None:
