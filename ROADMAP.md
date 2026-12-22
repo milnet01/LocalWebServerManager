@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1642 -->
+<!-- ants-roadmap-id-high-water: LWSM=1643 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17854,6 +17854,18 @@ on it.
   **Layman:** If you close the app just after pressing Restart, the project stays stopped and the app does not offer to start it again.
   Kind: fix.
   Source: review-code-2026-12-22 finding 22.8.
+
+- 📋 [LWSM-1643] **A row's buttons stay where they are while a project starts.**
+  The state column widens for the start counter and narrows after it (about
+  85 px and 106 px at 100 % text, measured offscreen). Reserving the width
+  for good breaks the promise that a row fits one 600 px lens view
+  (`docs/design-accessibility.md`).
+
+  Proposal: show the counter in the room kept for the CPU and memory
+  figure, which is empty while a project starts.
+  **Layman:** The buttons on every row move sideways once when a project begins to start, and back when it is running.
+  Kind: accessibility.
+  Source: LWSM-1637 fix, 2026-12-22.
 
 ## 1.0.0 — In your language
 
