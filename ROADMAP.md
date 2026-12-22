@@ -17672,10 +17672,15 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: review-fix.
   Source: review-code-2026-12-22.
 
-- 🚧 [LWSM-1636] **A confirmation covers exactly what will run.**
+- ✅ [LWSM-1636] **A confirmation covers exactly what will run.**
   Release review of 2026-12-22, `trust.py`, `actions.py`, `stores.py` and
   the question dialogs. Details are kept outside the repository until the
   fix ships.
+  2026-12-22: 2ee83b1 to d7fe56f. One table of the files each tool reads
+  by a fixed name serves start commands and custom commands; other files a
+  program reads are a stated limit (LWSM-1023, LWSM-1029). Some stored
+  confirmations ask once more. Bun, Yarn, pnpm, Deno and PHP rules rest on
+  their documentation: none is installed here.
   **Layman:** When you say yes to a command, that yes covers only what you were shown.
   Kind: security.
   Source: review-code-2026-12-22.
@@ -17819,6 +17824,9 @@ on it.
      the new command on save.
   3. `.venv/bin/python script.py` is allowed as a custom action (LWSM-1029
      § 4.7 refuses it today).
+  2026-12-22: add a fourth: accept `npm start` (and `npm test`-like short
+  forms npm defines) as `npm run start`. It is refused as a start command
+  today, and is what most guides tell a user to type.
   **Layman:** Your own start command always wins, and Start at login survives changing it.
   Kind: enhancement.
   Source: review-code-2026-12-22.
