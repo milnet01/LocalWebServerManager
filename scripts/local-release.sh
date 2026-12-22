@@ -610,14 +610,15 @@ appimage_status
 #
 # Only check-key's own answer is a BLOCK: exit 1 and its mismatch line. `uv`
 # failing to resolve or sync, or a Python error, also exits non-zero and says
-# nothing of the key, so the check could not run: a SKIP (LWSM-1574).
+# nothing of the key, so the check could not run: a SKIP (LWSM-1574). `--locked`
+# because plain `uv run` rewrites a stale uv.lock, which git tracks.
 signing_key_status() {
     local out rc=0
     if ! command -v uv >/dev/null 2>&1; then
         skip "release signing key (uv is not installed)"
         return 0
     fi
-    out="$(uv run --quiet scripts/sign-release.py check-key 2>&1)" || rc=$?
+    out="$(uv run --locked --quiet scripts/sign-release.py check-key 2>&1)" || rc=$?
     if ((rc == 0)); then
         ok "the release signing key matches the committed public key"
     elif ((rc == 1)) && [[ $out == *"the signing key is missing or does not match"* ]]; then

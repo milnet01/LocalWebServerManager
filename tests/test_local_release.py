@@ -1167,6 +1167,17 @@ def test_the_signing_key_check_blocks_a_release_it_cannot_sign(
     assert line.startswith(verdict), line
 
 
+def test_the_signing_key_check_cannot_rewrite_the_lock_file(tmp_path) -> None:
+    """LWSM-1639: plain `uv run` re-locks a stale `uv.lock`, a tracked file, and
+    this script promises to change nothing git tracks.
+
+    Dies on dropping `--locked`.
+    """
+    line = _signing_key_status(tmp_path, uv_exit=0)
+    assert line[-1].startswith("OK "), line
+    assert "--locked" in (tmp_path / "uv-args").read_text().split()
+
+
 # --- LWSM-1544: the smoke checks the display plugins and both Debians --------
 
 SMOKE = REPO / "scripts/_appimage-smoke.sh"
