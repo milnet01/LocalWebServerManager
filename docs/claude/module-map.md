@@ -334,7 +334,8 @@ Added at P02 (LWSM-1005), contract in
   asks before a launcher or a command runs (`MainWindow._ask_before_running`),
   since its text scrolls. A theme action that
   fails is said the same way, never in the banner. `discards_changes` asks
-  before a window with unsaved changes closes. **A test that leaves such a
+  before a window with unsaved changes closes, and `MainWindow.request_quit`
+  gives up where one stays open. **A test that leaves such a
   window open hangs**: pytest-qt closes it, and nobody answers.
 - **`src/lwsm/outline.py`** — UI layer, names no colour. **`OutlineStyle`**
   (LWSM-1337, LWSM-1349), a proxy over Fusion that paints each control's

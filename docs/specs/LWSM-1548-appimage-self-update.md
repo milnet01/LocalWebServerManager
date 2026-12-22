@@ -330,7 +330,9 @@ def relaunch(target: Path) -> Relaunch:  # update.py
   The window listens to it without waiting, says that the app is about to
   reopen, and can be closed meanwhile. A pipe that closes unheard, or says
   nothing for `RELAUNCH_READY_SECONDS`, ends in a message asking the user to
-  open the app by hand; the app then quits.
+  open the app by hand; the app then quits. **It does not quit where the user
+  keeps editing** in an open dialog (LWSM-1637): it says that the update is used
+  the next time the app starts. A waiter that runs then meets its 60 s limit (§6).
 - **One pid**, because `AppRun` `exec`s the frozen app and `--onedir` has no
   bootloader parent (§2).
 - **The environment is `os.environ` as the app holds it**: `run` and `main`
@@ -592,6 +594,7 @@ cannot verify is never released.
 | Disk full during the write | the `OSError` reported; the old AppImage runs on | INV-7 |
 | The old copy does not exit within 60 s | the new copy starts, finds the old one and hands over to it | the file is already new; the next start runs it |
 | `/bin/sh` cannot start, or the waiter is not heard from | "The update is installed, but the app may not reopen by itself…"; the app then closes | the next launch runs the new file |
+| A dialog with unsaved changes is open, and the user keeps editing | "The update is installed. The app uses it the next time it starts."; the app stays open | the next launch runs the new file |
 | The signing key is lost | releases ship unsigned; no AppImage is offered them | users download one by hand once (§4.9) |
 | A GitHub account compromise swaps the AppImage, or re-attaches an older signed one to a newer tag | the asset fails verification | the key is not on GitHub (§3 item 5); the signature covers the version (§4.6) |
 | The CI build itself is compromised before signing | **not defended**: this PC signs what CI built | residual risk of §3 item 5; the build's inputs are pinned (`uv.lock`, SHA-pinned actions) |

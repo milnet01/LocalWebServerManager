@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QPalette, QShowEvent
-from PySide6.QtWidgets import QApplication, QWidgetItem
+from PySide6.QtWidgets import QApplication, QDialog, QWidgetItem
 
 from banner import message_of
 from fake_docker import FakeDocker, container
@@ -14298,6 +14298,70 @@ def test_an_installed_update_quits_even_with_a_tray(
         waiter.runs()
 
 
+class _Editor(QDialog):
+    """A window with unsaved changes, whose question is answered by `keep`."""
+
+    keep = True
+
+    def reject(self) -> None:
+        if not self.keep:
+            super().reject()
+
+
+def test_quit_leaves_the_app_open_where_the_user_keeps_editing(qtbot, built) -> None:
+    """The tray's Quit reaches an app with Preferences open. "Keep editing" was
+    asked with the main window already gone, and the app then quit all the same,
+    with what the user chose to keep."""
+    window = _update_window(qtbot, built, check_on_start=False)
+    window.set_hides_to_tray(True)
+    window.show()
+    qtbot.waitExposed(window)
+    quits: list[int] = []
+    window.quit_requested.connect(lambda: quits.append(1))
+    outer, inner = _Editor(window), _Editor(window)
+    outer.keep = False
+    for dialog in (outer, inner):
+        dialog.open()
+        qtbot.waitExposed(dialog)
+
+    window.request_quit()
+
+    assert (window.isVisible(), inner.isVisible(), quits) == (True, True, [])
+    window.close()
+    assert not window.isVisible()
+    assert window._hidden_in_tray, "the quit given up still ended the next close"
+
+    inner.keep = False
+    window.request_quit()
+
+    assert (outer.isVisible(), inner.isVisible(), quits) == (False, False, [1])
+
+
+@pytest.mark.parametrize("heard", ["runs", "ends"])
+def test_an_update_does_not_quit_over_what_the_user_keeps_editing(
+    qtbot, built, waiter: Waiter, told: list[str], heard: str
+) -> None:
+    """The app no longer reopens then, so it takes back that it is about to, and
+    does not say that it will close."""
+    window = _update_window(qtbot, built, check_on_start=False)
+    window.show()
+    qtbot.waitExposed(window)
+    dialog = _Editor(window)
+    dialog.open()
+    qtbot.waitExposed(dialog)
+
+    window._on_update_installed(Path("/apps/x.AppImage"))
+    getattr(waiter, heard)()
+    qtbot.waitUntil(lambda: not waiter.listened_to())
+
+    assert window.isVisible() and dialog.isVisible()
+    assert told == []
+    assert "about to" not in window._banner_text.text()
+    assert "next time" in window._banner_text.text()
+    dialog.keep = False
+    dialog.close()
+
+
 # --- LWSM-1017: closing hides to the tray; Quit quits -------------------------
 
 
@@ -16431,7 +16495,8 @@ def test_an_import_being_applied_is_not_given_up_on(
     window._rescan_in_flight = True
     window._watch_merge("import")
 
-    window._on_import_done(types.SimpleNamespace(counts={}))
+    merged = types.SimpleNamespace(counts={})
+    window._on_import_done(mainwindow._Imported(merged, {}))
 
     assert spoken == ["imported"]
 

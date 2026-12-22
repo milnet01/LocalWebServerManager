@@ -5760,6 +5760,14 @@ class MainWindow(QMainWindow):
         the next launch runs it (spec § 6). The user is told so first, or the app
         would simply vanish (LWSM-1603)."""
         self._forget_relaunch()
+        if not self._open_dialogs_close():
+            self.set_status_message(
+                QCoreApplication.translate(
+                    "ProjectRow",
+                    "The update is installed. The app uses it the next time it starts.",
+                )
+            )
+            return
         if not reopens:
             self._tell_reopen_by_hand()
         # A quit, not a close: hidden in the tray, this copy would answer the
@@ -8394,10 +8402,23 @@ class MainWindow(QMainWindow):
         window runs `closeEvent`), but saves nothing there: a window hidden in
         the tray saved its geometry when it was hidden, and one started in the
         tray has none to save.
+
+        Not where the user keeps editing in an open dialog: `QApplication.quit`
+        asks each to close too, but ends the app whatever a dialog answers.
         """
+        if not self._open_dialogs_close():
+            return
         self._quitting = True
         self.close()
         self.quit_requested.emit()
+
+    def _open_dialogs_close(self) -> bool:
+        """Close the dialogs that hold the window, the one in front first. False
+        when one stays open, as one with unsaved changes may (LWSM-1637)."""
+        while (dialog := QApplication.activeModalWidget()) is not None:
+            if not dialog.close():
+                return False
+        return True
 
     def _apply_default_geometry(self) -> None:
         """Open big enough to read (LWSM-1149), or at the remembered size.
