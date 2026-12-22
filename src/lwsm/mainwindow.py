@@ -151,6 +151,8 @@ from lwsm.theme import (
     theme_for_id,
 )
 from lwsm.themefile import (
+    MAX_STORED_THEMES,
+    Replaced,
     ThemeFile,
     ThemeRefused,
     ThemeStore,
@@ -3051,6 +3053,9 @@ class MainWindow(QMainWindow):
             if theme_id is not None
             else _id_of_theme(theme)
         )
+        # The id the settings hold when it names nothing here, until a theme is
+        # chosen: removing that theme's own file then saves the default.
+        self._unusable_theme_id = theme_id if theme_id != self._theme_id else None
         # A seam, defaulting to the real reader for `place`'s reason
         # rather than `save_theme`'s: reading a preference writes nothing, so a
         # test that never switches to follow-system never reaches it. What a
@@ -3550,9 +3555,18 @@ class MainWindow(QMainWindow):
             self._port_lookup = PortLookupDialog(
                 lookup=self._controller.port_lookup, parent=self
             )
+            self._carry_back_to_default(self._port_lookup)
         self._port_lookup.show()
         self._port_lookup.raise_()
         self._port_lookup.activateWindow()
+
+    def _carry_back_to_default(self, dialog: QDialog) -> None:
+        """Give a non-modal window the shortcut that brings a readable theme back.
+
+        It can be open while this window is hidden in the tray, and Qt ignores a
+        shortcut whose widgets are all hidden.
+        """
+        dialog.addAction(self._back_to_default_action)
 
     def _build_theme_menu(self, parent: QMenu) -> None:
         """The theme picker (LWSM-1031), a submenu of Settings.
@@ -3707,7 +3721,8 @@ class MainWindow(QMainWindow):
             self._removal_entry(
                 remove_menu, refused.file_name, refused.file_name, refused.reason
             )
-            for refused in store.refused
+            # Held to a number the menu can show; removing some lists the rest.
+            for refused in (*store.refused, *store.not_read[:MAX_STORED_THEMES])
         ]
         remove_menu.menuAction().setEnabled(bool(self._remove_theme_entries))
 
@@ -4131,6 +4146,7 @@ class MainWindow(QMainWindow):
         can already see happen. False when there was such a failure to report.
         """
         self._theme_id = theme_id = _known_theme_id(theme_id, self._own_themes)
+        self._unusable_theme_id = None
         self._paint_theme(
             theme_for_id(self._resolved_theme_id(theme_id), self._own_themes)
         )
@@ -4183,28 +4199,44 @@ class MainWindow(QMainWindow):
 
         return _answered(ThemeDialog(question, self)) == QDialog.DialogCode.Accepted
 
-    def _guarded(self, run: Callable[[], None], failed: str) -> None:
+    def _guarded(
+        self, run: Callable[[], None], failed: Callable[[str], Question]
+    ) -> None:
         """Run a menu action, and say so if a bug escapes it: Qt prints an
-        exception that leaves a slot and drops it (as `_import_profile`)."""
+        exception that leaves a slot and drops it (as `_import_profile`).
+
+        `failed` makes the failure to show from its reason."""
         try:
             run()
         except Exception:
             log.exception("a theme action failed: an internal error")
-            self.set_status_message(
-                failed.replace(
-                    "%1",
-                    QCoreApplication.translate(
-                        "ProjectRow", "an internal error, recorded in the log"
-                    ),
-                )
+            reason = QCoreApplication.translate(
+                "ProjectRow", "an internal error, recorded in the log"
             )
+            try:
+                self._show_theme_failure(failed(reason))
+            except Exception:
+                # The dialog is what is broken, so the banner has to do.
+                log.exception("a theme failure could not be shown")
+                self.set_status_message(
+                    QCoreApplication.translate(
+                        "ProjectRow", "The theme action failed: %1"
+                    ).replace("%1", reason)
+                )
+
+    def _show_theme_failure(self, question: Question) -> None:
+        """Say that a theme action failed, in a dialog: the banner is drawn in
+        the theme in use, which may be one nobody can read."""
+        if self._stopped:
+            return
+        with self._in_readable_theme():
+            self._ask_theme(question)
 
     def _import_theme(self) -> None:
         """Load a theme file, keep a copy, and switch to it (LWSM-1630 § 4.8)."""
-        self._guarded(
-            self._choose_and_import_theme,
-            QCoreApplication.translate("ProjectRow", "The theme was not imported: %1"),
-        )
+        from lwsm.themedialog import not_imported
+
+        self._guarded(self._choose_and_import_theme, not_imported)
 
     def _choose_and_import_theme(self) -> None:
         from lwsm import themedialog
@@ -4223,24 +4255,20 @@ class MainWindow(QMainWindow):
                 self._ask_theme(themedialog.refusal(exc.reasons))
                 return
             problems = shortfalls(theme.colours)
-            replaces = self._replaces_a_theme(theme)
-            if (problems or replaces) and not self._ask_theme(
+            replaces = self._replaced_by(theme)
+            if (problems or replaces is not None) and not self._ask_theme(
                 themedialog.import_question(theme, problems, replaces)
             ):
                 return
-        # The app may have been quit from the tray while it asked.
-        if self._stopped:
-            return
-        try:
-            doubt = self.add_theme(theme)
-        except ConfigFileError as exc:
-            log.warning("the theme could not be imported: %s", exc)
-            self.set_status_message(
-                QCoreApplication.translate(
-                    "ProjectRow", "The theme was not imported: %1"
-                ).replace("%1", str(exc))
-            )
-            return
+            # The app may have been quit from the tray while it asked.
+            if self._stopped:
+                return
+            try:
+                doubt = self.add_theme(theme)
+            except ConfigFileError as exc:
+                log.warning("the theme could not be imported: %s", exc)
+                self._show_theme_failure(themedialog.not_imported(str(exc)))
+                return
         log.info("a theme was imported")
         self._switch_theme(
             theme.theme_id,
@@ -4263,12 +4291,9 @@ class MainWindow(QMainWindow):
         parts = said if saved else (*said, self._banner_text.text())
         self.set_status_message(" ".join(part for part in parts if part))
 
-    def _replaces_a_theme(self, theme: ThemeFile) -> bool:
-        """Whether keeping `theme` would change one already kept."""
-        kept = (
-            self._theme_store.themes.get(theme.theme_id) if self._theme_store else None
-        )
-        return kept is not None and kept != theme
+    def _replaced_by(self, theme: ThemeFile) -> Replaced | None:
+        """What keeping `theme` would write over, or None."""
+        return self._theme_store.replaced_by(theme) if self._theme_store else None
 
     def add_theme(self, theme: ThemeFile) -> str:
         """Keep `theme` and list it, without switching to it.
@@ -4306,9 +4331,10 @@ class MainWindow(QMainWindow):
         `shown` is what the menu calls it, and `reason` why it is not used, or
         "" for a theme that is.
         """
+        from lwsm.themedialog import not_removed
+
         self._guarded(
-            lambda: self._ask_and_remove_theme(shown, file_name, reason),
-            QCoreApplication.translate("ProjectRow", "The theme was not removed: %1"),
+            lambda: self._ask_and_remove_theme(shown, file_name, reason), not_removed
         )
 
     def _ask_and_remove_theme(self, shown: str, file_name: str, reason: str) -> None:
@@ -4319,40 +4345,44 @@ class MainWindow(QMainWindow):
             return
         chosen = self.own_theme()
         in_use = chosen is not None and chosen.file_name == file_name
+        # The settings still name it, so it would be missed at every start.
+        unusable = self._unusable_theme_id
+        still_named = unusable is not None and file_name == f"{unusable}.json"
+        question = themedialog.remove_question(
+            shown,
+            reason,
+            in_use=in_use,
+            only_copy=store.may_be_only_copy(file_name),
+        )
         with self._in_readable_theme():
-            if not self._ask_theme(themedialog.remove_question(shown, reason, in_use)):
+            if not self._ask_theme(question) or self._stopped:
                 return
-        if self._stopped:
-            return
-        try:
-            store.remove(file_name)
-        except ConfigFileError as exc:
-            log.warning("the theme could not be removed: %s", exc)
-            self.set_status_message(
-                QCoreApplication.translate(
-                    "ProjectRow", "The theme was not removed: %1"
-                ).replace("%1", str(exc))
-            )
-            return
+            try:
+                store.remove(file_name)
+            except ConfigFileError as exc:
+                log.warning("the theme could not be removed: %s", exc)
+                self._show_theme_failure(themedialog.not_removed(str(exc)))
+                return
         log.info("a theme was removed")
         self._list_own_themes()
         removed = _filled(
             QCoreApplication.translate("ProjectRow", "“%1” was removed."),
             display_text(shown),
         )
-        if in_use:
+        if in_use or still_named:
             self._switch_theme(DEFAULT_THEME, removed)
         else:
             self.set_status_message(removed)
 
     def _save_theme_file(self) -> None:
         """Write the theme on screen to a file to edit (LWSM-1630 § 4.12)."""
-        self._guarded(
-            self._choose_and_save_theme_file,
-            QCoreApplication.translate("ProjectRow", "The theme was not saved: %1"),
-        )
+        from lwsm.themedialog import not_saved
+
+        self._guarded(self._choose_and_save_theme_file, not_saved)
 
     def _choose_and_save_theme_file(self) -> None:
+        from lwsm.themedialog import not_saved
+
         # Before the chooser, which may be drawn in Midnight instead.
         theme = theme_file(self._theme)
         with self._in_readable_theme():
@@ -4374,26 +4404,17 @@ class MainWindow(QMainWindow):
             return
         except ConfigFileError as exc:
             log.warning("the theme file could not be saved: %s", exc)
-            self.set_status_message(
-                QCoreApplication.translate(
-                    "ProjectRow", "The theme was not saved: %1"
-                ).replace("%1", str(exc))
-            )
+            self._show_theme_failure(not_saved(str(exc)))
             return
         log.info("the theme was saved to a file")
         self.set_status_message(_filled(template, chosen))
 
     def _open_theme_guide(self) -> None:
         """Open the page that explains a theme file, or say where it is."""
+        from lwsm.themedialog import guide_not_opened
+
         if not self._open_url(QUrl(THEME_GUIDE_URL)):
-            self.set_status_message(
-                _filled(
-                    QCoreApplication.translate(
-                        "ProjectRow", "Could not open a browser. The guide is at %1"
-                    ),
-                    THEME_GUIDE_URL,
-                )
-            )
+            self._show_theme_failure(guide_not_opened(THEME_GUIDE_URL))
 
     def _pick_theme_to_open(self) -> str | None:
         """The real Open dialog. Injected past in every test."""
@@ -4698,7 +4719,7 @@ class MainWindow(QMainWindow):
                     text,
                     theme,
                     shortfalls(theme.colours),
-                    self._replaces_a_theme(theme),
+                    self._replaced_by(theme),
                 )
             )
         box = QMessageBox(self)
@@ -5365,6 +5386,7 @@ class MainWindow(QMainWindow):
         dialog.installed.connect(self._on_update_installed)
         dialog.resized.connect(self._save_update_window_size)
         self._update_dialog = dialog
+        self._carry_back_to_default(dialog)
         dialog.show()
 
     def _skip_update(self, version: update.Version) -> None:

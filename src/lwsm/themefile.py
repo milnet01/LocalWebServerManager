@@ -1,6 +1,7 @@
 """The user's own colour themes: the file format, its checks, and the app's folder.
 
-Core module — no Qt at all (`docs/standards/coding-overrides.md § O1`).
+Core module — QtCore alone, for the desktop's bin
+(`docs/standards/coding-overrides.md § O1`).
 
 A theme file is something a user wrote by hand or was sent by a stranger, so
 nothing in it is trusted. What leaves this module is a cleaned name, one bool
@@ -22,6 +23,8 @@ import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+
+from PySide6.QtCore import QFile
 
 from lwsm import applog
 from lwsm.configfile import (
@@ -75,8 +78,18 @@ TOKENS: tuple[str, ...] = (
 FALLBACKS: Mapping[str, str] = {}
 
 _TOP_LEVEL_KEYS = ("schema_version", "name", "is_dark", "colours")
+# The spelling most people try first: named, never read.
+_MISSPELT_COLOURS = "colors"
+# One of these says a file was meant as a theme. `schema_version` does not:
+# every file this app writes holds it.
+_TELLING_KEYS = ("name", "is_dark", "colours", _MISSPELT_COLOURS)
+# Unicode NFC joins at most four characters into one, so a longer name stays
+# longer than `MAX_THEME_NAME_CHARS` once joined.
+_MAX_UNJOINED_NAME_CHARS = 4 * MAX_THEME_NAME_CHARS
 _COLOUR = re.compile(r"\A#[0-9a-fA-F]{6}\Z")
 _FILE_SUFFIX = ".json"
+# No built-in id starts with it.
+IMPORTED_ID_PREFIX = "user-"
 
 
 @dataclass(frozen=True)
@@ -95,7 +108,7 @@ class ThemeFile:
         (`settings.THEME_ID_CHARSET`).
         """
         digest = hashlib.sha256(self.name.casefold().encode("utf-8")).hexdigest()
-        return f"user-{digest[:16]}"
+        return IMPORTED_ID_PREFIX + digest[:16]
 
     @property
     def file_name(self) -> str:
@@ -141,9 +154,11 @@ def _why_not_json(refusal: JsonFileRefused) -> str:
     if refusal.stage == "not_utf8":
         return "The file is not saved as UTF-8 text."
     if isinstance(cause, json.JSONDecodeError):
+        # The reader notices a missing comma only at what follows it.
+        above = ", or the line above it" if cause.lineno > 1 else ""
         return (
-            f"The file has a typing mistake near line {cause.lineno}, often a "
-            "missing or extra comma or quote mark."
+            f"The file has a typing mistake near line {cause.lineno}{above}, often "
+            "a missing or extra comma or quote mark."
         )
     if refusal.stage == "unparseable":
         return "The file holds something no theme file needs."
@@ -160,7 +175,9 @@ def _cannot_be_read(cause: BaseException | None) -> str:
 def _parse(
     document: object, repeated: tuple[str, ...]
 ) -> tuple[ThemeFile, tuple[str, ...]]:
-    if not isinstance(document, dict) or not isinstance(document.get("colours"), dict):
+    if not isinstance(document, dict) or not any(
+        key in document for key in _TELLING_KEYS
+    ):
         raise ThemeRefused(["This is not a theme file."])
     version = document.get("schema_version")
     # `type`, not `isinstance`: `true` is an `int` to Python.
@@ -182,7 +199,7 @@ def _parse(
         refused.note("“is_dark” is missing.")
     elif type(is_dark) is not bool:
         refused.note("“is_dark” must be true or false, without quote marks.")
-    colours = _read_colours(document["colours"], refused, notes)
+    colours = _read_colours(_colours_object(document, refused), refused, notes)
     for key in document:
         if key not in _TOP_LEVEL_KEYS:
             notes.note(f"{_named(key)} is not part of a theme and was ignored.")
@@ -198,6 +215,28 @@ def _named(key: str) -> str:
     return f"“{display_text(key)}”"
 
 
+def _colours_object(
+    document: Mapping[str, object], refused: BoundedReasons
+) -> Mapping[str, object] | None:
+    """The object holding the colours, or None, noting in `refused` what is wrong.
+
+    A misspelt one is refused and still returned, so the mistakes inside it are
+    named in the same go.
+    """
+    key = "colours"
+    if key not in document:
+        if _MISSPELT_COLOURS not in document:
+            refused.note("“colours” is missing.")
+            return None
+        key = _MISSPELT_COLOURS
+        refused.note(f"“{_MISSPELT_COLOURS}” must be spelled “colours” here.")
+    value = document[key]
+    if isinstance(value, dict):
+        return value
+    refused.note(f"“{key}” must hold the colours, between {{ and }}.")
+    return None
+
+
 def _read_name(document: Mapping[str, object], refused: BoundedReasons) -> str:
     """The cleaned name, noting in `refused` why it cannot be used."""
     if "name" not in document:
@@ -207,20 +246,25 @@ def _read_name(document: Mapping[str, object], refused: BoundedReasons) -> str:
     if not isinstance(value, str):
         refused.note("“name” must be text in quote marks.")
         return ""
-    name = unicodedata.normalize("NFC", " ".join(clean_display_text(value).split()))
-    if not any(character.isalnum() for character in name):
-        refused.note("“name” must hold at least one letter or digit.")
-    # Refused, never cut: two cut names could become one theme.
+    name = " ".join(clean_display_text(value).split())
+    # Refused, never cut: two cut names could become one theme. Bounded before
+    # joining too, which some Python versions do slowly on a hostile name.
+    if len(name) <= _MAX_UNJOINED_NAME_CHARS:
+        name = unicodedata.normalize("NFC", name)
     if len(name) > MAX_THEME_NAME_CHARS:
         refused.note(f"“name” is longer than {MAX_THEME_NAME_CHARS} characters.")
+    elif not any(character.isalnum() for character in name):
+        refused.note("“name” must hold at least one letter or digit.")
     return name
 
 
 def _read_colours(
-    given: Mapping[str, object], refused: BoundedReasons, notes: BoundedReasons
+    given: Mapping[str, object] | None, refused: BoundedReasons, notes: BoundedReasons
 ) -> dict[str, str]:
     """Each of `TOKENS` with its colour, in order, leaving out any refused."""
     read: dict[str, str] = {}
+    if given is None:
+        return read
     for token in TOKENS:
         if token not in given:
             if token not in FALLBACKS:
@@ -285,11 +329,20 @@ class RefusedFile:
     reason: str
 
 
+@dataclass(frozen=True)
+class Replaced:
+    """What saving a theme would write over."""
+
+    shown: str  # the theme's name, or the file's when it holds no usable theme
+    is_theme: bool
+
+
 class ThemeStore:
     """The imported themes, each in `<theme_id>.json` in one folder.
 
     Read once, when made. `save` and `remove` change the folder first and
-    memory after, so a failure leaves the two agreeing.
+    memory after, so a failure leaves the two agreeing. The user can change the
+    folder meanwhile, so `replaced_by` and `may_be_only_copy` read it again.
     """
 
     def __init__(self, directory: Path) -> None:
@@ -302,7 +355,13 @@ class ThemeStore:
         except OSError as exc:
             log.warning("the themes folder could not be read: %s", exc)
             names = []
-        self.not_read = max(0, len(names) - MAX_STORED_THEMES)
+        self.not_read = tuple(
+            RefusedFile(
+                name,
+                f"It was not read: the app reads only {MAX_STORED_THEMES} theme files.",
+            )
+            for name in names[MAX_STORED_THEMES:]
+        )
         refused: list[RefusedFile] = []
         for name in names[:MAX_STORED_THEMES]:
             try:
@@ -332,7 +391,8 @@ class ThemeStore:
         return sorted(name for name in names if name.endswith(_FILE_SUFFIX))
 
     def save(self, theme: ThemeFile) -> None:
-        """Write `theme`, replacing the one of that name.
+        """Write `theme`, replacing the one of that name. `replaced_by` says
+        beforehand what that is.
 
         Raises `ConfigFileError` when it was not written, and its subclass
         `ConfigFileNotDurable` when it was, with only a crash in doubt.
@@ -345,9 +405,11 @@ class ThemeStore:
                 f"({exc.strerror or exc})"
             ) from exc
         if theme.file_name not in names and len(names) >= MAX_STORED_THEMES:
+            too_many = len(names) - MAX_STORED_THEMES + 1
             raise ConfigFileError(
-                f"there are already {len(names)} imported themes, and the most is "
-                f"{MAX_STORED_THEMES}; remove one first"
+                f"The app keeps at most {MAX_STORED_THEMES} theme files, and there "
+                f"are {len(names)}. Remove {'one' if too_many == 1 else too_many} "
+                "first, under Settings > Theme > Remove a theme."
             )
         try:
             write_theme(self._directory / theme.file_name, theme)
@@ -361,24 +423,76 @@ class ThemeStore:
         self._forget_refusal(theme.file_name)
 
     def _forget_refusal(self, file_name: str) -> None:
-        self.refused = tuple(
-            entry for entry in self.refused if entry.file_name != file_name
-        )
+        def others(entries: tuple[RefusedFile, ...]) -> tuple[RefusedFile, ...]:
+            return tuple(entry for entry in entries if entry.file_name != file_name)
+
+        self.refused = others(self.refused)
+        self.not_read = others(self.not_read)
+
+    def replaced_by(self, theme: ThemeFile) -> Replaced | None:
+        """What saving `theme` would lose, or None: nothing, or the same theme."""
+        kept = self.themes.get(theme.theme_id)
+        path = self._directory / theme.file_name
+        if not os.path.lexists(path):
+            stored, unused = kept, False
+        else:
+            try:
+                stored, notes = read_theme(path)
+            except ThemeRefused:
+                stored, notes = None, ()
+            if stored is None or stored.theme_id != theme.theme_id:
+                return Replaced(theme.file_name, is_theme=False)
+            # A note is something the file holds that a save would drop.
+            unused = bool(notes)
+        if not unused and stored in (None, theme) and kept in (None, theme):
+            return None
+        # The menu shows the kept one, so its spelling is the one known.
+        return Replaced((kept or stored or theme).name, is_theme=True)
+
+    def may_be_only_copy(self, file_name: str) -> bool:
+        """Whether a file holds anything but a theme the app wrote and uses.
+
+        The user may have written it, or changed it since, so there may be no
+        other copy of it.
+        """
+        path = self._directory / file_name
+        if not os.path.lexists(path):
+            return False
+        kept = self.themes.get(file_name.removesuffix(_FILE_SUFFIX))
+        try:
+            return kept is None or read_theme(path) != (kept, ())
+        except ThemeRefused:
+            return True
 
     def remove(self, file_name: str) -> None:
-        """Delete one file of the folder; one already gone counts as deleted.
+        """Take one file out of the folder; one already gone counts as removed.
 
-        A symlink is itself deleted, never what it points to.
+        A theme the app wrote is deleted. A file that may be the only copy goes
+        to the desktop's bin, and stays where it is when the bin refuses it. A
+        symlink is itself removed, never what it points to.
         """
         if Path(file_name).name != file_name:
             raise ConfigFileError(f"{quoted(file_name)}: is not a file in the folder")
-        try:
-            os.unlink(self._directory / file_name)
-        except FileNotFoundError:
-            pass
-        except OSError as exc:
-            raise ConfigFileError(
-                f"{quoted(file_name)}: could not be deleted ({exc.strerror or exc})"
-            ) from exc
+        path = self._directory / file_name
+        if self.may_be_only_copy(file_name):
+            _move_to_bin(path)
+        else:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as exc:
+                raise ConfigFileError(
+                    f"{quoted(file_name)}: could not be deleted ({exc.strerror or exc})"
+                ) from exc
         self.themes.pop(file_name.removesuffix(_FILE_SUFFIX), None)
         self._forget_refusal(file_name)
+
+
+def _move_to_bin(path: Path) -> None:
+    """Put `path` in the desktop's bin, or raise `ConfigFileError`."""
+    moving = QFile(str(path))
+    if not moving.moveToTrash():
+        log.warning("%s was not moved to the bin: %s", path.name, moving.errorString())
+        raise ConfigFileError(
+            f"The desktop's bin did not take {quoted(path.name)}, so nothing was "
+            "deleted."
+        )

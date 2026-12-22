@@ -295,20 +295,22 @@ Added at P02 (LWSM-1005), contract in
   and its floors, moved here from the tests by LWSM-1630. `shortfalls(colours)`
   names every pair below its floor: the tests hold the built-in themes to it,
   and an import warns with it.
-- **`src/lwsm/themefile.py`** — core, no Qt (LWSM-1630; contract in
+- **`src/lwsm/themefile.py`** — core, QtCore only (LWSM-1630; contract in
   [`docs/specs/LWSM-1630-custom-themes.md`](../specs/LWSM-1630-custom-themes.md)).
   `read_theme` turns a file that may be hostile into a `ThemeFile` or raises
   `ThemeRefused` with a plain sentence per problem; only a colour that matched
   the pattern and a cleaned name come out. `ThemeStore` keeps the imported
   ones in `themes/` beside `projects.json` and never raises when it is made,
-  since `build_window` makes it before the window. **A colour token added to
+  since `build_window` makes it before the window. Its `remove` sends any file
+  that may be the user's only copy to the desktop's bin. **A colour token added to
   `Theme` needs an entry in `FALLBACKS`**, or every file made before it is
   refused.
 - **`src/lwsm/themedialog.py`** — UI layer (LWSM-1630). The words of each
   theme question, and `ThemeDialog`, which shows them. `mainwindow` imports it
   inside its methods, because it imports `mainwindow`. **Every question is
   asked inside `MainWindow._in_readable_theme`**, which paints the app in
-  Midnight when one of the user's own themes is in use.
+  Midnight when one of the user's own themes is in use. A theme action that
+  fails is said the same way, never in the banner.
 - **`src/lwsm/outline.py`** — UI layer, names no colour. **`OutlineStyle`**
   (LWSM-1337, LWSM-1349), a proxy over Fusion that paints each control's
   outline in `Mid` and a thick focus ring in `Highlight` after Fusion has

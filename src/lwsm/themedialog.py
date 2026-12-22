@@ -34,7 +34,7 @@ from lwsm.configfile import display_text
 from lwsm.contrast import Shortfall
 from lwsm.mainwindow import MIN_TARGET_PX, _filled, state_word
 from lwsm.theme import TOKEN_BY_STATE
-from lwsm.themefile import ThemeFile
+from lwsm.themefile import Replaced, ThemeFile
 
 # The opening width, in characters, and the most lines shown before the text
 # scrolls. Counts, not pixels, so both follow the text size (`§ O7`).
@@ -66,7 +66,7 @@ def token_words(token: str) -> str:
     return {
         "window": QCoreApplication.translate("ThemeDialog", "the window background"),
         "base": QCoreApplication.translate(
-            "ThemeDialog", "the background of lists and text boxes"
+            "ThemeDialog", "the background of menus, lists and text boxes"
         ),
         "alt_base": QCoreApplication.translate(
             "ThemeDialog", "the striped-row background"
@@ -112,18 +112,22 @@ def _sentence_case(line: str) -> str:
     return line[:1].upper() + line[1:]
 
 
-def _warnings(
-    theme: ThemeFile, problems: Sequence[Shortfall], replaces: bool
-) -> list[str]:
-    """What to know before taking `theme`, a blank line between the parts."""
+def _warnings(problems: Sequence[Shortfall], replaces: Replaced | None) -> list[str]:
+    """What to know before taking a theme, a blank line between the parts."""
     lines: list[str] = []
-    if replaces:
+    if replaces is not None:
         lines.append(
             _filled(
                 QCoreApplication.translate(
                     "ThemeDialog", "It replaces the theme “%1” you already have."
+                )
+                if replaces.is_theme
+                else QCoreApplication.translate(
+                    "ThemeDialog",
+                    "It replaces the file “%1” in the app's themes folder. That "
+                    "file cannot be used as it is, and may be your only copy.",
                 ),
-                display_text(theme.name),
+                display_text(replaces.shown),
             )
         )
     if problems:
@@ -147,7 +151,7 @@ def _warnings(
 
 
 def import_question(
-    theme: ThemeFile, problems: Sequence[Shortfall], replaces: bool
+    theme: ThemeFile, problems: Sequence[Shortfall], replaces: Replaced | None
 ) -> Question:
     """Before importing a theme that replaces one, or is hard to read."""
     return Question(
@@ -156,7 +160,7 @@ def import_question(
             QCoreApplication.translate("ThemeDialog", "Import the theme “%1”?"),
             display_text(theme.name),
         ),
-        lines=tuple(_warnings(theme, problems, replaces)),
+        lines=tuple(_warnings(problems, replaces)),
         accept=QCoreApplication.translate("ThemeDialog", "&Import"),
         reject=QCoreApplication.translate("ThemeDialog", "&Cancel"),
     )
@@ -167,7 +171,7 @@ def profile_question(
     text: str,
     theme: ThemeFile,
     problems: Sequence[Shortfall],
-    replaces: bool,
+    replaces: Replaced | None,
 ) -> Question:
     """`text`, the question about a profile's preferences, when those bring
     `theme` with them (§ 4.13)."""
@@ -180,23 +184,72 @@ def profile_question(
     return Question(
         title=title,
         heading=text,
-        lines=(brings, *_warnings(theme, problems, replaces)),
+        lines=(brings, *_warnings(problems, replaces)),
         accept=QCoreApplication.translate("ThemeDialog", "&Yes"),
         reject=QCoreApplication.translate("ThemeDialog", "&No"),
     )
 
 
+def _notice(title: str, heading: str, lines: Sequence[str]) -> Question:
+    """Something to read, with only a way out."""
+    return Question(
+        title=title,
+        heading=heading,
+        lines=tuple(lines),
+        accept=None,
+        reject=QCoreApplication.translate("ThemeDialog", "&Close"),
+    )
+
+
 def refusal(reasons: Sequence[str]) -> Question:
     """A theme file that cannot be used, one problem to a line."""
-    return Question(
-        title=QCoreApplication.translate("ThemeDialog", "Theme not imported"),
-        heading=QCoreApplication.translate(
+    return _notice(
+        QCoreApplication.translate("ThemeDialog", "Theme not imported"),
+        QCoreApplication.translate(
             "ThemeDialog",
             "This file cannot be used as a theme. Nothing has changed.",
         ),
-        lines=tuple(reasons),
-        accept=None,
-        reject=QCoreApplication.translate("ThemeDialog", "&Close"),
+        reasons,
+    )
+
+
+def not_imported(reason: str) -> Question:
+    """A theme that could not be kept."""
+    return _notice(
+        QCoreApplication.translate("ThemeDialog", "Theme not imported"),
+        QCoreApplication.translate(
+            "ThemeDialog", "The theme was not imported. Nothing has changed."
+        ),
+        (reason,),
+    )
+
+
+def not_saved(reason: str) -> Question:
+    """A theme that could not be written to the user's file."""
+    return _notice(
+        QCoreApplication.translate("ThemeDialog", "Theme not saved"),
+        QCoreApplication.translate("ThemeDialog", "The theme was not saved to a file."),
+        (reason,),
+    )
+
+
+def not_removed(reason: str) -> Question:
+    """A file that is still in the themes folder."""
+    return _notice(
+        QCoreApplication.translate("ThemeDialog", "Theme not removed"),
+        QCoreApplication.translate("ThemeDialog", "Nothing was removed."),
+        (reason,),
+    )
+
+
+def guide_not_opened(address: str) -> Question:
+    """The guide, where no browser would open it. The address can be copied."""
+    return _notice(
+        QCoreApplication.translate("ThemeDialog", "How to make a theme"),
+        QCoreApplication.translate(
+            "ThemeDialog", "No browser opened. The guide is at this address:"
+        ),
+        (address,),
     )
 
 
@@ -211,8 +264,13 @@ def builtin_name_reason(name: str) -> str:
     )
 
 
-def remove_question(shown: str, reason: str, in_use: bool) -> Question:
-    """Before removing a theme, or a file that is not used because of `reason`."""
+def remove_question(
+    shown: str, reason: str, *, in_use: bool, only_copy: bool
+) -> Question:
+    """Before removing a theme, or a file that is not used because of `reason`.
+
+    `only_copy` is `ThemeStore.may_be_only_copy`'s answer.
+    """
     lines = []
     if reason:
         lines.append(reason)
@@ -224,6 +282,12 @@ def remove_question(shown: str, reason: str, in_use: bool) -> Question:
         )
     lines.append(
         QCoreApplication.translate(
+            "ThemeDialog",
+            "This file may be your only copy, so it goes to the desktop's bin, "
+            "where you can get it back.",
+        )
+        if only_copy
+        else QCoreApplication.translate(
             "ThemeDialog",
             "This deletes the app's own copy. A file you imported it from stays "
             "where it is.",

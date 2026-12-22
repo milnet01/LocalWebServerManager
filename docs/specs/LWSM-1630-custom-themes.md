@@ -112,7 +112,7 @@ are what a warning calls it.
 | Token | Words in a warning | What it paints today |
 |---|---|---|
 | `window` | the window background | the window, buttons, dialogs |
-| `base` | the background of lists and text boxes | those, tooltips, and the text of a selection or a pressed button |
+| `base` | the background of menus, lists and text boxes | those, tooltips, and the text of a selection or a pressed button |
 | `alt_base` | the striped-row background | nothing yet |
 | `text` | ordinary text | text and button labels |
 | `muted_text` | quiet text | placeholders and "nothing here" labels |
@@ -133,7 +133,7 @@ its extra colours ignored.
 
 ### 4.4 Reading, writing and keeping themes
 
-A new core module, `src/lwsm/themefile.py`, with no Qt:
+A new core module, `src/lwsm/themefile.py`, with no Qt but `QtCore`:
 
 ```python
 SCHEMA_VERSION = 1
@@ -187,13 +187,21 @@ def default_themes_path() -> Path:
     """The folder below. Raises RegistryError when there is no home folder."""
 
 
+@dataclass(frozen=True)
+class Replaced:
+    shown: str  # the theme's name, or the file's when it holds no usable theme
+    is_theme: bool
+
+
 class ThemeStore:
     themes: dict[str, ThemeFile]  # by theme_id
     refused: tuple[RefusedFile, ...]
-    not_read: int  # files past MAX_STORED_THEMES
+    not_read: tuple[RefusedFile, ...]  # files past MAX_STORED_THEMES
 
     def __init__(self, directory: Path) -> None: ...  # reads; never raises
     def save(self, theme: ThemeFile) -> None: ...
+    def replaced_by(self, theme: ThemeFile) -> Replaced | None: ...
+    def may_be_only_copy(self, file_name: str) -> bool: ...
     def remove(self, file_name: str) -> None: ...
 ```
 
@@ -208,18 +216,26 @@ computer. No built-in id starts with `user-`.
 The app's copy holds what § 4.1 defines and nothing it ignored.
 
 **Reading the folder** happens once, at start. The `*.json` names are sorted and
-the first `MAX_STORED_THEMES` are read with `read_theme`; the rest are counted. A
+the first `MAX_STORED_THEMES` are read with `read_theme`; the rest are only named. A
 file whose name is not the one its theme's name gives is refused: *"Its name was
 changed by hand, or it was copied here; use Import a theme."*. A missing folder is
 an empty store.
 
-Saving and removing change the folder first, then `themes` and `refused` in memory. A
+Saving and removing change the folder first, then memory. A
 `ConfigFileNotDurable` means the file was written, so `save` records the theme before
 passing it on.
 **Saving** a theme that is not in the folder yet is refused, as a
-`ConfigFileError`, when the folder already holds `MAX_STORED_THEMES` `*.json` files.
-**Removing** unlinks the named file; one already gone counts as removed. A
-symlink there is itself removed, never what it points to.
+`ConfigFileError`, when the folder already holds `MAX_STORED_THEMES` `*.json` files:
+*"The app keeps at most 20 theme files, and there are 20. Remove one first, under
+Settings > Theme > Remove a theme."*, with how many to remove when it is more than one.
+**`replaced_by`** says what a save would lose, from the folder and from memory: the
+theme already there when its values, its name's spelling or a key the app ignores differ,
+or a file that holds no theme of this id. A theme is named as the menu shows it.
+**Removing** deletes a theme the app wrote and still uses. Any other file may be the
+user's only copy (`may_be_only_copy`: refused, unread, or changed since it was read), so it
+goes to the desktop's bin through `QFile.moveToTrash`; when the bin refuses it, it stays
+and `remove` raises `ConfigFileError`. A file already gone counts as removed. A symlink is
+itself removed, never what it points to.
 
 **Special files.** `configfile.read_bounded` refuses anything but a regular file and
 never waits on a pipe. It follows a symlink to a regular file, as it does for every
@@ -236,9 +252,11 @@ can itself fail. `BoundedReasons` holds the list to 20.
 |---|---|
 | cannot be opened, not a regular file, or too large | "The file cannot be read: …" with the system's reason |
 | not UTF-8 | "The file is not saved as UTF-8 text." |
-| not JSON | "The file has a typing mistake near line N, often a missing or extra comma or quote mark." |
+| not JSON | "The file has a typing mistake near line N, or the line above it, often a missing or extra comma or quote mark." On line 1 without "or the line above it" |
 | `NaN`, a huge number, nesting too deep | "The file holds something no theme file needs." |
-| not an object, or no `colours` object | "This is not a theme file." |
+| not an object, or none of the keys `name`, `is_dark`, `colours` and `colors` | "This is not a theme file." |
+| `colors` and no `colours` | "“colors” must be spelled “colours” here.", and the mistakes inside it |
+| `colours` is not an object | "“colours” must hold the colours, between { and }." |
 | a repeated key | "“accent” is given twice." |
 | a missing colour | "The colour “accent” is missing." |
 | a bad colour | "The colour “accent” is '#12'; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44"." |
@@ -319,12 +337,11 @@ the built-in themes. **Follow system** never picks an imported theme.
    *"“Midnight” is the name of a theme that comes with the app. Give yours another
    name."* On a refusal, show § 4.9's dialog listing the reasons, with only
    **Close**, and stop. Nothing has changed.
-3. Compute `shortfalls(theme.colours)`, and whether a stored theme with this id holds
-   different values.
+3. Compute `shortfalls(theme.colours)` and `ThemeStore.replaced_by(theme)`.
 4. If either is so, ask with § 4.9's dialog. Anything but **Import** stops here with
    nothing changed.
-5. `ThemeStore.save`. If it fails, the banner says the theme was not imported and
-   why, and nothing else changes. `ConfigFileNotDurable` means it was written: go on,
+5. `ThemeStore.save`. If it fails, a dialog (§ 4.9) says the theme was not imported
+   and why, and nothing else changes. `ConfigFileNotDurable` means it was written: go on,
    and say it may not survive a crash.
 6. Rebuild the imported entries and call `set_theme` with the new id, which applies
    it and saves the choice.
@@ -338,7 +355,8 @@ read-only `QPlainTextEdit` that Tab leaves and the arrow keys scroll, and the bu
 All text is plain text. **Cancel** is the default button and Escape. The import
 question holds, in this order, each only when it applies:
 
-- that it replaces the theme of that name;
+- that it replaces the theme of that name, as the menu shows it, or the file in the
+  themes folder that cannot be used and may be the only copy;
 - that some colours are hard to read together, then **every** shortfall on a line of
   its own, such as *"Quiet text on the window background: 2.31 to 1, needs 4.5 to 1"*,
   *"The focus outline on the striped-row background: …"* or *"The word “running” and
@@ -355,6 +373,11 @@ manager. It paints the whole app in Midnight and on leaving, by any route, paint
 `_paint_theme(theme)`: the application palette, the window's style sheet and every row. With
 a built-in theme active it does nothing.
 
+**A failure of one of these actions is shown in the same dialog**, painted the same way,
+with only **Close**: a theme not kept, not removed or not written, a guide no browser opened,
+and an unexpected error. The banner is drawn in the active theme, which may be unreadable, so
+it carries only successes, and an error when the dialog itself is what failed.
+
 It paints the app because a dialog cannot be themed alone here. Measured 2026-12-22
 on the pinned PySide6, offscreen: under a parent that carries a style sheet, a palette
 set on the dialog, or on it and every child, did not reach its text box, and its label
@@ -365,22 +388,28 @@ and field stayed in the unreadable colours.
 **&Back to Midnight** calls `set_theme(DEFAULT_THEME)`, which also saves it. Its shortcut
 works from the main window and from the app's non-modal windows, with no menu open and
 nothing readable. A modal dialog blocks it; Escape closes every modal dialog first. The
-imported theme stays in the menu.
+imported theme stays in the menu. The port lookup and the Update window can be open while the
+main window is hidden in the tray, where Qt ignores a shortcut whose widgets are all hidden, so
+each carries the same action. The main window stays in the tray.
 
 At start, `build_window` makes the `ThemeStore` before the window. When the stored id
 names no built-in or imported theme, the app opens in Midnight and a startup notice says
-that the chosen theme could not be used and Midnight is shown. `settings.json` is not
+that the chosen theme could not be used, that Midnight is shown, and to choose another under
+Settings > Theme or, for an imported theme, import it again. `settings.json` is not
 rewritten, so a theme file that comes back is used at the next start. Each refused file
 and the count of unread ones also get a notice, except the chosen theme's own file: its
-reason ends the first notice, so one broken file is one message.
+reason is in the first notice, so one broken file is one message. The notice about unread files
+gives both numbers and says to remove some.
 
 ### 4.11 Remove
 
-*Remove a theme* lists every stored theme by name, then every refused file by its file
-name, so a broken file can be cleared without a file manager. Choosing one asks with
-§ 4.9's dialog, buttons **Remove** and **Cancel**. Yes calls `ThemeStore.remove`. If that
-fails, the banner says why and nothing changes. If the removed theme was active,
-`set_theme(DEFAULT_THEME)` follows.
+*Remove a theme* lists every stored theme by name, then every refused file and the first
+`MAX_STORED_THEMES` unread ones by file name, so they can be cleared without a file manager. Choosing one asks with
+§ 4.9's dialog, buttons **Remove** and **Cancel**. The question says that the app's own copy is
+deleted, or that the file may be the only copy and goes to the desktop's bin (§ 4.4). Yes calls
+`ThemeStore.remove`. If that fails, § 4.9's dialog says why and nothing changes. If the removed
+theme was active, or the settings still name the removed file because it could not be used at
+start, `set_theme(DEFAULT_THEME)` follows.
 
 ### 4.12 Save this theme as a file
 
@@ -428,7 +457,7 @@ theme's name is not named in the question and counts as one that could not be st
 - a complete example file.
 
 **&How to make a theme** opens the page on GitHub, on the `main` branch, through the
-window's `open_url` seam. If the desktop opens nothing, the banner gives the address.
+window's `open_url` seam. If the desktop opens nothing, § 4.9's dialog gives the address.
 
 ## 5. Invariants
 
@@ -487,13 +516,14 @@ window's `open_url` seam. If the desktop opens nothing, the banner gives the add
 - **INV-8** — One key press restores a readable theme: with every colour the same and that theme
   active, Ctrl+Shift+T makes Midnight the active and the saved theme.
   *Test:* `tests/test_mainwindow.py`, a real key event on the shown window and again from a focused
-  field of a non-modal dialog; the application palette and the `save_theme` seam are read.
+  field of a non-modal dialog, then from each window that stays open while the main one is in the
+  tray; the application palette and the `save_theme` seam are read.
   *Breaks when:* the shortcut is set only on the menu's text, or the entry is disabled.
 
 - **INV-9** — No question of this item is drawn in an imported theme, and the active theme is back
   after it, whatever the answer or an exception.
   *Test:* `tests/test_mainwindow.py`, an imported theme active; each question seam, both
-  choosers included, records the application palette and the window's style sheet when called,
+  choosers, a refusal and a failure included, records the application palette and the window's style sheet when called,
   then answers no, answers yes, or raises. The saved file holds the imported theme's colours.
   *Breaks when:* the seam is called outside `_in_readable_theme`, or the restore is not in a
   `finally`.
@@ -514,9 +544,12 @@ window's `open_url` seam. If the desktop opens nothing, the banner gives the add
   *Breaks when:* the limit is checked before asking whether the theme is already there.
 
 - **INV-12** — Removing the active theme leaves Midnight active and saved; removing another leaves
-  the active theme alone; a refused file can be removed.
-  *Test:* `tests/test_mainwindow.py`, each of the three, and a removal that fails.
-  *Breaks when:* the theme is dropped from memory before the file is gone.
+  the active theme alone; a refused file can be removed; a file that may be the only copy is never
+  deleted for good.
+  *Test:* `tests/test_mainwindow.py`, each of these, a bin that refuses, and a removal that fails;
+  `tests/test_themefile.py`, a stored file changed since it was read.
+  *Breaks when:* the theme is dropped from memory before the file is gone, or a refused file is
+  unlinked.
 
 - **INV-13** — A profile exported with an imported theme active restores it on a computer without
   it on Yes, and stores and changes nothing about themes on No or when the projects were not saved.
@@ -548,7 +581,8 @@ window's `open_url` seam. If the desktop opens nothing, the banner gives the add
 - **The settings file refuses the save** after an import: the theme is stored and shown, and the
   banner says the choice could not be saved, as for a built-in theme (`_save_setting`). At the next
   start the old theme shows and the new one is in the menu.
-- **A stored file is edited by hand while the app runs**: nothing changes until the next start.
+- **A stored file is edited by hand while the app runs**: nothing changes until the next start, but
+  importing over it asks first, and removing it uses the bin.
 - **It is edited into an unreadable theme**: it loads with no warning, because the check runs at
   import. Ctrl+Shift+T is the way back.
 - **A stored file vanishes while the app runs**: the theme stays until the app closes, then INV-10.
@@ -556,8 +590,7 @@ window's `open_url` seam. If the desktop opens nothing, the banner gives the add
   ids differ, and the name check runs only at import.
 - **The chosen file is on a slow network drive**: the window waits for the read, as a profile import
   does.
-- **An unexpected error** in a menu action is caught, logged and named in the banner, as in
-  `_import_profile`, because Qt drops an exception that escapes there.
+- **An unexpected error** in a menu action is caught, logged and shown in § 4.9's dialog, because Qt drops an exception that escapes there.
 
 ## 7. Tests
 
@@ -612,7 +645,7 @@ the new entries and separators.
 | INV-9 | `tests/test_mainwindow.py` |
 | INV-10 | `tests/test_main.py` |
 | INV-11 | `tests/test_themefile.py` |
-| INV-12 | `tests/test_mainwindow.py` |
+| INV-12 | `tests/test_mainwindow.py`, `tests/test_themefile.py` |
 | INV-13 | `tests/test_main.py`, `tests/test_mainwindow.py` |
 | INV-14 | `tests/test_registry.py` |
 | INV-15 | `tests/test_mainwindow.py` |

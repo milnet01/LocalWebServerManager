@@ -22,7 +22,7 @@ from lwsm.themedialog import (
     shortfall_line,
     token_words,
 )
-from lwsm.themefile import TOKENS
+from lwsm.themefile import TOKENS, Replaced
 from theme_samples import fog, harbour, theme_of
 
 pytestmark = pytest.mark.gui
@@ -39,7 +39,7 @@ def shown(qtbot, question: Question) -> ThemeDialog:
 
 def warning() -> Question:
     theme = theme_of(fog())
-    return import_question(theme, shortfalls(theme.colours), replaces=False)
+    return import_question(theme, shortfalls(theme.colours), replaces=None)
 
 
 def test_every_shortfall_has_a_line_of_its_own(qtbot) -> None:
@@ -88,7 +88,9 @@ def test_import_is_reached_and_pressed_from_the_keyboard(qtbot) -> None:
     qtbot.keyClick(dialog.accept_button, Qt.Key.Key_Tab)
     assert QApplication.focusWidget() is dialog.reject_button
 
-    qtbot.keyClick(dialog.accept_button, Qt.Key.Key_Space)
+    qtbot.keyClick(dialog.reject_button, Qt.Key.Key_Backtab)
+    assert QApplication.focusWidget() is dialog.accept_button
+    qtbot.keyClick(QApplication.focusWidget(), Qt.Key.Key_Space)
     assert dialog.result() == QDialog.DialogCode.Accepted
 
 
@@ -115,7 +117,7 @@ def test_every_control_is_named_and_large_enough(qtbot) -> None:
 
 def test_a_name_is_shown_as_text_and_never_as_markup(qtbot) -> None:
     theme = theme_of(harbour(name="<b>50% &%1</b>"))
-    question = import_question(theme, (), replaces=True)
+    question = import_question(theme, (), replaces=Replaced(theme.name, True))
     dialog = shown(qtbot, question)
 
     assert dialog.heading.textFormat() is Qt.TextFormat.PlainText
@@ -164,7 +166,7 @@ def test_every_colour_has_words() -> None:
         ),
         (
             Shortfall("text", "state_running", "base", 1.0, 4.5),
-            "The word “running” on the background of lists and text boxes: "
+            "The word “running” on the background of menus, lists and text boxes: "
             "1.00 to 1, needs 4.5 to 1",
         ),
         (
@@ -195,10 +197,18 @@ def test_a_shortfall_is_a_plain_sentence(shortfall: Shortfall, line: str) -> Non
 
 
 def test_removing_says_what_is_deleted_and_what_is_not() -> None:
-    question = remove_question("Harbour", "", in_use=True)
+    question = remove_question("Harbour", "", in_use=True, only_copy=False)
 
     assert question.heading == "Remove “Harbour”?"
     said = " ".join(question.lines)
     assert "Midnight will be used instead" in said
     assert "stays where it is" in said
     assert question.accept is not None and question.reject == "&Cancel"
+
+
+def test_removing_what_may_be_the_only_copy_says_it_goes_to_the_bin() -> None:
+    question = remove_question("a.json", "Why.", in_use=False, only_copy=True)
+
+    said = " ".join(question.lines)
+    assert "may be your only copy" in said and "bin" in said
+    assert "deletes" not in said and "stays where it is" not in said

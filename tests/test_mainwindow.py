@@ -4225,20 +4225,28 @@ class ThemeSeams:
         self.answer = answer
         self.questions: list = []
         self.drawn: list[tuple[str, str]] = []
-        self.raises: Exception | None = None
+        # "chooser" or "question": the next one asked raises, once.
+        self.raises_at = ""
         self.window: MainWindow | None = None
 
-    def _asked(self, result):
+    def _asked(self, result, kind: str = "chooser"):
         assert self.window is not None
         colour = QApplication.palette().color(QPalette.ColorRole.Window).name()
         self.drawn.append((colour, self.window.styleSheet()))
-        if self.raises is not None:
-            raise self.raises
+        if self.raises_at == kind:
+            self.raises_at = ""
+            raise TypeError("a bug")
         return result
 
     def _ask(self, question) -> bool:
         self.questions.append(question)
-        return self._asked(self.answer)
+        return self._asked(self.answer, "question")
+
+    def failure(self) -> str:
+        """The last dialog's whole text; it must be one with only a way out."""
+        question = self.questions[-1]
+        assert question.accept is None
+        return "\n".join((question.heading, *question.lines))
 
     def kwargs(self) -> dict:
         return {
@@ -4379,7 +4387,8 @@ def test_an_unreadable_theme_can_still_be_imported(qtbot, built, tmp_path) -> No
 
 def test_replacing_a_theme_asks_first(qtbot, built, tmp_path) -> None:
     """LWSM-1630 § 4.8 step 4, on a readable theme, so only the replacement asks."""
-    changed = harbour(is_dark=False)
+    # The name as the menu shows it, whatever case the new file writes it in.
+    changed = harbour(name="HARBOUR", is_dark=False)
     file = write_json(tmp_path / "in.json", changed)
     seams = ThemeSeams(tmp_path / "themes", to_open=str(file), answer=False)
     old = theme_of(harbour())
@@ -4388,7 +4397,9 @@ def test_replacing_a_theme_asks_first(qtbot, built, tmp_path) -> None:
 
     window._import_theme_action.trigger()
 
-    assert any("replaces" in line for line in seams.questions[0].lines)
+    assert seams.questions[0].lines == (
+        "It replaces the theme “Harbour” you already have.",
+    )
     assert seams.store.themes == {old.theme_id: old}
 
     seams.answer = True
@@ -4398,17 +4409,57 @@ def test_replacing_a_theme_asks_first(qtbot, built, tmp_path) -> None:
     assert window._theme == imported_theme(theme_of(changed))
 
 
-def test_a_theme_that_cannot_be_kept_is_not_used(qtbot, built, tmp_path) -> None:
-    """LWSM-1630 § 4.8 step 5."""
-    (tmp_path / "themes").write_text("a file, not a folder", encoding="utf-8")
+def test_a_theme_file_nobody_knows_of_is_not_replaced_unasked(
+    qtbot, built, tmp_path
+) -> None:
+    """LWSM-1630 § 4.8 step 3: refused at start, so only the folder has it."""
+    theme = theme_of(harbour())
+    folder = tmp_path / "themes"
+    folder.mkdir()
+    (folder / theme.file_name).write_text("{ my own work", encoding="utf-8")
     file = write_json(tmp_path / "in.json", harbour())
-    seams = ThemeSeams(tmp_path / "themes", to_open=str(file))
+    seams = ThemeSeams(folder, to_open=str(file), answer=False)
     window = own_theme_window(qtbot, built, seams)
 
     window._import_theme_action.trigger()
 
-    assert "The theme was not imported" in message_of(window)
-    assert window.theme_id() == DEFAULT_THEME
+    assert theme.file_name in seams.questions[0].lines[0]
+    assert "may be your only copy" in seams.questions[0].lines[0]
+    assert (folder / theme.file_name).read_text(encoding="utf-8") == "{ my own work"
+
+
+@pytest.mark.parametrize("why", ["full", "disk"])
+def test_a_theme_that_cannot_be_kept_is_not_used(
+    qtbot, built, tmp_path, monkeypatch, why: str
+) -> None:
+    """LWSM-1630 § 4.8 step 5, said in a dialog drawn in Midnight: the theme in
+    use here cannot be read, and the banner is drawn in it."""
+    file = write_json(tmp_path / "in.json", harbour())
+    seams = ThemeSeams(tmp_path / "themes", to_open=str(file))
+    active = theme_of(fog())
+    seams.store.save(active)
+    window = own_theme_window(qtbot, built, seams)
+    window.set_theme(active.theme_id)
+    if why == "full":
+        for number in range(themefile.MAX_STORED_THEMES - 1):
+            seams.store.save(theme_of(harbour(name=f"Theme {number}")))
+        expected = "Remove one first, under Settings > Theme > Remove a theme."
+    else:
+
+        def full(*_args, **_kwargs) -> None:
+            raise configfile.ConfigFileError("the disk is full")
+
+        monkeypatch.setattr(themefile, "write_atomically", full)
+        expected = "the disk is full"
+
+    window._import_theme_action.trigger()
+
+    assert "The theme was not imported" in seams.failure()
+    assert expected in seams.failure()
+    assert seams.drawn == [(MIDNIGHT.window, MIDNIGHT.style_sheet())] * 2
+    assert message_of(window) == ""
+    assert window.theme_id() == active.theme_id
+    assert looks_like(window, imported_theme(active))
 
 
 def test_a_theme_kept_but_not_made_durable_is_used_and_said(
@@ -4451,11 +4502,17 @@ def test_an_import_whose_choice_cannot_be_saved_says_both(
     assert "the disk is full" in message_of(window)
 
 
-@pytest.mark.parametrize("from_dialog", [False, True], ids=["window", "port lookup"])
+@pytest.mark.parametrize(
+    ("from_dialog", "in_tray"),
+    [(False, False), (True, False), (True, True)],
+    ids=["window", "port lookup", "port lookup, window in the tray"],
+)
 def test_one_key_press_brings_a_readable_theme_back(
-    qtbot, built, tmp_path, from_dialog: bool
+    qtbot, built, tmp_path, from_dialog: bool, in_tray: bool
 ) -> None:
-    """LWSM-1630 INV-8: with every colour the same and no menu open."""
+    """LWSM-1630 INV-8: with every colour the same and no menu open. Qt ignores
+    a shortcut whose widgets are all hidden, so the port lookup, which stays open
+    while the window is in the tray, carries it too."""
     saved: list[str] = []
     seams = ThemeSeams(tmp_path / "themes")
     theme = theme_of(fog())
@@ -4466,6 +4523,10 @@ def test_one_key_press_brings_a_readable_theme_back(
     window.set_theme(theme.theme_id)
     assert looks_like(window, imported_theme(theme))
     saved.clear()
+    # A test that ran `main` can leave its window open, and Qt gives a key two
+    # open windows claim to neither. The app only ever has one.
+    for leftover in QApplication.topLevelWidgets():
+        leftover.hide()
     window.show()
     target = window
     pressed = window
@@ -4473,6 +4534,10 @@ def test_one_key_press_brings_a_readable_theme_back(
         window._open_port_lookup()
         target = window._port_lookup
         pressed = target._port
+    if in_tray:
+        window.set_hides_to_tray(True)
+        window.close()
+        assert not window.isVisible() and target.isVisible()
     with qtbot.waitActive(target):
         target.activateWindow()
     if from_dialog:
@@ -4488,61 +4553,113 @@ def test_one_key_press_brings_a_readable_theme_back(
     assert looks_like(window, MIDNIGHT)
     assert saved == [DEFAULT_THEME]
     assert theme.theme_id in window._theme_actions, "the theme left the menu"
+    assert window.isVisible() is not in_tray, "the window came out of the tray"
 
 
-@pytest.mark.parametrize("outcome", ["no", "yes", "raises"])
-@pytest.mark.parametrize("job", ["import", "remove", "save", "profile"])
+@pytest.mark.parametrize(
+    ("job", "outcome", "asked"),
+    [
+        ("import", "no", 2),
+        ("import", "yes", 2),
+        ("import", "chooser raises", 2),
+        ("import", "question raises", 3),
+        ("refused import", "yes", 2),
+        ("remove", "no", 1),
+        ("remove", "yes", 1),
+        ("remove", "question raises", 2),
+        ("save", "yes", 1),
+        ("save", "chooser raises", 2),
+        ("failed save", "yes", 2),
+        ("profile", "no", 1),
+        ("profile", "yes", 1),
+        ("profile", "question raises", 1),
+    ],
+)
 def test_every_theme_question_is_drawn_in_midnight(
-    qtbot, built, tmp_path, job: str, outcome: str
+    qtbot, built, tmp_path, job: str, outcome: str, asked: int
 ) -> None:
-    """LWSM-1630 INV-9. Dies on a question outside `_in_readable_theme`, and on a
-    restore that an exception skips."""
+    """LWSM-1630 INV-9: every chooser, question, refusal and failure. Dies on one
+    outside `_in_readable_theme`, and on a restore that an exception skips.
+    `asked` counts them, a failure's own dialog included."""
     active, other = theme_of(fog()), theme_of(harbour())
-    file = write_json(tmp_path / "in.json", fog(name="Mist"))
+    document = recoloured(accent="gold") if job == "refused import" else fog("Mist")
     saved_file = tmp_path / "saved.json"
+    if job == "failed save":
+        saved_file = write_json(saved_file, {}) / "under-a-file.json"
     seams = ThemeSeams(
         tmp_path / "themes",
-        to_open=str(file),
+        to_open=str(write_json(tmp_path / "in.json", document)),
         to_save=str(saved_file),
         answer=outcome == "yes",
     )
-    if outcome == "raises":
-        seams.raises = TypeError("a bug")
     seams.store.save(active)
     seams.store.save(other)
-    window = own_theme_window(qtbot, built, seams)
+    applied: list[bool] = []
+    if job == "profile":
+        source = write_profile_with(
+            tmp_path,
+            [{"path": "/srv/a", "name": "a-from-profile"}],
+            preferences={"theme": other.theme_id},
+            imported_theme=harbour(),
+        )
+        window, _ = profile_window(
+            qtbot,
+            built,
+            two_rows(),
+            tmp_path,
+            to_open=str(source),
+            apply_profile_extras=lambda _extras, use: applied.append(use) or "",
+            **seams.kwargs(),
+        )
+        seams.window = window
+    else:
+        window = own_theme_window(qtbot, built, seams)
     window.set_theme(active.theme_id)
+    seams.raises_at = outcome.removesuffix(" raises") if "raises" in outcome else ""
+    raises = bool(seams.raises_at)
 
-    if job == "import":
+    expected = active
+    if "import" in job:
         window._import_theme_action.trigger()
-        expected = theme_of(fog(name="Mist")) if outcome == "yes" else active
+        if job == "import" and outcome == "yes":
+            expected = theme_of(fog("Mist"))
     elif job == "remove":
         window._remove_theme_menu.actions()[1].trigger()
-        expected = active
         assert (other.theme_id in seams.store.themes) is (outcome != "yes")
-    elif job == "save":
-        window._save_theme_action.trigger()
-        expected = active
-        if outcome != "raises":
-            assert read_theme(saved_file) == (active, ())
-    else:
-        extras = profile_module.ProfileExtras(
-            {"theme": other.theme_id}, None, (), other
-        )
-        if outcome == "raises":
-            with pytest.raises(TypeError):
-                window._ask_about_preferences(extras)
+    elif job == "profile":
+        window._import_action.trigger()
+        if raises:
+            assert "an internal error" in message_of(window)
         else:
-            assert window._ask_about_preferences(extras) is (outcome == "yes")
-        expected = active
+            qtbot.waitUntil(lambda: applied == [outcome == "yes"], timeout=3000)
+    else:
+        window._save_theme_action.trigger()
+        if job == "save" and not raises:
+            assert read_theme(saved_file) == (active, ())
 
-    midnight = (MIDNIGHT.window, MIDNIGHT.style_sheet())
-    asked = 2 if job == "import" and outcome != "raises" else 1
-    assert seams.drawn == [midnight] * asked
+    assert seams.raises_at == "", "the asking that was to raise never happened"
+    if raises and job != "profile":
+        assert "an internal error, recorded in the log" in seams.failure()
+    assert seams.drawn == [(MIDNIGHT.window, MIDNIGHT.style_sheet())] * asked
     assert window.theme_id() == expected.theme_id
     assert looks_like(window, imported_theme(expected))
-    if outcome == "raises" and job != "profile":
-        assert "an internal error" in message_of(window)
+
+
+def test_a_broken_theme_dialog_leaves_the_failure_in_the_banner(
+    qtbot, built, tmp_path
+) -> None:
+    """The dialog that says a theme action failed may be what is broken."""
+    window = own_theme_window(qtbot, built, ThemeSeams(tmp_path / "themes"))
+
+    def broken(*_args) -> bool:
+        raise TypeError("a bug")
+
+    window._ask_theme = broken
+    window._choose_theme_to_open = broken
+
+    window._import_theme_action.trigger()
+
+    assert "an internal error, recorded in the log" in message_of(window)
 
 
 def test_a_question_under_a_built_in_theme_repaints_nothing(
@@ -4607,8 +4724,44 @@ def test_removing_another_theme_leaves_the_one_in_use(qtbot, built, tmp_path) ->
     assert saved == []
 
 
-def test_a_broken_theme_file_can_be_removed(qtbot, built, tmp_path) -> None:
-    """LWSM-1630 INV-12: listed by its file name, with why it is not used."""
+def in_the_bin() -> list[str]:
+    """The names in the desktop's bin, which `conftest` keeps private."""
+    folder = Path(os.environ["XDG_DATA_HOME"]) / "Trash" / "files"
+    return sorted(path.name for path in folder.iterdir()) if folder.exists() else []
+
+
+def test_a_broken_theme_file_goes_to_the_bin(qtbot, built, tmp_path) -> None:
+    """LWSM-1630 INV-12: listed by its file name, with why it is not used. The
+    file may be the user's only copy, so it is not deleted for good."""
+    folder = tmp_path / "themes"
+    folder.mkdir()
+    (folder / "broken.json").write_text("{", encoding="utf-8")
+    seams = ThemeSeams(folder)
+    saved: list[str] = []
+    window = own_theme_window(qtbot, built, seams, saved.append)
+
+    removal(window, "broken.json").trigger()
+
+    question = seams.questions[0]
+    assert "typing mistake" in question.lines[0]
+    assert "may be your only copy" in question.lines[1]
+    assert "stays where it is" not in " ".join(question.lines)
+    assert not (folder / "broken.json").exists()
+    assert in_the_bin() == ["broken.json"]
+    assert not window._remove_theme_menu.menuAction().isEnabled()
+    assert saved == [], "it was not the chosen theme's file"
+
+
+def test_a_file_the_bin_refuses_is_not_deleted(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1630 § 4.11."""
+
+    class NoBin(themefile.QFile):
+        def moveToTrash(self) -> bool:
+            return False
+
+    monkeypatch.setattr(themefile, "QFile", NoBin)
     folder = tmp_path / "themes"
     folder.mkdir()
     (folder / "broken.json").write_text("{", encoding="utf-8")
@@ -4617,9 +4770,50 @@ def test_a_broken_theme_file_can_be_removed(qtbot, built, tmp_path) -> None:
 
     removal(window, "broken.json").trigger()
 
-    assert "typing mistake" in seams.questions[0].lines[0]
-    assert not (folder / "broken.json").exists()
-    assert not window._remove_theme_menu.menuAction().isEnabled()
+    assert "bin did not take 'broken.json', so nothing was deleted" in seams.failure()
+    assert (folder / "broken.json").exists()
+    assert removal(window, "broken.json").isEnabled()
+
+
+@pytest.mark.parametrize("chosen_since", [False, True])
+def test_removing_the_chosen_themes_broken_file_stops_naming_it(
+    qtbot, built, tmp_path, chosen_since: bool
+) -> None:
+    """LWSM-1630 § 4.11: the settings would name it, and the start-up message
+    come back, for ever. A theme chosen since is left alone."""
+    theme = theme_of(harbour())
+    folder = tmp_path / "themes"
+    folder.mkdir()
+    (folder / theme.file_name).write_text("{", encoding="utf-8")
+    saved: list[str] = []
+    window = own_theme_window(
+        qtbot, built, ThemeSeams(folder), saved.append, theme_id=theme.theme_id
+    )
+    if chosen_since:
+        window.set_theme("graphite")
+    saved.clear()
+
+    removal(window, theme.file_name).trigger()
+
+    assert saved == ([] if chosen_since else [DEFAULT_THEME])
+    assert window.theme_id() == ("graphite" if chosen_since else DEFAULT_THEME)
+
+
+def test_files_past_the_limit_can_be_removed(qtbot, built, tmp_path) -> None:
+    """LWSM-1630 § 4.11: the start-up message says to remove some."""
+    folder = tmp_path / "themes"
+    store = ThemeStore(folder)
+    for number in range(themefile.MAX_STORED_THEMES):
+        store.save(theme_of(harbour(name=f"Theme {number}")))
+    write_json(folder / "zz.json", harbour())
+    seams = ThemeSeams(folder)
+    window = own_theme_window(qtbot, built, seams)
+
+    removal(window, "zz.json").trigger()
+
+    assert "reads only 20 theme files" in seams.questions[0].lines[0]
+    assert in_the_bin() == ["zz.json"]
+    assert "zz.json" not in [a.text() for a in window._remove_theme_menu.actions()]
 
 
 @pytest.mark.parametrize("answer", [True, False], ids=["fails", "cancelled"])
@@ -4633,14 +4827,17 @@ def test_a_theme_not_removed_stays_in_use(
     window = own_theme_window(qtbot, built, seams)
     window.set_theme(theme.theme_id)
 
-    def refuse(_path) -> None:
+    def refuse(*_args, **_kwargs) -> None:
         raise PermissionError(13, "Permission denied")
 
     with monkeypatch.context() as patched:
-        patched.setattr(themefile.os, "unlink", refuse)
+        patched.setattr(themefile.Path, "unlink", refuse)
         removal(window, "Harbour").trigger()
 
-    assert ("Permission denied" in message_of(window)) is answer
+    if answer:
+        assert "Permission denied" in seams.failure()
+    assert len(seams.questions) == (2 if answer else 1)
+    assert message_of(window) == ""
     assert window.theme_id() == theme.theme_id
     assert looks_like(window, imported_theme(theme))
     assert "Harbour" in theme_entries(window)
@@ -4662,7 +4859,7 @@ def test_saving_writes_the_theme_on_screen(qtbot, built, tmp_path) -> None:
 
     seams.to_save = str(tmp_path / "mine.json" / "under-a-file.json")
     window._save_theme_action.trigger()
-    assert "The theme was not saved" in message_of(window)
+    assert "The theme was not saved" in seams.failure()
 
 
 def test_the_real_save_dialog_suggests_a_theme_file(
@@ -4684,14 +4881,18 @@ def test_the_real_save_dialog_suggests_a_theme_file(
 def test_the_guide_opens_in_the_browser(qtbot, built, tmp_path, opens: bool) -> None:
     """LWSM-1630 § 4.14."""
     opened: list[str] = []
-    window = own_theme_window(qtbot, built, ThemeSeams(tmp_path / "themes"))
+    seams = ThemeSeams(tmp_path / "themes")
+    window = own_theme_window(qtbot, built, seams)
     window._open_url = lambda url: opened.append(url.toString()) or opens
 
     window._theme_guide_action.trigger()
 
     assert opened == [mainwindow.THEME_GUIDE_URL]
     assert opened[0].endswith("/blob/main/docs/making-a-theme.md")
-    assert (mainwindow.THEME_GUIDE_URL in message_of(window)) is not opens
+    if opens:
+        assert seams.questions == []
+    else:
+        assert mainwindow.THEME_GUIDE_URL in seams.failure()
 
 
 def test_the_theme_menus_own_letters_are_distinct(qtbot, built, tmp_path) -> None:
@@ -13503,6 +13704,33 @@ def test_the_update_window_opens_at_the_remembered_size(
     dialog = window._update_dialog
     assert dialog is not None
     assert dialog.size() == QSize(500, 300)
+
+
+def test_a_readable_theme_comes_back_from_the_update_window_alone(
+    qtbot, built, release_key
+) -> None:
+    """LWSM-1630 INV-8: a manual check answered after the window went to the
+    tray opens the Update window with nothing else on screen."""
+    for leftover in QApplication.topLevelWidgets():
+        leftover.hide()
+    window = _update_window(qtbot, built)
+    window.set_theme("graphite")
+    window.show()
+    window.set_hides_to_tray(True)
+    window.close()
+    _offer(window, (0, 6, 0), manual=True)
+    dialog = window._update_dialog
+    assert dialog is not None and dialog.isVisible() and not window.isVisible()
+    with qtbot.waitActive(dialog):
+        dialog.activateWindow()
+
+    qtbot.keyClick(
+        dialog,
+        Qt.Key.Key_T,
+        Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+    )
+
+    assert window.theme_id() == DEFAULT_THEME
 
 
 def test_a_resized_update_window_is_remembered(qtbot, built, release_key) -> None:

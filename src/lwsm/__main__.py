@@ -706,6 +706,7 @@ def _theme_notices(store: ThemeStore | None, chosen_id: str) -> list[str]:
 
     from lwsm.configfile import display_text
     from lwsm.theme import DEFAULT_THEME, FOLLOW_SYSTEM, THEMES
+    from lwsm.themefile import IMPORTED_ID_PREFIX, MAX_STORED_THEMES
 
     found: list[str] = []
     refused = (
@@ -714,14 +715,27 @@ def _theme_notices(store: ThemeStore | None, chosen_id: str) -> list[str]:
     known = chosen_id in THEMES or chosen_id == FOLLOW_SYSTEM
     if not known and not (store and chosen_id in store.themes):
         # Its own file's reason goes here rather than in a second notice.
-        why = refused.pop(f"{chosen_id}.json", "")
-        found.append(
+        file_name = f"{chosen_id}.json"
+        unread = (
+            {entry.file_name: entry.reason for entry in store.not_read} if store else {}
+        )
+        why = refused.pop(file_name, unread.get(file_name, ""))
+        shown = QCoreApplication.translate(
+            "Startup",
+            "The theme you chose could not be used, so %1 is shown.",
+        ).replace("%1", THEMES[DEFAULT_THEME].label)
+        # An id of the app's own is a theme an upgrade removed: no file to import.
+        next_step = (
             QCoreApplication.translate(
                 "Startup",
-                "The theme you chose could not be used, so %1 is shown.",
-            ).replace("%1", THEMES[DEFAULT_THEME].label)
-            + (f" {why}" if why else "")
+                "Choose another under Settings > Theme, or import it again.",
+            )
+            if chosen_id.startswith(IMPORTED_ID_PREFIX)
+            else QCoreApplication.translate(
+                "Startup", "Choose another under Settings > Theme."
+            )
         )
+        found.append(" ".join(part for part in (shown, why, next_step) if part))
     for file_name, reason in refused.items():
         found.append(
             QCoreApplication.translate(
@@ -733,8 +747,11 @@ def _theme_notices(store: ThemeStore | None, chosen_id: str) -> list[str]:
         found.append(
             QCoreApplication.translate(
                 "Startup",
-                "Too many theme files, so some were not read: %1",
-            ).replace("%1", str(store.not_read))
+                "There are %1 theme files, and the app reads only %2. Remove some "
+                "under Settings > Theme > Remove a theme, then start the app again.",
+            )
+            .replace("%1", str(MAX_STORED_THEMES + len(store.not_read)))
+            .replace("%2", str(MAX_STORED_THEMES))
         )
     return found
 

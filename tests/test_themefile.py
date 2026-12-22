@@ -18,6 +18,7 @@ from lwsm.themefile import (
     MAX_STORED_THEMES,
     TOKENS,
     RefusedFile,
+    Replaced,
     ThemeRefused,
     ThemeStore,
     parse_theme,
@@ -115,8 +116,8 @@ def test_no_file_escapes_as_anything_but_a_refusal(tmp_path: Path) -> None:
         "nan.json": "something no theme file needs",
         "huge.json": "something no theme file needs",
         "list.json": "not a theme file",
-        "empty.json": "typing mistake near line 1",
-        "comma.json": "typing mistake near line 2",
+        "empty.json": "typing mistake near line 1, often",
+        "comma.json": "typing mistake near line 2, or the line above it, often",
     }
 
     for name, fragment in expected.items():
@@ -171,8 +172,8 @@ def test_a_deeply_nested_colour_is_refused_not_quoted() -> None:
         ({"name": "  \t "}, "letter or digit"),
         ({"name": "!?"}, "letter or digit"),
         ({"name": "a" * 41}, "longer than 40"),
-        ({"colours": ["#112233"]}, "not a theme file"),
-        ({"colours": None}, "not a theme file"),
+        ({"colours": ["#112233"]}, "“colours” must hold the colours"),
+        ({"colours": None}, "“colours” must hold the colours"),
     ],
     ids=repr,
 )
@@ -184,12 +185,35 @@ def test_each_key_is_type_checked(changes: dict, fragment: str) -> None:
     assert fragment in reasons[0]
 
 
-@pytest.mark.parametrize("key", ["schema_version", "name", "is_dark"])
+@pytest.mark.parametrize("key", ["schema_version", "name", "is_dark", "colours"])
 def test_a_missing_key_is_named(key: str) -> None:
     document = harbour()
     del document[key]
 
     assert refusal(document) == (f"“{key}” is missing.",)
+
+
+@pytest.mark.parametrize(
+    "document",
+    [{}, [], 7, {"schema_version": 1, "projects": []}, {"schema_version": 2}],
+    ids=repr,
+)
+def test_a_file_that_was_never_a_theme_says_so_plainly(document: object) -> None:
+    """Every file of this app holds `schema_version`, so that key alone does not
+    make a list of missing theme keys useful."""
+    assert refusal(document) == ("This is not a theme file.",)
+
+
+def test_the_other_spelling_of_colours_is_named() -> None:
+    """With the mistakes inside it, so the file is fixed in one go."""
+    document = recoloured(accent="gold")
+    document["colors"] = document.pop("colours")
+
+    reasons = refusal(document)
+
+    assert len(reasons) == 2
+    assert reasons[0] == "“colors” must be spelled “colours” here."
+    assert "“accent” is 'gold'" in reasons[1]
 
 
 def test_every_problem_is_reported_at_once_and_the_list_is_bounded() -> None:
@@ -231,6 +255,32 @@ def test_a_name_is_cleaned(raw: str, shown: str) -> None:
     # Cleaning a cleaned name changes nothing, or a saved theme would be
     # refused at the next start as renamed.
     assert theme_of(harbour(name=shown)) == theme
+
+
+def test_a_hostile_name_is_refused_before_it_is_joined(monkeypatch) -> None:
+    """Joining accents is slow on a long run of them in some Python versions. A
+    name of the longest length whose accents are not yet joined still fits."""
+    joined: list[int] = []
+    real = themefile.unicodedata.normalize
+
+    def recording(form: str, text: str) -> str:
+        joined.append(len(text))
+        return real(form, text)
+
+    monkeypatch.setattr(themefile.unicodedata, "normalize", recording)
+    accent = "\N{COMBINING ACUTE ACCENT}"
+
+    reasons = refusal(harbour(name="e" + accent * 100_000))
+    assert "longer than 40" in reasons[0]
+    assert joined == []
+
+    # The longest join there is: four characters into one.
+    four = real(
+        "NFD", "\N{GREEK SMALL LETTER ALPHA WITH PSILI AND VARIA AND YPOGEGRAMMENI}"
+    )
+    assert len(four) == 4
+    assert len(theme_of(harbour(name=four * 40)).name) == 40
+    assert "longer than 40" in refusal(harbour(name=four * 41))[0]
 
 
 def test_the_id_is_the_name_in_any_case_and_fits_the_settings_file() -> None:
@@ -300,7 +350,7 @@ def test_a_saved_theme_is_there_at_the_next_start(tmp_path: Path) -> None:
     assert store.themes == {theme.theme_id: theme}
     again = ThemeStore(folder)
     assert again.themes == {theme.theme_id: theme}
-    assert (again.refused, again.not_read) == ((), 0)
+    assert (again.refused, again.not_read) == ((), ())
     assert [p.name for p in folder.iterdir()] == [f"{theme.theme_id}.json"]
 
 
@@ -311,8 +361,15 @@ def test_the_store_is_full_at_its_limit_but_a_stored_theme_is_replaced(
     already there."""
     store = filled_store(tmp_path)
 
-    with pytest.raises(ConfigFileError, match="already 20"):
-        store.save(theme_of(harbour(name="One more")))
+    one_more = theme_of(harbour(name="One more"))
+    with pytest.raises(ConfigFileError, match=r"are 20\. Remove one first"):
+        store.save(one_more)
+    for name in ("x1.json", "x2.json"):
+        write_json(tmp_path / name, harbour())
+    with pytest.raises(ConfigFileError, match=r"are 22\. Remove 3 first"):
+        store.save(one_more)
+    for name in ("x1.json", "x2.json"):
+        (tmp_path / name).unlink()
     changed = theme_of(harbour(name="Theme 0", is_dark=False))
     store.save(changed)
 
@@ -320,7 +377,7 @@ def test_the_store_is_full_at_its_limit_but_a_stored_theme_is_replaced(
     assert ThemeStore(tmp_path).themes[changed.theme_id] == changed
 
 
-def test_files_past_the_limit_are_counted_not_read(tmp_path: Path) -> None:
+def test_files_past_the_limit_are_named_not_read(tmp_path: Path) -> None:
     filled_store(tmp_path)
     for name in ("zz1.json", "zz2.json"):
         write_json(tmp_path / name, harbour())
@@ -329,7 +386,7 @@ def test_files_past_the_limit_are_counted_not_read(tmp_path: Path) -> None:
     store = ThemeStore(tmp_path)
 
     assert len(store.themes) == MAX_STORED_THEMES
-    assert store.not_read == 2
+    assert [entry.file_name for entry in store.not_read] == ["zz1.json", "zz2.json"]
     assert store.refused == ()
 
 
@@ -399,14 +456,77 @@ def test_a_removal_that_fails_keeps_the_theme(tmp_path: Path, monkeypatch) -> No
     theme = theme_of(harbour())
     store.save(theme)
 
-    def refuse(_path) -> None:
+    def refuse(*_args, **_kwargs) -> None:
         raise PermissionError(13, "Permission denied")
 
     with monkeypatch.context() as patched:
-        patched.setattr(os, "unlink", refuse)
+        patched.setattr(Path, "unlink", refuse)
         with pytest.raises(ConfigFileError, match="Permission denied"):
             store.remove(f"{theme.theme_id}.json")
     assert store.themes == {theme.theme_id: theme}
+
+
+def test_only_a_theme_the_app_wrote_is_deleted_for_good(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """INV-12. Dies on deleting whatever memory holds: the user may have edited
+    the app's copy since it was read."""
+    binned: list[str] = []
+
+    def to_bin(path: Path) -> None:
+        binned.append(path.name)
+        path.unlink()
+
+    monkeypatch.setattr(themefile, "_move_to_bin", to_bin)
+    store = ThemeStore(tmp_path)
+    as_written = theme_of(harbour())
+    recoloured_since = theme_of(harbour(name="Recoloured"))
+    broken_since = theme_of(harbour(name="Broken"))
+    for theme in (as_written, recoloured_since, broken_since):
+        store.save(theme)
+    write_json(
+        tmp_path / recoloured_since.file_name, harbour(name="Recoloured", is_dark=False)
+    )
+    (tmp_path / broken_since.file_name).write_text("{", encoding="utf-8")
+
+    for theme in (as_written, recoloured_since, broken_since):
+        assert store.may_be_only_copy(theme.file_name) is (theme is not as_written)
+        store.remove(theme.file_name)
+
+    assert binned == [recoloured_since.file_name, broken_since.file_name]
+    assert store.themes == {}
+    assert not store.may_be_only_copy("absent.json")
+
+
+def test_what_a_save_would_replace(tmp_path: Path) -> None:
+    """§ 4.8 step 3: asked of the folder too, which memory may not know."""
+    theme = theme_of(harbour(name="Sea"))
+    path = tmp_path / theme.file_name
+    store = ThemeStore(tmp_path)
+    assert store.replaced_by(theme) is None
+
+    store.save(theme)
+    assert store.replaced_by(theme) is None
+    # Named as the menu shows it, not as the new file spells it.
+    changed = theme_of(harbour(name="SEA"))
+    assert store.replaced_by(changed) == Replaced("Sea", is_theme=True)
+
+    # Changed on disk since: another colour, a key a save would drop, a mistake.
+    write_json(path, harbour(name="Sea", is_dark=False))
+    assert store.replaced_by(theme) == Replaced("Sea", is_theme=True)
+    write_json(path, harbour(name="Sea", author="me"))
+    assert store.replaced_by(theme) == Replaced("Sea", is_theme=True)
+    path.write_text("{", encoding="utf-8")
+    assert store.replaced_by(theme) == Replaced(theme.file_name, is_theme=False)
+    write_json(path, harbour(name="Another"))
+    assert store.replaced_by(theme) == Replaced(theme.file_name, is_theme=False)
+
+    # Unknown to memory: made after the folder was read.
+    write_json(path, harbour(name="sea"))
+    assert ThemeStore(tmp_path / "none").replaced_by(theme) is None
+    late = ThemeStore(tmp_path)
+    late.themes.clear()
+    assert late.replaced_by(theme) == Replaced("sea", is_theme=True)
 
 
 def test_a_file_already_gone_counts_as_removed(tmp_path: Path) -> None:
@@ -437,7 +557,7 @@ def test_a_folder_that_cannot_be_read_does_not_stop_the_app(tmp_path: Path) -> N
 
     store = ThemeStore(blocker)
 
-    assert (store.themes, store.refused, store.not_read) == ({}, (), 0)
+    assert (store.themes, store.refused, store.not_read) == ({}, (), ())
     with pytest.raises(ConfigFileError):
         store.save(theme_of(fog()))
 
