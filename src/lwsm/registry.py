@@ -952,13 +952,13 @@ def load_projects(path: Path) -> LoadResult:
 
     # Last-wins is what `json` does and what the user sees in their editor is
     # both values, so the loss is said out loud (known-issue-056, LWSM-1322).
+    if "projects" in loaded.top_level_duplicates:
+        # Whole rows, not one value: refused like any other, so no save writes
+        # over the only file that holds them. Deeper in the file the name means
+        # nothing, and a repeat there is one value.
+        refuse_row('"projects" is in the file twice; only the last list was read')
     for key in loaded.duplicate_keys:
-        if key == "projects":
-            # Whole rows, not one value: refused like any other, so no save
-            # writes over the only file that holds them.
-            refuse_row('"projects" is in the file twice; only the last list was read')
-        else:
-            note(f"duplicate key {quoted(key)}; the last value was used")
+        note(f"duplicate key {quoted(key)}; the last value was used")
 
     for index, entry in enumerate(projects):
         if not isinstance(entry, dict):
@@ -1518,7 +1518,10 @@ def load_after_save(
 def _still_refused(
     load: LoadResult | RegistryError | None, records: Sequence[ProjectRecord]
 ) -> frozenset[tuple[Path, str]]:
-    """`load`'s refused values that `records` still hold as the empty default."""
+    """`load`'s refused values that `records` still hold as the empty default.
+
+    Not `added`: the app stamps it, and gives the user no way to set it.
+    """
     if not isinstance(load, LoadResult):
         return frozenset()
     now = {record.path: record for record in records}
@@ -1526,7 +1529,9 @@ def _still_refused(
     return frozenset(
         (path, field)
         for path, field in load.refused_values
-        if path in now and getattr(now[path], field) == getattr(blank, field)
+        if field != "added"
+        and path in now
+        and getattr(now[path], field) == getattr(blank, field)
     )
 
 
@@ -2348,10 +2353,15 @@ def export_profile(
         # the next scan re-derives it, which is what
         # `test_a_dropped_field_does_not_block_an_export` pins.
         refused = ", ".join(sorted(erasing))
+        # The user has no way to set `added`; the next save drops its refusal.
+        way_out = (
+            ". Set it again on its project; to leave it empty, set it to "
+            "anything and then clear it"
+        )
         raise RegistryError(
             f"{quoted(str(path))}: not exporting; the stored value of "
             f"{refused} was refused at load, and a profile carrying it would "
-            "erase a good one when imported"
+            f"erase a good one when imported{way_out if erasing != {'added'} else ''}"
         )
     if isinstance(load, LoadResult) and load.rows_refused:
         raise RegistryError(

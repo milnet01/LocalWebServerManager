@@ -309,7 +309,9 @@ class JsonObject:
     """A loaded config document and any keys it repeated (last one kept)."""
 
     data: dict[str, object]
+    # At any depth, and of those the document's own.
     duplicate_keys: tuple[str, ...]
+    top_level_duplicates: tuple[str, ...]
     # The bytes as read, for a caller that keeps a copy of the file as it was
     # (the registry's backup, LWSM-1039).
     raw: bytes = b""
@@ -344,14 +346,18 @@ def load_json_object(path: Path) -> JsonObject:
         raise JsonFileRefused(path, "unreadable", exc) from exc
 
     repeated: list[str] = []
+    # Of the last object closed, which at the end is the document itself.
+    outermost: list[str] = []
 
     def pairs(items: list[tuple[str, object]]) -> dict[str, object]:
         # `json`'s own rule, last wins, with the loss remembered.
         result: dict[str, object] = {}
+        outermost.clear()
         for key, value in items:
             if key in result:
-                repeated.append(key)
+                outermost.append(key)
             result[key] = value
+        repeated.extend(outermost)
         return result
 
     try:
@@ -371,7 +377,7 @@ def load_json_object(path: Path) -> JsonObject:
         raise JsonFileRefused(path, "unparseable", exc) from exc
     if not isinstance(data, dict):
         raise JsonFileRefused(path, "not_object", None, type(data).__name__)
-    return JsonObject(data, tuple(repeated), raw)
+    return JsonObject(data, tuple(repeated), tuple(outermost), raw)
 
 
 def prepare_config_dir(directory: Path) -> list[Path]:

@@ -584,10 +584,13 @@ reads.
 **A refused user field outlasts the save.** The save writes its empty default,
 so the gate `export_profile` reads would open on a value the user never chose.
 `load_after_save` carries each `refused_values` entry forward until that record
-holds another value for that field (LWSM-1638).
+holds another value for that field (LWSM-1638). `added` is not carried: the app
+stamps it, so the user could not set it again. The refusal tells a user who wants
+the empty default to set the field and then clear it.
 
 **Two `projects` lists in one file are a row refusal**: JSON keeps the last, so
-every row of the first is missing from the session (LWSM-1638).
+every row of the first is missing from the session (LWSM-1638). A `projects` key
+repeated inside another value is an ordinary duplicate key.
 
 **Only the first two states may write:**
 

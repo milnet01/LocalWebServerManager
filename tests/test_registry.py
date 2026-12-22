@@ -4986,3 +4986,47 @@ def test_a_unit_project_is_not_missing_from_a_scan_that_could_not_ask_systemd(
 
     assert result.counts[registry.MISSING] == missing
     assert any("systemd could not be asked" in r for r in result.reasons) is bool(unit)
+
+
+def test_a_repeated_projects_key_deeper_in_the_file_costs_no_save(
+    tmp_path: Path,
+) -> None:
+    """Only the document's own `projects` holds the list. One in a value this app
+    does not know is an ordinary repeat, and made every save refuse."""
+    path = tmp_path / "projects.json"
+    path.write_text(
+        '{"schema_version": 1, "projects": [{"path": "/a", "name": "a"}], '
+        '"later": {"projects": 1, "projects": 2}}',
+        encoding="utf-8",
+    )
+
+    loaded = load_projects(path)
+    save_projects(path, loaded.records, load=loaded)
+
+    assert loaded.rows_refused == 0
+    assert any("duplicate key 'projects'" in reason for reason in loaded.reasons)
+
+
+def test_a_refused_added_stamp_does_not_block_an_export_after_a_save(
+    tmp_path: Path,
+) -> None:
+    """The app stamps it, so the user could never set it again and never export."""
+    path = tmp_path / "projects.json"
+    records = _file_with(path, added="last Tuesday")
+    assert load_projects(path).user_fields_refused == {"added"}
+
+    after = _saved_after_load(path, records)
+
+    registry.export_profile(tmp_path / "saved.json", records, load=after)
+    assert after.user_fields_refused == frozenset()
+
+
+def test_a_refused_field_says_how_to_leave_it_empty(tmp_path: Path) -> None:
+    """Setting it again is the way out, also for a user who wants the default."""
+    path = tmp_path / "projects.json"
+    records = _file_with(path, port_override="8080")
+
+    with pytest.raises(RegistryError, match="set it to anything and then clear it"):
+        registry.export_profile(
+            tmp_path / "saved.json", records, load=load_projects(path)
+        )

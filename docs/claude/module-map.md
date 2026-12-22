@@ -114,7 +114,7 @@ Added at P02 (LWSM-1005), contract in
   `projects.json.edited-<time>` and returns that path for the window to show.
   `load_after_save` re-encodes the saved records to carry the digest forward,
   because `raw` is emptied after the first save. It also carries each refused
-  user field until the user sets it again (`refused_values`, LWSM-1638). A first-run load counts as "absent", so
+  user field until the user sets it again (`refused_values`, LWSM-1638), but for `added`, which only the app sets. A first-run load counts as "absent", so
   a file written by hand before the first save is set aside too, and
   `RegistryNotDurable.set_aside` carries the path when the exception replaces
   the return (LWSM-1495).
