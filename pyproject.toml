@@ -51,7 +51,7 @@ dev = [
     # LWSM-1329. Runs the suite on several processes; scripts/local-ci.sh
     # sets how many.
     "pytest-xdist==3.9.0",
-    "ruff==0.17.6",
+    "ruff==0.17.8",
     # LWSM-1416. The gate's YAML linter, here rather than in
     # scripts/ci-tools.env so uv.lock pins its dependencies with hashes too.
     "yamllint==1.38.0",
