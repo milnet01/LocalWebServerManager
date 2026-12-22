@@ -104,6 +104,8 @@ certifi = "certifi"     # the Python CA-bundle package
 raison = "raison"       # French: a translation test's placeholder
 mis = "mis"             # the prefix in "mis-detection", "mis-parse"
 criticals = "criticals" # CRITICAL findings, as a noun
+mosquitto = "mosquitto" # the MQTT broker, a product name
+kapacitor = "kapacitor" # the InfluxData alerting engine, a product name
 
 [tool.typos.default.extend-identifiers]
 THM = "THM"  # a mermaid node id in docs/design.md
