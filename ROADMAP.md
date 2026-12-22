@@ -17507,6 +17507,11 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   ships with PHP only. For the Compose builder, from the review:
   _overlay_ends needs a Compose branch; a stale reading still in flight
   must not settle a row; _shape_file must see the whole argv.
+  2026-12-22: the plain PHP half is built (0685a0d) and cold-reviewed; three
+  findings closed in 04ba6e5 (a hostile composer.json took a scan 154 s, now
+  1 ms; the confirmation names a port the user chose). Real php was not
+  run: it is not installed here, so a stand-in was used. The Compose half
+  is next.
   **Layman:** Recognise Docker Compose projects and simple PHP servers, which need their own stop and detection rules.
   Kind: feature.
   Source: user-decision-2026-12-07.

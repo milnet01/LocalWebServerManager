@@ -23,6 +23,8 @@ signaling per
 
 ### Added
 
+- **Find and run plain PHP projects.** (LWSM-1628)
+  A folder whose composer.json has a start, serve or dev script that runs PHP's own test server (php -S) is now listed, started and stopped like any other project. A port you set replaces the one in the command.
 - **Track a project that listens on a unix socket instead of a port.** (LWSM-1020)
   Some servers listen on a special file, a unix socket, rather than a port. Right-click the project, choose **Unix socket…** and type the file's full path; the row then shows running, stopped or blocked as it does for a port, and the health check asks over the socket. Open is greyed out for such a project, because a browser cannot open a socket. Leave the box empty to go back to the port.
 - **Changing a project's port now works for more frameworks.** (LWSM-1629)
@@ -36,6 +38,11 @@ signaling per
 - **Start a project when you log in.** Right-click a project and tick "Start when I log in". When the app starts at login, it starts each ticked project that is not already running, with no questions. If the project's start script still needs your OK, the app asks when you tick the box, so login stays quiet. A script that has changed since is not run at login: its row says why, and a tray note names the projects that did not start. Ticked projects are not asked about again in the "start last session's servers?" question. (LWSM-1027)
 - **A starting project says how long it usually takes.** Once the app has started a project and seen it come up, the row reads, for example, "starting (12s of about 40s)". It calls a start slow only when it runs half again as long as usual, so a project that always takes 40 seconds is no longer labelled slow on every start. (LWSM-1403)
 - **Open signs you in to a password-protected app run as a background service.** An app that keeps a fresh login link for Open now gets one when it runs as a systemd user service too, not only when the app starts it through its own script. (LWSM-1619)
+
+### Changed
+
+- **The question before a first start names the port you chose.** (LWSM-1628)
+  When the port you set changes the command that will run, the window that asks whether to run it now says so.
 
 ### Fixed
 
