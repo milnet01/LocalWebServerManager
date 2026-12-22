@@ -123,6 +123,36 @@ def test_the_output_is_shown_as_plain_text_and_never_rendered(
     assert panel.view.document().toPlainText() == hostile
 
 
+def test_the_panel_follows_a_compose_project_from_its_start_to_its_containers(
+    qtbot, windows, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1628 § 4.7: `up` writes the project's file and ends; the server's own
+    output is then Docker's. The open panel moves over by itself, once."""
+    window, controller, log = log_window(qtbot, windows, tmp_path, {5005: OUR_PID})
+    log.write_text("Container web-1 Started\n")
+    source = LogSource(file=log)
+    monkeypatch.setattr(controller, "log_source", lambda path: source)
+    window.show_output(Path("/srv/web"))
+    panel = window._log_panel
+    opened: list[LogSource] = []
+    real = panel.open_for
+    monkeypatch.setattr(
+        panel, "open_for", lambda name, to: (opened.append(to), real(name, to))
+    )
+    monkeypatch.setattr("lwsm.logbuffer.docker_env", lambda: {"PATH": "/nowhere"})
+
+    window._refresh_log_notice()
+    assert opened == []
+
+    source = LogSource(file=log, compose_project="site")
+    window._refresh_log_notice()
+    window._refresh_log_notice()
+    assert opened == [source]
+    qtbot.waitUntil(
+        lambda: "Docker cannot be run here" in panel.status.text(), timeout=3000
+    )
+
+
 def test_the_view_follows_new_output_unless_the_user_has_scrolled_up(
     qtbot, windows, tmp_path
 ) -> None:
@@ -637,6 +667,9 @@ def test_a_chunk_longer_than_the_view_keeps_a_held_place_valid(qtbot, tmp_path) 
     [
         ("bad-unit", "not a valid unit name"),
         ("journal-failed", "The journal reader failed"),
+        ("no-docker", "Docker cannot be run here"),
+        ("compose-ended", "Docker has no more output to give (exit the detail)"),
+        ("compose-failed", "Docker's output cannot be read: the detail"),
     ],
 )
 def test_the_panel_words_each_new_failure_reason(qtbot, reason, expected) -> None:
@@ -653,7 +686,9 @@ def test_the_panel_words_each_new_failure_reason(qtbot, reason, expected) -> Non
     panel.close_panel()
 
 
-@pytest.mark.parametrize("reason", ["bad-unit", "journal-failed", "unreadable"])
+@pytest.mark.parametrize(
+    "reason", ["bad-unit", "journal-failed", "unreadable", "compose-failed"]
+)
 def test_a_failure_detail_from_outside_is_cleaned_before_it_is_shown(
     qtbot, reason
 ) -> None:

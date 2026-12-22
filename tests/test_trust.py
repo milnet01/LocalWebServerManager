@@ -453,3 +453,117 @@ def test_a_port_is_put_where_the_command_takes_it(
 ) -> None:
     """INV-16 of LWSM-1628: replaced for `php -S`, added for the others."""
     assert command_on_port(argv, None, 8123) == run
+
+
+# --- LWSM-1628: a Docker Compose project ---------------------------------------
+
+COMPOSE_UP = ("docker", "compose", "up", "--detach")
+
+
+@pytest.fixture
+def composed(project: Path) -> Path:
+    (project / "compose.yaml").write_text("services: {}\n", encoding="utf-8")
+    return project
+
+
+def test_each_compose_file_rearms_the_gate(composed: Path) -> None:
+    """INV-6 of LWSM-1628. No two of these states share a confirmation, so each
+    edit, and adding or removing a file, asks again."""
+    override = composed / "compose.override.yaml"
+    env = composed / ".env"
+    seen: list[str] = []
+
+    def ask() -> None:
+        seen.append(launcher_fingerprint(composed, COMPOSE_UP))
+
+    ask()
+    (composed / "compose.yaml").write_text("services: {a: 1}\n", encoding="utf-8")
+    ask()
+    override.write_text("one\n", encoding="utf-8")
+    ask()
+    override.write_text("two\n", encoding="utf-8")
+    ask()
+    env.write_text("two\n", encoding="utf-8")
+    ask()
+    env.write_text("three\n", encoding="utf-8")
+    ask()
+    override.unlink()
+    ask()
+    # The same bytes in another role are not the same confirmation.
+    env.rename(override)
+    ask()
+
+    assert len(set(seen)) == len(seen)
+    override.unlink()
+    assert launcher_fingerprint(composed, COMPOSE_UP) == seen[1]
+
+
+def test_the_same_command_typed_another_way_keeps_its_confirmation(
+    composed: Path,
+) -> None:
+    """The fingerprint holds the command as it is run, so `-d` is no change and
+    `--build`, which runs the Dockerfile, is one."""
+    typed = ("docker", "compose", "up")
+    detected = launcher_fingerprint(composed, COMPOSE_UP)
+    assert launcher_fingerprint(composed, (*typed, "-d")) == detected
+    assert launcher_fingerprint(composed, (*typed, "--build")) != detected
+
+
+def test_a_compose_refusal_shows_what_runs_and_what_was_checked(
+    supervisor: Supervisor, composed: Path
+) -> None:
+    """LWSM-1628 § 4.4: the command with its files named, and every name."""
+    (composed / ".env").write_text("PASSWORD=hunter2\n", encoding="utf-8")
+
+    with pytest.raises(LauncherUntrusted) as refused:
+        supervisor.check_launcher(composed, ("docker", "compose", "up"))
+
+    refusal = refused.value
+    assert refusal.resolved == composed / "compose.yaml"
+    assert refusal.argv == (
+        *("docker", "compose", "--file", "compose.yaml", "up", "--detach"),
+    )
+    assert refusal.compose_files == ("compose.yaml", ".env")
+    supervisor.trust.confirm(composed, refusal.fingerprint)
+    assert supervisor.check_launcher(composed, COMPOSE_UP) is None
+
+
+@pytest.mark.parametrize("name", ["compose.yaml", "compose.override.yaml", ".env"])
+def test_a_compose_file_the_gate_refuses_refuses_the_project(
+    supervisor: Supervisor, composed: Path, tmp_path: Path, name: str
+) -> None:
+    """LWSM-1628 § 4.4: each file meets a launcher's refusals."""
+    path = composed / name
+    path.unlink(missing_ok=True)
+    path.write_text("x\n", encoding="utf-8")
+    path.chmod(0o666)
+    with pytest.raises(LauncherRefused, match="writable"):
+        supervisor.check_launcher(composed, COMPOSE_UP)
+
+    path.unlink()
+    (tmp_path / "outside").write_text("x\n", encoding="utf-8")
+    path.symlink_to(tmp_path / "outside")
+    with pytest.raises(LauncherRefused, match="outside the project"):
+        supervisor.check_launcher(composed, COMPOSE_UP)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "docker compose up",
+        "docker up",
+        "docker compose --file other.yaml up",
+        "docker compose up web",
+    ],
+)
+def test_compose_without_a_main_file_or_in_another_form_is_refused(
+    supervisor: Supervisor, project: Path, words: str
+) -> None:
+    """INV-5 of LWSM-1628: Compose would search the parent folders, or read a
+    file the gate never saw. `up` and `web` exist, to be taken for a launcher."""
+    (project.parent / "compose.yaml").touch()
+    for name in ("up", "web", "other.yaml"):
+        (project / name).touch()
+
+    with pytest.raises(LauncherRefused):
+        supervisor.check_launcher(project, tuple(words.split()))

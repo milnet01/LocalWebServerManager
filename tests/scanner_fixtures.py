@@ -600,6 +600,69 @@ CORPUS: tuple[FixtureProject, ...] = (
         files={"index.php": "<?php\n", "composer.json": '{"require": {}}\n'},
         why="a site for Apache or nginx: no command, port or folder to serve",
     ),
+    FixtureProject(
+        name="node-with-web-compose",
+        files={
+            "package.json": '{"scripts": {"dev": "node server.js"}}\n',
+            "compose.yaml": 'services:\n  web:\n    ports:\n      - "8080:80"\n',
+        },
+        kind=LauncherKind.NODE,
+        argv=("npm", "run", "dev"),
+        port=8080,
+        rule=PortRule.COMPOSE,
+        source="compose.yaml",
+        why="the project's own script outranks its containers",
+    ),
+    FixtureProject(
+        name="compose-web",
+        files={
+            "docker-compose.yml": (
+                "services:\n  db:\n    image: postgres:16\n    ports:\n"
+                '      - "5432:5432"\n'
+                '  web:\n    build: .\n    ports:\n      - "8080:80"\n'
+            ),
+            ".env": "PORT=3000\n",
+        },
+        kind=LauncherKind.COMPOSE,
+        argv=("docker", "compose", "up", "--detach"),
+        port=8080,
+        rule=PortRule.COMPOSE,
+        source="docker-compose.yml",
+        why="the web service's port, though the database's comes first",
+    ),
+    FixtureProject(
+        name="compose-web-random-port",
+        files={
+            "compose.yaml": (
+                'services:\n  web:\n    build: .\n    ports:\n      - "80"\n'
+                "  db:\n    image: postgres\n    ports:\n"
+                '      - "5432:5432"\n'
+            )
+        },
+        kind=LauncherKind.COMPOSE,
+        argv=("docker", "compose", "up", "--detach"),
+        why="Docker picks the web port at start, and 5432 is the database's",
+    ),
+    FixtureProject(
+        name="compose-backing-image",
+        files={
+            "compose.yaml": (
+                "services:\n  db:\n    image: postgres\n    ports:\n"
+                '      - "6000:6000"\n'
+            )
+        },
+        why="a database on a port of its own serves no browser",
+    ),
+    FixtureProject(
+        name="compose-backing-port",
+        files={
+            "compose.yaml": (
+                "services:\n  store:\n    image: acme/store\n    ports:\n"
+                '      - "5432:5432"\n'
+            )
+        },
+        why="an unknown image on a database's port serves no browser",
+    ),
 )
 
 

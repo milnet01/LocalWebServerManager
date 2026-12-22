@@ -28,6 +28,7 @@ from PySide6.QtGui import QPalette, QShowEvent
 from PySide6.QtWidgets import QApplication, QWidgetItem
 
 from banner import message_of
+from fake_docker import FakeDocker, container
 from lwsm import (
     __version__,
     browsers,
@@ -45,6 +46,7 @@ from lwsm import controller as controller_module
 from lwsm import profile as profile_module
 from lwsm.__main__ import build_window
 from lwsm.browsers import Browser
+from lwsm.compose import UP
 from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, display_text
 from lwsm.controller import (
     RUNNING_STATES,
@@ -6861,7 +6863,14 @@ def test_a_confirmation_lands_over_the_list_and_blocks_the_whole_app(
 
 
 def trust_text(
-    window, monkeypatch, project: Path, resolved: str, argv, npm_shown=(), port=None
+    window,
+    monkeypatch,
+    project: Path,
+    resolved: str,
+    argv,
+    npm_shown=(),
+    port=None,
+    compose_files=(),
 ) -> str:
     """The text the trust prompt would show, without opening a real modal."""
     from PySide6.QtWidgets import QMessageBox
@@ -6873,7 +6882,7 @@ def trust_text(
         return QMessageBox.StandardButton.No
 
     monkeypatch.setattr(QMessageBox, "exec", capture)
-    window._confirm_dialog(project, resolved, argv, npm_shown, port)
+    window._confirm_dialog(project, resolved, argv, npm_shown, port, compose_files)
     return seen["text"]
 
 
@@ -6911,6 +6920,32 @@ def test_the_trust_dialog_says_the_port_the_user_chose(
 
     assert "'localhost:8080'" in chosen
     assert chosen == f"{plain}\n\nIt will use the port you chose, 8123."
+
+
+def test_the_trust_dialog_says_what_docker_is_not_checked_for(
+    qtbot, built, monkeypatch
+) -> None:
+    """LWSM-1628 §§ 4.4 and 10: for a Compose project, and for no other."""
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+    unchecked = "It does not check the Dockerfile, the downloaded images"
+    shown = (Path("/srv/a"), "/srv/a/compose.yaml", ("docker", "compose", "up"))
+
+    text = trust_text(
+        window, monkeypatch, *shown, compose_files=("compose.yaml", ".env")
+    )
+    assert "/srv/a/compose.yaml" in text
+    assert "these files of the project:\n.env\n" in text
+    assert "building the project's Dockerfile" in text
+    assert unchecked in text
+
+    alone = trust_text(window, monkeypatch, *shown, compose_files=("compose.yaml",))
+    assert unchecked in alone
+    assert "these files of the project" not in alone
+
+    script = trust_text(
+        window, monkeypatch, Path("/srv/a"), "/srv/a/start.sh", ("./start.sh",)
+    )
+    assert "Docker" not in script
 
 
 def test_an_npm_script_cannot_add_a_line_to_the_trust_prompt(
@@ -10641,8 +10676,15 @@ class Refusal:
     """A `LauncherUntrusted`-shaped refusal, carrying what the dialog reads."""
 
     def __init__(
-        self, resolved=None, argv=(), fingerprint="fp", npm_shown=(), port=None
+        self,
+        resolved=None,
+        argv=(),
+        fingerprint="fp",
+        npm_shown=(),
+        port=None,
+        compose_files=(),
     ) -> None:
+        self.compose_files = compose_files
         self.port = port
         self.resolved = resolved
         self.argv = argv
@@ -10831,7 +10873,9 @@ def test_the_trust_dialog_shows_the_launcher_when_the_argv_is_empty(
     window, _ = trust_window(
         qtbot,
         built,
-        lambda p, resolved, argv, npm_shown, port: shown.append(resolved) or False,
+        lambda p, resolved, argv, npm_shown, port, _files: (
+            shown.append(resolved) or False
+        ),
     )
 
     window._ask_to_trust(Path("/srv/a"), Refusal(resolved=Path("/srv/a/start.sh")))
@@ -10847,7 +10891,9 @@ def test_the_trust_prompt_is_handed_the_npm_material(qtbot, built) -> None:
     window, _ = trust_window(
         qtbot,
         built,
-        lambda p, resolved, argv, npm_shown, port: shown.append(npm_shown) or False,
+        lambda p, resolved, argv, npm_shown, port, _files: (
+            shown.append(npm_shown) or False
+        ),
     )
     material = (("dev", "vite"),)
 
@@ -10864,7 +10910,7 @@ def test_the_trust_prompt_is_handed_the_users_port(qtbot, built) -> None:
     window, _ = trust_window(
         qtbot,
         built,
-        lambda p, resolved, argv, npm_shown, port: shown.append(port) or False,
+        lambda p, resolved, argv, npm_shown, port, _files: shown.append(port) or False,
     )
 
     window._ask_to_trust(
@@ -10887,7 +10933,9 @@ def test_a_trust_prompt_with_nothing_to_show_is_refused_rather_than_shown(
     window, controller = trust_window(
         qtbot,
         built,
-        lambda p, resolved, argv, npm_shown, port: shown.append(resolved) or True,
+        lambda p, resolved, argv, npm_shown, port, _files: (
+            shown.append(resolved) or True
+        ),
     )
     controller.confirm_and_start = lambda path, fingerprint: granted.append(path)
 
@@ -15509,3 +15557,64 @@ def test_our_own_server_can_be_stopped_while_its_socket_cannot_be_read(qtbot) ->
     row.update_from(dataclasses.replace(row._view, supervised=False))
     assert not row.stop_button.isEnabled()
     assert row.start_button.isEnabled()
+
+
+# --- LWSM-1628: a Docker Compose project's row --------------------------------
+
+
+class _NoChildSupervisor(ManagingSupervisor):
+    def compose_up_running(self, project: Path) -> bool:
+        return False
+
+
+@pytest.mark.parametrize(
+    ("override", "status"),
+    [
+        (None, ProjectStatus.RUNNING),
+        (8123, ProjectStatus.RUNNING_WRONG_PORT),
+    ],
+)
+def test_a_compose_row_acts_with_no_disclosure(
+    qtbot, built, tmp_path, override, status
+) -> None:
+    """LWSM-1628 § 4.6: its own containers serve it, so nothing about it is a
+    stranger's, on the known port and on another. `docker-proxy` is root's, so a
+    disclosure could name nobody."""
+    folder = tmp_path / "site"
+    one = ProjectRecord(
+        path=folder, name="site", port=8080, argv=UP, port_override=override
+    )
+    controller = ProjectController(
+        [one],
+        FakeProbe(8080, *([override] if override else []), holder=None),
+        _NoChildSupervisor(),
+        docker=FakeDocker(container(folder)),
+    )
+    built.append(controller)
+    asked: list = []
+    opened: list[str] = []
+    window = MainWindow(
+        controller,
+        Theme.default(),
+        [],
+        disclose=lambda path, holder: asked.append(path) or False,
+        open_url=lambda url: opened.append(url.toString()) or True,
+    )
+    qtbot.addWidget(window)
+    controller.poll_once()
+    qtbot.waitUntil(lambda: controller.row(folder).status is status, timeout=3000)
+
+    row = window._rows[folder]
+    for button in (row.stop_button, row.restart_button, row.open_button):
+        assert button.isEnabled()
+        assert button.toolTip() == ""
+    assert not row.start_button.isEnabled()
+
+    window._open_project(folder)
+    stopped: list = []
+    controller.stop_project = lambda path, **_: stopped.append(path)
+    window._stop_project(folder)
+
+    assert asked == []
+    assert opened == ["http://localhost:8080/"]
+    assert stopped == [folder]

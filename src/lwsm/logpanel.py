@@ -38,6 +38,8 @@ as a literal because `pyside6-lupdate` skips a call whose context is not one
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, Signal
 from PySide6.QtGui import (
     QAccessible,
@@ -64,9 +66,12 @@ from PySide6.QtWidgets import (
 from lwsm.configfile import display_text
 from lwsm.logbuffer import (
     BAD_UNIT,
+    COMPOSE_ENDED,
+    COMPOSE_FAILED,
     JOURNAL_ENDED,
     JOURNAL_FAILED,
     MAX_LINES,
+    NO_DOCKER,
     NO_JOURNAL,
     ErrorMatcher,
     LogFeed,
@@ -234,7 +239,7 @@ class LogPanel(QFrame):
         self._following = True
         self.view.clear()
         self._retranslate()
-        if source.file is not None or source.unit is not None:
+        if source.readable:
             feed = LogFeed(source, self)
             feed.lines_added.connect(self.append_lines)
             feed.last_line_replaced.connect(self.replace_last_line)
@@ -246,12 +251,13 @@ class LogPanel(QFrame):
     def set_output_unavailable(self, unavailable: bool) -> None:
         """The row's state moved on: a foreign server stopped, or one started."""
         if unavailable != self._source.output_unavailable:
-            self._source = LogSource(
-                file=self._source.file,
-                unit=self._source.unit,
-                output_unavailable=unavailable,
-            )
+            self._source = replace(self._source, output_unavailable=unavailable)
             self._show_status()
+
+    def shows_compose_project(self, name: str | None) -> bool:
+        """Whether the output shown is that Compose project's containers', or,
+        for None, not a container's at all."""
+        return self._source.compose_project == name
 
     def set_error_markers(self, markers: tuple[str, ...]) -> None:
         """The lines that count as errors, from Preferences (LWSM-1036)."""
@@ -506,6 +512,27 @@ class LogPanel(QFrame):
                 ),
                 detail,
             )
+        elif reason == NO_DOCKER:
+            self._failure = QCoreApplication.translate(
+                "LogPanel",
+                "Docker cannot be run here, so this project's output cannot be shown.",
+            )
+        elif reason == COMPOSE_ENDED:
+            self._failure = _named(
+                QCoreApplication.translate(
+                    "LogPanel",
+                    "Docker has no more output to give (exit %1). Its containers "
+                    "have stopped, or Docker has.",
+                ),
+                detail,
+            )
+        elif reason == COMPOSE_FAILED:
+            self._failure = _named(
+                QCoreApplication.translate(
+                    "LogPanel", "Docker's output cannot be read: %1"
+                ),
+                detail,
+            )
         else:
             self._failure = _named(
                 QCoreApplication.translate(
@@ -520,7 +547,7 @@ class LogPanel(QFrame):
         source = self._source
         if self._failure:
             text = self._failure
-        elif source.file is None and source.unit is None:
+        elif not source.readable:
             text = QCoreApplication.translate(
                 "LogPanel", "There is no output to show for this project."
             )

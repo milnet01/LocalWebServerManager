@@ -2832,6 +2832,20 @@ def _notice_row(parent: QWidget) -> tuple[QWidget, QLabel, QPushButton, QHBoxLay
     return row, text, button, layout
 
 
+# What `_confirm_dialog` takes after the project, in its order, then the
+# fingerprint a yes binds to.
+_TrustQuestion = tuple[
+    tuple[
+        str,
+        tuple[str, ...],
+        tuple[tuple[str, str], ...],
+        int | None,
+        tuple[str, ...],
+    ],
+    str,
+]
+
+
 class MainWindow(QMainWindow):
     # The window has closed for good and the app should end (LWSM-1017). With
     # a tray, closing the last window no longer ends the app on its own.
@@ -2851,7 +2865,14 @@ class MainWindow(QMainWindow):
         projects_file: registry.ProjectsFile | None = None,
         load: LoadResult | RegistryError | None = None,
         confirm: Callable[
-            [Path, str, tuple[str, ...], tuple[tuple[str, str], ...], int | None],
+            [
+                Path,
+                str,
+                tuple[str, ...],
+                tuple[tuple[str, str], ...],
+                int | None,
+                tuple[str, ...],
+            ],
             bool,
         ]
         | None = None,
@@ -5502,6 +5523,7 @@ class MainWindow(QMainWindow):
         argv: tuple[str, ...],
         npm_shown: tuple[tuple[str, str], ...] = (),
         port: int | None = None,
+        compose_files: tuple[str, ...] = (),
     ) -> bool:
         """ADR-0003 § Trust, on screen.
 
@@ -5535,6 +5557,10 @@ class MainWindow(QMainWindow):
         **`port` is the user's own port, where it changes the command.** The
         argv stays the one the confirmation is bound to, so a sentence says what
         differs when it runs (LWSM-1628 § 4.1).
+
+        **`compose_files` are the files checked for a Compose project**, the main
+        one first; the rest are named here, never shown: `.env` may hold
+        passwords. What the check leaves out is said too (LWSM-1628 § 4.4).
         """
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
@@ -5561,6 +5587,7 @@ class MainWindow(QMainWindow):
                 for label, text in npm_shown
             ),
             "" if port is None else str(port),
+            "\n".join(_no_layout_forgery(name) for name in compose_files[1:]),
         )
         template = QCoreApplication.translate(
             "ProjectRow",
@@ -5574,6 +5601,20 @@ class MainWindow(QMainWindow):
         if port is not None:
             template += QCoreApplication.translate(
                 "ProjectRow", "\n\nIt will use the port you chose, %5."
+            )
+        if len(compose_files) > 1:
+            template += QCoreApplication.translate(
+                "ProjectRow", "\n\nDocker also reads these files of the project:\n%6"
+            )
+        if compose_files:
+            template += QCoreApplication.translate(
+                "ProjectRow",
+                "\n\nDocker will do what these files say. That can include "
+                "downloading programs, building the project's Dockerfile, and "
+                "giving containers access to your files. The app asks again if one "
+                "of the files listed here changes. It does not check the "
+                "Dockerfile, the downloaded images, or other files these ones "
+                "point to.",
             )
         box.setText(_filled(template, *fields))
         box.setStandardButtons(
@@ -5678,14 +5719,9 @@ class MainWindow(QMainWindow):
         box.setDefaultButton(QMessageBox.StandardButton.Yes)
         return _answered(box) == QMessageBox.StandardButton.Yes
 
-    def _trust_question(
-        self, project: Path, refusal: object
-    ) -> (
-        tuple[str, tuple[str, ...], tuple[tuple[str, str], ...], int | None, str] | None
-    ):
-        """What ADR-0003's confirmation shows for `refusal`: the launcher, the
-        argv, the npm material and the user's own port, then the fingerprint a
-        yes binds to.
+    def _trust_question(self, project: Path, refusal: object) -> _TrustQuestion | None:
+        """What ADR-0003's confirmation shows for `refusal`, and the fingerprint
+        a yes binds to.
 
         None when there is no launcher to show, which it says in the banner.
         """
@@ -5708,17 +5744,22 @@ class MainWindow(QMainWindow):
                 ).replace("%1", display_text(project.name))
             )
             return None
-        npm_shown = getattr(refusal, "npm_shown", ())
-        port = getattr(refusal, "port", None)
-        return launcher, argv, npm_shown, port, getattr(refusal, "fingerprint", "")
+        shown = (
+            launcher,
+            argv,
+            getattr(refusal, "npm_shown", ()),
+            getattr(refusal, "port", None),
+            getattr(refusal, "compose_files", ()),
+        )
+        return shown, getattr(refusal, "fingerprint", "")
 
     def _ask_to_trust(self, project: Path, refusal: object) -> None:
         question = self._trust_question(project, refusal)
         if question is None:
             return
-        launcher, argv, npm_shown, port, fingerprint = question
+        shown, fingerprint = question
         self._show_before_asking()
-        if self._confirm(project, launcher, argv, npm_shown, port):
+        if self._confirm(project, *shown):
             self._controller.confirm_and_start(project, fingerprint)
         else:
             self.set_status_message(
@@ -6285,8 +6326,8 @@ class MainWindow(QMainWindow):
                 if question is None:
                     self._untick_login(path)
                     return
-                launcher, argv, npm_shown, port, fingerprint = question
-                if not self._confirm(path, launcher, argv, npm_shown, port):
+                shown, fingerprint = question
+                if not self._confirm(path, *shown):
                     self._untick_login(path)
                     self.set_status_message(
                         QCoreApplication.translate(
@@ -6949,12 +6990,22 @@ class MainWindow(QMainWindow):
             row.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _refresh_log_notice(self) -> None:
-        """Keep the panel's "not available here" true as the row's state moves."""
+        """Keep the panel's "not available here" true as the row's state moves.
+
+        And follow a Compose project from its start's own output to its
+        containers' and back: the one it no longer writes to would stand still
+        and look like a server saying nothing (LWSM-1628 § 4.7).
+        """
         if self._log_path is None or self._log_panel.isHidden():
             return
         source = self._controller.log_source(self._log_path)
-        if source is not None:
-            self._log_panel.set_output_unavailable(source.output_unavailable)
+        if source is None:
+            return
+        if not self._log_panel.shows_compose_project(source.compose_project):
+            name = display_text(self._name_at(self._log_path))
+            self._log_panel.open_for(name, source)
+            return
+        self._log_panel.set_output_unavailable(source.output_unavailable)
 
     def _start_rescan(self) -> None:
         """One at a time: two overlapping merges could both write."""

@@ -21,16 +21,18 @@ import threading
 import time
 from collections.abc import Collection, Iterator
 from concurrent.futures import Future
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pytest
 from shiboken6 import isValid
 
+from fake_docker import NO_DAEMON, FakeDocker, container
 from lwsm import controller as controller_module
 from lwsm import openlink
 from lwsm.actions import command_fingerprint
 from lwsm.browsers import Browser
+from lwsm.compose import UP
 from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, canonical_json
 from lwsm.controller import ProjectController, ProjectStatus
 from lwsm.ports import PortSnapshot, ProbeError
@@ -38,6 +40,7 @@ from lwsm.registry import ProjectRecord, with_port_override
 from lwsm.supervisor import (
     MAX_LOG_BYTES,
     ActionOutcome,
+    ComposeOutcome,
     PortAlreadyBound,
     SocketAlreadyBound,
     StopOutcome,
@@ -1532,6 +1535,11 @@ class FakeSupervisor:
         self.launcher_refusal: Exception | None = None
         # Custom commands run (LWSM-1029): (project, label, argv, on_done).
         self.commands: list[tuple[Path, str, tuple[str, ...], object]] = []
+        # `docker compose up` commands at work, each with what its end calls,
+        # the `PORT` each was given, and those a Stop ended (LWSM-1628).
+        self.ups: dict[Path, object] = {}
+        self.up_ports: list[int | None] = []
+        self.ups_stopped: list[Path] = []
 
     def start(
         self,
@@ -1552,6 +1560,27 @@ class FakeSupervisor:
         self.sockets.append(socket)
         self._running[project] = object()
         return self._running[project]
+
+    # -- a Compose project's half (LWSM-1628); called for no other --------
+
+    def preflight(self, port, socket=None):
+        if self.refusal is not None:
+            raise self.refusal
+
+    def compose_up(self, project, name, argv, port, on_done):
+        if self.launcher_refusal is not None:
+            raise self.launcher_refusal
+        self.up_ports.append(port)
+        self.ups[project] = on_done
+
+    def compose_up_running(self, project):
+        return project in self.ups
+
+    def stop_compose_up(self, project):
+        on_done = self.ups.pop(project, None)
+        if on_done is not None:
+            self.ups_stopped.append(project)
+            on_done(ComposeOutcome(None, stopped=True))
 
     def check_launcher(self, resolved_project, argv, chosen_port=None):
         self.vetted_ports.append(chosen_port)
@@ -6924,3 +6953,608 @@ def test_a_holder_nobody_can_look_for_is_not_called_changed(controllers) -> None
     assert controller.holder_changed(Path("/srv/a"), (STRANGER, None))
 
     assert "the socket table cannot be read right now" in messages[0], messages
+
+
+# --- Docker Compose projects (LWSM-1628) ---------------------------------------
+
+
+class DockerHeldProbe(FakeProbe):
+    """Ports held by a process this user cannot name, as Docker's forwarder is."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        # Held, but not where `localhost` reaches.
+        self.lan_only: set[int] = set()
+        self.sockets: set[str] = set()
+
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
+        found = super().snapshot()
+        return replace(
+            found,
+            listening=found.listening | self.lan_only,
+            holders={},
+            local=found.listening,
+            sockets=frozenset(self.sockets) & frozenset(sockets),
+        )
+
+
+@dataclass
+class ComposeWorld:
+    """One Compose project on port 8080, a docker and a supervisor that start
+    nothing, and a clock the test moves."""
+
+    qtbot: object
+    folder: Path
+    controller: ProjectController
+    docker: FakeDocker
+    supervisor: FakeSupervisor
+    probe: DockerHeldProbe
+    now: list[float]
+    said: list[str] = field(default_factory=list)
+
+    def has(self, *containers: dict, held: Collection[int] = ()) -> None:
+        """What Docker now holds for the project, and which ports are held."""
+        self.docker.containers = [
+            container(self.folder, number, **one)
+            for number, one in enumerate(containers, 1)
+        ]
+        self.probe.listening = set(held)
+        self.docker.on_stop = self.probe.listening.clear
+
+    def settle(self) -> None:
+        """Poll once, then wait for that poll and any reading it led to."""
+        self.controller.poll_once()
+        self.wait(self.idle)
+
+    def later(self) -> None:
+        """The next poll at which a repeated reading is due."""
+        self.now[0] += 5
+        self.settle()
+
+    def idle(self) -> bool:
+        one = self.controller
+        return not (
+            one._in_flight
+            or one._compose._out
+            or one._compose_answer
+            or one._compose_ready
+        )
+
+    def wait(self, true) -> None:
+        self.qtbot.waitUntil(true, timeout=5000)
+
+    @property
+    def status(self) -> ProjectStatus:
+        return self.controller.rows()[0].status
+
+    def asked(self, verb: str) -> list[tuple[str, ...]]:
+        return [argv for argv in self.docker.asked if verb in argv]
+
+    def start(self) -> None:
+        """Press Start, and wait for `up` to begin."""
+        self.controller.start_project(self.folder)
+        assert self.said == []
+        self.wait(lambda: self.folder in self.supervisor.ups)
+
+    def finish(self, exit_code: int = 0) -> None:
+        """`up` ends by itself, and what a poll and a reading then find is applied."""
+        self.supervisor.ups.pop(self.folder)(ComposeOutcome(exit_code))
+        self.wait(lambda: self.controller._compose.seen_since_ended(self.folder))
+        self.wait(self.idle)
+
+
+@pytest.fixture
+def compose_world(qtbot, controllers, tmp_path):
+    def build_one(port: int | None = 8080, **more) -> ComposeWorld:
+        folder = tmp_path / "site"
+        folder.mkdir()
+        (folder / "compose.yaml").write_text("services: {}\n", encoding="utf-8")
+        now = [100.0]
+        docker, supervisor, probe = FakeDocker(), FakeSupervisor(), DockerHeldProbe()
+        controller = ProjectController(
+            [ProjectRecord(path=folder, name="site", port=port, argv=UP, **more)],
+            probe,
+            supervisor,
+            clock=lambda: now[0],
+            docker=docker,
+        )
+        controllers.append(controller)
+        world = ComposeWorld(qtbot, folder, controller, docker, supervisor, probe, now)
+        controller.action_failed.connect(lambda _path, said: world.said.append(said))
+        return world
+
+    return build_one
+
+
+WEB: dict = {}
+DATABASE = {"image": "postgres:17", "ports": "0.0.0.0:5432->5432/tcp"}
+
+
+def test_idle_compose_projects_ask_docker_nothing(
+    qtbot, controllers, compose_world
+) -> None:
+    """INV-9 of LWSM-1628. Where systemd starts Docker on demand, asking would
+    start it. A held port is asked about once, then every five seconds."""
+    docker = FakeDocker()
+    plain = ProjectController([startable()], FakeProbe(5005), docker=docker)
+    controllers.append(plain)
+    with qtbot.waitSignal(plain.projects_changed, timeout=2000):
+        plain.poll_once()
+    assert docker.asked == [], "no Compose project"
+
+    world = compose_world()
+    for _ in range(3):
+        world.later()
+    assert world.docker.asked == [], "its port is free"
+    assert world.status is ProjectStatus.STOPPED
+
+    world.has(WEB, held={8080})
+    world.settle()
+    assert len(world.docker.asked) == 1, "its port is held"
+    world.settle()
+    assert len(world.docker.asked) == 1, "asked again on the next poll"
+    world.later()
+    assert len(world.docker.asked) == 2
+
+
+RUNNING = ProjectStatus.RUNNING
+WRONG_PORT = ProjectStatus.RUNNING_WRONG_PORT
+
+
+@pytest.mark.parametrize(
+    ("containers", "held", "expected"),
+    [
+        pytest.param([WEB], {8080}, RUNNING, id="its port"),
+        pytest.param([WEB, DATABASE], {8080, 5432}, RUNNING, id="with a database"),
+        pytest.param(
+            [{"state": "paused"}, DATABASE], {8080, 5432}, RUNNING, id="paused"
+        ),
+        # Not one other port alone: that is learned as the project's (LWSM-1038).
+        pytest.param(
+            [{"ports": "0.0.0.0:9000->80/tcp, 0.0.0.0:9443->443/tcp"}],
+            {9000, 9443, 8080},
+            WRONG_PORT,
+            id="other ports",
+        ),
+        # The effective port is the database's: the project is not on it.
+        pytest.param(
+            [{"image": "postgres:17", "ports": "0.0.0.0:8080->5432/tcp"}],
+            {8080},
+            ProjectStatus.PORT_BLOCKED,
+            id="the database on its port",
+        ),
+        pytest.param(
+            [{"state": "restarting", "ports": ""}, DATABASE],
+            {8080, 5432},
+            ProjectStatus.FAILED,
+            id="a crash loop",
+        ),
+        pytest.param([], {8080}, ProjectStatus.PORT_BLOCKED, id="a stranger's port"),
+        pytest.param(
+            [{"state": "exited", "ports": ""}],
+            {8080},
+            ProjectStatus.PORT_BLOCKED,
+            id="ended",
+        ),
+    ],
+)
+def test_compose_states(compose_world, containers, held, expected) -> None:
+    """INV-10 of LWSM-1628: § 4.6's table, one case a row."""
+    world = compose_world()
+    world.has(*containers, held=held)
+
+    world.settle()
+
+    assert world.status is expected
+    row = world.controller.rows()[0]
+    up = any(one.get("state", "running") != "exited" for one in containers)
+    assert row.managed is (expected in (RUNNING, WRONG_PORT))
+    assert row.supervised is up
+
+
+@pytest.mark.parametrize(
+    ("port", "containers", "held", "lan_only"),
+    [
+        (8080, [{"ports": "192.168.1.9:8080->80/tcp"}], (), {8080}),
+        (
+            None,
+            [{"ports": "0.0.0.0:8080->80/tcp, 0.0.0.0:8443->443/tcp"}],
+            {8080, 8443},
+            (),
+        ),
+    ],
+    ids=["not on localhost", "several, none known"],
+)
+def test_a_compose_server_off_its_known_port_reads_wrong_port(
+    compose_world, port, containers, held, lan_only
+) -> None:
+    """INV-10 of LWSM-1628, the row's other causes. A Start here is what makes
+    Docker be asked where no port is known."""
+    world = compose_world(port)
+    world.start()
+    world.has(*containers, held=held)
+    world.probe.lan_only = set(lan_only)
+    world.finish()
+
+    assert world.status is ProjectStatus.RUNNING_WRONG_PORT
+    assert world.said == []
+
+
+def test_a_compose_project_whose_web_container_ended_failed_only_after_a_start(
+    compose_world,
+) -> None:
+    """INV-10 of LWSM-1628: the database is up and the web container has exited.
+    With a Start last that is `failed`; without, somebody runs only the database."""
+    world = compose_world()
+    world.has(WEB, DATABASE, held={8080, 5432})
+    world.settle()
+    ended = [{"state": "exited", "ports": ""}, DATABASE]
+    world.has(*ended, held={5432})
+    world.later()
+    assert world.status is ProjectStatus.STOPPED
+
+    world.start()
+    world.finish()
+
+    assert world.status is ProjectStatus.FAILED
+    assert world.said == ["site did not stay up: its log says why"]
+
+
+def test_a_reading_that_timed_out_changes_nothing_and_a_refused_one_clears(
+    compose_world, caplog
+) -> None:
+    """INV-10 of LWSM-1628, § 4.5's failure rules, the cause logged once."""
+    world = compose_world()
+    world.has(WEB, held={8080})
+    world.settle()
+
+    world.docker.fails["ps"] = subprocess.TimeoutExpired("docker", 5)
+    world.later()
+    assert len(world.docker.asked) == 2
+    assert world.status is ProjectStatus.RUNNING, "a timeout cleared the reading"
+
+    world.docker.fails["ps"] = NO_DAEMON
+    with caplog.at_level(logging.WARNING, logger="lwsm.controller"):
+        world.later()
+        world.later()
+    assert world.status is ProjectStatus.PORT_BLOCKED
+    told = [one for one in caplog.records if "is not running" in one.getMessage()]
+    assert len(told) == 1
+
+    world.probe.listening = set()
+    world.later()
+    assert world.status is ProjectStatus.STOPPED
+
+
+def test_a_due_reading_keeps_the_state(compose_world) -> None:
+    """INV-11 of LWSM-1628: the port is taken before Docker has been asked who by.
+
+    The row keeps `starting`, and a row with no state of its own reads `unknown`:
+    `port blocked` would blame a stranger for the project's own server.
+    """
+    world = compose_world()
+    world.settle()
+    world.start()
+    world.has(WEB, held={8080})
+    world.docker.gate.clear()
+    seen: list[ProjectStatus] = []
+    world.controller.projects_changed.connect(lambda: seen.append(world.status))
+
+    for _ in range(2):
+        calls = world.probe.calls
+        world.controller.poll_once()
+        world.wait(
+            lambda calls=calls: (
+                world.probe.calls > calls and not world.controller._in_flight
+            )
+        )
+        assert world.status is ProjectStatus.STARTING
+
+    world.docker.gate.set()
+    world.wait(world.idle)
+    assert world.status is ProjectStatus.RUNNING
+    assert ProjectStatus.PORT_BLOCKED not in seen
+
+
+def test_a_first_reading_not_back_reads_unknown(compose_world) -> None:
+    """INV-11 of LWSM-1628, on relaunch: there is no earlier state to keep."""
+    world = compose_world()
+    world.has(WEB, held={8080})
+    world.docker.gate.clear()
+    with world.qtbot.waitSignal(world.controller.projects_changed, timeout=2000):
+        world.controller.poll_once()
+    assert world.status is ProjectStatus.UNKNOWN
+
+    world.docker.gate.set()
+    world.wait(world.idle)
+    assert world.status is ProjectStatus.RUNNING
+
+
+def test_a_reading_sent_before_a_command_ended_does_not_settle_the_row(
+    compose_world,
+) -> None:
+    """LWSM-1628 § 4.7: `up` ends while a reading is out. What that reading saw is
+    from before the end, so the row waits for the next one."""
+    world = compose_world()
+    world.start()
+    world.has({"ports": ""}, held={8080})
+    world.docker.gate.clear()
+    world.controller.poll_once()
+    world.wait(lambda: len(world.asked("ps")) == 2)
+
+    # The reading out saw no port; the server then binds and `up` ends.
+    world.supervisor.ups.pop(world.folder)(ComposeOutcome(0))
+    world.wait(lambda: world.controller._compose._projects[world.folder].ended)
+    world.has(WEB, held={8080})
+    seen: list[ProjectStatus] = []
+    world.controller.projects_changed.connect(lambda: seen.append(world.status))
+    world.docker.gate.set()
+    world.wait(world.idle)
+
+    assert world.status is ProjectStatus.RUNNING
+    assert set(seen) <= {ProjectStatus.STARTING, ProjectStatus.RUNNING}
+    assert world.said == []
+
+
+def test_a_compose_start_shows_starting_until_docker_shows_the_server(
+    compose_world,
+) -> None:
+    """LWSM-1628 § 4.7: checks, then `up`, and no usual start time is learned.
+    Stop is offered from the first moment, before any child exists."""
+    world = compose_world()
+    world.settle()
+
+    world.controller.start_project(world.folder)
+    row = world.controller.rows()[0]
+    assert row.status is ProjectStatus.STARTING and row.service_start
+    world.wait(lambda: world.folder in world.supervisor.ups)
+    assert [argv[1:3] for argv in world.docker.asked] == [
+        ("compose", "version"),
+        ("ps", "--all"),
+        ("compose", "--file"),
+    ]
+    assert world.supervisor.up_ports == [None], "a detected port is not passed on"
+    assert world.supervisor.started == []
+
+    # The server comes up while `up` still works on the rest.
+    world.has(WEB, held={8080})
+    world.settle()
+    row = world.controller.rows()[0]
+    assert row.status is ProjectStatus.RUNNING and row.managed and row.supervised
+    assert row.holder_pid is None
+    world.finish()
+    assert world.status is ProjectStatus.RUNNING
+    assert world.said == []
+    assert world.controller._records[0].usual_start_seconds is None
+
+
+def test_a_compose_start_passes_on_a_port_the_user_chose(compose_world) -> None:
+    """LWSM-1628 § 4.7: `PORT` beats `.env`, so only an override is passed."""
+    world = compose_world(port_override=8123)
+    world.start()
+    assert world.supervisor.up_ports == [8123]
+    assert world.docker.ports == [None, None, 8123]
+
+
+def test_a_failed_up_says_so_and_shows_its_own_log(compose_world, tmp_path) -> None:
+    """LWSM-1628 § 4.7: the log file says why, not the containers of a run before."""
+    world = compose_world()
+    world.supervisor.log_path_for = lambda path, name: tmp_path / "site.log"
+    world.has({"state": "exited", "ports": ""})
+    world.start()
+    world.finish(1)
+
+    assert world.status is ProjectStatus.STOPPED
+    assert world.said == ["site did not stay up: its log says why"]
+    source = world.controller.log_source(world.folder)
+    assert source.file == tmp_path / "site.log"
+    assert source.compose_project is None
+
+
+def test_a_running_compose_project_shows_its_containers_output(compose_world) -> None:
+    """LWSM-1628 § 4.7: the name comes from the containers' label."""
+    world = compose_world()
+    world.supervisor.log_path_for = lambda path, name: None
+    world.has({"project": "renamed"}, held={8080})
+    world.settle()
+    assert world.controller.log_source(world.folder).compose_project == "renamed"
+
+    world.controller.restart_project(world.folder)
+    world.wait(lambda: world.folder in world.supervisor.ups)
+    assert world.controller.log_source(world.folder).compose_project is None
+
+
+def test_a_compose_stop_stops_its_own_containers_and_nothing_else(
+    compose_world,
+) -> None:
+    """LWSM-1628 § 4.7, and INV-7 through the controller."""
+    world = compose_world()
+    world.has(WEB, DATABASE, held={8080, 5432})
+    others = container("/srv/other/site", 9)
+    world.docker.containers.append(others)
+    world.settle()
+
+    world.controller.stop_project(world.folder)
+    assert world.status is ProjectStatus.STOPPING
+    assert world.controller.rows()[0].stopping
+    world.wait(lambda: not world.controller._compose_stopping)
+    world.wait(world.idle)
+
+    (stop,) = world.asked("stop")
+    assert stop[2:] == (f"{1:064x}", f"{2:064x}")
+    assert others[1] == "running"
+    assert world.status is ProjectStatus.STOPPED
+    assert world.supervisor.stopped == [] and world.said == []
+
+
+def test_a_compose_start_can_be_stopped_while_it_works(compose_world) -> None:
+    """LWSM-1628 § 4.7: our `up` ends first. Its end is not the Start's failure."""
+    world = compose_world()
+    world.start()
+
+    world.controller.stop_project(world.folder)
+    world.wait(lambda: not world.controller._compose_stopping)
+    world.wait(world.idle)
+
+    assert world.supervisor.ups_stopped == [world.folder]
+    assert world.asked("stop") == [], "it had no container up"
+    assert world.status is ProjectStatus.STOPPED
+    assert world.said == []
+
+
+def test_a_stop_during_the_checks_begins_no_up(compose_world) -> None:
+    """The checks may take a minute; a Stop pressed in them wins."""
+    world = compose_world()
+    world.docker.gate.clear()
+    world.controller.start_project(world.folder)
+    world.wait(lambda: len(world.asked("ps")) == 1)
+
+    world.controller.stop_project(world.folder)
+    world.docker.gate.set()
+    world.wait(lambda: not world.controller._compose_stopping)
+    world.wait(world.idle)
+
+    assert world.supervisor.up_ports == []
+    assert world.status is ProjectStatus.STOPPED
+
+
+def test_a_compose_restart_is_a_stop_then_a_start(compose_world) -> None:
+    """LWSM-1628 § 4.7: so that an edited Compose file takes effect."""
+    world = compose_world()
+    world.has(WEB, held={8080})
+    world.settle()
+
+    world.controller.restart_project(world.folder)
+    world.wait(lambda: world.folder in world.supervisor.ups)
+    assert len(world.asked("stop")) == 1
+    assert world.status is ProjectStatus.STARTING
+
+    world.has(WEB, held={8080})
+    world.finish()
+    assert world.status is ProjectStatus.RUNNING
+
+
+@pytest.mark.parametrize("press", ["start", "stop"])
+def test_a_docker_problem_is_told_beside_the_row(compose_world, press) -> None:
+    """LWSM-1628 § 4.8: at Start and at Stop, and the row is not left waiting."""
+    world = compose_world()
+    if press == "stop":
+        world.has(WEB, held={8080})
+        world.settle()
+    world.docker.fails["ps"] = NO_DAEMON
+
+    if press == "stop":
+        world.controller.stop_project(world.folder)
+    else:
+        world.controller.start_project(world.folder)
+    world.wait(lambda: bool(world.said))
+    world.settle()
+
+    assert world.said == ["Docker is not running. Start it, then try again."]
+    assert world.supervisor.ups == {}
+    assert world.status not in (ProjectStatus.STARTING, ProjectStatus.STOPPING)
+
+
+def test_a_compose_file_edited_during_the_checks_is_asked_about(
+    compose_world,
+) -> None:
+    """INV-6 of LWSM-1628: `up` asks the gate again, and the window its question."""
+    world = compose_world()
+    asked: list[object] = []
+    world.controller.confirmation_required.connect(lambda _path, why: asked.append(why))
+    refusal = LauncherUntrusted("changed", UP, "abc")
+    world.docker.gate.clear()
+    world.controller.start_project(world.folder)
+    world.supervisor.launcher_refusal = refusal
+    world.docker.gate.set()
+
+    world.wait(lambda: bool(asked))
+    assert asked == [refusal]
+    assert world.status is not ProjectStatus.STARTING
+
+
+def test_a_login_start_docker_refuses_is_a_missed_one(compose_world) -> None:
+    """LWSM-1628 § 4.9: Docker may come up after the user's session."""
+    world = compose_world(start_at_login=True)
+    missed: list[object] = []
+    world.controller.login_start_missed.connect(missed.append)
+    world.docker.fails["ps"] = NO_DAEMON
+
+    world.controller.request_login_starts()
+    world.controller.poll_once()
+    world.wait(lambda: bool(missed))
+
+    assert missed == [("site",)]
+    assert world.controller.login_missed == ("site",)
+    assert world.said == ["Docker is not running. Start it, then try again."]
+
+
+def test_a_compose_project_on_a_unix_socket(compose_world, tmp_path) -> None:
+    """LWSM-1628 § 4.6: Docker does not say who serves on a socket, so a web
+    container up beside a held one is the server; a database alone is not."""
+    path = str(tmp_path / "site.sock")
+    world = compose_world(None, socket_path=path)
+    world.start()
+    world.has(DATABASE, held={5432})
+    world.probe.sockets = {path}
+    world.finish()
+    assert world.status is not ProjectStatus.RUNNING
+
+    world.has({"ports": ""}, DATABASE, held={5432})
+    world.later()
+    assert world.status is ProjectStatus.RUNNING
+
+
+def test_a_changed_start_command_does_not_leave_a_compose_row_starting(
+    compose_world,
+) -> None:
+    """The row's overlay waits for Docker; once its command is no longer Docker's,
+    nothing would come."""
+    world = compose_world()
+    world.start()
+    rows = [replace(one, argv=("./start.sh",)) for one in world.controller._records]
+    world.controller.set_records(rows)
+    world.settle()
+    world.settle()
+    assert world.status is ProjectStatus.STOPPED
+
+
+@pytest.mark.parametrize("busy", ["a reading", "a start's checks", "an up", "a stop"])
+def test_quitting_with_docker_at_work_neither_waits_nor_reports(
+    compose_world, busy
+) -> None:
+    """LWSM-1628 § 4.9. `up` is left to finish; nothing begins or reports later."""
+    world = compose_world()
+    if busy in ("a reading", "a stop"):
+        world.has(WEB, held={8080})
+    if busy == "a stop":
+        world.settle()
+    if busy == "an up":
+        world.start()
+    before = len(world.asked("ps"))
+    world.docker.gate.clear()
+    try:
+        if busy == "a reading":
+            world.controller.poll_once()
+        elif busy == "a start's checks":
+            world.controller.start_project(world.folder)
+        elif busy == "a stop":
+            world.controller.stop_project(world.folder)
+        if busy != "an up":
+            world.wait(lambda: len(world.asked("ps")) > before)
+        changed: list[int] = []
+        world.controller.projects_changed.connect(lambda: changed.append(1))
+
+        begun = time.monotonic()
+        world.controller.stop()
+        assert time.monotonic() - begun < 10
+    finally:
+        world.docker.gate.set()
+    if busy == "an up":
+        world.supervisor.ups[world.folder](ComposeOutcome(1))
+    controller_module.wait_for_abandoned_pools(5000)
+    world.qtbot.wait(50)
+
+    assert changed == [] and world.said == []
+    assert world.supervisor.ups_stopped == []
+    assert world.supervisor.up_ports == ([None] if busy == "an up" else [])

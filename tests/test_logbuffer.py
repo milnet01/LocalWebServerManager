@@ -17,9 +17,11 @@ from pathlib import Path
 
 import pytest
 
+from lwsm.compose import log_command
 from lwsm.logbuffer import (
     MAX_LINE_CHARS,
     MAX_LINES,
+    ComposeFollower,
     ErrorMatcher,
     FileFollower,
     JournalFollower,
@@ -403,6 +405,58 @@ def test_a_missing_journalctl_is_reported_not_raised() -> None:
     finally:
         follower.stop()
     assert collected.errors[0][0] == "no-journal"
+
+
+# --- following a Compose project's containers (LWSM-1628) -------------------
+
+
+def test_the_compose_follower_reads_its_containers_from_the_root(monkeypatch) -> None:
+    """LWSM-1628 § 4.7: run from `/`, so that no project file is read, with the
+    environment every docker command gets, and stopped with the panel."""
+    monkeypatch.setenv("DOCKER_HOST", "unix:///x.sock")
+    monkeypatch.setenv("LWSM_TEST_SECRET", "leaked")
+    popen = fake_journal(
+        "import time; print('web-1  | up', flush=True); time.sleep(60)"
+    )
+    collected = Collected()
+    follower = ComposeFollower(
+        "site", collected.on_text, collected.on_error, popen=popen
+    )
+    follower.start()
+    try:
+        wait_for(lambda: "web-1  | up\n" in collected.joined())
+    finally:
+        follower.stop()
+
+    assert popen.argv == list(log_command("site", MAX_LINES) or ())
+    assert popen.kwargs["cwd"] == "/"
+    assert popen.kwargs["env"]["DOCKER_HOST"] == "unix:///x.sock"
+    assert "LWSM_TEST_SECRET" not in popen.kwargs["env"]
+    assert popen.kwargs["start_new_session"] is True
+    assert collected.errors == []
+
+
+def test_a_compose_name_docker_would_not_give_is_never_run() -> None:
+    """A label is text from outside: `--help` is no project's name."""
+    with pytest.raises(ValueError, match="not a Compose name"):
+        ComposeFollower("--help", print, print)
+
+
+@pytest.mark.gui
+def test_a_compose_source_wins_over_the_log_file(qtbot, tmp_path) -> None:
+    popen = fake_journal("print('web-1  | up')")
+    feed = LogFeed(
+        LogSource(file=tmp_path / "web.log", compose_project="site"), popen=popen
+    )
+    failures: list[tuple[str, str]] = []
+    feed.failed.connect(lambda reason, detail: failures.append((reason, detail)))
+    feed.start()
+    try:
+        qtbot.waitUntil(lambda: bool(failures), timeout=3000)
+    finally:
+        feed.stop()
+    assert feed.buffer.lines() == ["web-1  | up"]
+    assert failures == [("compose-ended", "0")]
 
 
 # --- the Qt bridge ----------------------------------------------------------

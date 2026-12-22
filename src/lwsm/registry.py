@@ -136,6 +136,7 @@ class LauncherKind(enum.Enum):
     GO = "go"
     DOTNET = "dotnet"
     HUGO = "hugo"
+    COMPOSE = "compose"
 
 
 # The `kind` values 0.7.0 reads. Its profile import refuses the whole file over

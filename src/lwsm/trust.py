@@ -21,6 +21,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
+from lwsm import compose
+
 # A launcher is somebody else's file, so reading it to fingerprint it is a
 # bounded read like every other. Larger than `scanner.py`'s cap because this is
 # a whole-file hash rather than a line scan, and a 1 MiB shell script is already
@@ -56,6 +58,7 @@ class LauncherUntrusted(SupervisorError):
         fingerprint: str,
         npm_shown: tuple[tuple[str, str], ...] = (),
         port: int | None = None,
+        compose_files: tuple[str, ...] = (),
     ):
         super().__init__(
             f"{resolved or argv[0]} has not been confirmed for this project"
@@ -69,6 +72,9 @@ class LauncherUntrusted(SupervisorError):
         # The user's own port, where running on it changes `argv`
         # (`command_on_port`); None where `argv` is run as shown.
         self.port = port
+        # For a Compose project, the names of every file checked, the main one
+        # first (LWSM-1628 § 4.4); () for any other launcher.
+        self.compose_files = compose_files
 
 
 # --------------------------------------------------------------------------
@@ -170,6 +176,13 @@ def _php_file(project: Path, argv: tuple[str, ...]) -> str | None:
     if not (root / server.directory).resolve().is_relative_to(root):
         return server.directory
     return server.router or f"{server.directory}/index.php"
+
+
+def _compose_file(project: Path, argv: tuple[str, ...]) -> str | None:
+    """The main Compose file, for the one form of `docker compose up` this app
+    runs: any other option could name files the gate never read."""
+    files = compose.compose_files(project) if compose.is_compose_up(argv) else ()
+    return files[0] if files else None
 
 
 class _PortArguments(NamedTuple):
@@ -283,6 +296,8 @@ _SHAPES: tuple[
     ),
     # Its port is replaced and not added (`command_on_port`).
     (("php", "-S"), _php_file, None),
+    # Takes `PORT`, which its files may use.
+    (("docker", "compose", "up"), _compose_file, None),
 )
 
 # The `package.json` scripts that are one server whose command takes a port:
@@ -315,7 +330,7 @@ def plain_words(script: str) -> tuple[str, ...] | None:
 # `dotnet run` otherwise matches the interpreter form on length alone, and a
 # project holding a file called `run` would have the gate vouching for a file
 # that has nothing to do with what executes.
-_SUBCOMMAND_ONLY = frozenset({"npm", "go", "dotnet", "bundle", "hugo"})
+_SUBCOMMAND_ONLY = frozenset({"npm", "go", "dotnet", "bundle", "hugo", "docker"})
 
 
 def _is_dotnet_app(argv: tuple[str, ...]) -> bool:
@@ -653,6 +668,56 @@ def _refuse_replaceable_directory(directory: Path) -> None:
         )
 
 
+def checked_compose_files(project: Path) -> tuple[str, ...]:
+    """The files the gate reads for a Compose project, main first, each held to
+    `validate_launcher`'s refusals. Raises `LauncherRefused`, also where there is
+    no main file: Compose would then search the parent folders."""
+    names = compose.compose_files(project)
+    if not names:
+        raise LauncherRefused(
+            f"{project} holds no Compose file ({', '.join(compose.COMPOSE_FILES)})"
+        )
+    if os.path.lexists(project / compose.ENV_FILE):
+        names += (compose.ENV_FILE,)
+    for name in names:
+        if bounded_regular_bytes(validate_launcher(project, project / name)) is None:
+            raise LauncherRefused(
+                f"{project / name} is unreadable, so a change to it could not "
+                "re-arm the trust gate"
+            )
+    return names
+
+
+def _compose_fingerprint(project: Path, argv: tuple[str, ...]) -> str:
+    """The fingerprint of a Compose project: the command as it is run, then the
+    main file, the override file and `.env`, each marked where it is absent, so
+    that adding one asks again (LWSM-1628 § 4.4)."""
+    names = compose.compose_files(project)
+    digest = hashlib.sha256()
+    for argument in compose.command(project, argv):
+        digest.update(argument.encode())
+        digest.update(b"\0")
+    digest.update(b"\0compose\0")
+    for name in (names[0], names[1] if len(names) > 1 else None, compose.ENV_FILE):
+        if name is None or not os.path.lexists(project / name):
+            digest.update(_framed(b"absent", b""))
+            continue
+        content = _resolved_bytes(project / name)
+        # `check_launcher` refuses an unreadable one before it is confirmed.
+        digest.update(
+            _framed(b"unreadable", b"")
+            if content is None
+            else _framed(b"file", content)
+        )
+    return digest.hexdigest()
+
+
+def _framed(marker: bytes, content: bytes) -> bytes:
+    """`content` under a marker, with its length: it may hold `\0` and a marker's
+    text, and without the length one file could be written to read as two."""
+    return b"\0" + marker + b"\0" + str(len(content)).encode() + b":" + content
+
+
 def launcher_fingerprint(project: Path, argv: tuple[str, ...]) -> str:
     """What a confirmation is bound to: `launcher_confirmation`'s fingerprint."""
     return launcher_confirmation(project, argv)[0]
@@ -675,6 +740,8 @@ def launcher_confirmation(
     which is the re-arm ADR-0003 asks for and ADR-0005's merge already detects
     as *Changed*.
     """
+    if compose.is_compose_up(argv) and compose.compose_files(project):
+        return _compose_fingerprint(project, argv), ()
     digest = hashlib.sha256()
     for argument in argv:
         digest.update(argument.encode("utf-8", "surrogateescape"))
@@ -749,21 +816,15 @@ def _npm_material(parts: _NpmParts) -> bytes:
     confirm (LWSM-1364).
     """
     scripts, config = parts
-
-    # Length-prefixed, because a JSON string may hold `\0` and the marker text:
-    # without the length, a script could be written to read as two.
-    def framed(marker: bytes, content: bytes) -> bytes:
-        return b"\0" + marker + b"\0" + str(len(content)).encode() + b":" + content
-
     material = b""
     for _, value in scripts:
         if value is None:
-            material += framed(b"absent", b"")
+            material += _framed(b"absent", b"")
         else:
-            material += framed(b"script", value.encode("utf-8", "surrogatepass"))
+            material += _framed(b"script", value.encode("utf-8", "surrogatepass"))
     if config is None:
-        return material + framed(b"no-npmrc", b"")
-    return material + framed(b"npmrc", config)
+        return material + _framed(b"no-npmrc", b"")
+    return material + _framed(b"npmrc", config)
 
 
 def _npm_shown(parts: _NpmParts) -> tuple[tuple[str, str], ...]:

@@ -5162,3 +5162,126 @@ def test_a_started_entry_with_a_bad_socket_is_not_adopted(tmp_path: Path, bad) -
     document["started"] = [row]
     path.write_text(json.dumps(document), encoding="utf-8")
     assert StartedStore(path).entries()[0].socket is None
+
+
+# --------------------------------------------------------------------------
+# LWSM-1628 — a Compose project's `up`
+# --------------------------------------------------------------------------
+
+UP = ("docker", "compose", "up", "--detach")
+
+
+@pytest.fixture
+def composed(project: Path, tmp_path: Path, monkeypatch) -> Path:
+    """A project with a Compose file, and a `docker` of its own on the PATH that
+    writes what it was given and waits for a file called `finish`."""
+    (project / "compose.yaml").write_text("services: {}\n", encoding="utf-8")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    docker.write_text(
+        "#!/bin/sh\n"
+        'echo "args $*"; echo "PORT=$PORT HOST=$DOCKER_HOST KEY=$LWSM_TEST_SECRET"\n'
+        "echo $$ > pids.new; mv pids.new pids\n"
+        "while [ ! -e finish ]; do sleep 0.02; done\n"
+        "exit 7\n",
+        encoding="utf-8",
+    )
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    return project
+
+
+def confirmed(sup: Supervisor, project: Path) -> None:
+    sup.trust.confirm(project, launcher_fingerprint(project.resolve(), UP))
+
+
+@pytest.mark.integration
+def test_compose_up_outlives_the_app(composed: Path, tmp_path: Path) -> None:
+    """INV-13 of LWSM-1628: in neither `running()` nor `started.json`, and still
+    at work once the app has closed, which reports nothing."""
+    record = StartedStore(tmp_path / "started.json")
+    sup = Supervisor(probe=FakeProbe(), log_dir=tmp_path / "logs", started=record)
+    confirmed(sup, composed)
+    done = _Done()
+    sup.compose_up(composed, "demo", UP, None, done)
+    child = sup._ups[composed.resolve()].popen
+    try:
+        (pid,) = _pids(composed)
+        assert sup.compose_up_running(composed)
+        assert sup.running() == frozenset()
+        assert list(record.entries()) == []
+
+        sup.close()
+
+        assert not _gone(pid), "close ended the start"
+        assert not done.event.is_set()
+    finally:
+        (composed / "finish").touch()
+        child.wait(30)
+
+
+@pytest.mark.integration
+def test_compose_up_runs_the_named_files_and_reports_its_end(
+    supervisor: Supervisor, composed: Path, monkeypatch
+) -> None:
+    """LWSM-1628 § 4.7: the command, its environment, the log and the end."""
+    monkeypatch.setenv("DOCKER_HOST", "unix:///x.sock")
+    monkeypatch.setenv("LWSM_TEST_SECRET", "leaked")
+    confirmed(supervisor, composed)
+    done = _Done()
+
+    supervisor.compose_up(composed, "demo", UP, 8123, done)
+    with pytest.raises(AlreadyRunning):
+        supervisor.compose_up(composed, "demo", UP, None, done)
+    (composed / "finish").touch()
+
+    assert done.event.wait(30), "the end was never reported"
+    assert done.outcome == supervisor_module.ComposeOutcome(7)
+    assert not supervisor.compose_up_running(composed)
+    text = supervisor.log_path_for(composed, "demo").read_text(encoding="utf-8")
+    assert "args compose --file compose.yaml up --detach" in text
+    assert "PORT=8123 HOST=unix:///x.sock KEY=\n" in text
+    assert "docker compose up: finished (exit 7)" in text
+
+
+@pytest.mark.integration
+def test_a_stop_ends_compose_up_as_a_group(
+    supervisor: Supervisor, composed: Path
+) -> None:
+    """LWSM-1628 § 4.7: ended and gone before Docker is asked to stop anything."""
+    confirmed(supervisor, composed)
+    done = _Done()
+    supervisor.compose_up(composed, "demo", UP, None, done)
+    (pid,) = _pids(composed)
+
+    supervisor.stop_compose_up(composed)
+
+    assert _gone(pid)
+    assert done.event.wait(30)
+    assert done.outcome.stopped
+    # With none at work it does nothing.
+    supervisor.stop_compose_up(composed)
+
+
+def test_compose_up_asks_the_gate_itself(
+    supervisor: Supervisor, composed: Path
+) -> None:
+    """Start's checks take time, and the files may change under them."""
+    confirmed(supervisor, composed)
+    (composed / "compose.yaml").write_text("changed\n", encoding="utf-8")
+
+    with pytest.raises(LauncherUntrusted):
+        supervisor.compose_up(composed, "demo", UP, None, _Done())
+    assert not supervisor.compose_up_running(composed)
+    assert not (composed / "pids").exists()
+
+
+def test_a_compose_command_is_never_run_as_typed(
+    supervisor: Supervisor, composed: Path
+) -> None:
+    """INV-5 of LWSM-1628: `start` would run it without its files' names."""
+    confirmed(supervisor, composed)
+    with pytest.raises(supervisor_module.SupervisorError):
+        supervisor.start(composed, "demo", UP, None)
+    assert not (composed / "pids").exists()

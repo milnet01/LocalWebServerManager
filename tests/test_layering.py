@@ -38,6 +38,8 @@ CORE_MODULES = [
     "controller.py",
     "foreign.py",
     "health.py",
+    "compose.py",
+    "composewatch.py",
     "logbuffer.py",
     "maincollect.py",
     "openlink.py",

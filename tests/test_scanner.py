@@ -1782,6 +1782,7 @@ EVERY_MARKER: dict[str, str] = {
     "index.php": "<?php\n",
     "serve.py": "print('hi')\n",
     "serve.mjs": "console.log('hi')\n",
+    "compose.yaml": "services:\n  web:\n    ports:\n      - 8080:80\n",
 }
 
 # (rule id, its own markers, kind, argv), in the order the rules are tried
@@ -1825,6 +1826,12 @@ MATCH_ORDER: tuple[tuple[str, tuple[str, ...], LauncherKind, tuple[str, ...]], .
     ("rule-2", ("package.json",), LauncherKind.NODE, ("npm", "run", "dev")),
     ("rule-3", ("serve.py",), LauncherKind.PYTHON, ("python3", "serve.py")),
     ("rule-4", ("serve.mjs",), LauncherKind.NODE, ("node", "serve.mjs")),
+    (
+        "rule-13",
+        ("compose.yaml",),
+        LauncherKind.COMPOSE,
+        ("docker", "compose", "up", "--detach"),
+    ),
 )
 
 
@@ -4682,3 +4689,78 @@ def test_no_other_source_moves_or_disputes_a_php_port(tmp_path: Path) -> None:
 
     assert project.port is not None
     assert (project.port.port, project.port_conflicts) == (8080, ())
+
+
+# --- LWSM-1628: a Docker Compose project ---------------------------------------
+
+WEB_COMPOSE = 'services:\n  web:\n    ports:\n      - "8080:80"\n'
+
+
+def test_a_scan_never_runs_docker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """INV-4 of LWSM-1628. Any `docker` a scan ran would be this one, which
+    leaves a file behind."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    ran = tmp_path / "docker-ran"
+    docker = bin_dir / "docker"
+    docker.write_text(f"#!/bin/sh\n: > '{ran}'\n", encoding="utf-8")
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    make_project(tmp_path / "roots", "proj", {"compose.yaml": WEB_COMPOSE})
+
+    found = by_name(scan_root(tmp_path / "roots"))["proj"]
+
+    assert found.kind is LauncherKind.COMPOSE
+    assert not ran.exists()
+
+
+def test_a_compose_port_says_which_file_it_came_from(tmp_path: Path) -> None:
+    """LWSM-1628 § 4.3: both files are read, and no other source of a port."""
+    make_project(
+        tmp_path,
+        "proj",
+        {
+            "compose.yaml": "services:\n  web:\n    build: .\n",
+            "compose.override.yaml": WEB_COMPOSE,
+            ".env": "PORT=3000\n",
+            "README.md": "Open http://localhost:3005/\n",
+        },
+    )
+
+    found = by_name(scan_root(tmp_path))["proj"]
+
+    assert found.port == PortFinding(8080, PortRule.COMPOSE, "compose.override.yaml")
+    assert found.port_conflicts == ()
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        ("include:\n  - other.yaml\n", "compose.yaml uses extends, include"),
+        ("services:\n  db:\n    image: postgres\n", "no launcher matched"),
+    ],
+)
+def test_a_compose_file_with_no_web_server_is_not_listed(
+    tmp_path: Path, body: str, reason: str
+) -> None:
+    """LWSM-1628 § 4.3: where the file holds text the reader cannot follow, the
+    reason says so."""
+    make_project(tmp_path, "proj", {"compose.yaml": body})
+
+    result = scan_root(tmp_path)
+
+    assert result.projects == ()
+    assert any(reason in skipped for skipped in result.skipped)
+
+
+def test_a_linked_compose_file_is_not_read(tmp_path: Path) -> None:
+    (tmp_path / "compose.yaml").write_text(WEB_COMPOSE, encoding="utf-8")
+    project = make_project(tmp_path / "roots", "proj", {})
+    (project / "compose.yaml").symlink_to(tmp_path / "compose.yaml")
+
+    result = scan_root(tmp_path / "roots")
+
+    assert result.projects == ()
+    assert any("compose.yaml cannot be read" in reason for reason in result.skipped)

@@ -6,11 +6,12 @@ Core module — `QtCore` only, never `QtWidgets` (`docs/standards/coding-overrid
 
 Contract: `docs/design.md § Observability` (the ring of the last 2000 lines,
 kept after the server exits) and ADR-0003's verb table, whose logs row gives
-the two sources:
+the sources:
 
 - a process-managed project's own log file, which `Supervisor` writes and
-  names (`Supervisor.log_path_for`); and
-- a service-managed project's journal, `journalctl --user` for its unit.
+  names (`Supervisor.log_path_for`);
+- a service-managed project's journal, `journalctl --user` for its unit; and
+- a Compose project's containers, through `docker compose logs` (LWSM-1628).
 
 Each source is followed on a plain thread of its own, which hands text to a
 callback. `LogFeed` turns those callbacks into a queued Qt signal, so nothing
@@ -32,10 +33,12 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
+from lwsm import compose
 from lwsm.applog import get_logger, open_private_regular
 from lwsm.configfile import DISPLAY_CONTROL_CLASS
 from lwsm.scanner import MAX_SOURCE_LINE_CHARS, valid_unit_name
 from lwsm.settings import DEFAULT_ERROR_MARKERS
+from lwsm.supervisor import docker_env
 
 log = get_logger(__name__)
 
@@ -116,6 +119,10 @@ JOURNAL_ENDED = "journal-ended"
 # a log file the panel can call unreadable.
 JOURNAL_FAILED = "journal-failed"
 BAD_UNIT = "bad-unit"
+# The same three for a Compose project's output, which Docker keeps.
+NO_DOCKER = "no-docker"
+COMPOSE_ENDED = "compose-ended"
+COMPOSE_FAILED = "compose-failed"
 
 
 def _clean(line: str) -> str:
@@ -307,6 +314,14 @@ class LogSource:
     file: Path | None = None
     unit: str | None = None
     output_unavailable: bool = False
+    # A Compose project's name, from its containers' label: Docker keeps their
+    # output (LWSM-1628 § 4.7). Set, it wins over `file`.
+    compose_project: str | None = None
+
+    @property
+    def readable(self) -> bool:
+        """Whether there is anywhere to read from."""
+        return not (self.file is self.unit is self.compose_project is None)
 
 
 def journal_argv(unit: str) -> list[str]:
@@ -508,29 +523,35 @@ class FileFollower(_Follower):
 Popen = Callable[..., subprocess.Popen[bytes]]
 
 
-class JournalFollower(_Follower):
-    """Follow a systemd user unit's journal through `journalctl`.
+class CommandFollower(_Follower):
+    """Follow a command that prints a source's last lines and then each new one.
 
     Its own session (`§ O4`): it outlives the call that starts it, and is
     stopped by `stop()`, never left behind. stderr is merged so a reader that
-    cannot open the journal says why in the panel.
+    cannot open its source says why in the panel.
     """
+
+    # The reasons given when the command cannot be run, and when it ends.
+    _missing_reason: str
+    _ended_reason: str
 
     def __init__(
         self,
-        unit: str,
+        argv: list[str],
         on_text: TextSink,
         on_error: ErrorSink,
         *,
         popen: Popen | None = None,
+        env: dict[str, str] | None = None,
     ) -> None:
         super().__init__(on_text, on_error)
-        self._argv = journal_argv(unit)  # raises ValueError: `LogFeed.start` catches
+        self._argv = argv
+        # Only what differs from this app's own: a journal reader's call is as
+        # it was before there was a second kind.
+        self._where = {} if env is None else {"env": env, "cwd": "/"}
         self._popen = popen if popen is not None else subprocess.Popen
         self._process: subprocess.Popen[bytes] | None = None
         self._lock = threading.Lock()
-
-    _crash_reason = JOURNAL_FAILED
 
     def _run(self) -> None:
         with self._lock:
@@ -543,14 +564,15 @@ class JournalFollower(_Follower):
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
+                    **self._where,
                 )
             except OSError as exc:
-                self._on_error(NO_JOURNAL, str(exc))
+                self._on_error(self._missing_reason, str(exc))
                 return
             self._process = process
         stdout = process.stdout
         if stdout is None:  # cannot happen with stdout=PIPE; a fake may omit it
-            self._on_error(NO_JOURNAL, "no output pipe")
+            self._on_error(self._missing_reason, "no output pipe")
             return
         fd = stdout.fileno()
         while True:
@@ -560,7 +582,7 @@ class JournalFollower(_Follower):
             self._on_text(chunk)
         code = process.wait()
         if not self._stopping.is_set():
-            self._on_error(JOURNAL_ENDED, str(code))
+            self._on_error(self._ended_reason, str(code))
 
     def stop(self) -> None:
         with self._lock:
@@ -576,6 +598,47 @@ class JournalFollower(_Follower):
         self._join()
         if process is not None and process.stdout is not None:
             process.stdout.close()
+
+
+class JournalFollower(CommandFollower):
+    """Follow a systemd user unit's journal through `journalctl`."""
+
+    _crash_reason = JOURNAL_FAILED
+    _missing_reason = NO_JOURNAL
+    _ended_reason = JOURNAL_ENDED
+
+    def __init__(
+        self,
+        unit: str,
+        on_text: TextSink,
+        on_error: ErrorSink,
+        *,
+        popen: Popen | None = None,
+    ) -> None:
+        # `journal_argv` raises ValueError, which `LogFeed.start` catches.
+        super().__init__(journal_argv(unit), on_text, on_error, popen=popen)
+
+
+class ComposeFollower(CommandFollower):
+    """Follow a Compose project's output through `docker compose logs`, run from
+    `/` so that it reads no project file (LWSM-1628 § 4.7)."""
+
+    _crash_reason = COMPOSE_FAILED
+    _missing_reason = NO_DOCKER
+    _ended_reason = COMPOSE_ENDED
+
+    def __init__(
+        self,
+        project_name: str,
+        on_text: TextSink,
+        on_error: ErrorSink,
+        *,
+        popen: Popen | None = None,
+    ) -> None:
+        argv = compose.log_command(project_name, MAX_LINES)
+        if argv is None:
+            raise ValueError(f"refusing to read {project_name!r}: not a Compose name")
+        super().__init__(list(argv), on_text, on_error, popen=popen, env=docker_env())
 
 
 class _FeedRelay(QObject):
@@ -637,7 +700,7 @@ class LogFeed(QObject):
         self._closing = False
         self._interval = interval
         self._popen = popen
-        self._follower: FileFollower | JournalFollower | None = None
+        self._follower: FileFollower | CommandFollower | None = None
         self._relay = _FeedRelay()
         queued = Qt.ConnectionType.QueuedConnection
         self._relay.text.connect(self._on_text, queued)
@@ -664,6 +727,18 @@ class LogFeed(QObject):
                 # swallows an exception and nothing would say why.
                 log.warning("not following the journal: %s", exc)
                 self._relay.error.emit(BAD_UNIT, source.unit)
+                return
+        elif source.compose_project is not None:
+            try:
+                self._follower = ComposeFollower(
+                    source.compose_project,
+                    self._send,
+                    self._relay.error.emit,
+                    popen=self._popen,
+                )
+            except ValueError as exc:
+                log.warning("not following a Compose project: %s", exc)
+                self._relay.error.emit(COMPOSE_FAILED, str(exc))
                 return
         elif source.file is not None:
             self._follower = FileFollower(

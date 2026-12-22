@@ -40,7 +40,7 @@ from pathlib import Path
 
 import psutil
 
-from lwsm import openlink
+from lwsm import compose, openlink
 from lwsm.applog import (
     default_state_dir,
     get_logger,
@@ -56,6 +56,7 @@ from lwsm.trust import (
     LauncherUntrusted,
     SupervisorError,
     bounded_regular_bytes,
+    checked_compose_files,
     command_on_port,
     is_npm_run,
     launcher_confirmation,
@@ -292,6 +293,32 @@ def build_child_env(
     return env
 
 
+# Which Docker the user's own `docker` asks. Beyond the allowlist, and only for
+# a docker command: a different answer here would show another Docker's
+# containers (LWSM-1628 § 4.7).
+DOCKER_VARIABLES = ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG")
+
+
+def docker_env(port: int | None = None) -> dict[str, str]:
+    """The environment of every docker command this app runs."""
+    env = build_child_env(port)
+    env.update(
+        {name: os.environ[name] for name in DOCKER_VARIABLES if name in os.environ}
+    )
+    return env
+
+
+def run_docker(
+    argv: tuple[str, ...],
+    *,
+    timeout: float,
+    cwd: Path = Path("/"),
+    port: int | None = None,
+) -> compose.Completed:
+    """The real `compose.Run`."""
+    return compose.capture(argv, env=docker_env(port), timeout=timeout, cwd=cwd)
+
+
 def _raise_if_unrunnable(program: str, project: Path, env: dict[str, str]) -> None:
     """Raise the `OSError` `Popen` would for `program`, found as exec finds it.
 
@@ -512,6 +539,31 @@ class ActionRun:
     watcher: threading.Thread | None = None
 
 
+@dataclass(frozen=True)
+class ComposeOutcome:
+    """How a Compose project's `up` ended. `stopped`: a Stop ended it."""
+
+    exit_code: int | None
+    stopped: bool = False
+
+
+@dataclass
+class ComposeUp:
+    """A `docker compose up --detach` at work for a project (LWSM-1628 § 4.7).
+
+    Like `ActionRun`, not the project's server and in no record. Unlike it, it
+    has no time limit, since it may download for minutes, and the app's close
+    leaves it running."""
+
+    managed: ManagedProcess
+    popen: subprocess.Popen[bytes]
+    on_done: Callable[[ComposeOutcome], None]
+    # Wakes the watcher: to end the command, or with `leave` to let go of it.
+    wake: threading.Event = field(default_factory=threading.Event)
+    leave: bool = False
+    watcher: threading.Thread | None = None
+
+
 @dataclass
 class _Registry:
     processes: dict[Path, ManagedProcess] = field(default_factory=dict)
@@ -577,6 +629,8 @@ class Supervisor:
         # their own lock: nothing here is a server.
         self._actions: dict[Path, ActionRun] = {}
         self._actions_lock = threading.Lock()
+        # Compose `up` commands at work, one per project, under the same lock.
+        self._ups: dict[Path, ComposeUp] = {}
         self._closing = False
 
     # -- logging ---------------------------------------------------------
@@ -810,16 +864,11 @@ class Supervisor:
             self._registry.starting.add(resolved_project)
 
         try:
-            # Step 1 of every start, and of every restart (ADR-0003).
-            if port is not None:
-                snapshot = self._probe.snapshot()
-                if snapshot.is_bound(port):
-                    raise PortAlreadyBound(port, snapshot.holder(port))
-            if socket is not None:
-                snapshot = self._probe.snapshot((socket,))
-                if snapshot.socket_bound(socket):
-                    raise SocketAlreadyBound(socket, snapshot.socket_holder(socket))
-
+            self.preflight(port, socket)
+            if compose.is_compose_up(argv):
+                # Run as written it would read files the gate never saw, and
+                # its end would read as the server's: `compose_up` runs it.
+                raise SupervisorError("a Compose project is not run as a process")
             chosen = port_to_pass(port) if port_chosen else None
             script = self.check_launcher(resolved_project, argv, chosen)
             # Applied after the gate, which vets and fingerprints `argv` alone.
@@ -866,6 +915,18 @@ class Supervisor:
         )
         return managed
 
+    def preflight(self, port: int | None, socket: str | None = None) -> None:
+        """Step 1 of every start, and of every restart (ADR-0003): nothing may
+        be listening there. Raises `PortAlreadyBound` or `SocketAlreadyBound`."""
+        if port is not None:
+            snapshot = self._probe.snapshot()
+            if snapshot.is_bound(port):
+                raise PortAlreadyBound(port, snapshot.holder(port))
+        if socket is not None:
+            snapshot = self._probe.snapshot((socket,))
+            if snapshot.socket_bound(socket):
+                raise SocketAlreadyBound(socket, snapshot.socket_holder(socket))
+
     def check_launcher(
         self,
         resolved_project: Path,
@@ -885,6 +946,9 @@ class Supervisor:
         content changed since (ADR-0003). Ticking start-at-login asks it, so
         login itself never has to (LWSM-1027).
         """
+        if compose.is_compose_up(argv):
+            self._check_compose(resolved_project, argv)
+            return None
         launcher = launcher_path(resolved_project, argv)
         if launcher is not None:
             launcher = validate_launcher(resolved_project, launcher)
@@ -944,6 +1008,19 @@ class Supervisor:
             raise LauncherUntrusted(launcher, argv, fingerprint, npm_shown, named)
         return script
 
+    def _check_compose(self, project: Path, argv: tuple[str, ...]) -> None:
+        """`check_launcher` for a Compose project: every file Compose is given,
+        and the command as it is run (LWSM-1628 § 4.4)."""
+        names = checked_compose_files(project)
+        fingerprint, _ = launcher_confirmation(project, argv)
+        if not self.trust.is_confirmed(project, fingerprint):
+            raise LauncherUntrusted(
+                (project / names[0]).resolve(),
+                compose.command(project, argv),
+                fingerprint,
+                compose_files=names,
+            )
+
     def _spawn(
         self,
         project: Path,
@@ -958,6 +1035,23 @@ class Supervisor:
         env = build_child_env(
             port, browser=browser, open_url_file=openlink.prepare(project)
         )
+        popen, handle = self._launch(project, argv, env, fd)
+        return ManagedProcess(
+            project=project,
+            name=name,
+            popen=popen,
+            handle=handle,
+            log_path=log_path,
+            log_fd=fd,
+            port=port,
+            socket=socket,
+        )
+
+    def _launch(
+        self, project: Path, argv: tuple[str, ...], env: dict[str, str], fd: int
+    ) -> tuple[subprocess.Popen[bytes], psutil.Process]:
+        """Run `argv` in the project so that it outlives this app: its own
+        session, its own systemd scope where there is one, its output in `fd`."""
         scope = self._scope
         if scope is None:
             # Only a success is remembered: a check that failed once (the user
@@ -1008,16 +1102,127 @@ class Supervisor:
                     target=popen.wait, name="lwsm-late-reap", daemon=True
                 ).start()
             raise
-        return ManagedProcess(
-            project=project,
-            name=name,
+        return popen, handle
+
+    # -- Docker Compose (LWSM-1628) ----------------------------------------
+
+    def compose_up(
+        self,
+        project: Path,
+        name: str,
+        argv: tuple[str, ...],
+        port: int | None,
+        on_done: Callable[[ComposeOutcome], None],
+    ) -> None:
+        """Run the project's `docker compose up`, its output in the project's log.
+
+        Asks the trust gate itself, since the caller's checks take time and the
+        files may have changed since. `port` is the port the user set, or None.
+        A watcher thread calls `on_done`. Blocks for as long as a spawn takes,
+        so it is called on a worker, one call at a time for a project.
+
+        Raises what `check_launcher` does, `AlreadyRunning`, `SupervisorError`
+        once closing, and `OSError` as `start` does.
+        """
+        resolved = Path(project).resolve()
+        if not compose.is_compose_up(argv):
+            raise SupervisorError("not a Compose project's command")
+        if self.compose_up_running(resolved):
+            raise AlreadyRunning(f"{name} is already being started")
+        self.check_launcher(resolved, argv)
+        command = compose.command(resolved, argv)
+        log_path = self.log_path_for(resolved, name)
+        fd = self._open_log(log_path)
+        try:
+            _write_marker(fd, "docker compose up", "started")
+            popen, handle = self._launch(resolved, command, docker_env(port), fd)
+        except BaseException as exc:
+            _write_marker(fd, "docker compose up", f"failed to start ({exc})")
+            _close_quietly(fd)
+            raise
+        run = ComposeUp(
+            managed=ManagedProcess(
+                project=resolved,
+                name=name,
+                popen=popen,
+                handle=handle,
+                log_path=log_path,
+                log_fd=fd,
+                port=port,
+            ),
             popen=popen,
-            handle=handle,
-            log_path=log_path,
-            log_fd=fd,
-            port=port,
-            socket=socket,
+            on_done=on_done,
         )
+        run.watcher = threading.Thread(
+            target=self._watch_compose_up, args=(run,), name="lwsm-compose", daemon=True
+        )
+        with self._actions_lock:
+            # Closing while the spawn ran: let go of it as `close` would.
+            run.leave = self._closing
+            self._ups[resolved] = run
+            run.watcher.start()
+        log.info(
+            "starting %s as pid %d (argv %r)", display_text(name), popen.pid, command
+        )
+
+    def compose_up_running(self, project: Path) -> bool:
+        """Whether `compose_up`'s command is still at work for `project`."""
+        with self._actions_lock:
+            return Path(project).resolve() in self._ups
+
+    def stop_compose_up(self, project: Path) -> None:
+        """End the project's `up`, if one is at work, and wait until it is gone.
+
+        Through its watcher, which alone signals and reaps it. Docker's own
+        processes are not in its group and are never signalled."""
+        with self._actions_lock:
+            run = self._ups.get(Path(project).resolve())
+        if run is None or run.watcher is None:
+            return
+        run.wake.set()
+        # `close`'s bound for a command's watcher, for its reasons.
+        run.watcher.join(timeout=GRACE_SECONDS + 2 * KILL_TIMEOUT_SECONDS + 1)
+
+    def _watch_compose_up(self, run: ComposeUp) -> None:
+        """Wait for `up` to end, or end it when a Stop asks, then report."""
+        managed = run.managed
+        exit_code: int | None = None
+        stopped = False
+        try:
+            while not run.leave and (exit_code := run.popen.poll()) is None:
+                if run.wake.wait(POLL_INTERVAL_SECONDS * 5) and not run.leave:
+                    stopped = True
+                    self._stop_action_group(managed, GRACE_SECONDS)
+                    try:
+                        exit_code = run.popen.wait(timeout=KILL_TIMEOUT_SECONDS)
+                    except subprocess.TimeoutExpired:
+                        threading.Thread(
+                            target=run.popen.wait, name="lwsm-late-reap", daemon=True
+                        ).start()
+                    break
+            if not run.leave:
+                ending = "stopped" if stopped else f"finished (exit {exit_code})"
+                _write_marker(managed.log_fd, "docker compose up", ending)
+        except Exception:
+            log.warning(
+                "watching the start of %s failed",
+                display_text(managed.name),
+                exc_info=True,
+            )
+        finally:
+            with self._actions_lock:
+                self._ups.pop(managed.project, None)
+            _close_quietly(managed.log_fd)
+        if run.leave:
+            return
+        try:
+            run.on_done(ComposeOutcome(exit_code, stopped=stopped))
+        except Exception:
+            log.warning(
+                "reporting the start of %s failed",
+                display_text(managed.name),
+                exc_info=True,
+            )
 
     # -- custom commands (LWSM-1029) --------------------------------------
 
@@ -1962,11 +2167,19 @@ class Supervisor:
         Quit a destructive action nobody asked for.
 
         Custom commands are the exception, and are stopped first: a command
-        is a task asked for now, not a service (LWSM-1029 § 4.6).
+        is a task asked for now, not a service (LWSM-1029 § 4.6). A Compose
+        `up` is not: it is a server on its way, and is let go of (LWSM-1628).
         """
         with self._actions_lock:
             self._closing = True
             runs = list(self._actions.values())
+            ups = list(self._ups.values())
+            for up in ups:
+                up.leave = True
+                up.wake.set()
+        for up in ups:
+            if up.watcher is not None:
+                up.watcher.join(timeout=KILL_TIMEOUT_SECONDS)
         for run in runs:
             run.cancel.set()
         for run in runs:

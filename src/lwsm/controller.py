@@ -10,6 +10,7 @@ from __future__ import annotations
 import atexit
 import logging
 import os
+import shutil
 import sys
 import threading
 import time
@@ -23,7 +24,8 @@ from typing import Protocol
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 
-from lwsm import actions, browsers, health, openlink
+from lwsm import actions, browsers, compose, health, openlink
+from lwsm.composewatch import ComposeWatch, Endpoint
 from lwsm.configfile import clean_display_text, display_text
 from lwsm.foreign import (
     HolderIdentity,
@@ -57,10 +59,13 @@ from lwsm.settings import DEFAULT_POLL_INTERVAL_MS
 from lwsm.supervisor import (
     ActionOutcome,
     ActionRun,
+    ComposeOutcome,
     ManagedProcess,
     PortAlreadyBound,
     SocketAlreadyBound,
     StopOutcome,
+    docker_env,
+    run_docker,
 )
 from lwsm.trust import LauncherRefused, LauncherUntrusted, SupervisorError
 from lwsm.usage import Usage, UsageSampler
@@ -128,6 +133,10 @@ STOP_WAIT_MS = 2000
 # timer and pool: a slow server must never hold the one-second status poll.
 HEALTH_INTERVAL_MS = 10_000
 HEALTH_THREADS = 4
+
+# How many Compose projects may start or stop at once (LWSM-1628). Starting all
+# at login or stopping all queues the rest.
+COMPOSE_THREADS = 4
 # Where a free-port search begins for a project with no port of its own: the
 # usual range for a local web server, clear of the floor's registered services.
 _SUGGEST_FROM = 8000
@@ -338,6 +347,11 @@ _OVERLAY_SETTLES_ON = {
 }
 
 
+# What a Compose project's own containers, serving a browser, make its row read
+# (LWSM-1628 § 4.6).
+_CONTAINED_STATES = frozenset({ProjectStatus.RUNNING, ProjectStatus.RUNNING_WRONG_PORT})
+
+
 class SupportsSupervision(Protocol):
     """What `ProjectController` needs from a `Supervisor`.
 
@@ -364,6 +378,21 @@ class SupportsSupervision(Protocol):
         argv: tuple[str, ...],
         chosen_port: int | None = None,
     ) -> str | None: ...
+
+    def preflight(self, port: int | None, socket: str | None = None) -> None: ...
+
+    def compose_up(
+        self,
+        project: Path,
+        name: str,
+        argv: tuple[str, ...],
+        port: int | None,
+        on_done: Callable[[ComposeOutcome], None],
+    ) -> None: ...
+
+    def compose_up_running(self, project: Path) -> bool: ...
+
+    def stop_compose_up(self, project: Path) -> None: ...
 
     def stop_async(self, project: Path) -> Future[StopOutcome]: ...
 
@@ -1236,6 +1265,90 @@ def _tree_outcome(done: TreeOutcome) -> UnitOutcome:
     return UnitOutcome(ok=done.ok, verb="stop", unit="", reason="; ".join(problems))
 
 
+class _ComposeSignals(QObject):
+    """Docker work finishing on a worker thread, delivered to the GUI thread
+    (LWSM-1628). `int` is the reading's number, or the Start's or Stop's that
+    `ProjectController._compose_actions` holds while it is the latest."""
+
+    # What `_read_compose` returned, or the exception it raised.
+    read = Signal(int, object)
+    # path, number, why `up` did not begin or None
+    checked = Signal(object, int, object)
+    up_ended = Signal(object, int, object)  # path, number, ComposeOutcome
+    stopped = Signal(object, int, object)  # path, number, why it failed or None
+
+
+class _ComposeTask(QRunnable):
+    """One piece of Docker work off the GUI thread. `report` emits its result,
+    or the exception it raised."""
+
+    def __init__(
+        self, work: Callable[[], object], report: Callable[[object], None]
+    ) -> None:
+        super().__init__()
+        self._work = work
+        self._emit = report
+
+    def run(self) -> None:
+        _emit_or_log(
+            self._report,
+            "Docker work finished with no live signaller",
+            "Docker work finished without reporting",
+        )
+
+    def _report(self) -> None:
+        try:
+            result = self._work()
+        except Exception as exc:
+            result = exc
+        self._emit(result)
+
+
+def _read_compose(
+    run: compose.Run, paths: tuple[Path, ...]
+) -> dict[Path, tuple[compose.Container, ...]]:
+    """One reading, as each project's own containers. Runs on a worker."""
+    found = compose.read(run)
+    return {path: compose.own(found, compose.resolved_project(path)) for path in paths}
+
+
+def _compose_start(
+    supervisor: SupportsSupervision,
+    run: compose.Run,
+    record: ProjectRecord,
+    argv: tuple[str, ...],
+    lock: threading.Lock,
+    still_wanted: Callable[[], bool],
+    on_done: Callable[[ComposeOutcome], None],
+) -> None:
+    """LWSM-1628 §§ 4.7 and 4.8: the checks, then `up`. Runs on a worker.
+
+    `still_wanted` is False once a Stop or the app's close took over, which the
+    checks may take long enough to meet."""
+    port = _chosen_port(record)
+    with lock:
+        if not still_wanted():
+            return
+        podman = shutil.which("podman", path=docker_env()["PATH"]) is not None
+        compose.start_checks(
+            run, record.path, display_text(record.name), port=port, podman=podman
+        )
+        if still_wanted():
+            supervisor.compose_up(record.path, record.name, argv, port, on_done)
+
+
+def _compose_stop(
+    supervisor: SupportsSupervision,
+    run: compose.Run,
+    record: ProjectRecord,
+    lock: threading.Lock,
+) -> None:
+    """LWSM-1628 § 4.7: our `up` first, then the own containers. On a worker."""
+    with lock:
+        supervisor.stop_compose_up(record.path)
+        compose.stop(run, record.path, display_text(record.name))
+
+
 class ProjectController(QObject):
     projects_changed = Signal()
     # A message the window puts in its banner beside the row it names, for
@@ -1303,9 +1416,12 @@ class ProjectController(QObject):
         *,
         clock: Callable[[], float] | None = None,
         usage_sampler: UsageSampler | None = None,
+        docker: compose.Run | None = None,
     ) -> None:
         super().__init__(parent)
         self._records = records
+        # Every docker command of this controller's goes through it.
+        self._docker: compose.Run = docker or run_docker
         # Kept for the controller's life: a CPU rate is measured between two
         # samples of the same process object (LWSM-1556).
         self._usage_sampler = usage_sampler or UsageSampler()
@@ -1473,6 +1589,44 @@ class ProjectController(QObject):
         self._health_timer.timeout.connect(self.check_health_once)
         self._health_pool = QThreadPool(self)
         self._health_pool.setMaxThreadCount(HEALTH_THREADS)
+        # Docker Compose projects (LWSM-1628). When to ask Docker, and what it
+        # last said; and the answer that came, until the next snapshot is sent:
+        # one taken before it could show a port the answer says was let go.
+        self._compose = ComposeWatch(self._clock)
+        self._compose_answer: tuple[int, object] | None = None
+        # The same, once the snapshot it is read with has been sent.
+        self._compose_ready: tuple[int, object] | None = None
+        # Why the last reading failed, so that a cause is logged once.
+        self._compose_error: str | None = None
+        # Each project's latest Start or Stop, by number. What an earlier one
+        # reports is dropped, and a Start no longer the latest begins no `up`.
+        self._compose_actions: dict[Path, int] = {}
+        self._compose_count = 0
+        # A Start's worker and a Stop's never overlap for one project.
+        self._compose_locks: dict[Path, threading.Lock] = {}
+        # Overlays a docker command answers for, and projects being stopped so.
+        self._compose_overlays: set[Path] = set()
+        self._compose_stopping: set[Path] = set()
+        # Projects whose last `up` failed: their log file says why.
+        self._compose_failed: set[Path] = set()
+        # Starts that ended with no server up, until the rows have been drawn.
+        self._compose_down: list[Path] = []
+        # Login starts whose checks are still out, and the names that failed
+        # them: one notice names them all.
+        self._compose_logins: dict[Path, int] = {}
+        self._compose_login_missed: list[str] = []
+        self._compose_signals = _ComposeSignals(self)
+        # Queued, for `_action_signals`' reason.
+        queued = Qt.ConnectionType.QueuedConnection
+        self._compose_signals.read.connect(self._on_compose_read, queued)
+        self._compose_signals.checked.connect(self._on_compose_checked, queued)
+        self._compose_signals.up_ended.connect(self._on_compose_up_ended, queued)
+        self._compose_signals.stopped.connect(self._on_compose_stopped, queued)
+        self._docker_pool = QThreadPool(self)
+        self._docker_pool.setMaxThreadCount(1)
+        # Never the reading's: a Stop may take a minute.
+        self._compose_pool = QThreadPool(self)
+        self._compose_pool.setMaxThreadCount(COMPOSE_THREADS)
 
     def rows(self) -> list[RowView]:
         """File order, so rows do not jump between polls."""
@@ -1490,7 +1644,13 @@ class ProjectController(QObject):
 
     def _supervised(self) -> set[Path]:
         supervisor = self._supervisor
-        return set(supervisor.running()) if supervisor is not None else set()
+        if supervisor is None:
+            return set()
+        return set(supervisor.running()) | {
+            path
+            for path in self._compose.paths()
+            if self._compose.up(path) or supervisor.compose_up_running(path)
+        }
 
     def _row_view(
         self, record: ProjectRecord, supervised: set[Path], now: float
@@ -1521,7 +1681,8 @@ class ProjectController(QObject):
             # from the poll's own snapshot (LWSM-1167) because it is a fact
             # about the socket table; this is the supervisor's own
             # bookkeeping, and the only useful answer is the current one.
-            stopping=supervisor is not None and supervisor.is_stopping(record.path),
+            stopping=record.path in self._compose_stopping
+            or (supervisor is not None and supervisor.is_stopping(record.path)),
             # Render time too, for the same reason: bookkeeping, not the
             # socket table.
             supervised=record.path in supervised,
@@ -1857,27 +2018,24 @@ class ProjectController(QObject):
             return False
         chosen = browsers.by_id(self._browsers, record.browser)
         override = _chosen_port(record)
+        in_docker = self._is_compose(record)
         try:
-            self._supervisor.start(
-                record.path,
-                record.name,
-                argv,
-                record.effective_port,
-                browser=None if chosen is None else browsers.browser_variable(chosen),
-                port_chosen=override is not None,
-                socket=record.socket_path,
-            )
-        except LauncherUntrusted as refusal:
-            if unattended:
-                self.action_failed.emit(
-                    path,
-                    f"{display_text(record.name)} was not started at login: "
-                    "its launcher is new or has changed — press Start to see it",
+            if in_docker:
+                self._start_compose(record, argv, unattended=unattended)
+            else:
+                self._supervisor.start(
+                    record.path,
+                    record.name,
+                    argv,
+                    record.effective_port,
+                    browser=(
+                        None if chosen is None else browsers.browser_variable(chosen)
+                    ),
+                    port_chosen=override is not None,
+                    socket=record.socket_path,
                 )
-                return False
-            # Not a failure: the user has simply not been asked yet. The window
-            # shows what would run and calls back in.
-            self.confirmation_required.emit(path, refusal)
+        except LauncherUntrusted as refusal:
+            self._ask_about_launcher(record, refusal, unattended=unattended)
             return False
         except PortAlreadyBound as refusal:
             self.action_failed.emit(
@@ -1916,8 +2074,30 @@ class ProjectController(QObject):
             self._started_on.pop(path, None)
         else:
             self._started_on[path] = override
-        self._set_overlay(path, ProjectStatus.STARTING, timed=True)
+        # A Compose start may download for minutes, so its time teaches nothing,
+        # and its Stop is needed from the first moment.
+        self._set_overlay(
+            path,
+            ProjectStatus.STARTING,
+            service=in_docker,
+            timed=not in_docker,
+            in_docker=in_docker,
+        )
         return True
+
+    def _ask_about_launcher(
+        self, record: ProjectRecord, refusal: LauncherUntrusted, *, unattended: bool
+    ) -> None:
+        """A start met a launcher nobody confirmed. Not a failure: the window
+        shows what would run and calls back in. A login start has nobody to ask."""
+        if unattended:
+            self.action_failed.emit(
+                record.path,
+                f"{display_text(record.name)} was not started at login: "
+                "its launcher is new or has changed — press Start to see it",
+            )
+            return
+        self.confirmation_required.emit(record.path, refusal)
 
     def stop_project(
         self, path: Path, *, disclosed_holder: HolderIdentity | None = None
@@ -1941,6 +2121,9 @@ class ProjectController(QObject):
                 path,
                 f"cannot stop {display_text(path.name)}: nothing is supervising it",
             )
+            return
+        if self._stops_in_docker(record):
+            self._stop_compose(record)
             return
         if path not in self._supervisor.running():
             self._restarting.discard(path)
@@ -1999,7 +2182,11 @@ class ProjectController(QObject):
         starting before the old process has released the port is exactly what
         the pre-flight check would then refuse.
         """
-        if self._supervisor is not None and path in self._supervisor.running():
+        record = self._record(path)
+        if self._supervisor is not None and (
+            path in self._supervisor.running()
+            or (record is not None and self._stops_in_docker(record))
+        ):
             self._restarting.add(path)
             self.stop_project(path)
             return
@@ -2264,6 +2451,11 @@ class ProjectController(QObject):
         file = (
             None if supervisor is None else supervisor.log_path_for(path, record.name)
         )
+        if supervisor is not None and self._is_compose(record):
+            containers = self._compose.containers(path)
+            starting = supervisor.compose_up_running(path)
+            if containers and not starting and path not in self._compose_failed:
+                return LogSource(compose_project=containers[0].project)
         foreign = not ours and self._status_of(path) is ProjectStatus.RUNNING_FOREIGN
         return LogSource(file=file, output_unavailable=foreign)
 
@@ -2562,9 +2754,11 @@ class ProjectController(QObject):
         *,
         service: bool = False,
         timed: bool = False,
+        in_docker: bool = False,
     ) -> None:
-        """`service` marks a `starting` driven through a unit, not our child.
-        `timed` marks a Start whose time to come up is learned (LWSM-1403)."""
+        """`service` marks a `starting` with no child of ours: a unit's, or a
+        Compose project's. `timed` marks a Start whose time to come up is learned
+        (LWSM-1403). `in_docker`: a docker command answers for it (LWSM-1628)."""
         # A reap before this is about the previous child, not the one this
         # action is about to spawn.
         self._reaped.discard(path)
@@ -2576,6 +2770,10 @@ class ProjectController(QObject):
             self._service_starts.add(path)
         else:
             self._service_starts.discard(path)
+        if in_docker:
+            self._compose_overlays.add(path)
+        else:
+            self._compose_overlays.discard(path)
         self._track_starting(timed=path if timed else None)
         self.projects_changed.emit()
 
@@ -2589,6 +2787,7 @@ class ProjectController(QObject):
         """End one project's overlay, with no signal: the caller emits."""
         self._overlays.pop(path, None)
         self._service_starts.discard(path)
+        self._compose_overlays.discard(path)
         self._overlay_upkeep.pop(path, None)
 
     def _track_starting(self, *, timed: Path | None = None) -> dict[Path, float]:
@@ -2780,6 +2979,10 @@ class ProjectController(QObject):
         # thread with the controller (LWSM-1233's hazard, LWSM-1527). Parentless,
         # the Python reference the callback holds keeps it alive.
         self._action_signals.setParent(None)
+        # The watcher of a Compose `up` emits on this one the same way. And no
+        # Start still at its checks may begin one now.
+        self._compose_signals.setParent(None)
+        self._compose_actions.clear()
         # Otherwise a suppressed run's count dies with the process.
         self._flush_repeated_error()
         self._in_flight = False
@@ -2810,6 +3013,17 @@ class ProjectController(QObject):
             self._upkeep_signals,
             "the poll's process work was",
             1,
+        )
+        # A `docker stop` given up here is not ended: it is a process of its own,
+        # and finishes unless the desktop ends everything the app left behind.
+        self._docker_pool = self._join_or_abandon(
+            self._docker_pool, self._compose_signals, "a reading of Docker was", 1
+        )
+        self._compose_pool = self._join_or_abandon(
+            self._compose_pool,
+            self._compose_signals,
+            "a Docker start or stop was",
+            COMPOSE_THREADS,
         )
 
     def _join_or_abandon(
@@ -2897,6 +3111,8 @@ class ProjectController(QObject):
     def _start_snapshot(self) -> None:
         """Take one snapshot on the pool, resolving its holders there too."""
         self._in_flight = True
+        if self._compose_answer is not None:
+            self._compose_ready, self._compose_answer = self._compose_answer, None
         resolve = partial(
             _resolve_holders,
             list(self._records),
@@ -2924,6 +3140,7 @@ class ProjectController(QObject):
             (record.path, record.name)
             for record in self._records
             if self._statuses.get(record.path) in RUNNING_STATES
+            or self._compose_writes_log(record)
         )
 
     def _on_upkeep(self, upkeep: object, snapshot_next: object) -> None:
@@ -3061,12 +3278,17 @@ class ProjectController(QObject):
             self.action_failed.emit(None, "port status is readable again")
         self._flush_repeated_error()
         previous = self._statuses
+        in_docker = self._observe_compose(snapshot)
         spawning = self._spawning_paths()
         records = list(self._records)
         statuses: dict[Path, ProjectStatus] = {}
         open_ports: dict[Path, int] = {}
         for index, record in enumerate(records):
-            ours = self._our_ports(record.path, snapshot)
+            ours = (
+                self._container_ports(record.path, snapshot)
+                if record.path in in_docker
+                else self._our_ports(record.path, snapshot)
+            )
             # LWSM-1038 § 4.3 step 1, BEFORE classifying: a project with no
             # port of its own gets one here, and so reads `running (managed)`
             # in the same poll rather than `unknown`.
@@ -3077,7 +3299,11 @@ class ProjectController(QObject):
                 and not self._on_withdrawn_override(record, seen)
             ):
                 record = records[index] = replace(record, confirmed_port=seen)
-            status = self._classify(record, snapshot, record.path in spawning, ours)
+            status = (
+                self._classify_compose(record, snapshot, ours)
+                if record.path in in_docker
+                else self._classify(record, snapshot, record.path in spawning, ours)
+            )
             if status is ProjectStatus.RUNNING_WRONG_PORT:
                 bound = _port_seen_by_our_group(record, ours)
                 if bound is not None:
@@ -3117,7 +3343,15 @@ class ProjectController(QObject):
         # -- the answer has to come from the socket table, and this is the only
         # scope that holds one.
         self._holders = self._holder_pids(snapshot, statuses)
-        self._managed = self._managed_paths(self._holders)
+        contained = {
+            path
+            for path in in_docker
+            if statuses[path] in _CONTAINED_STATES and self._compose.up(path)
+        }
+        for path in contained:
+            # Docker's own forwarder, where it is named at all: not the server.
+            self._holders.pop(path, None)
+        self._managed = self._managed_paths(self._holders) | contained
         self._snapshot = snapshot
         settled = self._settle_overlay()
         learned = self._learn_start_times(self._track_starting(), statuses)
@@ -3148,6 +3382,7 @@ class ProjectController(QObject):
             # Probing always wins, so a settled overlay is a visible change even
             # when the derived map happens to match the previous one.
             self.projects_changed.emit()
+            self._say_compose_down()
             return
         self._maybe_emit(previous, previous_usage != self._usage)
 
@@ -3167,6 +3402,16 @@ class ProjectController(QObject):
         settled = False
         for path, pending in list(self._overlays.items()):
             if self._overlay_ends(path, pending):
+                if (
+                    pending is ProjectStatus.STARTING
+                    and self._compose.seen_since_ended(path)
+                    and path in self._compose_overlays
+                    and (
+                        path in self._compose_failed
+                        or self._statuses.get(path) not in _CONTAINED_STATES
+                    )
+                ):
+                    self._compose_down.append(path)
                 self._drop_overlay(path)
                 settled = True
         return settled
@@ -3184,6 +3429,8 @@ class ProjectController(QObject):
         """Whether the last poll ended this project's overlay (`_settle_overlay`)."""
         if path not in self._statuses:
             return True
+        if path in self._compose_overlays:
+            return self._compose_overlay_ends(path, pending)
         record = self._record(path)
         if record is not None and record.endpoint is None:
             # Nothing to wait for, so the overlay ends here (LWSM-1133).
@@ -3232,6 +3479,287 @@ class ProjectController(QObject):
             # this evidence: a poll taken before the stop finished names it.
             return True
         return False
+
+    # -- Docker Compose projects (LWSM-1628) -------------------------------
+
+    def _is_compose(self, record: ProjectRecord) -> bool:
+        """Whether Docker runs this project: `docker compose up` is its command,
+        and neither systemd nor a child of ours has it (§ 4.4)."""
+        path = record.path
+        if (
+            self._supervisor is None
+            or record.unit is not None
+            or self._adopted_unit(path) is not None
+            or path in self._supervisor.running()
+        ):
+            return False
+        try:
+            return compose.is_compose_up(record.effective_argv)
+        except ValueError:
+            return False
+
+    def _stops_in_docker(self, record: ProjectRecord) -> bool:
+        """Whether Stop has something of this project's own to stop in Docker:
+        an own container up, our `up`, or a Start still at its checks."""
+        path = record.path
+        return self._is_compose(record) and (
+            path in self._supervised() or path in self._compose_overlays
+        )
+
+    def _compose_writes_log(self, record: ProjectRecord) -> bool:
+        """Whether our `up` is writing the project's log file now."""
+        return (
+            self._supervisor is not None
+            and self._is_compose(record)
+            and self._supervisor.compose_up_running(record.path)
+        )
+
+    def _next_compose_action(self, path: Path) -> tuple[int, threading.Lock]:
+        self._compose_count += 1
+        self._compose_actions[path] = self._compose_count
+        self._compose.began(path)
+        lock = self._compose_locks.setdefault(path, threading.Lock())
+        return self._compose_count, lock
+
+    def _start_compose(
+        self, record: ProjectRecord, argv: tuple[str, ...], *, unattended: bool
+    ) -> None:
+        """The pre-flight and the gate, then the rest of a Start on a worker.
+        Raises what `Supervisor.start` does for those two."""
+        supervisor = self._supervisor
+        if supervisor is None:
+            return
+        supervisor.preflight(record.effective_port, record.socket_path)
+        supervisor.check_launcher(record.path.resolve(), argv)
+        path = record.path
+        number, lock = self._next_compose_action(path)
+        self._compose_failed.discard(path)
+        if unattended:
+            self._compose_logins[path] = number
+        # What the worker holds. Never this controller: a worker letting go of
+        # it last would destroy a QObject on its own thread.
+        signals = self._compose_signals
+        latest = self._compose_actions
+        self._compose_pool.start(
+            _ComposeTask(
+                partial(
+                    _compose_start,
+                    supervisor,
+                    self._docker,
+                    record,
+                    argv,
+                    lock,
+                    lambda: latest.get(path) == number,
+                    lambda outcome: _emit_or_log(
+                        lambda: signals.up_ended.emit(path, number, outcome),
+                        "a Compose start ended with no live signaller",
+                        "a Compose start ended without reporting",
+                    ),
+                ),
+                lambda why: signals.checked.emit(path, number, why),
+            )
+        )
+
+    def _stop_compose(self, record: ProjectRecord) -> None:
+        supervisor = self._supervisor
+        if supervisor is None:
+            return
+        path = record.path
+        self._compose_stopping.add(path)
+        number, lock = self._next_compose_action(path)
+        self._set_overlay(path, ProjectStatus.STOPPING, in_docker=True)
+        signals = self._compose_signals
+        self._compose_pool.start(
+            _ComposeTask(
+                partial(_compose_stop, supervisor, self._docker, record, lock),
+                lambda why: signals.stopped.emit(path, number, why),
+            )
+        )
+
+    def _on_compose_checked(self, path: Path, number: int, why: object) -> None:
+        """A Start's checks are done: `up` has begun, or `why` says why not."""
+        if self._stopped:
+            return
+        at_login = self._compose_logins.get(path) == number
+        record = self._record(path)
+        if at_login:
+            del self._compose_logins[path]
+            if why is not None and record is not None:
+                self._compose_login_missed.append(record.name)
+        if why is not None and self._compose_actions.get(path) == number:
+            self._clear_overlay(path)
+            if isinstance(why, LauncherUntrusted) and record is not None:
+                self._ask_about_launcher(record, why, unattended=at_login)
+            else:
+                self._say_docker_problem(path, why)
+        if self._compose_login_missed and not self._compose_logins:
+            # With any the first poll named: the new notice replaces that one.
+            self.login_missed += tuple(self._compose_login_missed)
+            self._compose_login_missed.clear()
+            self.login_start_missed.emit(self.login_missed)
+
+    def _on_compose_up_ended(self, path: Path, number: int, outcome: object) -> None:
+        """`up` has ended. What came of it is for a reading taken from now on."""
+        if self._stopped or self._compose_actions.get(path) != number:
+            return
+        self._compose.ended(path, start=True)
+        failed = isinstance(outcome, ComposeOutcome) and outcome.exit_code != 0
+        if failed:
+            self._compose_failed.add(path)
+        if self._last_error is not None:
+            # No poll can settle it (`_apply_stop_outcome`'s LWSM-1372 rule).
+            self._clear_overlay(path)
+        self.projects_changed.emit()
+        if failed and self._overlays.get(path) is not ProjectStatus.STARTING:
+            # The row already reads what it came to, so nothing will settle.
+            self._compose_down.append(path)
+            self._say_compose_down()
+        self._ask_docker()
+
+    def _on_compose_stopped(self, path: Path, number: int, why: object) -> None:
+        if self._stopped or self._compose_actions.get(path) != number:
+            return
+        self._compose_stopping.discard(path)
+        restarting = path in self._restarting
+        self._restarting.discard(path)
+        self._compose.ended(path, start=False)
+        try:
+            if why is not None:
+                self._clear_overlay(path)
+                self._say_docker_problem(path, why)
+            elif restarting:
+                self.start_project(path)
+            elif self._last_error is not None:
+                self._clear_overlay(path)
+        finally:
+            self._ask_docker()
+            self.projects_changed.emit()
+
+    def _say_docker_problem(self, path: Path, why: object) -> None:
+        said = clean_display_text(str(why))
+        if not isinstance(why, compose.DockerError):
+            # That one is a whole sentence; any other names no project.
+            said = f"{display_text(path.name)}: {said}"
+        self.action_failed.emit(path, said)
+
+    def _say_compose_down(self) -> None:
+        """Name each Start that ended with no server up, once its row shows what
+        it came to: a row's message goes when its state changes."""
+        down, self._compose_down = self._compose_down, []
+        for path in down:
+            self.action_failed.emit(
+                path, f"{display_text(path.name)} did not stay up: its log says why"
+            )
+
+    def _observe_compose(self, snapshot: PortSnapshot) -> frozenset[Path]:
+        """Tell the watch what this poll found, and ask Docker if that is due.
+        Returns the Compose projects."""
+        self._apply_compose_answer()
+        held: dict[Path, frozenset[Endpoint]] = {}
+        for record in self._records:
+            if not self._is_compose(record):
+                continue
+            if record.socket_path is not None:
+                bound = snapshot.socket_bound(record.socket_path)
+                held[record.path] = frozenset({record.socket_path} if bound else ())
+                continue
+            held[record.path] = frozenset(
+                port
+                for port in (record.effective_port, record.port)
+                if port is not None and snapshot.is_bound(port)
+            )
+        self._compose.observe(held)
+        self._ask_docker()
+        return frozenset(held)
+
+    def _ask_docker(self) -> None:
+        """Send a reading to the pool, if one is due."""
+        number = None if self._stopped else self._compose.next_reading()
+        if number is None:
+            return
+        signals = self._compose_signals
+        self._docker_pool.start(
+            _ComposeTask(
+                partial(_read_compose, self._docker, tuple(self._compose.paths())),
+                lambda result: signals.read.emit(number, result),
+            )
+        )
+
+    def _on_compose_read(self, number: int, result: object) -> None:
+        """Keep the answer for the next snapshot, and take that at once."""
+        if self._stopped:
+            return
+        failed = isinstance(result, BaseException)
+        said = display_text(str(result)) if failed else None
+        if said != self._compose_error:
+            self._compose_error = said
+            if said is None:
+                log.info("Docker answers again")
+            else:
+                log.warning("the Compose projects could not be read: %s", said)
+        if isinstance(result, compose.DockerError) and result.timed_out:
+            self._compose.timed_out()
+            return
+        self._compose_answer = (number, result)
+        self.poll_once()
+
+    def _apply_compose_answer(self) -> None:
+        if self._compose_ready is None:
+            return
+        (number, result), self._compose_ready = self._compose_ready, None
+        if not isinstance(result, dict):
+            # Any failure but a timeout: no containers are known (§ 4.5).
+            result = dict.fromkeys(self._compose.paths(), ())
+        self._compose.answer(number, result)
+
+    def _container_ports(self, path: Path, snapshot: PortSnapshot) -> frozenset[int]:
+        """`_our_ports` for a Compose project: what its containers publish for a
+        browser, where `localhost` reaches it."""
+        return frozenset(
+            port
+            for port in compose.web_ports(self._compose.containers(path))
+            if snapshot.answers_localhost(port)
+        )
+
+    def _classify_compose(
+        self, record: ProjectRecord, snapshot: PortSnapshot, ours: frozenset[int]
+    ) -> ProjectStatus:
+        """LWSM-1628 § 4.6's table, the own containers standing for the child."""
+        path = record.path
+        if self._compose.undecided(path):
+            return self._statuses.get(path, ProjectStatus.UNKNOWN)
+        containers = self._compose.containers(path)
+        if record.socket_path is not None:
+            if not snapshot.sockets_read:
+                return ProjectStatus.UNKNOWN
+            # Docker does not say which container serves on a socket.
+            if snapshot.socket_bound(record.socket_path) and any(
+                one.up and not compose.is_backing_image(one.image) for one in containers
+            ):
+                return ProjectStatus.RUNNING
+        elif record.effective_port in ours:
+            return ProjectStatus.RUNNING
+        if compose.web_ports(containers):
+            return ProjectStatus.RUNNING_WRONG_PORT
+        if compose.failing(containers, started=self._compose.started(path)):
+            return ProjectStatus.FAILED
+        return self._classify(record, snapshot)
+
+    def _compose_overlay_ends(self, path: Path, pending: ProjectStatus) -> bool:
+        """Whether a Start or Stop in Docker is over: a reading sent after its
+        command ended is in, or for a Start, one sent after the click shows the
+        server. Nothing earlier counts, however late it came."""
+        if path not in self._compose.paths():
+            return True  # its command is no longer `docker compose up`
+        if self._compose.undecided(path):
+            return False  # the row reads an earlier state until it is
+        if self._compose.seen_since_ended(path):
+            return True
+        return (
+            pending is ProjectStatus.STARTING
+            and self._statuses[path] in _CONTAINED_STATES
+            and self._compose.seen_since_began(path)
+        )
 
     def _on_probe_error(self, exc: ProbeError) -> None:
         if self._stopped:

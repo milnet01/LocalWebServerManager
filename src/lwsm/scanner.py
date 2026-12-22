@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Protocol
 
 import lwsm
+from lwsm import compose
 from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, BoundedReasons, display_text
 from lwsm.registry import DECLARED_PORT_RANGE, LauncherKind, PortFinding, PortRule
 from lwsm.trust import hugo_config, launcher_path, php_server, plain_words
@@ -2319,18 +2320,44 @@ def _is_own_file(candidate: Path, named: Path) -> bool:
     )
 
 
+def _match_compose(
+    candidate: Path, quoted: str, deadline: Deadline, note: Callable[[str], None]
+) -> _Launcher | None:
+    """Launcher rule 13: Compose files that run a web server, and not only the
+    database and queue of one (LWSM-1628 § 4.3)."""
+    names = compose.compose_files(candidate)
+    if not names:
+        return None
+    main = _read_project_file(candidate, names[0], quoted, deadline, note)
+    if main is None:
+        return None
+    files = [main]
+    for name in names[1:]:
+        override = _read_project_file(candidate, name, quoted, deadline, note)
+        files += [] if override is None else [override]
+    web = compose.web_project(files)
+    if not web.found:
+        if web.unclear:
+            note(
+                f"{quoted}: {names[0]} uses extends, include, << or a one-line "
+                "map, which this app does not read, and no other service in it "
+                "is a web server"
+            )
+        return None
+    port = None
+    if web.port is not None:
+        from_main = compose.web_project([main]).port == web.port
+        source = names[0] if from_main else names[-1]
+        port = PortFinding(port=web.port, rule=PortRule.COMPOSE, source=source)
+    return _Launcher(kind=LauncherKind.COMPOSE, argv=compose.UP, port=port)
+
+
 # --------------------------------------------------------------------------
 # LWSM-1121 — the port sources beyond the launcher
 # --------------------------------------------------------------------------
 
 _ENV_PORT = re.compile(
     r"""^\s*(?:export\s+)?PORT\s*=\s*(["']?)(\d{1,5})\1\s*(?:\#.*)?$"""
-)
-_COMPOSE_FILES = (
-    "compose.yaml",
-    "compose.yml",
-    "docker-compose.yaml",
-    "docker-compose.yml",
 )
 _YAML_KEY = re.compile(r"^(\s*)(?:-\s+)?([A-Za-z_][\w.-]*)\s*:")
 # Short syntax: `- "8080:80"`, `- 127.0.0.1:8080:80`, `- 8080:80/tcp`. The
@@ -2435,7 +2462,7 @@ def _settle_port(
 
     read(".env.local", _env_port)
     read(".env", _env_port)
-    for filename in _COMPOSE_FILES:
+    for filename in compose.COMPOSE_FILES:
         # Compose itself reads the first of these it finds.
         if read(filename, _compose_port):
             break
@@ -2527,6 +2554,8 @@ def _detect(
             note,
             framework=False,
         )
+        # Last: most such files run only what the project's own server needs.
+        or _match_compose(candidate, quoted, deadline, note)
     )
 
 
@@ -2710,9 +2739,10 @@ def scan(
                     )
                     if launcher is None:
                         port, conflicts = None, ()
-                    elif launcher.kind is LauncherKind.SYSTEMD:
+                    elif launcher.kind in (LauncherKind.SYSTEMD, LauncherKind.COMPOSE):
                         # INV-17: the unit's port or none, never one from a
-                        # file in the project directory (LWSM-1512).
+                        # file in the project directory (LWSM-1512). For
+                        # Compose, the general reading could be a database's.
                         port, conflicts = launcher.port, ()
                     else:
                         port, conflicts = _settle_port(

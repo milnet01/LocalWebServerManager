@@ -74,6 +74,23 @@ def test_ok_accepts_each_shape_the_trust_gate_can_check(qtbot, typed) -> None:
     assert dialog.chosen() == typed
 
 
+def test_ok_accepts_docker_compose_up_only_beside_a_compose_file(
+    qtbot, tmp_path: Path
+) -> None:
+    """LWSM-1628 § 4.4: without one, Compose would search the parent folders."""
+    dialog = StartCommandDialog(tmp_path, "site", (), None, None)
+    qtbot.addWidget(dialog)
+    dialog.command_edit.setText("docker compose up --build")
+
+    dialog.try_accept()
+    assert dialog.chosen() is None
+    assert "holds a Compose file" in dialog.error_label.text()
+
+    (tmp_path / "compose.yaml").touch()
+    dialog.try_accept()
+    assert dialog.chosen() == "docker compose up --build"
+
+
 @pytest.mark.parametrize(
     ("typed", "shown"),
     [
