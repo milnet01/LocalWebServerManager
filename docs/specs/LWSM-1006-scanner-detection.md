@@ -450,9 +450,10 @@ limits it enforces:
   it, and the scan returns immediately with `timed_out=True`. Reporting what
   was read so far would hand the caller an honest-looking *unknown* the project
   never earned — and LWSM-1007 is about to persist that list.
-- Decoded `utf-8` with `errors="replace"`. A sibling's file is not required to
-  be text, and a `UnicodeDecodeError` three levels into someone else's repo is
-  not a fact worth stopping a scan for.
+- Decoded `utf-8-sig` with `errors="replace"`: a byte order mark, which an editor
+  adds unseen, hid the first line's setting (LWSM-1631). A sibling's file is not
+  required to be text, and a `UnicodeDecodeError` three levels into someone
+  else's repo is not a fact worth stopping a scan for.
 - Any `OSError` rejects that file with a reason and continues. A permission
   denial on one project is not a failure of the scan.
 

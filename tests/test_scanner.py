@@ -4015,6 +4015,12 @@ def test_a_near_marker_matches_no_rule(
         assert any(reason in skipped for skipped in result.skipped), result.skipped
 
 
+SETTINGS_5001 = (
+    '{"profiles": {"a": {"commandName": "Project",'
+    ' "applicationUrl": "http://localhost:5001"}}}'
+)
+
+
 @pytest.mark.parametrize(
     "settings",
     [
@@ -4030,6 +4036,15 @@ def test_a_near_marker_matches_no_rule(
         ' "applicationUrl": "http://[http://localhost:5999"}}}',
         '{"profiles": {"a": {"commandName": "Project",'
         f' "applicationUrl": "http://{"a" * 240_000}:5999"}}}}}}',
+        '{"profiles": {"a": {"commandName": "Project",'
+        ' "applicationUrl": "http://localhost;https://localhost:7001"}}}',
+        SETTINGS_5001 + "/* never closed",
+        SETTINGS_5001 + ",",
+        SETTINGS_5001.replace("}}}", ",,}}}"),
+        SETTINGS_5001.replace("}}}", '}}, "x": [,]}'),
+        "/* " * 80_000,
+        '"' + '\\"' * 120_000,
+        '{"a": 1' + " " * 240_000,
     ],
     ids=[
         "list",
@@ -4041,16 +4056,25 @@ def test_a_near_marker_matches_no_rule(
         "range",
         "second-address-in-one",
         "long",
+        "http-first-without-a-port",
+        "open-comment",
+        "comma-after-the-end",
+        "two-commas",
+        "comma-alone",
+        "many-open-comments",
+        "many-escaped-quotes",
+        "long-space",
     ],
 )
 def test_launch_settings_that_name_no_port_leave_the_default(
     tmp_path: Path, settings: str
 ) -> None:
     """LWSM-1023 § 4.3: the file is somebody else's, so each container is
-    type-checked and no shape of it raises out of the scan. The last two hold its
-    cost: an address is matched once, at its start, and one over the line cap not
-    at all, because a search over one long value took quadratic time and no
-    deadline check could interrupt it."""
+    type-checked and no shape of it raises out of the scan. Two hold its cost: an
+    address is matched once, at its start, and one over the line cap not at all,
+    because a search over one long value took quadratic time and no deadline check
+    could interrupt it. The last three hold the same of the comment and comma
+    patterns. JSON that `dotnet run` refuses is refused here too."""
     make_project(
         tmp_path,
         "proj",
@@ -4061,6 +4085,63 @@ def test_launch_settings_that_name_no_port_leave_the_default(
 
     assert port is not None
     assert (port.port, port.source) == (5000, "ASP.NET Core")
+
+
+@pytest.mark.parametrize(
+    ("settings", "port"),
+    [
+        ("// ours\n" + SETTINGS_5001 + "\n// the end", 5001),
+        (SETTINGS_5001.replace("}}}", " /* , */ , } , }\r\n,}"), 5001),
+        # A comment that names a port, and comment marks inside strings.
+        (
+            '{"x": "/*", /* http://localhost:5999 */ "y": "a\\"//", "profiles": {"a":'
+            ' {"commandName": "Project", // ",\n'
+            ' "applicationUrl": "http://localhost:5001/,}"}}, "z": "*/"}',
+            5001,
+        ),
+        (SETTINGS_5001.replace("http:", "HTTPS:"), 5001),
+        (
+            SETTINGS_5001.replace("http:", "https://localhost:7001;http:"),
+            5001,
+        ),
+    ],
+    ids=["line-comments", "commas", "inside-strings", "https-only", "https-first"],
+)
+def test_launch_settings_are_read_as_dotnet_run_reads_them(
+    tmp_path: Path, settings: str, port: int
+) -> None:
+    """LWSM-1023 § 4.3: comments and a trailing comma are allowed, and an https
+    address counts where the profile has no http one."""
+    make_project(
+        tmp_path,
+        "proj",
+        {"site.csproj": WEB_CSPROJ, "Properties/launchSettings.json": settings},
+    )
+
+    result = scan_root(tmp_path)
+
+    assert by_name(result)["proj"].port == PortFinding(
+        port=port, rule=PortRule.EXPLICIT, source="Properties/launchSettings.json"
+    )
+    assert not any("launchSettings" in reason for reason in result.skipped)
+
+
+def test_dropping_json_comments_and_commas_changes_no_string() -> None:
+    text = '{"a": "x,} // y", "b": ["/*", 1, /* z */ ],}'
+
+    assert json.loads(scanner._plain_json(text)) == {"a": "x,} // y", "b": ["/*", 1]}
+
+
+def test_comments_are_read_in_launch_settings_only(tmp_path: Path) -> None:
+    """npm refuses a `package.json` with a comment, so a scan does too."""
+    make_project(
+        tmp_path, "proj", {"package.json": '{"scripts": {"dev": "vite"}} // x\n'}
+    )
+
+    result = scan_root(tmp_path)
+
+    assert result.projects == ()
+    assert any("package.json cannot be parsed" in r for r in result.skipped)
 
 
 @pytest.mark.parametrize(
@@ -4101,6 +4182,65 @@ def test_a_go_port_comes_from_the_main_package(
     assert project.kind is LauncherKind.GO
     found = project.port
     assert (found and (found.port, found.rule, found.source)) == expected
+
+
+GO_DB = 'package main\nvar db = "localhost:5432"\n'
+GO_REDIS = 'c := redis.NewClient(&redis.Options{\n\tAddr: "localhost:6379",\n})\n'
+
+
+@pytest.mark.parametrize(
+    "server",
+    [
+        'log.Fatal(http.ListenAndServe(":7001", nil))\n',
+        'http.ListenAndServeTLS("0.0.0.0:7001", "c.pem", "k.pem", nil)\n',
+        'l, err := net.Listen("tcp", "127.0.0.1:7001")\n',
+        'srv := &http.Server{Addr: ":7001", Handler: mux}\n',
+        "srv := &http.Server{\n\tTLSConfig: &tls.Config{\n\t\tMinVersion: v,\n\t},\n"
+        '\n\tAddr:    ":7001",\n}\n',
+        'r.Run(":7001") // not cfg.Addr: ":7002"\n',
+        'e.Logger.Fatal(e.Start(":7001"))\n',
+        "app.Listen(`:7001`)\n",
+    ],
+    ids=["http", "tls", "net", "server", "server-lines", "gin", "echo", "fiber"],
+)
+@pytest.mark.parametrize("where", ["same-file", "later-file"])
+def test_a_go_line_that_listens_outranks_every_other_address(
+    tmp_path: Path, server: str, where: str
+) -> None:
+    """LWSM-1023 § 4.3: the first `localhost:N` of a Go file is often its
+    database or its cache, and go-redis names its own address `Addr` too."""
+    above = GO_DB + GO_REDIS
+    files = (
+        {"main.go": above + server}
+        if where == "same-file"
+        else {"main.go": above, "server.go": "package main\n" + server}
+    )
+    make_project(tmp_path, "proj", {"go.mod": "", **files})
+
+    found = by_name(scan_root(tmp_path))["proj"].port
+
+    source = "main.go" if where == "same-file" else "server.go"
+    assert found == PortFinding(port=7001, rule=PortRule.EXPLICIT, source=source)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'http.ListenAndServe(":"+port, nil)\n',
+        '// http.ListenAndServe(":7001", nil)\n',
+        "srv := &http.Server{\n\tHandler: mux,\n}\n"
+        'x := Options{\n\tAddr: ":7001",\n}\n',
+    ],
+    ids=["no-number", "commented-out", "after-the-server"],
+)
+def test_a_go_project_whose_listening_line_names_no_port_is_read_as_before(
+    tmp_path: Path, line: str
+) -> None:
+    make_project(tmp_path, "proj", {"go.mod": "", "main.go": GO_DB + line})
+
+    found = by_name(scan_root(tmp_path))["proj"].port
+
+    assert found == PortFinding(port=5432, rule=PortRule.EXPLICIT, source="main.go")
 
 
 def test_a_go_project_past_the_file_cap_is_said(tmp_path: Path, monkeypatch) -> None:
@@ -4182,13 +4322,40 @@ BOM = "\N{ZERO WIDTH NO-BREAK SPACE}"
         ({"_config.yml": f"{BOM}port: 4100\n", "Gemfile": "gem 'jekyll'\n"}, 4100),
         ({"_config.yml": "port: 4100\n", "Gemfile": f"{BOM}gem 'jekyll'\n"}, 4100),
         ({"go.mod": "", "main.go": f"{BOM}package main\nconst port = 7001\n"}, 7001),
+        ({**PORTLESS, ".env": f"{BOM}PORT=3001\n"}, 3001),
+        ({**PORTLESS, ".env.local": f"{BOM}PORT=3001\n"}, 3001),
+        (
+            {"bin/rails": "", "config/application.rb": "", ".env": f"{BOM}PORT=3001\n"},
+            3001,
+        ),
+        ({"start.sh": f"{BOM}export PORT=3001\n"}, 3001),
+        ({"serve.mjs": f"{BOM}const PORT = 3001\n"}, 3001),
+        ({"app.py": f"{BOM}from flask import Flask\n"}, 5000),
+        # With the mark kept, the file does not parse and its docstring is read.
+        (
+            {"serve.py": f'{BOM}"""\nPORT=5000 python3 serve.py\n"""\nPORT = 3001\n'},
+            3001,
+        ),
     ],
-    ids=["export", "bom-env", "bom-config", "bom-gemfile", "bom-go"],
+    ids=[
+        "export",
+        "bom-laravel",
+        "bom-config",
+        "bom-gemfile",
+        "bom-go",
+        "bom-env",
+        "bom-env-local",
+        "bom-rails",
+        "bom-shell",
+        "bom-node",
+        "bom-flask",
+        "bom-docstring",
+    ],
 )
 def test_an_export_or_a_byte_order_mark_hides_no_setting(
     tmp_path: Path, files: dict[str, str], expected: int
 ) -> None:
-    make_project(tmp_path, "proj", files)
+    make_project(tmp_path, "proj", files, *({"start.sh", "bin/rails"} & files.keys()))
 
     project = by_name(scan_root(tmp_path)).get("proj")
 
@@ -4214,25 +4381,36 @@ RAILS = {"bin/rails": "", "config/application.rb": ""}
 
 
 @pytest.mark.parametrize(
-    ("files", "port", "ignored"),
+    ("files", "port", "conflicts"),
     [
-        ({"artisan": ""}, 8000, [3001, 5432]),
-        (RAILS, 3001, [5432]),
-        ({"manage.py": ""}, 8000, [3001, 5432]),
-        ({"hugo.toml": ""}, 1313, [3001, 5432]),
-        ({"_config.yml": "", "Gemfile": "gem 'jekyll'\n"}, 4000, [3001, 5432]),
-        ({"site.csproj": WEB_CSPROJ}, 5000, [3001, 5432]),
+        ({"artisan": ""}, 8000, []),
+        (RAILS, 3001, []),
+        ({"manage.py": ""}, 8000, []),
+        ({"hugo.toml": ""}, 1313, []),
+        ({"_config.yml": "", "Gemfile": "gem 'jekyll'\n"}, 4000, []),
+        ({"_config.yml": "port: 4100\n", "Gemfile": "gem 'jekyll'\n"}, 4100, []),
+        ({"site.csproj": WEB_CSPROJ}, 5000, []),
         ({"go.mod": "", "main.go": "package main\n"}, 3001, [5432]),
         ({"serve.py": "import django\n"}, 3001, [5432]),
     ],
-    ids=["laravel", "rails", "django", "hugo", "jekyll", "dotnet", "go", "rule-3"],
+    ids=[
+        "laravel",
+        "rails",
+        "django",
+        "hugo",
+        "jekyll",
+        "jekyll-declared",
+        "dotnet",
+        "go",
+        "rule-3",
+    ],
 )
 def test_a_source_the_command_ignores_never_outranks_its_default(
-    tmp_path: Path, files: dict[str, str], port: int, ignored: list[int]
+    tmp_path: Path, files: dict[str, str], port: int, conflicts: list[int]
 ) -> None:
-    """LWSM-1023 § 4.3. The number is still reported (`design.md` § Robustness,
-    measure 3), so the user can see what disagrees. Rules 3 and 11 keep the
-    older ranking."""
+    """LWSM-1023 § 4.3. Nor is it a conflict: a compose file's database does not
+    disagree about where `manage.py runserver` listens (LWSM-1631). Rules 3 and
+    11 keep the older ranking, and their conflicts."""
     make_project(
         tmp_path,
         "proj",
@@ -4240,11 +4418,35 @@ def test_a_source_the_command_ignores_never_outranks_its_default(
         *(["bin/rails"] if files is RAILS else []),
     )
 
+    result = scan_root(tmp_path)
+    project = by_name(result)["proj"]
+
+    assert project.port is not None
+    assert project.port.port == port
+    assert [conflict.port for conflict in project.port_conflicts] == conflicts
+    assert any("disagree" in reason for reason in result.skipped) is bool(conflicts)
+
+
+@pytest.mark.parametrize(
+    ("files", "port", "conflict"),
+    [
+        ({"manage.py": "", "README.md": "http://localhost:9000\n"}, 8000, 9000),
+        ({**RAILS, ".env.local": "PORT=3001\n", ".env": "PORT=3002\n"}, 3001, 3002),
+    ],
+    ids=["readme", "two-the-command-reads"],
+)
+def test_a_framework_command_keeps_the_conflicts_that_are_about_it(
+    tmp_path: Path, files: dict[str, str], port: int, conflict: int
+) -> None:
+    """LWSM-1023 § 4.3: the README, and a source the command does read, still
+    disagree with the port in use."""
+    make_project(tmp_path, "proj", {**files, **COMPOSE_DB}, *({"bin/rails"} & {*files}))
+
     project = by_name(scan_root(tmp_path))["proj"]
 
     assert project.port is not None
     assert project.port.port == port
-    assert [conflict.port for conflict in project.port_conflicts] == ignored
+    assert [found.port for found in project.port_conflicts] == [conflict]
 
 
 def test_a_compose_file_never_outranks_the_rails_default(tmp_path: Path) -> None:

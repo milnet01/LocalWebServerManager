@@ -162,9 +162,11 @@ the detected command would serve on it** (`_Launcher.outranks_default`):
   `PORT` and is started with it set. The other five frameworks ignore it.
 - The README ranks below every default already.
 
-A source held below the default is still reported as a conflict when it
-disagrees (`design.md` § Robustness, measure 3). Rules 0 to 4 and rule 11,
-which has no default, rank these sources as before.
+A source the command would not serve on is not a conflict either, whether the
+port in use is the default or one the project declares: it does not disagree
+about where this command listens (LWSM-1631). The README's number is one when it
+differs. Rules 0 to 4 and rule 11, which has no default, rank these sources and
+report their conflicts as before.
 
 | # | Port-bearing content | Rule recorded | Default (port rule 3) |
 |---|---|---|---|
@@ -174,7 +176,7 @@ which has no default, rank these sources as before.
 | 8 | none | | Hugo 1313 |
 | 9 | `_config.yml`, a top-level `port: N` | `ASSIGNMENT`, source `_config.yml` | Jekyll 4000 |
 | 10 | `Properties/launchSettings.json`, below | `EXPLICIT`, source that path | ASP.NET Core 5000 |
-| 11 | the root main-package `.go` files, file-major in rule 11's order | `EXPLICIT` or `ASSIGNMENT` | none |
+| 11 | the root main-package `.go` files, a line that listens first, then file-major in rule 11's order | `EXPLICIT` or `ASSIGNMENT` | none |
 | 2 | unchanged, plus Astro evidence (below) | unchanged | Astro 4321, else Vite 5173 |
 
 Rules 5 and 9 use narrow patterns, not port rules 1 and 2, because the
@@ -195,20 +197,34 @@ _GO_ADDRESS = re.compile(
 )
 ```
 
-- **A byte order mark** at the start of `.env`, `_config.yml`, the `Gemfile`
-  or a `.go` file is dropped before rules 5, 9 and 11 read it. The shared
-  reader keeps it, so no older rule's result changes.
-- **Rule 11** offers each line to port rule 1, then port rule 2, then
-  `_GO_ADDRESS` (recorded `EXPLICIT`), through `scanner._scan_source`. Port
+- **A byte order mark** at the start of a file is dropped by the shared reader,
+  `scanner._read_lines`, so it hides the first line from no rule (LWSM-1631).
+- **Rule 11** takes the first port on a line that starts a server, in any
+  main-package file, over every other line, because the first address in a Go
+  file is often a database's or a cache's (LWSM-1631). Such a line calls
+  `ListenAndServe`, `Listen`, `Run` or `Start`, or one of them with `TLS`
+  after it, with the address as a literal, or sets `Addr` inside an
+  `http.Server` literal; `Addr` elsewhere may be a cache client's. Where no
+  such line names a port, it offers each line to port rule 1, then port rule 2,
+  then `_GO_ADDRESS` (recorded `EXPLICIT`), through `scanner._scan_source`. Port
   rule 2 already reads Go's `port := "8080"` through its `:` separator.
 - **Rule 10** parses `launchSettings.json` through `scanner._read_bytes` and
   `json.loads`, catching what `_match_node_package` catches and
   type-checking each container. It takes the first entry of `profiles`, in
   document order, whose `commandName` is `"Project"` (the one `dotnet run`
   uses), splits its `applicationUrl` on `;`, and takes the port of the first
-  `http://` URL, matched once at its start; a URL over
-  `MAX_SOURCE_LINE_CHARS` gives none. Source:
+  `http://` URL, else of the first `https://` one, matched once at its start; a
+  URL over `MAX_SOURCE_LINE_CHARS` gives none. Source:
   https://learn.microsoft.com/en-us/aspnet/core/fundamentals/environments
+  - Comments and a trailing comma are dropped first (`scanner._plain_json`), for
+    this file only, because `dotnet run` allows both: `JsonCommentHandling.Skip`
+    and `AllowTrailingCommas` in
+    https://github.com/dotnet/sdk/blob/e7832726a841272552133f44e268b693743316ad/src/Microsoft.DotNet.ProjectTools/LaunchSettings/LaunchSettings.cs
+    (read 2026-12-22; the 8.0.4xx, 9.0.3xx and 10.0.1xx branches say the same).
+  - **An https port is reported, although Open and the health check build an
+    `http://` address** (§ 6): it is the port the server holds, so the row's
+    state and Start's port check are right before the first run. With no port
+    neither works, and the first run records the same number anyway.
 - **Astro** is evidence for rule 2's default when `astro` is an exact key of
   `dependencies` or `devDependencies`, or a whole word in the chosen script:
   the two tests Vite's evidence uses. Astro is checked before Vite: an Astro
@@ -446,10 +462,11 @@ read, and its `why` names the sample.
   leading space.
 
 - **INV-10** — ASP.NET Core's port is the first `http://` URL of the first
-  `Project` profile.
+  `Project` profile, or its first `https://` URL when it has no `http://` one.
   *Test:* corpus fixture `dotnet-profiles`: an `IIS Express` profile first,
   then a `Project` profile whose `applicationUrl` is
-  `https://localhost:7001;http://localhost:5001`, detected on 5001.
+  `https://localhost:7001;http://localhost:5001`, detected on 5001; and
+  `dotnet-https-only`, detected on 7001.
   *Breaks when:* profiles are taken without the `commandName` test (the IIS
   Express port), or the first URL is taken (7001).
 
@@ -503,8 +520,14 @@ this item must keep at its new shapes; INV-11 states `_open_source`'s.
   fails, and the log names the file.
 - **The first run builds or downloads** (`go run`, `dotnet run`, `bundle
   exec`): the start is slow, which ADR-0004 treats as starting, not failed.
-- **A profile with only an `https://` address** (rule 10) shows the default
-  5000, which it does not serve on; the first observed run records the port.
+- **A profile with only an `https://` address** (rule 10) shows its port and
+  the right state, but Open's `http://` address loads no page and the health
+  check gets no answer. The user types `https://` in the browser, or adds a
+  custom page action with that scheme (LWSM-1029).
+- **A Go server whose address is not a literal on the line that listens**, such
+  as a constant, a flag or `":" + port`: the first port any line names is
+  shown, which may be a database's. A second listener above the main one, such
+  as a profiler's, wins too. The first observed run records the port.
 - **A Go project whose only `package main` file is excluded by a build
   constraint** (`//go:build ignore`, common for a generator script) is
   detected, and `go run .` fails with Go's own message in the log.
@@ -588,10 +611,13 @@ docstrings say so.
 | INV-7 | `tests/test_scanner.py` corpus test (one fixture per kind, and `astro-with-vite`) |
 | INV-8 | `tests/test_scanner.py` corpus test (`laravel-db-port`) |
 | INV-9 | `tests/test_scanner.py` corpus test (`jekyll-livereload`) |
-| INV-10 | `tests/test_scanner.py` corpus test (`dotnet-profiles`) |
+| INV-10 | `tests/test_scanner.py` corpus test (`dotnet-profiles`, `dotnet-https-only`) |
 | INV-11 | `tests/test_scanner.py::test_a_new_rule_follows_no_symlink` |
 | INV-12 | `tests/test_registry.py::test_an_exported_profile_holds_only_kinds_0_7_reads` |
-| § 4.3 a source the command ignores stays below the default | `tests/test_scanner.py::test_a_source_the_command_ignores_never_outranks_its_default`, and the corpus (`django-postgres-compose`, `laravel-env-port`) |
+| § 4.3 a byte order mark hides no setting | `tests/test_scanner.py::test_an_export_or_a_byte_order_mark_hides_no_setting`, and the corpus (`env-byte-order-mark`) |
+| § 4.3 launch settings are read as `dotnet run` reads them | `tests/test_scanner.py::test_launch_settings_are_read_as_dotnet_run_reads_them`, `::test_launch_settings_that_name_no_port_leave_the_default` |
+| § 4.3 a Go line that listens comes first | `tests/test_scanner.py::test_a_go_line_that_listens_outranks_every_other_address`, and the corpus (`go-database-first`) |
+| § 4.3 a source the command ignores is neither used nor a conflict | `tests/test_scanner.py::test_a_source_the_command_ignores_never_outranks_its_default`, and the corpus (`django-postgres-compose`, `laravel-env-port`) |
 | § 4.4 defaults match each framework | **nothing** — the samples are read, not run |
 | § 4.9 fixtures match their samples | **nothing** — checked once, at build time |
 | § 13 0.7.0 runs `./bin/rails server` under its own gate | **nothing** — no 0.7.0 build in the test suite |

@@ -492,6 +492,49 @@ CORPUS: tuple[FixtureProject, ...] = (
         why="the final program of go.dev/doc/articles/wiki, in a module",
     ),
     FixtureProject(
+        name="env-byte-order-mark",
+        files={
+            "start.sh": "#!/bin/sh\nexec ./server\n",
+            ".env": "\N{ZERO WIDTH NO-BREAK SPACE}PORT=3001\n",
+        },
+        executable=("start.sh",),
+        kind=LauncherKind.SHELL,
+        argv=("./start.sh",),
+        port=3001,
+        rule=PortRule.ENV_FILE,
+        source=".env",
+        why="an editor's byte order mark hid the first line",
+    ),
+    FixtureProject(
+        name="dotnet-https-only",
+        files={
+            "site.csproj": '<Project Sdk="Microsoft.NET.Sdk.Web">\n</Project>\n',
+            "Properties/launchSettings.json": "{\n  // The one profile.\n"
+            '  "profiles": {"https": {"commandName": "Project",\n'
+            '    "applicationUrl": "https://localhost:7001",\n  }}\n}\n',
+        },
+        kind=LauncherKind.DOTNET,
+        argv=("dotnet", "run", "--project", "site.csproj"),
+        port=7001,
+        rule=PortRule.EXPLICIT,
+        source="Properties/launchSettings.json",
+        why="a comment and a trailing comma `dotnet run` allows; no http address",
+    ),
+    FixtureProject(
+        name="go-database-first",
+        files={
+            "go.mod": "module example.com/shop\n",
+            "main.go": 'package main\n\nconst db = "localhost:5432"\n\n'
+            'func main() {\n\tlog.Fatal(http.ListenAndServe(":8080", nil))\n}\n',
+        },
+        kind=LauncherKind.GO,
+        argv=("go", "run", "."),
+        port=8080,
+        rule=PortRule.EXPLICIT,
+        source="main.go",
+        why="the database's address stands above the server's",
+    ),
+    FixtureProject(
         name="astro-basics",
         files={
             "package.json": '{"scripts": {"dev": "astro dev"},'

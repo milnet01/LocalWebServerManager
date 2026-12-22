@@ -398,13 +398,14 @@ def _read_lines(
 
     Decoded `errors="replace"`: a sibling's file is not required to be text, and
     a `UnicodeDecodeError` three levels into someone else's repo is not a fact
-    worth stopping a scan for.
+    worth stopping a scan for. `utf-8-sig` drops a leading byte order mark, which
+    an editor adds unseen and which hides the first line's setting from the rules.
     """
     # The byte stream and the text over it, built as `fdopen(fd, "r")` builds
     # them, so the byte count below reads `raw` — a `.buffer` typeshed cannot
     # promise a `tell()` on (LWSM-1066).
     raw = _wrap(_checked_descriptor(path), lambda fd: os.fdopen(fd, "rb"))
-    handle = io.TextIOWrapper(raw, encoding="utf-8", errors="replace")
+    handle = io.TextIOWrapper(raw, encoding="utf-8-sig", errors="replace")
     lines: list[str] = []
     with handle:
         discarding = False
@@ -1508,7 +1509,8 @@ class _Launcher:
     argv: tuple[str, ...]
     unit: str | None = None
     port: PortFinding | None = None
-    # Which of `_settle_port`'s sources outrank a framework's default in `port`.
+    # Which of `.env` and compose the command would serve on. Those outrank a
+    # framework's default in `port`; the rest `_settle_port` leaves out.
     outranks_default: frozenset[PortRule] = frozenset(
         {PortRule.ENV_FILE, PortRule.COMPOSE}
     )
@@ -1707,11 +1709,36 @@ def _shell_port(
     return None
 
 
+# A JSON string, or the rest of the text when it never closes: a failed match would
+# be retried at each quote inside, which on one long value is quadratic.
+_JSON_STRING = r'"[^"\\]*(?:\\.[^"\\]*)*"?'
+# Group 1 is what to drop: a comment, then a comma before a closing bracket. A
+# string is matched to be stepped over, and so is a comment that never closes.
+_JSON_COMMENT = re.compile(rf"(//[^\r\n]*|/\*.*?\*/)|/\*.*|{_JSON_STRING}", re.DOTALL)
+_JSON_LAST_COMMA = re.compile(
+    rf"(?<![\[{{,:\s])(\s*,)(?=\s*[}}\]])|{_JSON_STRING}", re.DOTALL
+)
+
+
+def _plain_json(text: str) -> str:
+    """`text` less its comments and the comma after a last element, which is what
+    `dotnet run` allows in `launchSettings.json` (LWSM-1023 § 4.3)."""
+    for pattern in (_JSON_COMMENT, _JSON_LAST_COMMA):
+        text = pattern.sub(lambda found: " " if found[1] else found[0], text)
+    return text
+
+
 def _read_json_object(
-    candidate: Path, filename: str, quoted: str, note: Callable[[str], None]
+    candidate: Path,
+    filename: str,
+    quoted: str,
+    note: Callable[[str], None],
+    *,
+    relaxed: bool = False,
 ) -> dict[str, object] | None:
     """One JSON file of a project through `_read_bytes`, as an object, or `None`
     with a reason recorded. The caller type-checks every container inside.
+    `relaxed` is for a file whose own reader takes what `_plain_json` drops.
 
     Three malformed shapes are **not** `JSONDecodeError` and each would
     otherwise escape `scan()`: 20,000 nested arrays raise `RecursionError` (a
@@ -1731,7 +1758,8 @@ def _read_json_object(
     try:
         # utf-8-sig: an editor-added BOM is invisible in that editor, and
         # `registry.py::load_projects` records the same reasoning.
-        data = json.loads(raw.decode("utf-8-sig"))
+        text = raw.decode("utf-8-sig")
+        data = json.loads(_plain_json(text) if relaxed else text)
     except (ValueError, RecursionError) as exc:
         note(f"{quoted}: {filename} cannot be parsed ({type(exc).__name__})")
         return None
@@ -1892,11 +1920,21 @@ _LARAVEL_PORT = re.compile(
 # Only the top-level key `port`, at column 0.
 _JEKYLL_PORT = re.compile(r"""^port\s*:\s*(["']?)(\d{1,5})\1\s*(?:\#.*)?$""")
 # Go's net/http takes an address string: ":8080", "localhost:8080".
-_GO_ADDRESS = re.compile(
+_GO_ADDRESS_TEXT = (
     r"""["`](?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])?:(\d{1,5})["`]"""
 )
-# The port of an `http://` URL, in the forms `applicationUrl` takes.
-_HTTP_PORT = re.compile(r"http://(?:\[[^\]]*\]|[^/:]*):(\d{1,5})(?:/|$)", re.IGNORECASE)
+_GO_ADDRESS = re.compile(_GO_ADDRESS_TEXT)
+# The call that starts the server, given its address: net/http, `net.Listen`, and
+# the methods of gin (Run), echo (Start) and fiber (Listen).
+_GO_LISTEN = re.compile(
+    r"""\.(?:ListenAndServe|Listen|Run|Start)(?:TLS)?\(\s*(?:"tcp[46]?"\s*,\s*)?"""
+    + _GO_ADDRESS_TEXT
+)
+_GO_SERVER_ADDR = re.compile(r"\bAddr\s*:\s*" + _GO_ADDRESS_TEXT)
+# The port of a URL, in the forms `applicationUrl` takes.
+_URL_PORT = re.compile(
+    r"https?://(?:\[[^\]]*\]|[^/:]*):(\d{1,5})(?:/|$)", re.IGNORECASE
+)
 
 # The gem name has to be the whole quoted string: `gem "jekyll-feed"` is a plugin,
 # and a theme's Gemfile may name one without Jekyll itself.
@@ -1922,6 +1960,10 @@ def _port_from(pattern: re.Pattern[str], group: int) -> Callable[[str], int | No
 _LARAVEL_RULES = ((_port_from(_LARAVEL_PORT, 2), PortRule.ASSIGNMENT),)
 _JEKYLL_RULES = ((_port_from(_JEKYLL_PORT, 2), PortRule.ASSIGNMENT),)
 _GO_RULES = (*_BOTH_RULES, (_port_from(_GO_ADDRESS, 1), PortRule.EXPLICIT))
+_GO_LISTEN_RULES = (
+    (_port_from(_GO_LISTEN, 1), PortRule.EXPLICIT),
+    (_port_from(_GO_SERVER_ADDR, 1), PortRule.EXPLICIT),
+)
 
 
 def _framework_launcher(
@@ -1942,22 +1984,6 @@ def _framework_launcher(
         port=port or _framework_finding(framework),
         outranks_default=outranks_default,
     )
-
-
-def _read_framework_file(
-    candidate: Path,
-    filename: str,
-    quoted: str,
-    deadline: Deadline,
-    note: Callable[[str], None],
-) -> list[str] | None:
-    """`_read_project_file` less a leading byte order mark, which hides the first
-    line from a pattern anchored at its start. Not done in the shared reader: it
-    would change the port an older rule finds."""
-    lines = _read_project_file(candidate, filename, quoted, deadline, note)
-    if lines:
-        lines[0] = lines[0].removeprefix("\N{ZERO WIDTH NO-BREAK SPACE}")
-    return lines
 
 
 def _is_marker(
@@ -2006,7 +2032,7 @@ def _match_laravel(
     if not _is_marker(candidate, "artisan", quoted, note):
         return None
     # No reason from here: `_settle_port` reads `.env` too, and says it.
-    lines = _read_framework_file(candidate, ".env", quoted, deadline, lambda _: None)
+    lines = _read_project_file(candidate, ".env", quoted, deadline, lambda _: None)
     port = _scan_source(".env", lines or [], deadline=deadline, rules=_LARAVEL_RULES)
     return _framework_launcher(
         LauncherKind.PHP, ("php", "artisan", "serve"), "Laravel", port
@@ -2055,10 +2081,10 @@ def _match_hugo(
 def _match_jekyll(
     candidate: Path, quoted: str, deadline: Deadline, note: Callable[[str], None]
 ) -> _Launcher | None:
-    config = _read_framework_file(candidate, "_config.yml", quoted, deadline, note)
+    config = _read_project_file(candidate, "_config.yml", quoted, deadline, note)
     if config is None:
         return None
-    gems = _read_framework_file(candidate, "Gemfile", quoted, deadline, note)
+    gems = _read_project_file(candidate, "Gemfile", quoted, deadline, note)
     if gems is None or not any(_JEKYLL_GEM.match(strip_comment(line)) for line in gems):
         return None
     port = _scan_source("_config.yml", config, deadline=deadline, rules=_JEKYLL_RULES)
@@ -2096,10 +2122,14 @@ def _match_dotnet(
 def _launch_settings_port(
     candidate: Path, quoted: str, note: Callable[[str], None]
 ) -> PortFinding | None:
-    """The first `http://` port of the profile `dotnet run` uses: the first whose
-    `commandName` is `Project`. An IIS Express profile's port is not served."""
+    """The first `http://` port of the profile `dotnet run` uses, else its first
+    `https://` one. That profile is the first whose `commandName` is `Project`: an
+    IIS Express profile's port is not served.
+
+    An https port is reported although Open builds an `http://` address, because it
+    is the port the server holds, and the row's state is read from that."""
     filename = "Properties/launchSettings.json"
-    data = _read_json_object(candidate, filename, quoted, note)
+    data = _read_json_object(candidate, filename, quoted, note, relaxed=True)
     profiles = None if data is None else data.get("profiles")
     if not isinstance(profiles, dict):
         return None
@@ -2114,15 +2144,18 @@ def _launch_settings_port(
     urls = used.get("applicationUrl")
     if not isinstance(urls, str):
         return None
-    for url in urls.split(";"):
-        address = url.strip()
-        if address[:7].lower() != "http://":
+    addresses = [url.strip() for url in urls.split(";")]
+    for scheme in ("http://", "https://"):
+        address = next(
+            (url for url in addresses if url[: len(scheme)].lower() == scheme), None
+        )
+        if address is None:
             continue
         # Matched once, at its start, and not when over the cap: a search retries
         # at every `http://` inside, which on one long value is quadratic.
         if len(address) > MAX_SOURCE_LINE_CHARS:
             return None
-        match = _HTTP_PORT.match(address)
+        match = _URL_PORT.match(address)
         port = int(match.group(1)) if match else 0
         if not PORT_RANGE[0] <= port <= PORT_RANGE[1]:
             return None
@@ -2149,9 +2182,35 @@ def _go_package(lines: Sequence[str]) -> str | None:
     return None
 
 
+def _go_server_lines(lines: Sequence[str]) -> list[str]:
+    """The code `_GO_LISTEN_RULES` may read: `lines` less every `Addr` field outside
+    an `http.Server` literal, because go-redis names the cache's address `Addr` too.
+
+    A literal ends at the first line indented no deeper than the one that opens it,
+    which is how gofmt writes it.
+    """
+    kept: list[str] = []
+    literal: int | None = None  # the indent of the open literal's first line
+    for line in lines:
+        code = strip_comment(line)
+        text = code.lstrip()
+        if not text:
+            continue
+        indent = len(code) - len(text)
+        if literal is not None and indent <= literal:
+            literal = None
+        if "http.Server{" in text:
+            literal = indent
+        if literal is not None or not _GO_SERVER_ADDR.search(text):
+            kept.append(code)
+    return kept
+
+
 def _match_go(
     candidate: Path, quoted: str, deadline: Deadline, note: Callable[[str], None]
 ) -> _Launcher | None:
+    """The port on the first line that starts a server, in any file, else the first
+    port any line names: that one is often a database's or a cache's."""
     if not _is_marker(candidate, "go.mod", quoted, note):
         return None
     names = [
@@ -2169,16 +2228,24 @@ def _match_go(
         if examined >= MAX_GO_CHARS:
             note(f"{quoted}: its Go files are too long to read in full")
             break
-        lines = _read_framework_file(candidate, name, quoted, deadline, note)
+        lines = _read_project_file(candidate, name, quoted, deadline, note)
         if lines is None:
             continue
         examined += sum(len(line) + 1 for line in lines)
         if _go_package(lines) != "main":
             continue
-        port = _scan_source(name, lines, deadline=deadline, rules=_GO_RULES)
-        launcher = _Launcher(kind=LauncherKind.GO, argv=("go", "run", "."), port=port)
-        if port is not None:
+        if launcher is None:
+            launcher = _Launcher(kind=LauncherKind.GO, argv=("go", "run", "."))
+        served = _scan_source(
+            name, _go_server_lines(lines), deadline=deadline, rules=_GO_LISTEN_RULES
+        )
+        if served is not None:
+            launcher.port = served
             break
+        if launcher.port is None:
+            launcher.port = _scan_source(
+                name, lines, deadline=deadline, rules=_GO_RULES
+            )
     return launcher
 
 
@@ -2277,8 +2344,8 @@ def _settle_port(
     launcher declares, then `.env.local` (which overrides `.env` by
     convention), `.env`, the compose mapping, a framework's default, and last
     the README, which describes the project rather than running it. A source
-    outside the launcher's `outranks_default` ranks below the default, because
-    the command would not serve on what it names.
+    outside the launcher's `outranks_default` is neither used nor a conflict: the
+    command would not serve on what it names, so the two do not disagree.
 
     A framework default that is outranked is not reported as a conflict:
     nobody wrote it, and a declared port overriding it is the ordinary case.
@@ -2320,7 +2387,6 @@ def _settle_port(
             declared,
             *(f for f in general if f.rule in launcher.outranks_default),
             default,
-            *(f for f in general if f.rule not in launcher.outranks_default),
             *found.get(PortRule.README, ()),
         )
         if finding is not None

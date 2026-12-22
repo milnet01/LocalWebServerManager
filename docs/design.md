@@ -502,7 +502,11 @@ descending order of how much they actually buy:
 3. **Disagreement is reported, never silently resolved.** When
    two sources give different ports, the higher-confidence one
    wins *and the conflict is shown*. First-match-wins that hides
-   a contradiction is how a wrong value survives unnoticed.
+   a contradiction is how a wrong value survives unnoticed. For
+   launcher rules 5 to 10 a source measure 2 holds below the
+   framework's default is left out of this: a database's compose
+   port does not disagree about where `manage.py runserver`
+   listens (LWSM-1023 § 4.3).
 
 4. **A wrong guess is trivial to fix, and fixing it is
    permanent.** Editing a project's launcher or port is a
