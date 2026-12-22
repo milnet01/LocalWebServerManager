@@ -40,7 +40,7 @@ from pathlib import Path
 
 import psutil
 
-from lwsm import compose, openlink
+from lwsm import boundedpath, compose, openlink
 from lwsm.applog import (
     default_state_dir,
     get_logger,
@@ -745,8 +745,9 @@ class Supervisor:
         # opened a few lines down is itself a candidate -- so the truncate
         # would blank whatever now holds it (LWSM-1169, reproduced). A
         # duplicate names the same open file and is ours alone to close.
+        key = self._key(project)
         with self._registry.lock:
-            managed = self._registry.processes.get(Path(project).resolve())
+            managed = self._registry.processes.get(key)
             if managed is None:
                 return False
             fd = os.dup(managed.log_fd)
@@ -1240,16 +1241,18 @@ class Supervisor:
 
     def compose_up_running(self, project: Path) -> bool:
         """Whether `compose_up`'s command is still at work for `project`."""
+        key = self._key(project)
         with self._actions_lock:
-            return Path(project).resolve() in self._ups
+            return key in self._ups
 
     def stop_compose_up(self, project: Path) -> None:
         """End the project's `up`, if one is at work, and wait until it is gone.
 
         Through its watcher, which alone signals and reaps it. Docker's own
         processes are not in its group and are never signalled."""
+        key = self._key(project)
         with self._actions_lock:
-            run = self._ups.get(Path(project).resolve())
+            run = self._ups.get(key)
         if run is None or run.watcher is None:
             return
         run.wake.set()
@@ -1392,8 +1395,9 @@ class Supervisor:
 
     def action_running(self, project: Path) -> bool:
         """Whether a custom command is running for `project`."""
+        key = self._key(project)
         with self._actions_lock:
-            return Path(project).resolve() in self._actions
+            return key in self._actions
 
     def _watch_action(self, run: ActionRun) -> None:
         """Wait for the command, stop it at its limit or on close, then report."""
@@ -1645,12 +1649,13 @@ class Supervisor:
         #
         # It gates `start()` alone. A second `stop()` still finds nothing and
         # returns an empty outcome, which is what makes stop() idempotent.
-        key = Path(project).resolve()
+        key = self._key(project)
         with self._registry.lock:
             managed = self._registry.processes.pop(key, None)
             if managed is not None:
                 self._registry.stopping.add(key)
         if managed is None:
+            log.info("nothing to stop for %s", display_text(key.name))
             return StopOutcome()
 
         try:
@@ -1856,7 +1861,7 @@ class Supervisor:
         gets as long as `docker stop` does, and whose containers may hold the port
         after it. Not asked once the app is closing (LWSM-1628 § 4.10).
         """
-        key = Path(project).resolve()
+        key = self._key(project)
         with self._registry.lock:
             self._registry.stops_queued.add(key)
 
@@ -1867,11 +1872,9 @@ class Supervisor:
         def stop() -> StopOutcome:
             if runs_containers is not None and not self._closing and runs_containers():
                 return self.stop(
-                    project, compose.COMPOSE_STOP_TIMEOUT, _on_wait, check_port=False
+                    key, compose.COMPOSE_STOP_TIMEOUT, _on_wait, check_port=False
                 )
-            return self.stop(
-                project, GRACE_SECONDS if grace is None else grace, _on_wait
-            )
+            return self.stop(key, GRACE_SECONDS if grace is None else grace, _on_wait)
 
         try:
             future = self._stoppers.submit(stop)
@@ -2183,9 +2186,23 @@ class Supervisor:
 
     # -- lifetime --------------------------------------------------------
 
-    def _get(self, project: Path) -> ManagedProcess | None:
+    def _key(self, project: Path) -> Path:
+        """The folder a child for `project` is held under: `project` itself where it
+        is one, since a link there may lead elsewhere by now, else what it resolves
+        to. Resolved outside every lock and within a time limit: the window asks for
+        each row it draws, and a dead network mount may never answer. Where it does
+        not, nothing is held under the path as given."""
+        given = Path(project)
         with self._registry.lock:
-            return self._registry.processes.get(Path(project).resolve())
+            if given in self._registry.processes or given in self._registry.stopping:
+                return given
+        folder = boundedpath.resolve(given)
+        return given if folder is None else Path(folder)
+
+    def _get(self, project: Path) -> ManagedProcess | None:
+        key = self._key(project)
+        with self._registry.lock:
+            return self._registry.processes.get(key)
 
     def running(self) -> frozenset[Path]:
         """The projects this manager holds a child for.
@@ -2215,7 +2232,11 @@ class Supervisor:
         before the sequence begins, so a stopping project is in neither map.
         """
         with self._registry.lock:
-            return Path(project).resolve() in self._registry.stopping
+            if not self._registry.stopping:
+                return False
+        key = self._key(project)
+        with self._registry.lock:
+            return key in self._registry.stopping
 
     def exited(self, project: Path) -> bool:
         """Whether a child we spawned is gone — asked WITHOUT reaping it.

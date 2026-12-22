@@ -5467,3 +5467,66 @@ def test_a_stop_says_when_the_socket_s_folder_did_not_answer(tmp_path: Path) -> 
         sup.close()
 
     assert said == (False, f"could not check {SOCKET} after stopping")
+
+
+# --- LWSM-1635: a link led elsewhere-------------------------------------
+
+
+def test_a_stop_reaches_the_server_held_under_a_folder_that_became_a_link(
+    supervisor: Supervisor, project: Path
+) -> None:
+    """It was looked for in the folder the link names now, where nothing runs, and
+    the Stop came back as one that had worked.
+
+    Dies on resolving a path that is already one the server is held under."""
+    folder = project.resolve()
+    argv = ("./start.sh",)
+    write_launcher(folder, "sleep 30\n")
+    supervisor.trust.confirm(folder, launcher_fingerprint(folder, argv))
+    managed = supervisor.start(folder, name="demo", argv=list(argv), port=None)
+    moved = folder.with_name("moved")
+    folder.rename(moved)
+    folder.symlink_to(moved)
+    assert not supervisor.exited(folder)
+    assert supervisor.owns_pid(folder, managed.pid)
+
+    outcome = supervisor.stop_async(folder).result(timeout=20)
+
+    assert outcome.terminated
+    assert supervisor.running() == frozenset()
+
+
+def test_a_stop_with_nothing_to_stop_is_in_the_log(
+    supervisor: Supervisor, project: Path, caplog
+) -> None:
+    with caplog.at_level("INFO", logger=supervisor_module.log.name):
+        assert supervisor.stop(project) == supervisor_module.StopOutcome()
+    assert "nothing to stop" in caplog.text
+
+
+def test_no_question_about_a_project_resolves_its_folder_under_the_lock(
+    supervisor: Supervisor, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The window asks for each row it draws. On a mount that stopped answering,
+    the first held the lock, and with it every start, stop and poll.
+
+    Dies on resolving inside it, and on a resolve with no limit."""
+    asked: list[Path] = []
+
+    def resolve(path: Path) -> None:
+        asked.append(path)
+        for lock in (supervisor._registry.lock, supervisor._actions_lock):
+            assert lock.acquire(blocking=False), "resolved under the lock"
+            lock.release()
+        # What a resolve that did not answer in time returns.
+
+    supervisor._registry.stopping.add(project / "other")
+    monkeypatch.setattr(supervisor_module.boundedpath, "resolve", resolve)
+    monkeypatch.setattr(
+        Path, "resolve", lambda *_a, **_k: pytest.fail("resolved with no limit")
+    )
+    assert not supervisor.is_stopping(project)
+    assert not supervisor.exited(project)
+    assert not supervisor.compose_up_running(project)
+    assert not supervisor.action_running(project)
+    assert asked

@@ -195,7 +195,9 @@ Added at P02 (LWSM-1005), contract in
   whose server it is. **`_UnitTurns`** orders the service
   verbs on one unit: a start or restart waits for the verbs before it, so the
   drop-in it writes is not removed by theirs, and is not sent once a later Stop
-  was clicked; a stop waits for no start (LWSM-1635). **A named holder decides the log
+  was clicked; a stop waits for no start (LWSM-1635). **`_held_as`** gives the
+  folder the supervisor holds a project's child under, for every question to it:
+  a link may lead elsewhere since the Start. **A named holder decides the log
   source** (`_log_unit`): a holder outside the project's own unit gives no
   journal, and the bound unit's journal is not shown as its output. `stop_project`
   catches what `stop_async` raises, as `start_project` does, so the row's
@@ -570,7 +572,9 @@ built under § Review cadence's build-first default:
   now holds the key in `_Registry.stopping` for the whole sequence, discarded
   in the same `finally` shape and for the same reason. It gates `start()`
   alone: a second `stop()` still finds nothing and returns an empty outcome,
-  which is what makes stop() idempotent.
+  which is what makes stop() idempotent. **`_key`** finds the folder a project is
+  held under for the questions the window asks: outside the lock and within a time
+  limit, since a dead network mount may never answer (LWSM-1635).
 - **`src/lwsm/trust.py`** — core, no Qt at all. The trust gate, apart from the
   module that spawns: `validate_launcher` (the refusals no confirmation can
   lift), `launcher_confirmation` (the fingerprint and, for `npm run`, the

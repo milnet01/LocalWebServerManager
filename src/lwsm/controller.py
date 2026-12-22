@@ -2066,6 +2066,11 @@ class ProjectController(QObject):
                     found.add(path)
         return found
 
+    def _held_as(self, path: Path) -> Path:
+        """What to ask the supervisor about `path` by: the folder it holds the
+        project's child under, which a link may have been led away from since."""
+        return self._resolved.get(path, path)
+
     def _row_view(
         self, record: ProjectRecord, supervised: set[Path], now: float
     ) -> RowView:
@@ -2096,7 +2101,10 @@ class ProjectController(QObject):
             # about the socket table; this is the supervisor's own
             # bookkeeping, and the only useful answer is the current one.
             stopping=record.path in self._compose_stopping
-            or (supervisor is not None and supervisor.is_stopping(record.path)),
+            or (
+                supervisor is not None
+                and supervisor.is_stopping(self._held_as(record.path))
+            ),
             # Render time too, for the same reason: bookkeeping, not the
             # socket table.
             supervised=record.path in supervised,
@@ -2298,7 +2306,7 @@ class ProjectController(QObject):
         gone whatever that answer says.
         """
         supervisor = self._supervisor
-        if supervisor is None or not supervisor.exited(path):
+        if supervisor is None or not supervisor.exited(self._held_as(path)):
             return False
         return path in self._gone
 
@@ -2328,7 +2336,11 @@ class ProjectController(QObject):
         supervisor = self._supervisor
         if supervisor is None:
             return set()
-        return {path for path, pid in holders.items() if supervisor.owns_pid(path, pid)}
+        return {
+            path
+            for path, pid in holders.items()
+            if supervisor.owns_pid(self._held_as(path), pid)
+        }
 
     def _holder_pids(
         self, snapshot: PortSnapshot, statuses: Mapping[Path, ProjectStatus]
@@ -2555,6 +2567,8 @@ class ProjectController(QObject):
                 path, f"{display_text(record.name)}: {display_text(str(exc))}"
             )
             return False
+        # Resolved again: the child is held under the folder a link names now.
+        self._resolved.pop(path, None)
         if unit is not None:
             self._set_overlay(path, ProjectStatus.STARTING, service=True, timed=True)
             self._run_service_verb(
@@ -2662,7 +2676,7 @@ class ProjectController(QObject):
             return
         self._set_overlay(path, ProjectStatus.STOPPING)
         try:
-            future = self._supervisor.stop_async(path)
+            future = self._supervisor.stop_async(self._held_as(path))
             future.add_done_callback(lambda done: self._report_stop(path, done))
         except Exception as exc:
             # `submit` raises once the executor is shut down, and PySide6 drops
@@ -3028,7 +3042,9 @@ class ProjectController(QObject):
             if unit is not None:
                 return LogSource(unit=unit)
         file = (
-            None if supervisor is None else supervisor.log_path_for(path, record.name)
+            None
+            if supervisor is None
+            else supervisor.log_path_for(self._held_as(path), record.name)
         )
         if supervisor is not None and self._is_compose(record):
             containers = self._compose.containers(path)
@@ -3516,7 +3532,16 @@ class ProjectController(QObject):
             if record.path in before and before[record.path] != record.endpoint
         }
         self._records = records
-        self._resolved.clear()
+        # A link led elsewhere is followed from the next Start: what runs is still
+        # held under the folder it named before.
+        supervisor = self._supervisor
+        running = () if supervisor is None else supervisor.running()
+        self._resolved = {
+            path: folder
+            for path, folder in self._resolved.items()
+            if folder in running
+            or (supervisor is not None and supervisor.is_stopping(folder))
+        }
         self._statuses = {
             record.path: (
                 ProjectStatus.UNKNOWN
@@ -3802,7 +3827,7 @@ class ProjectController(QObject):
         """
         running = self._running()
         return tuple(
-            (record.path, record.name)
+            (self._held_as(record.path), record.name)
             for record in self._records
             if record.path not in running
             and (
@@ -4280,7 +4305,8 @@ class ProjectController(QObject):
             stop = partial(_compose_stop, supervisor, self._docker, record, lock)
         else:
             known = self._script_containers.get(path, frozenset())
-            stop = _script_stop(supervisor, self._docker, record, lock, known)
+            held = replace(record, path=self._held_as(path))
+            stop = _script_stop(supervisor, self._docker, held, lock, known)
         self._compose_pool.start(
             _ComposeTask(
                 stop,
@@ -4876,7 +4902,9 @@ class ProjectController(QObject):
         )
 
     def _owns(self, path: Path, pid: int) -> bool:
-        return self._supervisor is not None and self._supervisor.owns_pid(path, pid)
+        return self._supervisor is not None and self._supervisor.owns_pid(
+            self._held_as(path), pid
+        )
 
     def _our_ports(self, path: Path, snapshot: PortSnapshot) -> frozenset[int]:
         """The ports our child's group holds for `path`, from the snapshot.
@@ -4889,7 +4917,8 @@ class ProjectController(QObject):
         return frozenset(
             port
             for port, pid in snapshot.holders.items()
-            if snapshot.answers_localhost(port) and self._supervisor.owns_pid(path, pid)
+            if snapshot.answers_localhost(port)
+            and self._supervisor.owns_pid(self._held_as(path), pid)
         )
 
     def _bound_off_localhost(self, path: Path, snapshot: PortSnapshot) -> bool:
@@ -4902,7 +4931,7 @@ class ProjectController(QObject):
         if supervisor is None or path not in self._running():
             return False
         return any(
-            supervisor.owns_pid(path, pid)
+            supervisor.owns_pid(self._held_as(path), pid)
             for pids in snapshot.elsewhere.values()
             for pid in pids
         )

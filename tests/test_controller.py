@@ -9309,10 +9309,11 @@ def test_nothing_compares_the_supervisor_s_paths_with_the_records() -> None:
     """Every question goes through `_running`, or a linked project is missed there.
 
     `_do_upkeep` asks too: it hands those paths back to the supervisor, and its
-    answer goes through `_records_of`."""
+    answer goes through `_records_of`. And `set_records` asks which of the folders
+    it remembers for the records still have a child."""
     source = Path(controller_module.__file__).read_text(encoding="utf-8")
     code = [line for line in source.splitlines() if "*" not in line]
-    assert sum("upervisor.running()" in line for line in code) == 2
+    assert sum("upervisor.running()" in line for line in code) == 3
 
 
 def test_a_link_led_elsewhere_is_followed_after_a_rescan(linked, tmp_path) -> None:
@@ -9790,3 +9791,50 @@ def test_an_earlier_start_s_unit_watch_does_not_judge_the_next(
 
     assert controller.rows()[0].status is ProjectStatus.STARTING
     assert messages == []
+
+
+@pytest.mark.parametrize("rescan", [False, True], ids=["as listed", "after a rescan"])
+def test_a_link_led_elsewhere_still_reaches_the_server_that_runs(
+    qtbot, linked, tmp_path, rescan: bool
+) -> None:
+    """The supervisor holds the server under the folder the link named at the
+    Start. Asked by the link, it looked in the new folder, found nothing, and the
+    Stop ended as one that had worked.
+
+    Dies on asking the supervisor by the record's own path."""
+    controller, supervisor, probe = linked
+    path = controller.records()[0].path
+    controller.start_project(path)
+    one_poll(qtbot, controller)
+    probe.holders = {8123: 1290}
+    (tmp_path / "next").mkdir()
+    path.unlink()
+    path.symlink_to("next")
+    if rescan:
+        controller.set_records(controller.records())
+    one_poll(qtbot, controller)
+    row = controller.rows()[0]
+    assert row.status is ProjectStatus.RUNNING
+    assert row.managed and row.supervised
+    assert controller.records()[0].confirmed_port == 8123
+
+    controller.stop_project(path)
+    assert supervisor.stopped == [tmp_path / "folder"]
+    probe.holders = {}
+    supervisor.futures[-1].set_result(StopOutcome(exit_code=0))
+    one_poll(qtbot, controller)
+
+    # The next one runs in the folder the link names now.
+    controller.start_project(path)
+    assert controller._running() == {path}
+    assert controller._held_as(path) == tmp_path / "next"
+
+
+def test_the_upkeep_is_told_the_folder_a_link_s_log_belongs_to(linked) -> None:
+    """It compares with the folders the supervisor holds by now."""
+    controller, supervisor, _probe = linked
+    path = controller.records()[0].path
+    folder = path.resolve()
+    assert controller._records_of([folder]) == {path}
+    controller._statuses[path] = ProjectStatus.RUNNING_FOREIGN
+    assert controller._adopted_logs() == ((folder, "a"),)
