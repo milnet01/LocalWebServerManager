@@ -17532,6 +17532,12 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   18 points from two cold review lanes closed in a7eff17. Open: the
   spec's § 7 hand check with real containers, which waits for the user's
   yes; nothing has run a real container yet. Close this item after it.
+  2026-12-22: § 7's hand check done with real Docker (29.9.2, Compose
+  5.8.1, nginx and postgres), at 93411ba. Start, Stop during a download,
+  Restart, Open, quit and reopen, a start from a terminal, an edited .env,
+  kept data and start scripts all work. Two wrong states after a start were
+  found and go to LWSM-1635: a crashed web container read as running for up
+  to 6 s, and a start script flashed "failed".
   **Layman:** Recognise Docker Compose projects and simple PHP servers, which need their own stop and detection rules.
   Kind: feature.
   Source: user-decision-2026-12-07.
