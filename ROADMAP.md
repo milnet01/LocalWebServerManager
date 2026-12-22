@@ -17696,11 +17696,16 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: review-fix.
   Source: review-code-2026-12-22.
 
-- 🚧 [LWSM-1638] **Damaged records, dead network folders and hostile output cannot stop or freeze the app.**
+- ✅ [LWSM-1638] **Damaged records, dead network folders and hostile output cannot stop or freeze the app.**
   Release review of 2026-12-22, registry, stores, profile, scanner, ports,
   service, log buffer. Finding ids: 01.1, 01.3, 01.5, 01.6, 02.1 to 02.4,
   03.1, 03.2, 03.6, 04.1 to 04.3, 06.1, 06.2, 06.5, 10.1, 10.7, 11.3, 11.4,
   12.2, 24.3, 24.5, 24.6, 24.8, 24.10.
+  2026-12-22: all findings real and fixed, then ten points of a cold
+  review. Not tried with a real AppImage relaunch, a real Plasma
+  notification, a sleeping disk or a dead share. Known: closing the window by
+  hand in the moment before an update's new copy is ready can stop it
+  reopening.
   **Layman:** A damaged file, a sleeping network folder or odd output no longer freezes the app or stops it opening.
   Kind: review-fix.
   Source: review-code-2026-12-22.

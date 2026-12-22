@@ -50,6 +50,8 @@ signaling per
 
 ### Fixed
 
+- **A damaged file, a sleeping network folder or odd output no longer freezes the app or stops it opening.** (LWSM-1638)
+  One bad number in a saved file used to stop the app opening. A Rescan that could not ask systemd used to lose a service's port. An imported scan folder that does not answer is now named. After an update the window keeps working until the new version is ready. A project started by a script no longer takes its database's port.
 - **A project whose own start script runs Docker Compose shows as running, and Stop stops its containers.** (LWSM-1633)
   Before, a working site could read "failed", and Stop could leave its containers up. Nothing is deleted.
 - **Open and the health check reach a server that only speaks https.** (LWSM-1632)
