@@ -1,0 +1,104 @@
+"""A sentence a core module writes and the window translates (LWSM-1478).
+
+The core builds refusals and warnings that three readers want differently: the
+log wants English, a few callers match on the English, and the window wants the
+user's language, which can change while a sentence is on screen. So a
+`Message` IS its English text, and also remembers the template and the values
+it was built from; `shown()` turns it into the user's language when it is drawn.
+
+Mark every template where it is written, or `pyside6-lupdate` cannot see it:
+
+    raise LauncherRefused(
+        Message(QT_TRANSLATE_NOOP("Core", "%1 is not a regular file"), path)
+    )
+
+**What loses the translation**, leaving plain English: an f-string, `+`,
+`.join()`, any `str` method, `str(exc)` and a `Signal(str)`. Nest one message as
+another's value, use `joined()`, `mapped()` and `why()`, and declare the signal
+argument `object`.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable
+
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication
+
+_PLACEHOLDER = re.compile(r"%\d+")
+
+
+def filled(template: str, *values: str) -> str:
+    """Substitute `%1`, `%2`, ... in ONE pass.
+
+    Chained `.replace()` calls rescan what they just wrote, so a value holding
+    `%2` captures the next substitution into itself. That was LWSM-1181 in the
+    trust dialog and LWSM-1260 in the message banner, both fed by names taken from
+    a scanned directory. `re.sub` never rescans its own output.
+
+    A placeholder with no value is left as written rather than raising: these
+    are message-banner paths, and several of them are already reporting a
+    failure.
+    """
+    fields = {f"%{index}": value for index, value in enumerate(values, start=1)}
+    return _PLACEHOLDER.sub(
+        lambda match: fields.get(match.group(), match.group()), template
+    )
+
+
+class Message(str):
+    """English text that can still be shown in the user's language."""
+
+    __slots__ = ("source", "values")
+
+    source: str
+    values: tuple[str, ...]
+
+    def __new__(cls, source: str, *values: object) -> Message:
+        kept = tuple(v if isinstance(v, str) else str(v) for v in values)
+        self = super().__new__(cls, filled(source, *kept))
+        self.source = source
+        self.values = kept
+        return self
+
+    def mapped(self, change: Callable[[str], str]) -> Message:
+        """This message with `change` applied to every plain value in it.
+
+        For cleaning untrusted text: the template is the app's own.
+        """
+        return type(self)(
+            self.source,
+            *(
+                v.mapped(change) if isinstance(v, Message) else change(v)
+                for v in self.values
+            ),
+        )
+
+
+def shown(text: str) -> str:
+    """`text` in the user's language; text that is no `Message` comes back as is."""
+    if not isinstance(text, Message):
+        return text
+    # lint: the literal is at the Message's own QT_TRANSLATE_NOOP.
+    template = QCoreApplication.translate("Core", text.source)
+    return filled(template, *(shown(value) for value in text.values))
+
+
+def why(exc: BaseException) -> str:
+    """What `exc` says, still a `Message` if it was raised with one.
+
+    `str(exc)` always returns a plain `str`.
+    """
+    if len(exc.args) == 1 and isinstance(exc.args[0], Message):
+        return exc.args[0]
+    return str(exc)
+
+
+def joined(parts: Iterable[str]) -> str:
+    """`"; ".join(parts)` that keeps each part translatable."""
+    whole = ""
+    for part in parts:
+        whole = (
+            Message(QT_TRANSLATE_NOOP("Core", "%1; %2"), whole, part) if whole else part
+        )
+    return whole

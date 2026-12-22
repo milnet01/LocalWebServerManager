@@ -42,6 +42,7 @@ CORE_MODULES = [
     "composewatch.py",
     "logbuffer.py",
     "maincollect.py",
+    "message.py",
     "openlink.py",
     "placement.py",
     "service.py",
