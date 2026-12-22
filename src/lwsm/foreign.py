@@ -20,6 +20,7 @@ and the signal is skipped rather than killed.
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 from collections.abc import Callable
@@ -29,12 +30,15 @@ from pathlib import Path
 import psutil
 
 from lwsm import boundedpath
+from lwsm.applog import get_logger
 from lwsm.service import SESSION_UNIT
 from lwsm.supervisor import (
     GRACE_SECONDS,
     KILL_TIMEOUT_SECONDS,
     wait_until_gone,
 )
+
+log = get_logger(__name__)
 
 
 class TreeRefused(Exception):
@@ -226,6 +230,7 @@ def stop_tree(
             pass  # exited, or its PID now names someone else: either way, skip
         except psutil.Error:
             refused.append(proc.pid)
+    log.info("asked processes to end: %r, refused by %r", terminated, refused)
     survivors = wait_until_gone(list(tree.handles), grace, clock, sleep)
     killed: list[int] = []
     for proc in survivors:
@@ -241,6 +246,12 @@ def stop_tree(
     # NoSuchProcess exited in between, and is not left.
     left = wait_until_gone(
         survivors, KILL_TIMEOUT_SECONDS if killed else 0.0, clock, sleep
+    )
+    log.log(
+        logging.WARNING if left else logging.INFO,
+        "stopped processes: killed %r, still running %r",
+        killed,
+        [proc.pid for proc in left],
     )
     return TreeOutcome(
         terminated=tuple(terminated),

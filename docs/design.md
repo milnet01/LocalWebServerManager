@@ -843,7 +843,8 @@ showing an empty view; the file still exists and still receives
 that project's `run_command` output (§ Custom project actions). **App-level:** the
 manager's own log at
 `$XDG_STATE_HOME/localwebservermanager/app.log`, INFO by default,
-rotating at 1 MB with 5 kept — every spawn, signal, port-probe
+rotating at 1 MB with 5 kept — every spawn, signal,
+`systemctl` verb, `docker stop`, port-probe
 result and config write, so "why did it say that?" is answerable
 later.
 

@@ -1332,6 +1332,13 @@ class _ServiceTask(QRunnable):
             )
         if self._bound:
             outcome = replace(outcome, bound=True)
+        log.info(
+            "systemctl %s %s for %s: %s",
+            self._verb,
+            self._unit,
+            display_text(self._path.name),
+            "done" if outcome.ok else f"failed, {display_text(outcome.reason)}",
+        )
         self._signals.done.emit(self._path, outcome, self._action)
 
 
@@ -1395,6 +1402,11 @@ class _TreeStopTask(QRunnable):
         )
 
     def _report(self) -> None:
+        # The signals themselves are logged as they are sent, by `stop_tree`.
+        log.info(
+            "stopping what holds the port of %s, not started here",
+            display_text(self._path.name),
+        )
         try:
             outcome = _tree_outcome(stop_tree(self._tree))
         except BaseException as exc:

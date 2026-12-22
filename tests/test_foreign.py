@@ -571,3 +571,26 @@ def test_a_bare_oserror_on_a_disclosed_field_hides_it_not_the_tree() -> None:
     assert tree.members[0].exe is None
     assert tree.members[0].cmdline == ""
     assert looks_like(10, PROJECT, process=lookup(holder)) is False
+
+
+def test_the_signals_sent_to_a_stranger_are_in_the_log(caplog) -> None:
+    """design.md § Observability: the app's log holds every signal. The ones sent to
+    processes this app did not start were the ones missing (LWSM-1635)."""
+    tree = _tree(FakeProcess(10), FakeProcess(20, dies_on="kill"))
+    clock = Clock()
+    with caplog.at_level("INFO", logger="lwsm.foreign"):
+        stop_tree(tree, grace=1.0, clock=clock, sleep=clock.sleep)
+    assert [one.getMessage() for one in caplog.records] == [
+        "asked processes to end: [10, 20], refused by []",
+        "stopped processes: killed [20], still running []",
+    ]
+
+    caplog.clear()
+    stop_tree(
+        _tree(FakeProcess(30, dies_on="never")),
+        grace=0.5,
+        clock=clock,
+        sleep=clock.sleep,
+    )
+    assert caplog.records[-1].levelname == "WARNING"
+    assert caplog.records[-1].getMessage().endswith("still running [30]")

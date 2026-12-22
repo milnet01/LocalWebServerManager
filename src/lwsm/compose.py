@@ -29,7 +29,10 @@ from pathlib import Path
 from typing import NamedTuple, Protocol
 
 from lwsm import boundedpath
+from lwsm.applog import get_logger
 from lwsm.configfile import display_text
+
+log = get_logger(__name__)
 
 # --------------------------------------------------------------------------
 # The files and the command (§§ 4.2, 4.4)
@@ -1005,6 +1008,7 @@ def stop(
     )
     if not ids:
         return
+    log.info("docker stop for %s: %s", name, " ".join(one[:12] for one in ids))
     try:
         _asked(run, ("docker", "stop", *ids), COMPOSE_STOP_TIMEOUT)
     except DockerError as exc:

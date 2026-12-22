@@ -354,6 +354,17 @@ def test_stop_names_only_its_own_containers(project: Path) -> None:
     assert docker.asked == [compose.READ_COMMAND]
 
 
+def test_a_docker_stop_is_in_the_log(project: Path, caplog) -> None:
+    """design.md § Observability, as for a signal (LWSM-1635)."""
+    docker = FakeDocker(container(project, 1), container(project, 2, state="exited"))
+    with caplog.at_level("INFO", logger="lwsm.compose"):
+        compose.stop(docker, project, "Site")
+        compose.stop(docker, project, "Site")
+    assert [one.getMessage() for one in caplog.records] == [
+        "docker stop for Site: 000000000000"
+    ]
+
+
 def test_a_shared_project_name_refuses_start(project: Path) -> None:
     """INV-8 of LWSM-1628. The other folder's container is stopped, which is
     when nothing else would show that `up` replaces it."""

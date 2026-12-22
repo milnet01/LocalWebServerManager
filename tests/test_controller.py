@@ -9346,3 +9346,22 @@ def test_stop_all_leaves_a_stop_at_work_alone(compose_world) -> None:
     assert world.controller.rows()[0].supervised
     assert world.controller.stop_all_split() == ([], [])
     world.wait(lambda: not world.controller._compose_stopping)
+
+
+@pytest.mark.parametrize("ok", [True, False], ids=["done", "failed"])
+def test_a_verb_given_to_systemd_is_in_the_log(monkeypatch, caplog, ok: bool) -> None:
+    """design.md § Observability. Only a verb that raised was logged (LWSM-1635)."""
+    with caplog.at_level("INFO", logger="lwsm.controller"):
+        run_unit_task(monkeypatch, "stop", RecordingDrive(ok, "Job canceled"))
+    assert "systemctl stop a.service for a: " + (
+        "done" if ok else "failed, Job canceled"
+    ) in [one.getMessage() for one in caplog.records]
+
+
+def test_a_foreign_stop_names_its_project_in_the_log(monkeypatch, caplog) -> None:
+    monkeypatch.setattr(
+        controller_module, "stop_tree", lambda tree: controller_module.TreeOutcome()
+    )
+    with caplog.at_level("INFO", logger="lwsm.controller"):
+        controller_module._TreeStopTask(PROJECT_A, None, _QuietSignals()).run()
+    assert "stopping what holds the port of a, not started here" in caplog.text
