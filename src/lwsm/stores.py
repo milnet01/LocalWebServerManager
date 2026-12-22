@@ -494,6 +494,18 @@ class StartedStore:
                 self._save()
 
 
+def _finite(value: object) -> float | None:
+    """`value` as a finite float, or None. JSON's integers have no size limit,
+    and `float` raises `OverflowError` on one past its range."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
+
+
 def _started_entry(raw: object) -> StartedEntry | None:
     """One stored entry, or None if any field is not what `_save` writes.
 
@@ -508,9 +520,8 @@ def _started_entry(raw: object) -> StartedEntry | None:
         return None
     if not isinstance(name, str) or type(pid) is not int or pid <= 1:
         return None
-    if isinstance(created, bool) or not isinstance(created, (int, float)):
-        return None
-    if not math.isfinite(created):
+    created = _finite(created)
+    if created is None:
         return None
     if port is not None and (type(port) is not int or not 1 <= port <= 65535):
         return None
@@ -521,12 +532,9 @@ def _started_entry(raw: object) -> StartedEntry | None:
     # adoption then falls back to `create_time`.
     since_boot, boot_id = raw.get("since_boot"), raw.get("boot_id")
     if since_boot is None and boot_id is None:
-        return StartedEntry(
-            Path(project), name, pid, float(created), port, socket=socket
-        )
-    if isinstance(since_boot, bool) or not isinstance(since_boot, (int, float)):
-        return None
-    if not math.isfinite(since_boot):
+        return StartedEntry(Path(project), name, pid, created, port, socket=socket)
+    since_boot = _finite(since_boot)
+    if since_boot is None:
         return None
     if not isinstance(boot_id, str) or not boot_id:
         return None
@@ -534,9 +542,9 @@ def _started_entry(raw: object) -> StartedEntry | None:
         Path(project),
         name,
         pid,
-        float(created),
+        created,
         port,
-        float(since_boot),
+        since_boot,
         boot_id,
         socket,
     )

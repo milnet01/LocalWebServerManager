@@ -281,3 +281,20 @@ def test_forgetting_trust_clears_commands_too(tmp_path: Path) -> None:
     assert not TrustStore(tmp_path / "trust.json").is_command_confirmed(
         Path("/srv/a"), OTHER
     )
+
+
+# --- LWSM-1638: a number JSON can hold and a float cannot --------------------
+
+
+@pytest.mark.parametrize("field", ["create_time", "since_boot"])
+def test_a_number_past_a_float_s_range_drops_its_entry(
+    tmp_path: Path, field: str
+) -> None:
+    """INV-4 of LWSM-1428: a malformed record raises nothing. This one raised
+    `OverflowError`, and the app did not open until the file was removed."""
+    damaged = _entry(**{"since_boot": 1.0, "boot_id": "b", field: 10**400})
+    path = _started_file(tmp_path, damaged, _entry(project="/srv/b", name="b"))
+
+    store = StartedStore(path)
+
+    assert [entry.name for entry in store.entries()] == ["b"]
