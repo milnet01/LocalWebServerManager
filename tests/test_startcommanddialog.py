@@ -242,6 +242,23 @@ def test_ok_refuses_a_file_every_start_would_refuse(
     assert dialog.chosen() == "./serve.sh"
 
 
+def test_ok_refuses_a_path_that_programs_read_in_two_ways(
+    qtbot, tmp_path: Path
+) -> None:
+    """Every Start refuses it (LWSM-1636), so OK says so first."""
+    (tmp_path / "far" / "sub").mkdir(parents=True)
+    (tmp_path / "x").symlink_to("far/sub")
+    for folder in (tmp_path, tmp_path / "far"):
+        (folder / "app.js").touch()
+    dialog = _in_folder(qtbot, tmp_path)
+    dialog.command_edit.setText("node x/../app.js")
+
+    dialog.try_accept()
+
+    assert dialog.result() != dialog.DialogCode.Accepted
+    assert "two different files" in dialog.error_label.text()
+
+
 def test_a_refusal_that_ends_in_a_command_can_be_copied(qtbot, tmp_path: Path) -> None:
     """The reason says what to run; a full stop after it became part of the path."""
     script = tmp_path / "serve.sh"
