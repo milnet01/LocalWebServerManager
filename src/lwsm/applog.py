@@ -13,7 +13,10 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import cast
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
 from lwsm.configfile import prepare_config_dir
+from lwsm.message import Message
 
 LOGGER_NAME = "lwsm"
 MAX_BYTES = 1024 * 1024
@@ -44,11 +47,16 @@ def _require_private_regular_file(fd: int, path: str) -> None:
     """Raise unless `fd` is a regular file, singly linked, owned by us."""
     info = os.fstat(fd)
     if not stat.S_ISREG(info.st_mode):
-        raise OSError(errno.EINVAL, "log path is not a regular file", path)
+        refusal = Message(QT_TRANSLATE_NOOP("Core", "log path is not a regular file"))
+        raise OSError(errno.EINVAL, refusal, path)
     if info.st_nlink != 1:
-        raise OSError(errno.EMLINK, "log path has another hard link", path)
+        refusal = Message(QT_TRANSLATE_NOOP("Core", "log path has another hard link"))
+        raise OSError(errno.EMLINK, refusal, path)
     if info.st_uid != os.geteuid():
-        raise OSError(errno.EPERM, "log path is owned by another user", path)
+        refusal = Message(
+            QT_TRANSLATE_NOOP("Core", "log path is owned by another user")
+        )
+        raise OSError(errno.EPERM, refusal, path)
 
 
 def open_private_regular(path: Path, flags: int) -> int:

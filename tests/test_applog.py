@@ -23,7 +23,9 @@ from pathlib import Path
 
 import pytest
 
+from capitals_translator import in_capitals
 from lwsm import applog
+from lwsm.message import shown
 
 
 def _our_handlers() -> list[RotatingFileHandler]:
@@ -230,6 +232,31 @@ def test_refuses_to_write_through_a_hard_link(tmp_path: Path):
         applog.configure_logging(state_dir=state)
 
     assert victim.read_text() == "original\n", "log was written through the hard link"
+
+
+def test_each_refusal_of_a_log_file_can_be_translated(qapp, tmp_path: Path):
+    """LWSM-1478. The log panel shows `strerror`, so that is what must keep its
+    translation."""
+    linked = tmp_path / "linked.log"
+    linked.touch()
+    os.link(linked, tmp_path / "second-name.log")
+    fifo = tmp_path / "fifo.log"
+    os.mkfifo(fifo)
+    # Owned by root on every Linux, and readable by all.
+    others = Path("/etc/passwd")
+
+    said = []
+    with in_capitals():
+        for path in (linked, fifo, others):
+            with pytest.raises(OSError) as refusal:
+                os.close(applog.open_private_regular(path, os.O_RDONLY | os.O_NONBLOCK))
+            said.append(shown(refusal.value.strerror))
+
+    assert said == [
+        "LOG PATH HAS ANOTHER HARD LINK",
+        "LOG PATH IS NOT A REGULAR FILE",
+        "LOG PATH IS OWNED BY ANOTHER USER",
+    ]
 
 
 def test_refuses_a_fifo_rather_than_blocking_on_it(tmp_path: Path):
