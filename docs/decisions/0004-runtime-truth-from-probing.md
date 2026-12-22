@@ -35,7 +35,7 @@ project is running. The manager's own bookkeeping only refines
 that answer.**
 
 Running means a listener that `localhost` reaches, because Open
-builds `http://localhost:<port>/`. The pre-flight before a start
+goes to `localhost:<port>`. The pre-flight before a start
 asks the wider question, whether anything is bound at all
 (LWSM-1232). Our own child bound only on an address `localhost`
 does not reach has bound, so it reads `running (wrong port)`, not

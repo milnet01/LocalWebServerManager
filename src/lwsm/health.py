@@ -1,4 +1,5 @@
-"""Asking a running site for one page: the only place this app makes a request.
+"""Asking a running site for one page, and whether it speaks http or https: the
+only place this app makes a request to a project.
 
 Core module — no Qt at all, not even QtCore (`docs/standards/coding-overrides.md § O1`).
 Contracts: `docs/specs/LWSM-1034-health-check.md § 4.1`, and
@@ -8,8 +9,12 @@ Contracts: `docs/specs/LWSM-1034-health-check.md § 4.1`, and
 from __future__ import annotations
 
 import http.client
+import ipaddress
 import socket
+import ssl
 import threading
+import time
+from dataclasses import dataclass
 
 from lwsm import __version__
 
@@ -22,20 +27,109 @@ HEALTH_DEADLINE_SECONDS = 5.0
 # Interim replies skipped before the call gives up with no answer. Each read
 # is still under the per-socket timeout, and the whole call under the deadline.
 MAX_INTERIM_REPLIES = 10
+# How long Open waits for each step of `speaks_https`. Short, because the user is
+# waiting for a browser: a TLS server refuses plain http as soon as it reads it,
+# so a silent server is almost always a slow http one.
+OPEN_TIMEOUT_SECONDS = 0.5
+
+# How a TLS alert record begins: its type, 21, then the major version (RFC 8446
+# §§ 5.1 and 6). `http.client` hands the line over as latin-1 text.
+_TLS_ALERT = "\x15\x03"
 
 _USER_AGENT = f"LocalWebServerManager/{__version__} health check"
+
+
+@dataclass(frozen=True)
+class Reply:
+    """What `ask` learned from one server."""
+
+    code: int | None  # None: no HTTP answer
+    https: bool | None  # what the server speaks; None: no clear answer
 
 
 def ask(
     port: int,
     path: str,
     *,
+    https: bool | None = None,
     timeout: float = HEALTH_TIMEOUT_SECONDS,
     deadline: float = HEALTH_DEADLINE_SECONDS,
-) -> int | None:
-    """GET `path` from localhost:`port`. The status code, or None for no answer."""
-    connection = http.client.HTTPConnection("localhost", port, timeout=timeout)
-    return _answer(connection, path, deadline)
+) -> Reply:
+    """GET `path` from localhost:`port`, over TLS where the server wants it.
+
+    `https` is what this server is already known to speak. When it is None the
+    request goes in plain http, and only a reply that a TLS server gives
+    (`_answer`) is followed by a second one over TLS, so an ordinary server sees
+    one plain request. `deadline` bounds both together.
+    """
+    ends = time.monotonic() + deadline
+    code: int | None = None
+    if not https:
+        plain = http.client.HTTPConnection("localhost", port, timeout=timeout)
+        code, wants_tls = _answer(plain, path, deadline)
+        if https is False or not wants_tls:
+            return Reply(code, None if code is None else False)
+    left = ends - time.monotonic()
+    if left > 0:
+        secure = _TlsConnection(port, timeout)
+        secure_code, _ = _answer(secure, path, left)
+        if secure.secured:
+            return Reply(secure_code, True)
+    return Reply(code, None if code is None else False)
+
+
+def speaks_https(port: int, *, timeout: float = OPEN_TIMEOUT_SECONDS) -> bool | None:
+    """Whether localhost:`port` speaks https, for Open; None for no clear answer.
+
+    The plain request is `ask`'s, for `/`, the page Open is about to load. A TLS
+    server is asked for no page: its handshake is the answer.
+    """
+    plain = http.client.HTTPConnection("localhost", port, timeout=timeout)
+    code, wants_tls = _answer(plain, "/", timeout)
+    if wants_tls:
+        secure = _TlsConnection(port, timeout)
+        try:
+            secure.connect()
+            return True
+        except OSError:
+            pass
+        finally:
+            secure.close()
+    return None if code is None else False
+
+
+class _TlsConnection(http.client.HTTPConnection):
+    """An HTTP connection to localhost over TLS, whose certificate is NOT checked.
+
+    A server on this computer usually has a self-signed certificate, which no
+    check would pass, and the request carries nothing secret: no cookie, no
+    password, and its reply is only a status code. That holds for this computer
+    alone, so a peer that is not a loopback address is refused before the
+    handshake, wherever the name `localhost` led.
+    """
+
+    secured = False  # the handshake succeeded, so the server speaks https
+
+    def __init__(self, port: int, timeout: float) -> None:
+        super().__init__("localhost", port, timeout=timeout)
+
+    def connect(self) -> None:
+        super().connect()
+        if not _is_loopback(self.sock.getpeername()[0]):
+            raise OSError("not a loopback address, so its certificate matters")
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        # The handshake is a separate step so that `_shut_down` can find its socket.
+        self.sock = secure = context.wrap_socket(
+            self.sock, server_hostname="localhost", do_handshake_on_connect=False
+        )
+        secure.do_handshake()
+        self.secured = True
+
+
+def _is_loopback(address: str) -> bool:
+    return ipaddress.ip_address(address).is_loopback
 
 
 def ask_socket(
@@ -46,7 +140,8 @@ def ask_socket(
     deadline: float = HEALTH_DEADLINE_SECONDS,
 ) -> int | None:
     """`ask`, over the unix socket at `socket_path` (LWSM-1020)."""
-    return _answer(_SocketConnection(socket_path, timeout), path, deadline)
+    code, _ = _answer(_SocketConnection(socket_path, timeout), path, deadline)
+    return code
 
 
 class _SocketConnection(http.client.HTTPConnection):
@@ -70,8 +165,9 @@ class _SocketConnection(http.client.HTTPConnection):
 
 def _answer(
     connection: http.client.HTTPConnection, path: str, deadline: float
-) -> int | None:
-    """The status code `connection` answers a GET of `path` with, or None.
+) -> tuple[int | None, bool]:
+    """The status code `connection` answers a GET of `path` with, or None; and
+    whether a plain request was answered as a TLS server answers one.
 
     `http.client`, not `urllib`: it follows no redirect, so a 302 is reported
     rather than obeyed and the request cannot leave the project's server; and a
@@ -84,6 +180,14 @@ def _answer(
     `MAX_INTERIM_REPLIES` interim replies, and a call still unanswered at
     `deadline`, whose socket is shut down so the blocked read returns. Anything
     else is a defect and propagates, so the caller can log it.
+
+    A TLS server sent plain http does one of three things (sources read
+    2026-12-22): it closes the connection with no reply (OpenSSL 3.5,
+    ssl/record/methods/tlsany_meth.c; Node 24, lib/https.js), sends a TLS alert
+    (rustls 0.23, rustls/src/conn.rs), or replies `400` with a sentence in the
+    body (nginx 1.29, src/http/ngx_http_special_response.c; Apache httpd 2.4,
+    modules/ssl/ssl_engine_kernel.c; Go 1.25, src/net/http/server.go). The body
+    is never read, so any `400` counts: the handshake that follows decides.
     """
     fired = threading.Event()
     held: list[socket.socket] = []
@@ -97,17 +201,29 @@ def _answer(
         if fired.is_set():
             # The deadline passed during name lookup or connect, when there
             # was no socket yet to shut down (LWSM-1456).
-            return None
+            return None, False
         connection.request(
             "GET", path, headers={"User-Agent": _USER_AGENT, "Connection": "close"}
         )
         # The status line is the answer; the body is never read.
-        return _final_status(connection.getresponse())
-    except (OSError, http.client.HTTPException):
-        return None
+        code = _final_status(connection.getresponse())
+        return code, code == http.client.BAD_REQUEST
+    except (OSError, http.client.HTTPException) as exc:
+        # Only after connecting, and not when our own deadline cut the call off.
+        reached = bool(held) and not fired.is_set()
+        return None, reached and _closed_or_alerted(exc)
     finally:
         cutoff.cancel()
         connection.close()
+
+
+def _closed_or_alerted(exc: Exception) -> bool:
+    """Whether `exc` is a connection the server closed, or a TLS alert record."""
+    if isinstance(exc, http.client.BadStatusLine):
+        # Checked first: a connection closed with no reply is one of these too.
+        if str(exc.args[0]).startswith(_TLS_ALERT):
+            return True
+    return isinstance(exc, ConnectionError)
 
 
 def _final_status(response: http.client.HTTPResponse) -> int | None:
@@ -163,6 +279,8 @@ def _shut_down(
     if sock is None:
         return
     try:
-        sock.shutdown(socket.SHUT_RDWR)
+        # The plain socket's own method: `SSLSocket.shutdown` also drops the TLS
+        # state that the blocked read is using.
+        socket.socket.shutdown(sock, socket.SHUT_RDWR)
     except OSError:
         pass  # already closed or never connected: nothing is waiting

@@ -120,9 +120,12 @@ Added at P02 (LWSM-1005), contract in
 - **`src/lwsm/health.py`** — core, no Qt at all (LWSM-1034). `ask` and
   `ask_socket` (LWSM-1020), the one place the app makes a request to a
   project: an HTTP `GET` to `localhost:<port>` or to a unix socket,
-  through `http.client`, which follows no redirect, returning the status code
-  or None. The controller schedules it every `HEALTH_INTERVAL_MS` on its own
-  pool; the page is validated by `registry.health_path_ok` before it gets here.
+  through `http.client`, which follows no redirect, reporting the status code
+  or None. **A server that speaks only https is asked again over TLS**
+  (LWSM-1632), its certificate unchecked and so on a loopback address only;
+  `speaks_https` asks that question alone, for Open. The controller schedules
+  `ask` every `HEALTH_INTERVAL_MS` on its own pool; the page is validated by
+  `registry.health_path_ok` before it gets here.
 - **`src/lwsm/ports.py`** — core, no Qt at all. `PortProbe`,
   `PortSnapshot`, `ProbeError`, and the `SupportsSnapshot`
   Protocol the controller accepts so test fakes are the contract.
@@ -458,6 +461,10 @@ Added at P02 (LWSM-1005), contract in
   accessibility child and never re-announces the row. `natural_widths` adds
   that room to the port text's own width, never to the label's size hint,
   which under the style sheet rises to the label's minimum width.
+  **`_finish_open`** is the second half of Open (LWSM-1632): a server not yet
+  known to speak http or https is asked through `ProjectController.ask_https`,
+  and the row is checked again before the browser opens. A test whose Open
+  should really ask names the `asks_the_server` fixture.
   **`_holder_appeared_while_deciding`** is the window-side check Stop and
   Restart make after a disclosure, as Open does for itself: the controller reads
   a disclosure that named no holder as "nothing was disclosed" and compares

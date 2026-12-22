@@ -76,20 +76,27 @@ HEALTH_TIMEOUT_SECONDS = 2.0
 HEALTH_DEADLINE_SECONDS = 5.0
 
 
+@dataclass(frozen=True)
+class Reply:
+    code: int | None  # None: no HTTP answer
+    https: bool | None  # what the server speaks; None: no clear answer
+
+
 def ask(
     port: int,
     path: str,
     *,
+    https: bool | None = None,
     timeout: float = HEALTH_TIMEOUT_SECONDS,
     deadline: float = HEALTH_DEADLINE_SECONDS,
-) -> int | None:
-    """GET `path` from localhost:`port`. The status code, or None for no answer."""
+) -> Reply:
+    """GET `path` from localhost:`port`, over TLS where the server wants it."""
 ```
 
 It uses `http.client.HTTPConnection("localhost", port, timeout=timeout)`,
 sends `GET <path>` with `User-Agent: LocalWebServerManager/<__version__>
 health check` and `Connection: close`, reads the status line and closes without
-reading the body. `http.client` follows no redirect. It returns `None` on
+reading the body. `http.client` follows no redirect. The code is `None` on
 `OSError` (refused, reset, timeout) and on `http.client.HTTPException` (a reply
 that is not HTTP). Any other exception propagates to the caller.
 `timeout` applies to each socket operation; `deadline` to the whole call, at
@@ -99,6 +106,21 @@ is `None` (review-code 2026-10-08 L02-L5).
 The connection host is the literal `"localhost"` and `path` is only the
 request target, so `path` cannot change where the request goes. `path` is
 validated before it reaches here (§ 4.3).
+
+**A server that speaks only https (LWSM-1632).** `https` is what the server is
+already known to speak. When it is not known, the request goes in plain http.
+A second one follows over TLS only when the first ended as a TLS server ends it:
+the connection closed with no reply, a TLS alert record, or a `400`
+(`health._answer` names the servers and their sources). If the handshake
+succeeds, the server speaks https, and its code is the answer. If it fails, the
+first answer stands. One `deadline` covers both requests.
+
+The certificate is not checked, because a server on this computer usually has a
+self-signed one, and the request carries no cookie, password or other secret.
+That exception is for loopback addresses only: a peer on any other address is
+refused before the handshake. `speaks_https(port)` asks the same question for
+Open, only when the user clicks it and only of a server not yet known, with the
+handshake as its answer and a limit of `OPEN_TIMEOUT_SECONDS` a step.
 
 ### 4.2 Scheduling: `controller.py`
 
@@ -127,8 +149,9 @@ overlay); `effective_port` is not `None`; and the path is not in
 `_health_in_flight`. A project still waiting on its last answer is skipped,
 not queued, as `poll_once` skips.
 
-The task runs `health.ask(port, record.health_path or "/")` and emits `(path,
-port, page, code)`. `run()` lets nothing escape, on `_SnapshotTask`'s two-layer
+The task runs `health.ask(port, record.health_path or "/", https=known)` and
+emits the path, port, page and code, with the server asked and whether it speaks
+https. `run()` lets nothing escape, on `_SnapshotTask`'s two-layer
 pattern: an exception from `ask` is logged at warning and emitted as "no answer
 to show", which removes any stored answer and clears the in-flight mark.
 
@@ -140,6 +163,12 @@ page. It then emits `projects_changed` only if the stored answer changed.
 A stored answer is removed when a poll's classification moves the project out
 of `RUNNING`, when `set_records` replaces a record whose `health_check` is off
 or whose effective port or page differs, and when the record leaves the list.
+
+`known` is `known_https(path, port)`: what this running server said before, kept
+in `_https`, in memory only (LWSM-1632). It is kept against the port and the
+holder's PID and start time, so another server on the port is asked again. A
+server whose process cannot be named, such as a container or another user's, is
+not remembered, since nothing would show that it had been replaced.
 
 `stop()` gives `_health_pool` the bounded wait and `abandon_pool` treatment it
 gives `_service_pool`.
@@ -237,8 +266,8 @@ the page going through `configfile.display_text`.
 
 ## 5. Invariants
 
-- **INV-1** — `health.ask` returns the status code a real local server sends,
-  does not follow a redirect, and returns `None` for a refused connection, a
+- **INV-1** — `health.ask` reports the status code a real local server sends,
+  does not follow a redirect, and reports `None` for a refused connection, a
   timeout and a reply that is not HTTP. An interim reply (1xx other than 101)
   is skipped for the status that follows it; a server sending more than
   `MAX_INTERIM_REPLIES` of them gets `None` (LWSM-1458).
@@ -360,6 +389,29 @@ the page going through `configfile.display_text`.
   only and so would pass a `QObject`.
   *Breaks when:* the module grows a `QObject` to emit from.
 
+- **INV-14** — `health.ask` reports the code of a server that speaks only https,
+  whichever way it refuses plain http, and sends a server that speaks http
+  nothing but its one plain request. A `400` is the exception: a server not yet
+  known to speak http is then offered one handshake (LWSM-1632).
+  *Test:* `tests/test_health.py`, against a real TLS server refusing in each of
+  the three ways, and an `http.server` that records how each connection began.
+  *Breaks when:* one of the three refusals is not recognised, or TLS is tried
+  after an ordinary answer.
+
+- **INV-15** — The unchecked certificate is accepted from a loopback address
+  only, and no request carries a cookie or password (LWSM-1632).
+  *Test:* `tests/test_health.py`: with `_is_loopback` answering no, the TLS
+  server sees no handshake; and two requests to a server that sets a cookie
+  carry only the headers `health` sends.
+  *Breaks when:* the peer's address is not checked before the handshake.
+
+- **INV-16** — What a server speaks is remembered for that server alone
+  (LWSM-1632).
+  *Test:* `tests/test_controller.py`: a second check of one server sends no plain
+  request; another holder on the port is asked again; a holder that cannot be
+  named is not remembered.
+  *Breaks when:* the answer is kept against the project or the port alone.
+
 ## 6. Failure modes
 
 - **The server is slow.** `ask`'s timeout applies to each socket operation,
@@ -369,6 +421,12 @@ the page going through `configfile.display_text`.
   the pool. The row reads `no response` once a call times out. Only that
   project's check waits: the in-flight mark skips it, and `stop()` abandons a
   call that outlives `STOP_WAIT_MS`.
+- **One process changes its port from http to https without restarting**, as
+  a proxy reloading its settings may: the same holder is remembered as an http
+  server, so a server that then answers plain http with a `400` shows that until
+  it is restarted. One that closes the connection is asked afresh.
+- **A server speaks https but wants a certificate from the client** and refuses
+  the handshake without one: it reads as having given no https answer.
 - **More than `HEALTH_THREADS` projects are checked.** The pool queues the rest
   for that tick. The in-flight mark stops a project being asked twice.
 - **A check is turned on.** The first answer appears at the next tick, within
@@ -385,9 +443,9 @@ the page going through `configfile.display_text`.
 
 The cases are named with each invariant in § 5:
 
-- `tests/test_health.py` (new) — INV-1, INV-2.
+- `tests/test_health.py` (new) — INV-1, INV-2, INV-14, INV-15.
 - `tests/test_registry.py` — INV-3, INV-4.
-- `tests/test_controller.py` — INV-5, INV-6, INV-7, INV-8.
+- `tests/test_controller.py` — INV-5, INV-6, INV-7, INV-8, INV-16.
 - `tests/test_mainwindow.py` — INV-9, INV-10, INV-11, INV-12.
 - `tests/test_layering.py` — INV-13.
 
@@ -415,7 +473,7 @@ on port 0 on a thread, per `testing-overrides.md` § T3.
 ## 9. Out of scope
 
 - A per-project settings screen — deferred; not yet queued.
-- An HTTPS check, or a check on another host — deferred; not yet queued.
+- A check on another host — deferred; not yet queued.
 - Telling an answer that is a redirect to a login page from a working site —
   deferred; not yet queued.
 
@@ -428,6 +486,8 @@ on port 0 on a thread, per `testing-overrides.md` § T3.
 | INV-5 to INV-8 | `tests/test_controller.py::test_only_a_running_project_with_its_check_on_is_asked`, `::test_only_the_derived_running_state_is_asked`, `::test_a_running_project_under_a_stopping_overlay_is_still_asked`, `::test_a_project_still_waiting_is_not_asked_again`, `::test_an_answer_for_an_old_port_or_page_is_not_shown`, `::test_an_answer_is_dropped_once_a_poll_says_the_project_stopped`, `::test_an_answer_is_hidden_under_an_overlay_and_shown_after_it`, `::test_no_answer_is_delivered_after_stop`, `::test_stop_is_bounded_when_a_health_check_never_returns`, `::test_the_process_exits_promptly_when_a_health_check_hangs`, `::test_a_defect_inside_ask_leaves_the_project_checkable` |
 | INV-9 to INV-12 | `tests/test_mainwindow.py::test_the_answer_is_the_port_cells_last_line`, `::test_the_widest_port_wording_with_an_answer_still_fits_one_lens_view`, `::test_the_menu_turns_the_health_check_on_and_off`, `::test_the_menu_changes_the_page_it_checks`, `::test_a_hostile_page_reaches_the_detail_as_plain_text` |
 | INV-13 | `tests/test_layering.py` |
+| INV-14, INV-15 | `tests/test_health.py::test_a_tls_server_is_asked_again_over_tls`, `::test_an_ordinary_server_sees_one_plain_request`, `::test_a_400_from_an_http_server_stays_its_answer`, `::test_a_server_that_stalls_the_handshake_is_cut_off`, `::test_the_unchecked_certificate_is_for_loopback_only`, `::test_over_tls_a_redirect_is_not_followed_and_no_cookie_is_kept` |
+| INV-16 | `tests/test_controller.py::test_a_server_that_speaks_only_https_is_asked_over_https`, `::test_another_server_on_the_port_is_asked_again`, `::test_a_server_that_cannot_be_named_is_not_remembered` |
 | § 4.3 both fields are USER | `tests/test_registry.py::test_every_record_field_is_classified`, and `::test_a_bad_health_field_loses_only_itself`, which asserts `user_fields_refused == frozenset({key})`, a set only USER fields enter |
 | § 4.2 the ten-second interval | `tests/test_controller.py::test_polling_arms_the_health_check_every_ten_seconds` |
 | § 4.4 the wording | **nothing** — copy, reviewed by reading |

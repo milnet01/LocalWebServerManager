@@ -83,9 +83,9 @@ believes it owns.
 ### The Open link file (LWSM-1587)
 
 Some apps admit a browser only through a one-use secret link, so
-the manager's Open, which goes to `http://localhost:<port>/`, is
-refused. The app hands the manager a fresh link through a file,
-never through stdout, which the manager keeps as a log.
+the manager's Open, which goes to `localhost:<port>`, is refused.
+The app hands the manager a fresh link through a file, never
+through stdout, which the manager keeps as a log.
 
 1. With `LWSM_MANAGED=1`, for a server it starts, the manager also
    sets `LWSM_OPEN_URL_FILE` to an absolute path inside a

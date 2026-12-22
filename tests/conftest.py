@@ -346,6 +346,47 @@ def _no_usage_sampling(monkeypatch) -> None:
     monkeypatch.setattr(controller, "UsageSampler", _NoUsage)
 
 
+@pytest.fixture
+def asks_the_server() -> None:
+    """Named by a test whose Open really asks its server (`_speaks_http`)."""
+
+
+@pytest.fixture(autouse=True)
+def _speaks_http(request, monkeypatch) -> None:
+    """Every server is already known to speak http (LWSM-1632).
+
+    Otherwise each Open in the suite would send a request to a port number that
+    only a fake probe says is held, and that a real server on this machine may
+    be using.
+    """
+    if "asks_the_server" in request.fixturenames:
+        return
+    from lwsm import controller
+
+    monkeypatch.setattr(
+        controller.ProjectController, "known_https", lambda self, path, port: False
+    )
+
+
+@pytest.fixture(scope="session")
+def tls_certificate(tmp_path_factory) -> Path:
+    from tls_server import make_certificate
+
+    return make_certificate(tmp_path_factory.mktemp("tls"))
+
+
+@pytest.fixture
+def tls_server(tls_certificate, request):
+    """A server that speaks only https; a parameter picks how it refuses http."""
+    from tls_server import TlsServer
+
+    server = TlsServer(tls_certificate, getattr(request, "param", "closed"))
+    try:
+        yield server
+    finally:
+        server.stop()
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _reap_abandoned_pools():
     """Do not let the run end holding an abandoned pool (LWSM-1117).

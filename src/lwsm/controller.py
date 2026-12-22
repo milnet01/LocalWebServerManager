@@ -134,6 +134,9 @@ STOP_WAIT_MS = 2000
 # timer and pool: a slow server must never hold the one-second status poll.
 HEALTH_INTERVAL_MS = 10_000
 HEALTH_THREADS = 4
+# How many Opens may ask at once whether their server speaks https (LWSM-1632).
+# Not the health pool: Open would wait behind a slow server's check.
+SCHEME_THREADS = 4
 
 # How many Compose projects may start or stop at once (LWSM-1628). Starting all
 # at login or stopping all queues the rest.
@@ -446,6 +449,11 @@ class HealthAnswer:
     """
 
     code: int | None  # None: no HTTP answer
+
+
+# One running server: the port it was asked on, and its process's PID and start
+# time.
+type _Server = tuple[int, int, float]
 
 
 def _health_page(record: ProjectRecord) -> str:
@@ -999,7 +1007,8 @@ class _UpkeepTask(QRunnable):
 
 
 class _HealthSignals(QObject):
-    done = Signal(object, object, object, object)  # path, endpoint, page, answer
+    # path, endpoint, page, answer, server (`_server_on`), whether it speaks https
+    done = Signal(object, object, object, object, object, object)
 
 
 class _HealthTask(QRunnable):
@@ -1012,13 +1021,22 @@ class _HealthTask(QRunnable):
     """
 
     def __init__(
-        self, path: Path, endpoint: int | str, page: str, signals: _HealthSignals
+        self,
+        path: Path,
+        endpoint: int | str,
+        page: str,
+        signals: _HealthSignals,
+        *,
+        server: _Server | None,
+        https: bool | None,
     ) -> None:
         super().__init__()
         self._path = path
         self._endpoint = endpoint
         self._page = page
         self._signals = signals
+        self._server = server
+        self._https = https
 
     def run(self) -> None:
         _emit_or_log(
@@ -1028,16 +1046,57 @@ class _HealthTask(QRunnable):
         )
 
     def _report(self) -> None:
+        https: bool | None = None
+        answer: HealthAnswer | None = None
         try:
-            answer: HealthAnswer | None = HealthAnswer(
-                health.ask_socket(self._endpoint, self._page)
-                if isinstance(self._endpoint, str)
-                else health.ask(self._endpoint, self._page)
-            )
+            if isinstance(self._endpoint, str):
+                code = health.ask_socket(self._endpoint, self._page)
+            else:
+                reply = health.ask(self._endpoint, self._page, https=self._https)
+                code, https = reply.code, reply.https
+            answer = HealthAnswer(code)
         except BaseException:
             log.warning("the health check raised unexpectedly", exc_info=True)
-            answer = None
-        self._signals.done.emit(self._path, self._endpoint, self._page, answer)
+        self._signals.done.emit(
+            self._path, self._endpoint, self._page, answer, self._server, https
+        )
+
+
+class _SchemeSignals(QObject):
+    # path, port, server (`_server_on`), whether it speaks https or None
+    done = Signal(object, object, object, object)
+
+
+class _SchemeTask(QRunnable):
+    """Asks one server whether it speaks https, for Open (LWSM-1632).
+
+    `_HealthTask`'s two layers, for its reason: Open is waiting for the answer,
+    so a defect inside `speaks_https` is delivered as no clear answer.
+    """
+
+    def __init__(
+        self, path: Path, port: int, server: _Server | None, signals: _SchemeSignals
+    ) -> None:
+        super().__init__()
+        self._path = path
+        self._port = port
+        self._server = server
+        self._signals = signals
+
+    def run(self) -> None:
+        _emit_or_log(
+            self._report,
+            "the https question ended with no live signaller",
+            "the https question ended without reporting",
+        )
+
+    def _report(self) -> None:
+        https: bool | None = None
+        try:
+            https = health.speaks_https(self._port)
+        except BaseException:
+            log.warning("the https question raised unexpectedly", exc_info=True)
+        self._signals.done.emit(self._path, self._port, self._server, https)
 
 
 class _ActionSignals(QObject):
@@ -1406,6 +1465,9 @@ class ProjectController(QObject):
     # A custom command ended; the window composes the sentence.
     command_finished = Signal(object, str, object)  # path, label, ActionOutcome
 
+    # `ask_https`'s answer: whether the server speaks https, or None.
+    scheme_found = Signal(object, int, object)  # path, port, bool | None
+
     def __init__(
         self,
         records: list[ProjectRecord],
@@ -1588,6 +1650,13 @@ class ProjectController(QObject):
         self._health_timer.timeout.connect(self.check_health_once)
         self._health_pool = QThreadPool(self)
         self._health_pool.setMaxThreadCount(HEALTH_THREADS)
+        # Whether each project's server speaks https, and the server that said so
+        # (LWSM-1632). In memory only: the next server on the port is asked again.
+        self._https: dict[Path, tuple[_Server, bool]] = {}
+        self._scheme_signals = _SchemeSignals(self)
+        self._scheme_signals.done.connect(self._on_scheme)
+        self._scheme_pool = QThreadPool(self)
+        self._scheme_pool.setMaxThreadCount(SCHEME_THREADS)
         # Docker Compose projects (LWSM-1628). When to ask Docker, and what it
         # last said; and the answer that came, until the next snapshot is sent:
         # one taken before it could show a port the answer says was let go.
@@ -1759,20 +1828,33 @@ class ProjectController(QObject):
                 or record.path in self._health_in_flight
             ):
                 continue
+            on_port = isinstance(endpoint, int)
             self._health_in_flight.add(record.path)
             self._health_pool.start(
                 _HealthTask(
-                    record.path, endpoint, _health_page(record), self._health_signals
+                    record.path,
+                    endpoint,
+                    _health_page(record),
+                    self._health_signals,
+                    server=self._server_on(record.path, endpoint) if on_port else None,
+                    https=self.known_https(record.path, endpoint) if on_port else None,
                 )
             )
 
     def _on_health(
-        self, path: Path, endpoint: object, page: object, answer: object
+        self,
+        path: Path,
+        endpoint: object,
+        page: object,
+        answer: object,
+        server: _Server | None,
+        https: bool | None,
     ) -> None:
         """Store an answer only if it still describes the project (INV-6)."""
         if self._stopped:
             return
         self._health_in_flight.discard(path)
+        self._remember_https(path, server, https)
         before = self._health.get(path)
         record = self._record(path)
         if (
@@ -1790,6 +1872,58 @@ class ProjectController(QObject):
             self._health.pop(path, None)
         if self._health.get(path) != before:
             self.projects_changed.emit()
+
+    def _server_on(self, path: Path, port: int) -> _Server | None:
+        """The server on `port`, so that another one there is told apart.
+
+        None when it cannot be named: another user's process, a container, or a
+        `running (wrong port)` row, whose `_holders` entry is not `open_port`'s.
+        Nothing is remembered about such a server, since nothing would show that
+        it had been replaced.
+        """
+        if self._statuses.get(path) not in (
+            ProjectStatus.RUNNING,
+            ProjectStatus.RUNNING_FOREIGN,
+        ):
+            return None
+        holder = self.holder_identity(path)
+        if holder is None or holder[1] is None:
+            return None
+        return (port, holder[0], holder[1])
+
+    def known_https(self, path: Path, port: int) -> bool | None:
+        """Whether the server on `port` now speaks https; None when that server
+        has not been asked, or gave no clear answer (LWSM-1632)."""
+        known = self._https.get(path)
+        if known is None or known[0] != self._server_on(path, port):
+            return None
+        return known[1]
+
+    def _remember_https(
+        self, path: Path, server: _Server | None, https: bool | None
+    ) -> None:
+        if server is None or https is None or self._record(path) is None:
+            self._https.pop(path, None)
+        else:
+            self._https[path] = (server, https)
+
+    def ask_https(self, path: Path, port: int) -> None:
+        """Ask the server on `port` whether it speaks https, off the GUI thread;
+        `scheme_found` carries the answer. Open's question only: a server is sent
+        no request the user did not ask for (LWSM-1034 § 2)."""
+        if self._stopped:
+            return
+        self._scheme_pool.start(
+            _SchemeTask(path, port, self._server_on(path, port), self._scheme_signals)
+        )
+
+    def _on_scheme(
+        self, path: Path, port: int, server: _Server | None, https: bool | None
+    ) -> None:
+        if self._stopped:
+            return
+        self._remember_https(path, server, https)
+        self.scheme_found.emit(path, port, https)
 
     def _spawning_paths(self) -> set[Path]:
         """The projects we hold a live child for.
@@ -2972,6 +3106,7 @@ class ProjectController(QObject):
                 or _health_page(kept) != page
             ):
                 del self._health[path]
+        self._https = {p: known for p, known in self._https.items() if p in current}
         self.projects_changed.emit()
 
     @property
@@ -3058,6 +3193,12 @@ class ProjectController(QObject):
             self._health_signals,
             "a health check was",
             HEALTH_THREADS,
+        )
+        self._scheme_pool = self._join_or_abandon(
+            self._scheme_pool,
+            self._scheme_signals,
+            "an https question was",
+            SCHEME_THREADS,
         )
         # The upkeep pool (LWSM-1401): a group walk or a log copy on a slow
         # disk must not hold the quit either.
@@ -3987,8 +4128,8 @@ class ProjectController(QObject):
         table's "stop was not requested" row and reads `failed` for exactly one
         classification.
 
-        "Answers localhost", not "is bound": Open builds
-        `http://localhost:<port>/`, so a listener on a LAN address is not this
+        "Answers localhost", not "is bound": Open goes to
+        `localhost:<port>`, so a listener on a LAN address is not this
         project running (LWSM-1232). The declared port is probed too whenever
         it differs from the effective one (ADR-0004; LWSM-1201).
 

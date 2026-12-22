@@ -920,8 +920,8 @@ def hidden_name(name: str) -> str:
     return QCoreApplication.translate("ProjectRow", "%1 (hidden)").replace("%1", name)
 
 
-def project_url(port: int) -> QUrl:
-    """`http://localhost:<port>/`, built rather than concatenated.
+def project_url(port: int, *, https: bool = False) -> QUrl:
+    """`http://localhost:<port>/`, or `https://`, built rather than concatenated.
 
     `QUrl.setPort` with an integer rather than an f-string, following the rule
     `design.md § Custom project actions` states for user-authored URLs —
@@ -941,7 +941,7 @@ def project_url(port: int) -> QUrl:
     port)`, the case Open got wrong every time until LWSM-1519.
     """
     url = QUrl()
-    url.setScheme("http")
+    url.setScheme("https" if https else "http")
     url.setHost("localhost")
     url.setPort(port)
     url.setPath("/")
@@ -3435,6 +3435,10 @@ class MainWindow(QMainWindow):
         controller.restore_offered.connect(
             self._offer_restore, Qt.ConnectionType.QueuedConnection
         )
+        # Opens waiting to hear whether their server speaks https: the row as it
+        # was at the click, and the server it named (LWSM-1632).
+        self._opening: dict[Path, tuple[RowView, HolderIdentity | None]] = {}
+        controller.scheme_found.connect(self._finish_open)
         controller.action_failed.connect(self._report_failure)
         controller.port_taken.connect(self._offer_port_change)
         controller.action_done.connect(self._report_done)
@@ -6122,7 +6126,12 @@ class MainWindow(QMainWindow):
         value cached when the button was created: a rescan or an override can
         move it, and opening a stale port is the confidently-wrong failure
         ADR-0003 records a sibling project having shipped.
+
+        A server not yet known to speak http or https is asked first, off this
+        thread, and `_finish_open` opens the page (LWSM-1632).
         """
+        if path in self._opening:
+            return  # the click before this one is still being answered
         proceed, view = self._disclosed_row(path)
         if not proceed:
             return
@@ -6144,15 +6153,51 @@ class MainWindow(QMainWindow):
                 ).replace("%1", display_text(path.name))
             )
             return
-        url = project_url(view.open_port)
         if view.managed or view.own_unit:
             # A token-guarded app keeps a fresh one-use link here (LWSM-1587,
             # LWSM-1619, ADR-0006); `read_link` accepts only a loopback URL on
             # this port.
             link = openlink.read_link(path, view.open_port)
             if link is not None:
-                url = QUrl(link)
-        self._open_in_browser(path, view, url)
+                # The app wrote its own scheme, and the link may work only once.
+                self._open_in_browser(path, view, QUrl(link))
+                return
+        https = self._controller.known_https(path, view.open_port)
+        if https is None:
+            self._opening[path] = (view, self._controller.holder_identity(path))
+            self._controller.ask_https(path, view.open_port)
+            return
+        self._open_in_browser(path, view, project_url(view.open_port, https=https))
+
+    def _finish_open(self, path: Path, port: int, https: bool | None) -> None:
+        """Open the page once its server has said whether it speaks https.
+
+        No clear answer opens http, as Open always did. Polls ran meanwhile, so
+        the row must still be the one clicked, and disclosed where that was owed:
+        running, on the same port, with the same holder, and still ours if it was
+        (ADR-0004, as `_disclosed_row`).
+        """
+        asked = self._opening.pop(path, None)
+        if asked is None or self._stopped:
+            return
+        before, holder = asked
+        view = self._controller.row(path)
+        if (
+            view is None
+            or view.status not in RUNNING_STATES
+            or view.open_port != port
+            or view.managed != before.managed
+            or self._controller.holder_identity(path) != holder
+        ):
+            self.set_status_message(
+                QCoreApplication.translate(
+                    "ProjectRow",
+                    "%1 changed before its page could open — nothing was "
+                    "opened; try again",
+                ).replace("%1", display_text(path.name))
+            )
+            return
+        self._open_in_browser(path, view, project_url(port, https=https is True))
 
     def _disclosed_row(self, path: Path) -> tuple[bool, RowView | None]:
         """The row to open a page of the project's on, after ADR-0004's

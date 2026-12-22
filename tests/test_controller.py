@@ -1239,6 +1239,7 @@ def test_stop_is_bounded_when_a_probe_never_returns(
         ("_pool", "_signals", 1),
         ("_service_pool", "_service_signals", 2),
         ("_health_pool", "_health_signals", controller_module.HEALTH_THREADS),
+        ("_scheme_pool", "_scheme_signals", controller_module.SCHEME_THREADS),
         ("_upkeep_pool", "_upkeep_signals", 1),
     ],
 )
@@ -4969,7 +4970,7 @@ def test_a_confirmed_port_never_makes_a_server_ours(controllers, monkeypatch) ->
 
 
 class FakeAsk:
-    """Stands in for `health.ask`: records each call, answers `code`.
+    """Stands in for `health.ask`: records each call, answers `code` over http.
 
     `gate`, when set, holds every call open until released, so a test can act
     while a check is still out. `raise_first` makes the first call raise
@@ -4984,7 +4985,7 @@ class FakeAsk:
         self.returned = threading.Event()
         self.raise_first = False
 
-    def __call__(self, port: int, path: str, **_kwargs: object) -> int | None:
+    def __call__(self, port: int, path: str, **_kwargs: object) -> object:
         self.calls.append((port, path))
         self.started.set()
         try:
@@ -4993,7 +4994,7 @@ class FakeAsk:
             if self.raise_first:
                 self.raise_first = False
                 raise RuntimeError("a defect inside ask")
-            return self.code
+            return controller_module.health.Reply(self.code, False)
         finally:
             self.returned.set()
 
@@ -5307,6 +5308,103 @@ def test_a_defect_inside_ask_leaves_the_project_checkable(
 
     assert len(fake_ask.calls) == 2, "the second tick did not ask"
     assert controller.rows()[0].health == controller_module.HealthAnswer(200)
+
+
+class _HeldBy:
+    """A probe whose one port is held by `pid`, a process that really runs: its
+    start time is half of what tells one server from the next."""
+
+    def __init__(self, port: int, pid: int | None) -> None:
+        self.port = port
+        self.pid = pid
+
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
+        held = {} if self.pid is None else {self.port: self.pid}
+        return PortSnapshot(frozenset({self.port}), held)
+
+
+def https_project(qtbot, controllers, monkeypatch, port: int, pid: int | None):
+    """A project with its check on, reading `running`, whoever holds its port."""
+    monkeypatch.setattr(
+        ProjectController,
+        "_classify",
+        lambda self, *args, **kwargs: ProjectStatus.RUNNING,
+    )
+    probe = _HeldBy(port, pid)
+    controller = build(controllers, [checked("a", port)], probe)
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+    return controller, probe
+
+
+@pytest.mark.integration
+def test_a_server_that_speaks_only_https_is_asked_over_https(
+    qtbot, controllers, monkeypatch, asks_the_server, tls_server
+) -> None:
+    """LWSM-1632: the check read `no response`. The server's kind is remembered,
+    so its log gains one plain request and not one at every check."""
+    controller, _ = https_project(
+        qtbot, controllers, monkeypatch, tls_server.port, os.getpid()
+    )
+    ask_and_settle(qtbot, controller)
+    ask_and_settle(qtbot, controller)
+
+    assert controller.rows()[0].health == controller_module.HealthAnswer(200)
+    assert tls_server.pages == ["/", "/"]
+    assert tls_server.plain == 1
+
+
+@pytest.mark.integration
+def test_another_server_on_the_port_is_asked_again(
+    qtbot, controllers, monkeypatch, asks_the_server, tls_server
+) -> None:
+    """LWSM-1632: what one server spoke says nothing about the next."""
+    controller, probe = https_project(
+        qtbot, controllers, monkeypatch, tls_server.port, os.getpid()
+    )
+    path = Path("/srv/a")
+    ask_and_settle(qtbot, controller)
+    assert controller.known_https(path, tls_server.port) is True
+    assert controller.known_https(path, tls_server.port + 1) is None
+
+    probe.pid = os.getppid()
+    controller.poll_once()
+    qtbot.waitUntil(lambda: controller.rows()[0].holder_pid == probe.pid)
+
+    assert controller.known_https(path, tls_server.port) is None
+    ask_and_settle(qtbot, controller)
+    assert tls_server.plain == 2
+
+
+@pytest.mark.integration
+def test_a_server_that_cannot_be_named_is_not_remembered(
+    qtbot, controllers, monkeypatch, asks_the_server, tls_server
+) -> None:
+    """LWSM-1632: nothing would show that another had taken its place."""
+    controller, _ = https_project(
+        qtbot, controllers, monkeypatch, tls_server.port, None
+    )
+    ask_and_settle(qtbot, controller)
+
+    assert controller.rows()[0].health == controller_module.HealthAnswer(200)
+    assert controller.known_https(Path("/srv/a"), tls_server.port) is None
+
+
+def test_a_defect_while_asking_for_https_still_answers_open(
+    qtbot, controllers, monkeypatch, asks_the_server
+) -> None:
+    """LWSM-1632: Open is waiting, and PySide6 swallows what escapes `run()`."""
+
+    def broken(port: int) -> bool:
+        raise RuntimeError("a defect inside speaks_https")
+
+    monkeypatch.setattr(controller_module.health, "speaks_https", broken)
+    controller = polled(qtbot, controllers, [record("a", 5005)], 5005)
+
+    with qtbot.waitSignal(controller.scheme_found, timeout=3000) as answered:
+        controller.ask_https(Path("/srv/a"), 5005)
+
+    assert answered.args == [Path("/srv/a"), 5005, None]
 
 
 def test_polling_arms_the_health_check_every_ten_seconds(

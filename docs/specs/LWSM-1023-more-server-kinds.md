@@ -223,10 +223,10 @@ _GO_ADDRESS = re.compile(
     and `AllowTrailingCommas` in
     https://github.com/dotnet/sdk/blob/e7832726a841272552133f44e268b693743316ad/src/Microsoft.DotNet.ProjectTools/LaunchSettings/LaunchSettings.cs
     (read 2026-12-22; the 8.0.4xx, 9.0.3xx and 10.0.1xx branches say the same).
-  - **An https port is reported, although Open and the health check build an
-    `http://` address** (§ 6): it is the port the server holds, so the row's
-    state and Start's port check are right before the first run. With no port
-    neither works, and the first run records the same number anyway.
+  - **An https port is reported like an http one**: it is the port the server
+    holds, so the row's state and Start's port check are right before the first
+    run. Open and the health check ask the running server which of the two it
+    speaks (LWSM-1632).
 - **Astro** is evidence for rule 2's default when `astro` is an exact key of
   `dependencies` or `devDependencies`, or a whole word in the chosen script:
   the two tests Vite's evidence uses. Astro is checked before Vite: an Astro
@@ -531,10 +531,9 @@ this item must keep at its new shapes; INV-11 states `_open_source`'s.
   fails, and the log names the file.
 - **The first run builds or downloads** (`go run`, `dotnet run`, `bundle
   exec`): the start is slow, which ADR-0004 treats as starting, not failed.
-- **A profile with only an `https://` address** (rule 10) shows its port and
-  the right state, but Open's `http://` address loads no page and the health
-  check gets no answer. The user types `https://` in the browser, or adds a
-  custom page action with that scheme (LWSM-1029).
+- **A profile with only an `https://` address** (rule 10): Open uses
+  `https://`, and the health check asks over it (LWSM-1632). The browser may
+  still warn about the development certificate, which is for the user to accept.
 - **A Go server whose address is not a literal on the line that listens**, such
   as a constant, a flag or `":" + port`: the first port any line names is
   shown, which may be a database's. A second listener above the main one, such

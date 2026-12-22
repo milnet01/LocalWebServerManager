@@ -119,7 +119,8 @@ Two rules the diagram encodes:
   name, port, uptime — `design-accessibility.md` § Accessibility owns that order and a
   coloured dot never leads) and the
   **Open in browser** action, which opens
-  `http://localhost:<bound port>` in the browser chosen for that
+  `http://localhost:<bound port>`, or `https://` where the server
+  says it speaks only that (LWSM-1632), in the browser chosen for that
   project (a desktop entry, through `browsers.py`, LWSM-1187), else
   the desktop default via `QDesktopServices` — the
   port actually bound, never the requested one, since the two

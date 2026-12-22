@@ -2127,8 +2127,9 @@ def _launch_settings_port(
     `https://` one. That profile is the first whose `commandName` is `Project`: an
     IIS Express profile's port is not served.
 
-    An https port is reported although Open builds an `http://` address, because it
-    is the port the server holds, and the row's state is read from that."""
+    An https port serves as well as an http one: the row's state is read from the
+    port the server holds, and Open and the health check ask that server which of
+    the two it speaks (LWSM-1632)."""
     filename = "Properties/launchSettings.json"
     data = _read_json_object(candidate, filename, quoted, note, relaxed=True)
     profiles = None if data is None else data.get("profiles")

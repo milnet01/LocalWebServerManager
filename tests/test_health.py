@@ -16,7 +16,8 @@ from collections.abc import Iterator
 
 import pytest
 
-from lwsm.health import MAX_INTERIM_REPLIES, ask, ask_socket
+from lwsm import health
+from lwsm.health import MAX_INTERIM_REPLIES, Reply, ask, ask_socket, speaks_https
 
 
 class _Server(http.server.ThreadingHTTPServer):
@@ -66,13 +67,13 @@ def _port(httpd: _Server) -> int:
 @pytest.mark.parametrize(("page", "code"), [("/ok", 200), ("/broken", 500)])
 def test_the_status_code_is_what_the_server_sent(server, page, code) -> None:
     """INV-1 of LWSM-1034: a 500 is an answer, not an error."""
-    assert ask(_port(server), page) == code
+    assert ask(_port(server), page).code == code
 
 
 @pytest.mark.integration
 def test_a_redirect_is_reported_and_not_followed(server) -> None:
     """INV-1 of LWSM-1034: following the 302 would reach port 1 and report None."""
-    assert ask(_port(server), "/moved") == 302
+    assert ask(_port(server), "/moved").code == 302
     assert server.seen == ["/moved"]
 
 
@@ -83,7 +84,7 @@ def test_a_closed_port_is_no_answer() -> None:
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
     sock.close()
-    assert ask(port, "/") is None
+    assert ask(port, "/").code is None
 
 
 @pytest.fixture
@@ -125,7 +126,7 @@ def raw_server() -> Iterator[tuple[int, list[bytes]]]:
 def test_a_server_that_never_replies_is_no_answer(raw_server) -> None:
     """INV-1 of LWSM-1034: a timeout is `OSError`, and caught."""
     port, _replies = raw_server
-    assert ask(port, "/", timeout=0.2) is None
+    assert ask(port, "/", timeout=0.2).code is None
 
 
 @pytest.fixture
@@ -182,7 +183,7 @@ def test_a_trickling_server_is_cut_off_at_the_deadline(trickling_server) -> None
     `connection.sock`, so the deadline found no socket to shut down while the
     interim-reply loop read on."""
     started = time.monotonic()
-    answer = ask(trickling_server, "/", timeout=0.5, deadline=0.5)
+    answer = ask(trickling_server, "/", timeout=0.5, deadline=0.5).code
     elapsed = time.monotonic() - started
 
     assert answer is None
@@ -206,7 +207,7 @@ def test_a_deadline_passed_while_connecting_still_cuts_the_call_off(
 
     monkeypatch.setattr(http.client.HTTPConnection, "connect", slow)
     started = time.monotonic()
-    answer = ask(trickling_server, "/", timeout=0.5, deadline=0.5)
+    answer = ask(trickling_server, "/", timeout=0.5, deadline=0.5).code
     elapsed = time.monotonic() - started
 
     assert answer is None
@@ -218,7 +219,7 @@ def test_a_reply_that_is_not_http_is_no_answer(raw_server) -> None:
     """INV-1 of LWSM-1034: `BadStatusLine` is an `HTTPException`, and caught."""
     port, replies = raw_server
     replies.append(b"hello\r\n")
-    assert ask(port, "/", timeout=2) is None
+    assert ask(port, "/", timeout=2).code is None
 
 
 @pytest.mark.integration
@@ -232,7 +233,7 @@ def test_an_early_hints_reply_is_skipped_for_the_final_answer(raw_server) -> Non
         b"HTTP/1.1 100 Continue\r\n\r\n"
         b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n"
     )
-    assert ask(port, "/", timeout=2) == 503
+    assert ask(port, "/", timeout=2).code == 503
 
 
 @pytest.mark.integration
@@ -242,7 +243,7 @@ def test_a_server_sending_only_interim_replies_is_no_answer(raw_server) -> None:
     port, replies = raw_server
     hint = b"HTTP/1.1 103 Early Hints\r\n\r\n"
     replies.append(hint * (MAX_INTERIM_REPLIES + 1) + b"HTTP/1.1 200 OK\r\n\r\n")
-    assert ask(port, "/", timeout=2) is None
+    assert ask(port, "/", timeout=2).code is None
 
 
 @pytest.mark.integration
@@ -250,7 +251,7 @@ def test_the_page_cannot_move_the_request_off_localhost(server) -> None:
     """INV-2 of LWSM-1034: built as a URL and parsed, this path would make
     `example.invalid` the host. As a request target it reaches the local
     server unchanged."""
-    assert ask(_port(server), "@example.invalid/") == 200
+    assert ask(_port(server), "@example.invalid/").code == 200
     assert server.seen == ["@example.invalid/"]
 
 
@@ -321,3 +322,148 @@ def test_a_missing_socket_is_no_answer(tmp_path_factory) -> None:
     socket left open by the refused connection."""
     folder = tmp_path_factory.mktemp("s")
     assert ask_socket(str(folder / "none.sock"), "/") is None
+
+
+# --- LWSM-1632: a server that speaks only https ------------------------------
+
+
+class _Plain(_Server):
+    """An ordinary http server that records how each connection began."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.first_bytes: list[bytes] = []
+
+    def finish_request(self, request, client_address) -> None:
+        self.first_bytes.append(request.recv(3, socket.MSG_PEEK))
+        super().finish_request(request, client_address)
+
+    def handle_error(self, request, client_address) -> None:
+        pass
+
+
+@pytest.fixture
+def plain_server() -> Iterator[_Plain]:
+    httpd = _Plain()
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield httpd
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=5)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("tls_server", ["closed", "alert", "400"], indirect=True)
+def test_a_tls_server_is_asked_again_over_tls(tls_server) -> None:
+    """LWSM-1632: each way a TLS server refuses plain http leads to the answer."""
+    assert ask(tls_server.port, "/up") == Reply(200, True)
+    assert tls_server.plain == 1
+    assert tls_server.pages == ["/up"]
+
+
+@pytest.mark.integration
+def test_a_server_known_to_speak_https_is_sent_no_plain_request(tls_server) -> None:
+    """LWSM-1632: a server's log would otherwise gain an error at every check."""
+    assert ask(tls_server.port, "/up", https=True) == Reply(200, True)
+    assert tls_server.plain == 0
+
+
+@pytest.mark.integration
+def test_an_ordinary_server_sees_one_plain_request(plain_server) -> None:
+    """LWSM-1632: asking about https must cost an http server nothing."""
+    assert ask(_port(plain_server), "/broken") == Reply(500, False)
+    assert speaks_https(_port(plain_server)) is False
+    assert plain_server.first_bytes == [b"GET", b"GET"]
+
+
+@pytest.mark.integration
+def test_a_400_from_an_http_server_stays_its_answer(plain_server) -> None:
+    """LWSM-1632: a 400 may be the page's own answer. The handshake settles it,
+    and a server known to speak http is not sent one."""
+    plain_server.answers["/bad"] = 400
+    assert ask(_port(plain_server), "/bad") == Reply(400, False)
+    assert ask(_port(plain_server), "/bad", https=False) == Reply(400, False)
+    assert len(plain_server.first_bytes) == 3
+    assert plain_server.first_bytes[0] == plain_server.first_bytes[2] == b"GET"
+
+
+@pytest.mark.integration
+def test_over_tls_a_redirect_is_not_followed_and_no_cookie_is_kept(tls_server) -> None:
+    """LWSM-1632: the certificate is not checked, so nothing secret may be sent."""
+    tls_server.code = 302
+    assert ask(tls_server.port, "/up") == Reply(302, True)
+    assert ask(tls_server.port, "/up", https=True) == Reply(302, True)
+    assert tls_server.pages == ["/up", "/up"]
+    for headers in tls_server.headers:
+        assert set(headers) <= {"Host", "Accept-Encoding", "User-Agent", "Connection"}
+
+
+@pytest.mark.integration
+def test_the_unchecked_certificate_is_for_loopback_only(
+    tls_server, monkeypatch
+) -> None:
+    """LWSM-1632: were `localhost` to lead elsewhere, no handshake is made."""
+    monkeypatch.setattr(health, "_is_loopback", lambda address: False)
+    assert ask(tls_server.port, "/up") == Reply(None, None)
+    assert speaks_https(tls_server.port) is None
+    assert tls_server.handshakes == 0
+
+
+@pytest.mark.parametrize(
+    ("address", "loopback"),
+    [
+        ("127.0.0.1", True),
+        ("127.8.0.1", True),
+        ("::1", True),
+        ("192.168.1.5", False),
+        ("10.0.0.5", False),
+        ("2001:db8::1", False),
+    ],
+)
+def test_which_addresses_are_loopback(address, loopback) -> None:
+    assert health._is_loopback(address) is loopback
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("tls_server", ["closed", "alert", "400"], indirect=True)
+def test_open_s_question_needs_no_page_over_tls(tls_server) -> None:
+    """LWSM-1632: the handshake is the answer."""
+    assert speaks_https(tls_server.port) is True
+    assert tls_server.pages == []
+
+
+@pytest.mark.integration
+def test_a_silent_server_is_no_clear_answer_within_opens_limit(raw_server) -> None:
+    """LWSM-1632: Open is waiting, so the limit is short."""
+    port, _ = raw_server
+    started = time.perf_counter()
+    assert speaks_https(port) is None
+    assert time.perf_counter() - started < 2.0
+
+
+@pytest.mark.integration
+def test_a_server_that_stalls_the_handshake_is_cut_off() -> None:
+    """LWSM-1632: the second request is under the same limits as the first."""
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        port = listener.getsockname()[1]
+        held: list[socket.socket] = []
+
+        def serve() -> None:
+            first, _ = listener.accept()
+            first.recv(4096)
+            first.close()
+            held.append(listener.accept()[0])  # and never a word
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        started = time.perf_counter()
+        reply = ask(port, "/", timeout=5, deadline=0.5)
+        elapsed = time.perf_counter() - started
+        thread.join(timeout=5)
+        for conn in held:
+            conn.close()
+        assert reply == Reply(None, None)
+        assert elapsed < 3.0

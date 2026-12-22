@@ -1329,8 +1329,8 @@ importing `lwsm.__main__` in a test does not require a display.
   P02 — LWSM-1007 owns it. Named here so a reviewer knows it was seen.
 - **A server binds only IPv6, or only a non-loopback address.** IPv6
   loopback is seen. A listener on a LAN address only is NOT `running`: the
-  status asks `answers_localhost`, because Open builds
-  `http://localhost:<port>/` (LWSM-1232). Our own child bound that way
+  status asks `answers_localhost`, because Open goes to
+  `localhost:<port>` (LWSM-1232). Our own child bound that way
   reads `running (wrong port)`, not `starting` for ever (LWSM-1500).
 
 ## 7. Tests

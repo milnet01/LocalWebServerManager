@@ -135,8 +135,9 @@ across phases is decided in Phase C, not here.
   a different port that persists.
 - **Live log window per project** — the server's output
   streamed into a panel, per project.
-- **Open in browser** — one click to `http://localhost:<port>`,
-  using the port actually bound.
+- **Open in browser** — one click to `http://localhost:<port>`, or
+  `https://` where the server speaks only that, using the port
+  actually bound.
 - **System tray** — start/stop and status without opening the
   main window.
 - **Custom per-project actions** — a user-authored list of extra

@@ -3283,6 +3283,129 @@ def test_open_uses_the_port_that_is_bound(qtbot, built) -> None:
     assert opened[0].host() == "localhost"
 
 
+@pytest.mark.integration
+def test_open_uses_https_for_a_server_that_speaks_only_https(
+    qtbot, built, asks_the_server, tls_server
+) -> None:
+    """LWSM-1632: the browser opened on an error page."""
+    port = tls_server.port
+    opened: list = []
+    window = opening_window(qtbot, built, [record("a", port)], FakeProbe(port), opened)
+
+    rows_of(window)[0].open_button.click()
+    assert opened == [], "the click waited for the server"
+    qtbot.waitUntil(lambda: opened != [], timeout=5000)
+
+    assert [url.toString() for url in opened] == [f"https://localhost:{port}/"]
+
+
+@pytest.mark.integration
+def test_open_asks_one_server_once(qtbot, built, asks_the_server, tls_server) -> None:
+    """LWSM-1632: the second Open of the same server has nothing to wait for."""
+    port, pid = tls_server.port, os.getpid()
+    opened: list = []
+    window = opening_window(
+        qtbot,
+        built,
+        [record("a", port)],
+        FakeProbe(port, holder=pid),
+        opened,
+        pids={Path("/srv/a"): pid},
+    )
+    button = rows_of(window)[0].open_button
+
+    button.click()
+    qtbot.waitUntil(lambda: len(opened) == 1, timeout=5000)
+    button.click()
+
+    assert [url.scheme() for url in opened] == ["https", "https"]
+    assert tls_server.plain == 1
+
+
+@pytest.mark.parametrize("answer", [False, None])
+def test_open_uses_http_for_any_other_answer(
+    qtbot, built, monkeypatch, asks_the_server, answer
+) -> None:
+    """LWSM-1632: no clear answer opens the page Open always opened."""
+    monkeypatch.setattr(controller_module.health, "speaks_https", lambda port: answer)
+    opened: list = []
+    window = opening_window(qtbot, built, [record("a", 5005)], FakeProbe(5005), opened)
+
+    rows_of(window)[0].open_button.click()
+    qtbot.waitUntil(lambda: opened != [], timeout=5000)
+
+    assert [url.toString() for url in opened] == ["http://localhost:5005/"]
+
+
+@pytest.mark.parametrize(
+    "change", ["holder", "port", "stopped", "stopping", "not ours", None]
+)
+def test_open_is_refused_when_the_row_changed_while_its_server_was_asked(
+    qtbot, built, monkeypatch, asks_the_server, change
+) -> None:
+    """LWSM-1632 with ADR-0004: the row clicked must be the row opened. `None`
+    is the same wait with no change, which does open; the second click made
+    during it opens nothing more."""
+    gate = threading.Event()
+    asked: list[int] = []
+    monkeypatch.setattr(
+        controller_module.health,
+        "speaks_https",
+        lambda port: asked.append(port) or gate.wait(5),
+    )
+    opened: list = []
+    ours = Path("/srv/a")
+    probe = FakeProbe(5005)
+    pids = {ours: OUR_PID}
+    window = opening_window(qtbot, built, [record("a", 5005)], probe, opened, pids=pids)
+    controller = window._controller
+    button = rows_of(window)[0].open_button
+    button.click()
+    button.click()
+
+    supervisor = controller._supervisor
+    if change == "holder":
+        probe.holder = supervisor._pids[ours] = OUR_PID + 1
+    elif change == "port":
+        controller.set_records([record("a", 5006)])
+        probe.listening = {5006}
+    elif change == "stopped":
+        probe.listening.clear()
+    elif change == "stopping":
+        controller._set_overlay(ours, ProjectStatus.STOPPING)
+    elif change == "not ours":
+        monkeypatch.setattr(controller_module, "looks_like", lambda pid, path: True)
+        supervisor._running.clear()
+    with qtbot.waitSignal(controller._signals.done, timeout=5000):
+        controller.poll_once()
+    gate.set()
+    qtbot.waitUntil(lambda: window._opening == {}, timeout=5000)
+
+    assert asked == [5005], "the second click asked the server again"
+    if change is None:
+        assert [url.toString() for url in opened] == ["https://localhost:5005/"]
+    else:
+        assert opened == []
+        assert "changed before its page could open" in message_of(window)
+
+
+def test_a_fresh_link_is_opened_as_written_and_its_server_not_asked(
+    qtbot, built, monkeypatch, asks_the_server
+) -> None:
+    """LWSM-1632: the app that wrote the link chose its scheme."""
+    asked: list = []
+    monkeypatch.setattr(controller_module.health, "speaks_https", asked.append)
+    link = openlink.prepare(Path("/srv/a"))
+    link.write_text("http://localhost:5005/?token=one\n", encoding="utf-8")
+    opened: list = []
+    window = opening_window(qtbot, built, [record("a", 5005)], FakeProbe(5005), opened)
+
+    rows_of(window)[0].open_button.click()
+
+    assert [url.toString() for url in opened] == ["http://localhost:5005/?token=one"]
+    assert asked == []
+
+
 def test_open_uses_the_link_a_managed_app_keeps_fresh(qtbot, built) -> None:
     """LWSM-1587: a token-guarded app's one-use link, read at click time."""
     path = openlink.prepare(Path("/srv/a"))
@@ -3472,6 +3595,8 @@ def test_the_url_is_built_not_concatenated() -> None:
     """A port substituted into a string before parsing is how
     `http://localhost:0@evil.example/` gets made. `QUrl` refuses to produce one
     from an integer port, which is the whole reason for the shape."""
+    secure = mainwindow.project_url(8080, https=True)
+    assert secure.toString() == "https://localhost:8080/"
     url = mainwindow.project_url(8080)
     assert url.scheme() == "http"
     assert url.host() == "localhost"
