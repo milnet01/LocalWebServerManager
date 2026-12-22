@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1643 -->
+<!-- ants-roadmap-id-high-water: LWSM=1644 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17871,6 +17871,21 @@ on it.
   **Layman:** The buttons on every row move sideways once when a project begins to start, and back when it is running.
   Kind: accessibility.
   Source: LWSM-1637 fix, 2026-12-22.
+
+- 📋 [LWSM-1644] **Split the main window file into smaller ones.**
+  `src/lwsm/mainwindow.py` is by far the largest module and holds two
+  subjects: one project's row (`ProjectRow` and its helpers) and the window
+  itself. Move the row to its own module first, then look at the window's
+  size and placement code. No behaviour change; the tests move with it.
+
+  Also worth joining then: `compose_up` and `run_action` in
+  `src/lwsm/supervisor.py` start a process in nearly the same steps.
+
+  Left out of 0.8.0: a move this size just before a release risks more than
+  it gains.
+  **Layman:** The code for the main window has grown into one very large file. Splitting it makes later changes safer; nothing changes on screen.
+  Kind: refactor.
+  Source: pre-release refactoring pass, 2026-12-22.
 
 ## 1.0.0 — In your language
 
