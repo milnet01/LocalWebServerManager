@@ -17688,6 +17688,9 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   transient units: a stop of a service with a listening socket works, and the
   socket starts it again at the next connection, which the app now says. The
   Docker display fixes are still checked with stand-ins only.
+  Re-checked (2026-12-22) with real Docker containers: 16 starts of the two start-script
+  projects never read "failed", and 8 starts of the project whose web container crashes
+  never read "running"; each said "did not stay up" about a second and a half after Start.
   **Layman:** Start, Stop and Restart always show the truth, even when things happen at the same moment.
   Kind: review-fix.
   Source: review-code-2026-12-22.

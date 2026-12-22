@@ -21,6 +21,10 @@ signaling per
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
+**Theme:** Runs without being watched
+
 ### Added
 
 - **Find, start and stop Docker Compose projects.** (LWSM-1628)
