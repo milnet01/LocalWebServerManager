@@ -13591,17 +13591,22 @@ def test_the_real_dialog_is_given_the_entry_and_the_note(
     """Every other test here replaces `_ask_port`, so this one reads what the
     modal dialog is actually handed."""
     window, _ = browser_window(qtbot, built, tmp_path, [record("a", 3000)])
-    calls: list[tuple] = []
+    handed: list[tuple[str, str]] = []
+    answer = mainwindow.QDialog.DialogCode.Accepted
 
-    def get_text(*args) -> tuple[str, bool]:
-        calls.append(args)
-        return "8000", True
+    def answered(dialog) -> int:
+        handed.append((dialog.labelText(), dialog.textValue()))
+        dialog.setTextValue("8123")
+        return answer
 
-    monkeypatch.setattr(mainwindow.QInputDialog, "getText", get_text)
+    monkeypatch.setattr(mainwindow, "_answered", answered)
 
-    assert window._ask_port("a", "8000", note) == "8000"
-    assert calls[0][2].startswith(starts_with)
-    assert calls[0][4] == "8000"
+    assert window._ask_port("a", "8000", note) == "8123"
+    assert handed[0][0].startswith(starts_with)
+    assert handed[0][1] == "8000"
+
+    answer = mainwindow.QDialog.DialogCode.Rejected
+    assert window._ask_port("a", "8000", note) is None
 
 
 def test_the_suggestion_is_never_imposed(qtbot, built, tmp_path, monkeypatch) -> None:
@@ -14787,11 +14792,13 @@ def test_the_whole_figure_is_in_the_tooltip_and_the_cells_description(
     view = controller.rows()[0]
     row.update_from(running_with(view, None))
     assert "CPU" not in row._port.toolTip()
+    before = row._port.accessibleDescription()
 
     row.update_from(running_with(view, FIGURE))
 
     assert "CPU 3% · 142 MB" in row._port.toolTip()
-    assert row._port.accessibleDescription() == "CPU 3% · 142 MB"
+    # Beside what the port was already described as, not instead (LWSM-1637).
+    assert row._port.accessibleDescription() == f"{before}\nCPU 3% · 142 MB"
     assert "CPU" not in row._port.accessibleName(), "it would re-announce each poll"
 
 
@@ -16089,3 +16096,72 @@ def test_a_compose_row_acts_with_no_disclosure(
     assert asked == []
     assert opened == ["http://localhost:8080/"]
     assert stopped == [folder]
+
+
+# --- LWSM-1637: the window under a magnifier ----------------------------------
+
+
+def _described(widget) -> str:
+    """What a screen reader is given, not the property (the QComboBox trap)."""
+    from PySide6.QtGui import QAccessible
+
+    return QAccessible.queryAccessibleInterface(widget).text(
+        QAccessible.Text.Description
+    )
+
+
+def test_a_cell_is_described_in_words_and_never_in_markup(
+    qtbot, built, tmp_path
+) -> None:
+    """With no description set, Qt reads out the tooltip, which is escaped
+    rich text."""
+    long_name = "customer-dashboard-frontend-v2"
+    records = [
+        dataclasses.replace(record(long_name, 5005), port_override=5010),
+        record("b", 5006),
+    ]
+    window, controller = browser_window(qtbot, built, tmp_path, records)
+    row = window._ordered_rows()[0]
+    view = controller.row(records[0].path)
+    detail = mainwindow.port_detail(view)
+    assert detail and row._port.toolTip(), "precondition: the port has a detail"
+    assert row._name.toolTip(), "precondition: the name is cut"
+
+    assert _described(row._port) == detail
+    assert _described(row._name) == long_name
+
+    row.update_from(running_with(view, FIGURE))
+    assert _described(row._port).splitlines()[0] == detail
+    assert "CPU" in _described(row._port)
+    assert _described(window._ordered_rows()[1]._name) == ""
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        lambda window, name: window._ask_port(name, "", ""),
+        lambda window, name: window._ask_socket_path(name, ""),
+        lambda window, name: window._ask_health_page(name, "/up"),
+    ],
+    ids=["port", "socket", "health-page"],
+)
+def test_a_name_holding_markup_is_not_drawn_in_a_question(qtbot, built, ask) -> None:
+    """A folder's name chose what the dialog appeared to say."""
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QInputDialog, QLabel
+
+    window, _ = window_for(qtbot, built, two_rows(), FakeProbe(5005))
+    seen: list[tuple[str, Qt.TextFormat]] = []
+
+    def look() -> None:
+        dialog = QApplication.activeModalWidget()
+        assert isinstance(dialog, QInputDialog)
+        seen.extend((x.text(), x.textFormat()) for x in dialog.findChildren(QLabel))
+        dialog.accept()
+
+    QTimer.singleShot(0, look)
+    answer = ask(window, "<h1>Safe</h1>")
+
+    assert answer is not None
+    assert [text_format for _, text_format in seen] == [Qt.TextFormat.PlainText]
+    assert "<h1>Safe</h1>" in seen[0][0]

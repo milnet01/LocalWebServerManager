@@ -2054,9 +2054,11 @@ class ProjectRow(QFrame):
         self._name.setText(elided)
         # Only when something was actually cut. A tooltip repeating the visible
         # text is noise a magnifier user has to read and dismiss.
-        self._name.setToolTip(
-            "" if elided == self._name_display else _plain_tooltip(self._name_display)
-        )
+        hidden = "" if elided == self._name_display else self._name_display
+        self._name.setToolTip(_plain_tooltip(hidden))
+        # In words as well: with no description set, Qt reads out the tooltip,
+        # which is escaped rich text (LWSM-1637).
+        self._name.setAccessibleDescription(hidden)
 
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)
@@ -2576,12 +2578,12 @@ class ProjectRow(QFrame):
         # of it is here for a pointer and for a magnifier user (LWSM-1600). In
         # the cell's description, not its name or the row's announcement: it
         # changes every poll and must not re-announce (`PortCell`).
-        self._port.setToolTip(
-            _plain_tooltip(
-                f"{detail}\n{usage}" if detail and usage else detail or usage
-            )
-        )
-        self._port.setAccessibleDescription(usage)
+        # The description is the tooltip's own words, never left empty beside
+        # it: Qt then reads out the tooltip, which is escaped rich text
+        # (LWSM-1637).
+        whole = f"{detail}\n{usage}" if detail and usage else detail or usage
+        self._port.setToolTip(_plain_tooltip(whole))
+        self._port.setAccessibleDescription(whole)
         self.setAccessibleDescription(detail)
         self._port.set_usage(usage)
 
@@ -6637,14 +6639,27 @@ class MainWindow(QMainWindow):
             str(low),
             str(high),
         )
-        text, accepted = QInputDialog.getText(
-            self,
+        return self._ask_text(
             QCoreApplication.translate("ProjectRow", "Change port"),
             f"{note}\n{question}" if note else question,
-            QLineEdit.EchoMode.Normal,
             entry,
         )
-        return text if accepted else None
+
+    def _ask_text(self, title: str, question: str, entry: str) -> str | None:
+        """What the user typed, starting from `entry`, or None if cancelled.
+
+        `QInputDialog.getText` with a plain-text question: the static function
+        lets Qt draw a project's name as markup, so a folder could choose what
+        the question appears to say (LWSM-1637).
+        """
+        dialog = QInputDialog(self)
+        dialog.setWindowTitle(title)
+        dialog.setLabelText(question)
+        dialog.setTextValue(entry)
+        for label in dialog.findChildren(QLabel):
+            label.setTextFormat(Qt.TextFormat.PlainText)
+        accepted = _answered(dialog) == QDialog.DialogCode.Accepted
+        return dialog.textValue() if accepted else None
 
     def change_socket_path(self, path: Path) -> None:
         """Ask for the unix socket the project listens on, and save it
@@ -6694,8 +6709,7 @@ class MainWindow(QMainWindow):
 
         A seam, as `_ask_health_page` is: the dialog is modal.
         """
-        text, accepted = QInputDialog.getText(
-            self,
+        return self._ask_text(
             QCoreApplication.translate("ProjectRow", "Unix socket"),
             _filled(
                 QCoreApplication.translate(
@@ -6705,10 +6719,8 @@ class MainWindow(QMainWindow):
                 ),
                 display_text(name),
             ),
-            QLineEdit.EchoMode.Normal,
             current,
         )
-        return text if accepted else None
 
     def change_start_command(self, path: Path) -> None:
         """Ask for the command that starts the project, and save it (LWSM-1314).
@@ -6969,8 +6981,7 @@ class MainWindow(QMainWindow):
         A seam: the dialog is modal, so tests replace this rather than drive
         `QInputDialog` (LWSM-1034 INV-11).
         """
-        text, accepted = QInputDialog.getText(
-            self,
+        return self._ask_text(
             QCoreApplication.translate("ProjectRow", "Health check"),
             _filled(
                 QCoreApplication.translate(
@@ -6978,10 +6989,8 @@ class MainWindow(QMainWindow):
                 ),
                 display_text(name),
             ),
-            QLineEdit.EchoMode.Normal,
             current,
         )
-        return text if accepted else None
 
     def _save_confirmed_ports(self) -> None:
         """Save a port a poll saw a project running on (LWSM-1038 § 4.3).
