@@ -281,7 +281,7 @@ not a server project and is not listed. These are *launcher rules*
 throughout; the numbered list further down is the separate set of
 *port rules*, and the two are always named in full because their
 numbers overlap. A launcher rule's number is an id: the rules are
-tried in the order 0, 1, 5 to 12, 2, 3, 4.
+tried in the order 0, 1, 5 to 12, 2, 3, 4, 13.
 
 0. **A systemd user unit for this project**, found in **two**
    steps, because a name match alone is not a binding. First
@@ -319,6 +319,9 @@ tried in the order 0, 1, 5 to 12, 2, 3, 4.
 12. Plain PHP, by a `composer.json` script `start`, `serve` or
     `dev` that is one `php -S HOST:PORT` command → that command.
     An `index.php` alone is no match.
+13. Docker Compose, by a Compose file with a web service →
+    `docker compose up`. One with only a database, or other services
+    for programs, is no match.
 
 Rules 5 to 11 come before `package.json` because a framework's own
 entry file is stronger evidence of the server than a `dev` script,
@@ -328,7 +331,8 @@ markers and port sources are
 §§ 4.1 to 4.4. Rule 12 comes before it too, because a `package.json`
 beside such a project usually builds its page assets; its contract is
 [`docs/specs/LWSM-1628-compose-and-plain-php.md`](specs/LWSM-1628-compose-and-plain-php.md)
-§ 4.1.
+§ 4.1. Rule 13 comes last, because a project with its own way to start
+often has a Compose file too; its contract is §§ 4.2 and 4.3 there.
 
 **Port-bearing file.** Because launcher rule 1 wins for three of
 the seven known projects, most ports live one hop away from the launcher.
@@ -400,7 +404,9 @@ refused until they do. Guessing would be worse than asking.
    that order**, because a project can satisfy two rows and nothing
    else breaks the tie — and for launcher rules 5 to 10 the
    framework that matched: Laravel `8000`, Rails `3000`, Django
-   `8000`, Hugo `1313`, Jekyll `4000`, ASP.NET Core `5000`. **Which evidence each launcher kind can reach is part
+   `8000`, Hugo `1313`, Jekyll `4000`, ASP.NET Core `5000`. Launcher
+   rule 13 uses none of these three: its port is the one its web
+   service publishes, never a database's. **Which evidence each launcher kind can reach is part
    of the rule**, not an implementation detail: a `serve.mjs` or a
    systemd unit identifies no framework, so it takes no default. A
    `manage.py` beside a `serve.mjs` is launcher rule 7's Django
@@ -416,9 +422,10 @@ refused until they do. Guessing would be worse than asking.
    it (user, 2026-08-08).
 
 **Runtime kind** — `systemd`, `shell`, `python`, `node`, `php`,
-`ruby`, `go`, `dotnet` or `hugo` — follows from the launcher match
-and names what runs the server. `systemd` decides which verbs are
-used (ADR-0003); nothing branches on the others.
+`ruby`, `go`, `dotnet`, `hugo` or `compose` — follows from the launcher
+match and names what runs the server. `systemd` decides which verbs are
+used (ADR-0003); nothing branches on the others. Compose's verbs follow
+from the command, detected or typed.
 
 ### The effective port
 
@@ -679,6 +686,9 @@ composing two independent sources:
    project's effective port, which PID owns it, and which ports
    does our own child hold?
 
+A Docker Compose project adds a third, `docker ps`, asked on a worker and
+only while there is something to ask about (LWSM-1628 § 4.5).
+
 The composition rules, the seven resulting states, and why
 probing outranks memory are in **ADR-0004**, which is canonical
 for all three; this section does not restate them. Success
@@ -729,6 +739,11 @@ correctness one, and the poll skips a tick rather than queueing.
    spawn environment there isn't one of. The manager supervises no
    child of its own, so steps 3 and 4 read the unit's journal and the socket table
    instead (ADR-0003 § Service-managed projects; LWSM-1028).
+   **So does a Docker Compose project** (LWSM-1628): a worker checks
+   that Docker answers and that no other folder's containers would be
+   replaced, then runs `docker compose … up --detach`. The row reads
+   `starting` until Docker shows the server, or shows none once that
+   command has ended.
 3. **Stream.** Merged stdout/stderr is redirected to a
    per-project log file and tailed into that project's
    `LogBuffer`, which the `LogPanel` renders live (a file rather
@@ -757,7 +772,8 @@ port still bound after that is a reason to warn, never to signal
 asks for confirmation naming every process that will be
 signalled, because the app did not create it (user decision,
 2026-08-03; mechanics in ADR-0004). A `systemd` project stops with
-`systemctl --user stop <unit>`.
+`systemctl --user stop <unit>`, and a Docker Compose one with
+`docker stop` on its own containers, which removes nothing.
 
 **Restarting.** Stop, then Start — the same two flows in
 sequence, so a restart has no state of its own and no new failure

@@ -149,8 +149,9 @@ The builder completes both lists.
 **One web service or more is a match**: `kind` is a new `LauncherKind.COMPOSE =
 "compose"`, `argv` is `("docker", "compose", "up", "--detach")`. **In doubt:**
 
-- **Text the reader cannot follow** (`extends`, `<<`, a one-line `{...}` map, a
-  top-level `include`) makes no web service. With none, the folder is not listed,
+- **Text the reader cannot follow** (`extends`, `<<`, a one-line `{...}` map, an
+  alias or a tag as a service's image or ports, a top-level `include`) makes no web
+  service. With none, the folder is not listed,
   and the reason says why.
 - **An unknown image on an unknown port counts as web.** A rare database can slip
   through; its row can be hidden, and nothing runs until the user confirms it.
@@ -221,7 +222,8 @@ Docker on demand, asking would start it. One reading took 40 ms, 27 ms of it
 processor time (`time`, 2026-12-22). It has its own one-thread pool, is skipped
 rather than queued, and is given up after `COMPOSE_READ_TIMEOUT = 5` seconds.
 
-**A failed reading.** A timeout proves nothing: the last reading stands. Any other
+**A failed reading.** A timeout proves nothing: the last reading stands, what waited
+for this one still waits, and Docker is asked again after `COMPOSE_READ_SECONDS`. Any other
 failure means no containers are known, so a row whose port is free reads `stopped`
 and one whose port is held reads `port blocked`, as for any unnamed holder. The
 cause is logged once per change, and told to the user at Start or Stop (§ 4.8).
@@ -239,14 +241,22 @@ is true for; *ours* is those of them the snapshot's `answers_localhost` is true 
 | an own container whose image is not in `BACKING_IMAGES` is `restarting`; or one is `exited` or `dead` while another own container is up, and the app's last action on the project since it opened was a Start | `failed`, for as long as that is so |
 | otherwise | the existing rows, as with no child |
 
-- `_port_seen_by_our_group` is given *ours*, so `confirmed_port` is learned as today.
-- **While a reading is due and not back, and the effective port is held**, the row
-  keeps its previous state, or `unknown` if it has none. A container that just took
-  its port would otherwise show `port blocked`.
-- `RowView.managed` is true when the row is `running`; `RowView.supervised` is true
+- `_port_seen_by_our_group` is given *ours*, so `confirmed_port` is learned as today:
+  a server on one other port, with no override set, reads `running` there.
+- **While a reading waited for is not back**, and one of its ports is held or the last
+  reading showed a container up, the row keeps its previous state, or `unknown` if it
+  has none. A container that just took its port would otherwise show `port blocked`,
+  and one that just let go of it `running (wrong port)`.
+- **A reading counts for a Start or Stop only if it was sent after the command ended**,
+  and is applied together with a socket table read after it. One sent before may
+  arrive later.
+- `RowView.managed` is true when the row is `running` or `running (wrong port)` by its
+  containers; `RowView.supervised` is true
   while an own container is up or our `up` runs. The buttons and Stop all then treat it as
   a server of ours, with no disclosure.
-- A project given a unix socket path follows LWSM-1020's rules instead.
+- A project given a unix socket path follows LWSM-1020's rules, and reads `running`
+  when the socket is held and an own container is up whose image is not in
+  `BACKING_IMAGES`. Docker does not say which container serves on a socket.
 
 ### 4.7 Start, Stop, Restart, logs
 
@@ -256,7 +266,8 @@ is true for; *ours* is those of them the snapshot's `answers_localhost` is true 
 2. `docker compose --file … config --format json`, whose `name` is the Compose project
    name. **If a container of that name has another `working_dir`, Start is refused**,
    naming that folder: two folders called `site` share a name, and `up` would replace
-   the other one's containers.
+   the other one's containers. It has 30 seconds. If it fails, the user is told so
+   without Compose's own words, which can quote `.env`.
 3. § 4.4's command, as one child of ours in the project folder, its output in the
    project's log file, with `Supervisor._spawn`'s session and scope. It has no time
    limit, since a first run may download for minutes, and is in neither
@@ -279,6 +290,7 @@ and reads `running (wrong port)`.
 1. If our `up` still runs, end its process group as `_stop_action_group` does. It is
    our child, held by handle. No other process is ever signalled, Docker's own
    included.
+   A Start still at its checks begins no `up` after this.
 2. Take a fresh reading, then run `docker stop <id>…` on the project's own running,
    restarting or paused containers, if any, for up to `COMPOSE_STOP_TIMEOUT = 60`
    seconds. A timeout is reported as "still stopping".
@@ -294,6 +306,7 @@ and https://docs.docker.com/reference/cli/docker/compose/down/.
 project has no containers. Otherwise a new `LogSource` field follows
 `docker compose --project-name <label> logs --follow --tail <MAX_LINES>`, run from `/`
 so that no project file is read (it needs none: measured 2026-12-22). Folders sharing a name share this output.
+An open log panel moves from one source to the other by itself.
 
 ### 4.8 What the user is told when Docker is not ready
 
@@ -305,7 +318,7 @@ In this order at Start; the last three also at Stop:
 | `docker compose version` fails | *Docker is installed, but its Compose plugin is not. Install the plugin; most systems call it docker-compose-plugin, docker-compose-v2 or docker-compose.* |
 | the reading's error holds "permission denied" | *Your account may not use Docker. An administrator can add it to the "docker" group; log out and in afterwards. Anyone in that group has full control of this computer.* |
 | it holds "failed to connect" or "cannot connect", in any case | *Docker is not running. Start it, then try again.* |
-| any other failure, or a timeout | *Docker did not answer*, and its first error line through `display_text` |
+| any other failure, or a timeout | *Docker did not answer*, and its first error line through `display_text`, or the seconds waited |
 
 The first two error texts were measured 2026-12-22 on Docker 29.9.2, where
 `docker compose version` succeeds without a daemon. The group warning is Docker's:
@@ -410,6 +423,8 @@ labels; anyone who can forge a label already controls Docker.
 - **Started elsewhere, or before a relaunch, with no known port or only on other
   ports:** no reading is due, so the row reads `unknown` or `stopped` until a Start
   here.
+- **Quitting while a Stop works:** the app waits two seconds, then leaves it. The
+  desktop may end it there, and a container not yet stopped keeps running.
 - **Docker on another computer, or a Compose file run from another folder:** the
   row never reads `running`; a held port reads `port blocked`. Not supported.
 
@@ -466,7 +481,7 @@ the database's data survives a Stop and a Start.
 - ADR-0003: a *Compose-managed* column in its verb table, and § 4.4 in § Trust.
   ADR-0004: § 4.6. ADR-0002's amendment: PHP's replaced port, `PORT` for Compose.
 - `docs/design.md` § Detection rules and § Data flow.
-- `docs/specs/LWSM-1023-more-server-kinds.md` §§ 4.2, 4.6 and 9;
+- `docs/specs/LWSM-1023-more-server-kinds.md` §§ 4.2, 4.6, 4.7 and 9;
   `docs/specs/LWSM-1006-scanner-detection.md` § 4.4.
 - `docs/claude/module-map.md`, `README.md` (the kinds found; Docker needed), the Start
   command window's help, and a `CHANGELOG.md` entry per half.

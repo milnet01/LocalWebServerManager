@@ -515,10 +515,11 @@ open.
 
 **Rules 5 to 11 are [LWSM-1023](LWSM-1023-more-server-kinds.md)'s**: its § 4.1
 holds their markers, kinds and argv, and its § 4.3 what each reads for a port.
-Rule 12, a `php -S` command in `composer.json`, is
-[LWSM-1628](LWSM-1628-compose-and-plain-php.md)'s § 4.1.
-Rule numbers are ids, not the order: the rules are tried 0, 1, 5 to 12, 2, 3, 4
-(LWSM-1023 § 4.2). The rest of this section is about rules 0 to 4.
+Rule 12, a `php -S` command in `composer.json`, and rule 13, a Docker Compose
+file with a web service, are [LWSM-1628](LWSM-1628-compose-and-plain-php.md)'s
+§§ 4.1 and 4.3.
+Rule numbers are ids, not the order: the rules are tried 0, 1, 5 to 12, 2, 3, 4,
+13 (LWSM-1023 § 4.2). The rest of this section is about rules 0 to 4.
 
 Every path is at the project root, and every within-rule list is ordered: rule
 1 prefers `start.sh`, rule 3 prefers `serve.py`, rule 4 prefers `serve.mjs`.

@@ -46,8 +46,11 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
   how each one starts, and which port each one wants. It knows a
   start script of your own, a `package.json` (Vite and Astro
   included), plain Python and Node servers, Laravel, Rails,
-  Django, Hugo, Jekyll, ASP.NET Core and Go projects, and a PHP
-  project whose `composer.json` starts PHP's own test server.
+  Django, Hugo, Jekyll, ASP.NET Core and Go projects, a PHP
+  project whose `composer.json` starts PHP's own test server, and a
+  project that runs in Docker, by its Compose file. The last kind
+  needs Docker and its Compose plugin installed; stopping it stops
+  its containers and removes nothing.
 - **One window, one row per project.** A coloured light and the
   word `running`, `stopped` or `unknown` — the word is always
   there, so the colour is never the only thing telling you.

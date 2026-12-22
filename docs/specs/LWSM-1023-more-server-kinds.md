@@ -130,7 +130,8 @@ neither.
 0 systemd, 1 start.sh/run.sh,
 5 Laravel, 6 Rails, 7 Django, 8 Hugo, 9 Jekyll, 10 ASP.NET Core, 11 Go,
 12 plain PHP (LWSM-1628 § 4.1),
-2 package.json, 3 serve.py/server.py/app.py, 4 serve.mjs/serve.js
+2 package.json, 3 serve.py/server.py/app.py, 4 serve.mjs/serve.js,
+13 Docker Compose (LWSM-1628 § 4.3)
 ```
 
 - Rules 0 and 1 stay first: a unit systemd already runs, and the author's
@@ -299,6 +300,7 @@ _SHAPES: tuple[
     (("dotnet", "run", "--project"), 3),  # needs argv[3]
     (("hugo", "server"), lambda project, _: hugo_config(project)),
     (("php", "-S"), _php_file),  # LWSM-1628 § 4.1: one exact form only
+    (("docker", "compose", "up"), _compose_file),  # LWSM-1628 § 4.4
 )
 ```
 
@@ -323,7 +325,7 @@ refuses a named symlink that leaves the project.
   `python3 manage.py migrate` is still refused, as `bash -x start.sh` is.
 - The two-element form names no file when the second word begins with `-`:
   that is an option, whatever file bears its name (LWSM-1628).
-- `go`, `dotnet`, `bundle` and `hugo` take a subcommand, so an argv starting
+- `go`, `dotnet`, `bundle`, `hugo` and `docker` take a subcommand, so an argv starting
   with one that matches no whole prefix names no file, as `npm` does. Without
   this, `dotnet run` would reach the two-element form and name a file called
   `run`. **One exception:** `dotnet <path>.dll` runs that file, so it keeps
@@ -351,8 +353,8 @@ runs its server as a descendant in the launcher's group:
 - Rails writes `tmp/pids/server.pid` and removes it on `SIGTERM`. A server
   killed by the `SIGKILL` fallback leaves it (§ 6).
 
-No new kind needs a stop command of its own. Docker Compose would (§ 8),
-which is one reason it is deferred.
+No kind of this item needs a stop command of its own. Docker Compose does,
+and has one (LWSM-1628 § 4.7).
 
 ### 4.8 `LauncherKind`, `PortRule` and the profile
 
@@ -597,7 +599,7 @@ docstrings say so.
 
 ## 9. Out of scope
 
-- Docker Compose services — LWSM-1628.
+- Docker Compose services — LWSM-1628, as launcher rule 13.
 - The plain PHP built-in server — LWSM-1628, as launcher rule 12.
 - Passing the port as an argument to servers that ignore `PORT` —
   LWSM-1629, whose contract is ADR-0002's amendment.

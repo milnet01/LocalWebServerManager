@@ -118,6 +118,11 @@ ordinary shape of a system-installed one.
 
 The confirmation is not security theatre only if it shows what will
 actually run: the resolved path and argv, never a friendly summary.
+**A Compose project is confirmed by its files** (LWSM-1628 § 4.4): the main
+Compose file, its override file and `.env` are all hashed, and a change to any
+asks again. The dialog names them, never shows what `.env` holds, and says what
+is not checked: the Dockerfile, the images, and files these ones point to.
+
 One thing is said in words instead: where a port the user set changes the
 command (ADR-0002's amendment), the argv shown is the one confirmed, and a
 sentence under it names that port.
@@ -201,13 +206,19 @@ So the Scanner recognises a **`systemd` launcher kind**, and for
 those projects every verb goes through the service manager
 instead of `subprocess`:
 
-| Verb | Process-managed | Service-managed |
-|---|---|---|
-| start | `Popen(start_new_session=True)` | `systemctl --user start <unit>` |
-| stop | `SIGTERM` → `SIGKILL` to the group | `systemctl --user stop <unit>` |
-| restart | stop then start | `systemctl --user restart <unit>` |
-| liveness | our child's PID | the socket table; `is-active` only detects a start that ended |
-| logs | our per-project log file | `journalctl --user -u <unit> -f` |
+| Verb | Process-managed | Service-managed | Compose-managed |
+|---|---|---|---|
+| start | `Popen(start_new_session=True)` | `systemctl --user start <unit>` | `docker compose --file <file> … up --detach` |
+| stop | `SIGTERM` → `SIGKILL` to the group | `systemctl --user stop <unit>` | `docker stop <the project's own containers>` |
+| restart | stop then start | `systemctl --user restart <unit>` | stop then start |
+| liveness | our child's PID | the socket table; `is-active` only detects a start that ended | `docker ps`, by the folder in Compose's labels |
+| logs | our per-project log file | `journalctl --user -u <unit> -f` | the log file while the start runs or after it failed, else `docker compose logs` |
+
+**A Compose-managed project** (LWSM-1628) is one whose command is
+`docker compose up`. Its containers belong to Docker, not to a process
+group of ours, so a signal cannot stop them. They keep running when the
+app quits, and nothing the app runs ever removes one. The contract is
+[LWSM-1628](../specs/LWSM-1628-compose-and-plain-php.md) §§ 4.4 to 4.9.
 
 Which `<unit>`: for stop and restart, the unit of the port's
 holder when the holder can be named, and none when that process is

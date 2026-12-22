@@ -86,6 +86,15 @@ poll has read yet, shows `unknown` because nothing was observed. One
 exception: our own server still on a port override since cleared was
 observed, and reads `running (wrong port)` (LWSM-1629).
 
+**A Docker Compose project** (LWSM-1628) is classified by the containers
+Compose labels with its folder, in place of an own child: their ports are
+held by Docker's root process, whose owner the socket table cannot name.
+Docker is asked only while there is something to ask about, and until its
+answer is in, the row keeps its state rather than read `port blocked`. The
+table and the times it is asked are
+[LWSM-1628](../specs/LWSM-1628-compose-and-plain-php.md) §§ 4.5 and 4.6.
+Such a row needs no disclosure: the label ties the server to the folder.
+
 The project's own unit is the one the scanner bound, one adopted
 this session, or one passing ADR-0003's rule for adopted units.
 That rule's answer is kept per unit and project until the next

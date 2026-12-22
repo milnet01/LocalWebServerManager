@@ -303,6 +303,11 @@ the trust gate and under the rules above, in `trust.command_on_port`, and
 only for the one form
 [LWSM-1628 § 4.1](../specs/LWSM-1628-compose-and-plain-php.md) accepts.
 
+**Docker Compose gets `PORT` only for a port override** (LWSM-1628 § 4.7).
+It reaches a file that uses `${PORT}`, where it beats `.env`, so a merely
+detected port could change what the user gets by hand. A file with a fixed
+port ignores it.
+
 Where nothing is added, or the project fixes its address in its own code,
 `running (wrong port)` still tells the truth. An ASP.NET Core app fixes it
 with a `Kestrel:Endpoints` setting, or by not handing its arguments to

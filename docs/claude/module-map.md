@@ -484,7 +484,8 @@ Added at P03 (LWSM-1006, which also lands LWSM-1050), contract in
   `port is None` means *unknown*; it is never a guess. **`_detect`
   holds the launcher rules in match order**, the framework rules
   (`_match_laravel` to `_match_go`, LWSM-1023) and then `_match_composer`
-  (a `php -S` script, LWSM-1628) before `package.json`;
+  (a `php -S` script, LWSM-1628) before `package.json`, and last
+  `_match_compose`, whose reading of the files is `compose.web_project`;
   every argv a rule emits must be one `trust.launcher_path` names a
   file for, or `npm run <script>`. `_root_files` is the one listing of
   a candidate's directory.
@@ -659,6 +660,22 @@ Added later, both core with no Qt at all:
   second time once the file is gone, since the first may have loaded it.
   `sweep_drop_ins`, called by `__main__.main` once it holds the
   single-instance claim, removes any drop-in a crash left (LWSM-1593).
+- **`src/lwsm/compose.py`** — core, no Qt (LWSM-1628; contract in
+  [`docs/specs/LWSM-1628-compose-and-plain-php.md`](../specs/LWSM-1628-compose-and-plain-php.md)).
+  Everything that knows Docker Compose: `compose_files`, the one statement of
+  which files count, for the scanner and the gate; `web_project`, a line reader
+  that answers "unclear" where it cannot follow the YAML; `command`, the argv
+  that is run; `read`, `own`, `start_checks` and `stop`, which take an injected
+  `Run`. **The only commands here that change anything are `up` and `docker
+  stop` on ids from a fresh reading, matched by folder and never by name.**
+  `docker compose config`'s output and errors are never shown or logged: they
+  can quote `.env`. The real `Run` is `supervisor.run_docker`, over `capture`,
+  which caps the time and the output and ends the whole process group: the
+  Compose plugin outlives a kill of `docker` alone.
+- **`src/lwsm/composewatch.py`** — core, no Qt. `ComposeWatch`: when Docker is
+  asked, and what it last said. Readings are numbered, so one sent before a
+  command ended cannot settle the row. The controller applies an answer
+  together with a snapshot taken after it (`_compose_ready`), never before.
 - **`src/lwsm/boundedpath.py`** — core, no Qt (LWSM-1589). `resolve`:
   `os.path.realpath` on its own thread with a time limit, so a path on a
   dead network mount cannot hang the poll or the window. A path whose last
@@ -690,7 +707,8 @@ Added for LWSM-1015, the live log panel. **No spec** — build-first, per
   collecting at each test's teardown.
 - **`src/lwsm/logbuffer.py`** — core, `QtCore` only. `LogBuffer` (the ring
   of the last 2000 lines, cleaned of terminal escapes and cut at the 4096
-  per-line cap), `LogSource`, `journal_argv`, the two followers and `LogFeed`.
+  per-line cap), `LogSource`, `journal_argv`, the followers (a file's, and the journal's and
+  Docker Compose's, which are both `CommandFollower`) and `LogFeed`.
   **Each follower is a plain daemon thread handing BYTES to a callback**;
   `LogFeed` turns them into a signal connected QUEUED, so the ring is touched
   on the GUI thread alone and needs no lock (`§ O2`). Bytes, because a read can
