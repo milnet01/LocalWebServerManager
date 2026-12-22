@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1631 -->
+<!-- ants-roadmap-id-high-water: LWSM=1632 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17559,7 +17559,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: feature.
   Source: user-request-2026-12-22.
 
-- 📋 [LWSM-1631] **Port detection: five small misreadings left by the new project kinds.**
+- ✅ [LWSM-1631] **Port detection: five small misreadings left by the new project kinds.**
   Priority: 4.
   Found building and reviewing LWSM-1023, not fixed there:
   1. A first line that starts with a byte order mark hides its setting
@@ -17575,9 +17575,28 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
      "(sources differ)". It is honest by design.md's Robustness measure
      3, but it will show on many ordinary projects; decide whether a
      compose port the framework's command cannot serve on should count.
+  2026-12-22: all five fixed in 6c1fd7f (LWSM-1023 §§ 4.3, 5, 6 and 10 and
+  design.md measure 3 amended). Decided: a source the framework's command
+  would not serve on is not a conflict. An https-only ASP.NET Core
+  profile now shows its https port; Open cannot open it, filed as its own
+  item. The coordinator read the diff and timed the new patterns on long
+  hostile input; no separate review lane.
   **Layman:** A few less common projects show a wrong or doubtful port until they have run once.
   Kind: fix.
   Source: LWSM-1023-build-2026-12-22.
+
+- 📋 [LWSM-1632] **Open and the health check reach a server that answers only over https.**
+  Priority: 4.
+  Open and the health check always build an http:// address, so a server
+  that speaks only https (an ASP.NET Core profile with one https://
+  address, a dev server with a local certificate) opens on an error page
+  and the health check gets no answer. LWSM-1023 § 6 states the limit.
+  To settle: how the app knows (what the project's settings say, a tick
+  on the project, or both), and what the health check does with a
+  self-signed certificate, which is the ordinary case locally.
+  **Layman:** A project that only serves secure https pages opens in the browser, instead of showing an error page.
+  Kind: enhancement.
+  Source: LWSM-1631-build-2026-12-22.
 
 ## 0.9.0 — Ready to translate
 

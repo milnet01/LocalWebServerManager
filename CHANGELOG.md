@@ -39,6 +39,8 @@ signaling per
 
 ### Fixed
 
+- **Fewer wrong ports after a scan.** (LWSM-1631)
+  A hidden mark that some editors put at the start of a file no longer hides that file's port. ASP.NET Core launch settings with comments are read, and a project that serves only over https shows its real port. A Go project shows the port its server listens on rather than its database's. A project started by its framework no longer says "(sources differ)" because of a database's port in a Docker file.
 - **Reopening the app straight after quitting no longer marks servers as failed.** If you stopped several servers and quit at once, a copy of the app opened within those few seconds could take over a server the old copy was still stopping, then show it failed with a "stopped on its own" notice. The new copy now leaves those servers alone. (LWSM-1508)
 - **Updates keep being found as release notes grow.** The update check now reads the ten newest releases instead of thirty, so a run of long release notes can no longer push GitHub's reply over the app's size limit and hide every update. (LWSM-1583)
 - **A network drive that stops answering no longer freezes the app.** If a project or scan folder sits on a network drive whose server goes away, Rescan and Load profile now give up after a minute and say a folder stopped answering, instead of staying greyed out. The project statuses keep updating, and "Ask before starting again" no longer freezes the window. (LWSM-1589)
