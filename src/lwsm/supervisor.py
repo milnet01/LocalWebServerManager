@@ -2118,7 +2118,7 @@ class Supervisor:
             snapshot = self._probe.snapshot((socket,))
         except ProbeError as exc:
             return False, f"could not check {shown} after stopping: {exc}"
-        if not snapshot.sockets_read:
+        if snapshot.socket_unread(socket):
             return False, f"could not check {shown} after stopping"
         if not snapshot.socket_bound(socket):
             return False, None

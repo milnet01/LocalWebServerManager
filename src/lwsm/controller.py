@@ -3744,7 +3744,7 @@ class ProjectController(QObject):
             record is not None
             and record.socket_path is not None
             and self._snapshot is not None
-            and not self._snapshot.sockets_read
+            and self._snapshot.socket_unread(record.socket_path)
         )
 
     def _overlay_ends(self, path: Path, pending: ProjectStatus) -> bool:
@@ -4211,7 +4211,7 @@ class ProjectController(QObject):
             return self._statuses.get(path, ProjectStatus.UNKNOWN)
         containers = self._compose.containers(path)
         if record.socket_path is not None:
-            if not snapshot.sockets_read:
+            if snapshot.socket_unread(record.socket_path):
                 return ProjectStatus.UNKNOWN
             # Docker does not say which container serves on a socket.
             if snapshot.socket_bound(record.socket_path) and any(
@@ -4364,7 +4364,9 @@ class ProjectController(QObject):
         A project on a unix socket reads the same table with the socket in
         place of the port, and has no declared port to probe (LWSM-1020).
         """
-        if record.socket_path is not None and not snapshot.sockets_read:
+        if record.socket_path is not None and snapshot.socket_unread(
+            record.socket_path
+        ):
             # Nobody could look, which is not evidence it stopped.
             return ProjectStatus.UNKNOWN
         if record.endpoint is None:

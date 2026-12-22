@@ -5047,6 +5047,7 @@ class SocketProbe:
         self.asked: list[tuple[str, ...]] = []
         self.failure: ProbeError | None = None
         self.read = True
+        self.unanswered: frozenset[str] = frozenset()
 
     def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         self.asked.append(tuple(sockets))
@@ -5058,6 +5059,7 @@ class SocketProbe:
             sockets=frozenset({SOCKET} if self.held else ()),
             socket_holders={SOCKET: self.holder} if self.holder else {},
             sockets_read=self.read,
+            sockets_unanswered=self.unanswered,
         )
 
 
@@ -5394,3 +5396,18 @@ def test_a_compose_command_is_never_run_as_typed(
     with pytest.raises(supervisor_module.SupervisorError):
         supervisor.start(composed, "demo", UP, None)
     assert not (composed / "pids").exists()
+
+
+def test_a_stop_says_when_the_socket_s_folder_did_not_answer(tmp_path: Path) -> None:
+    """LWSM-1638: not "stopped cleanly", which nobody saw."""
+    probe = SocketProbe()
+    probe.unanswered = frozenset({SOCKET})
+    sup = Supervisor(probe=probe, log_dir=tmp_path / "logs")
+    managed = mock.Mock(port=None, socket=SOCKET)
+    managed.name = "demo"
+    try:
+        said = sup._port_after_stop(managed)
+    finally:
+        sup.close()
+
+    assert said == (False, f"could not check {SOCKET} after stopping")

@@ -7090,11 +7090,36 @@ def test_a_socket_project_is_unknown_while_no_socket_can_be_read(
     assert on_a_port.status is ProjectStatus.RUNNING
 
 
-def test_a_holder_nobody_can_look_for_is_not_called_changed(controllers) -> None:
+def test_a_socket_folder_that_does_not_answer_is_its_own_project_s(controllers) -> None:
+    """LWSM-1638. One dead mount made every project on a socket unknown."""
+    dead = on_socket()
+    other = replace(dead, path=Path("/srv/c"), name="c", socket_path="/run/c.sock")
+    controller = supervised(controllers, [dead, other], FakeProbe(), FakeSupervisor())
+    assert dead.socket_path is not None
+
+    controller._on_snapshot(
+        replace(reading(), sockets_unanswered=frozenset({dead.socket_path}))
+    )
+
+    assert [row.status for row in controller.rows()] == [
+        ProjectStatus.UNKNOWN,
+        ProjectStatus.STOPPED,
+    ]
+
+
+@pytest.mark.parametrize("own", [True, False], ids=["its folder", "no socket"])
+def test_a_holder_nobody_can_look_for_is_not_called_changed(
+    controllers, own: bool
+) -> None:
     """LWSM-1020: as when the whole table cannot be read, the disclosed holder
     may well still be there."""
-    controller = supervised(controllers, [on_socket()], FakeProbe(), FakeSupervisor())
-    controller._on_snapshot(replace(reading(), sockets_read=False))
+    record = on_socket()
+    controller = supervised(controllers, [record], FakeProbe(), FakeSupervisor())
+    assert record.socket_path is not None
+    unread = replace(reading(), sockets_read=False)
+    if own:
+        unread = replace(reading(), sockets_unanswered=frozenset({record.socket_path}))
+    controller._on_snapshot(unread)
     messages: list[str] = []
     controller.action_failed.connect(lambda _path, text: messages.append(text))
 

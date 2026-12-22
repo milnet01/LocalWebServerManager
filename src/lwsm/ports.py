@@ -105,6 +105,9 @@ class PortSnapshot:
     # False when the unix sockets could not be read. The two fields above are
     # then empty and say nothing: a socket project is unknown, not stopped.
     sockets_read: bool = True
+    # The asked paths whose folder did not answer in time, on a dead mount say.
+    # Each says as little, and the others are as read.
+    sockets_unanswered: frozenset[str] = frozenset()
 
     def is_bound(self, port: int) -> bool:
         """Is anything listening on `port`, on any address?
@@ -135,6 +138,10 @@ class PortSnapshot:
         that the port is ours, which is the question most callers ask.
         """
         return self.holders.get(port)
+
+    def socket_unread(self, path: str) -> bool:
+        """Whether nobody could look at `path`: not evidence that it is free."""
+        return not self.sockets_read or path in self.sockets_unanswered
 
     def socket_bound(self, path: str) -> bool:
         """Is a server listening on the unix socket at `path`?"""
@@ -215,6 +222,8 @@ class PortProbe:
         # Whether the last read of the unix sockets failed, so a kernel that
         # never answers is one line in the log and not one per poll.
         self._sockets_failed = False
+        # The paths that gave no answer last time, for the same reason.
+        self._unanswered: frozenset[str] = frozenset()
 
     def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         """One reading. With no `sockets`, only the TCP table is read, so a
@@ -239,7 +248,7 @@ class PortProbe:
         # Contained apart from the TCP read, whose projects it must not cost
         # their states: a sandbox or an old kernel may refuse this one.
         try:
-            holders = _socket_holders(frozenset(sockets))
+            holders, unanswered = _socket_holders(frozenset(sockets))
         except Exception as exc:
             if not self._sockets_failed:
                 log.warning(
@@ -250,8 +259,16 @@ class PortProbe:
             self._sockets_failed = True
             return replace(tcp, sockets_read=False)
         self._sockets_failed = False
+        for path in sorted(unanswered - self._unanswered):
+            log.warning(
+                "the folder of the socket %s did not answer in time, so its "
+                "project reads unknown",
+                display_text(path),
+            )
+        self._unanswered = unanswered
         return replace(
             tcp,
+            sockets_unanswered=unanswered,
             sockets=frozenset(holders),
             socket_holders={
                 path: pid for path, pid in holders.items() if pid is not None
@@ -315,23 +332,25 @@ def _tcp_snapshot(connections: Iterable[Any]) -> PortSnapshot:
     )
 
 
-def _socket_holders(asked: frozenset[str]) -> dict[str, int | None]:
+def _socket_holders(
+    asked: frozenset[str],
+) -> tuple[dict[str, int | None], frozenset[str]]:
     """Each `asked` path a server listens on, and who that is where one process
-    or one server can be named, by the rules a port's holder follows."""
+    or one server can be named, by the rules a port's holder follows; then the
+    paths that did not answer in time."""
     listeners = sockdiag.unix_listeners()
     # Within a time limit: a path on a dead mount would hold the snapshot every
-    # project shares. The timeout is raised, so the row reads `unknown` and not
-    # `stopped`, which nobody has seen.
-    found = {
-        path: inodes
-        for path in asked
-        if (inodes := boundedpath.ask(path, partial(_listening_at, path, listeners)))
-    }
+    # project shares.
+    answers = boundedpath.ask_all(
+        {path: partial(_listening_at, path, listeners) for path in sorted(asked)}
+    )
+    found = {path: inodes for path, inodes in answers.items() if inodes}
     holding = _processes_holding(set().union(*found.values()))
-    return {
+    holders = {
         path: _one_server({pid for inode in inodes for pid in holding.get(inode, ())})
         for path, inodes in found.items()
     }
+    return holders, asked - answers.keys()
 
 
 def _listening_at(path: str, listeners: Iterable[sockdiag.Listener]) -> set[int]:

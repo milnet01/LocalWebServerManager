@@ -159,10 +159,13 @@ def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot: ...
    server when `_master_of` names its root, as for pre-fork workers. A
    listener with no readable process (another account's) is held with no
    holder, as LWSM-1366 does for a port.
-8. **If steps 2 to 7 raise** (an old kernel, a container, a sandbox, or a path
-   on a dead mount that step 4 gave a time limit, LWSM-1638), the TCP
+8. **If steps 2 to 7 raise** (an old kernel, a container, a sandbox), the TCP
    half stands and `sockets_read` is False. The log gets one line, and
    another only after a read has worked in between.
+9. **A path whose folder does not answer in time**, on a dead mount say, is in
+   `sockets_unanswered`, and the other paths are as read (LWSM-1638).
+   `PortSnapshot.socket_unread(path)` is true for it, and for every path where
+   `sockets_read` is False: such a project reads `unknown`.
 
 ### 4.4 Classification
 

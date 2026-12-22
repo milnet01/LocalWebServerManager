@@ -1009,10 +1009,26 @@ def test_a_socket_on_a_dead_mount_does_not_hold_the_snapshot(
     """INV-4 of LWSM-1020: trouble with a unix socket costs the TCP projects
     nothing. The path was opened on the poll's own thread, so it cost every
     project its state. Its row reads `unknown`: "nobody listens there" is not
-    what was seen."""
+    what was seen. That is said of it alone, not of every project on a socket."""
     monkeypatch.setattr(sockdiag, "unix_listeners", list)
+    dead = f"{dead_mount.path}/app.sock"
 
-    snapshot = PortProbe().snapshot({f"{dead_mount.path}/app.sock"})
+    snapshot = PortProbe().snapshot({dead, "/run/free.sock"})
 
     assert dead_mount.held == [], "the poll's thread asked the dead mount"
-    assert snapshot.sockets_read is False
+    assert snapshot.socket_unread(dead)
+    assert not snapshot.socket_unread("/run/free.sock")
+    assert not snapshot.socket_bound("/run/free.sock")
+
+
+def test_a_silent_socket_folder_is_logged_once(dead_mount, monkeypatch, caplog) -> None:
+    """A poll comes every second."""
+    monkeypatch.setattr(sockdiag, "unix_listeners", list)
+    probe = PortProbe()
+    dead = f"{dead_mount.path}/app.sock"
+
+    with caplog.at_level("WARNING", logger="lwsm.ports"):
+        for _ in range(3):
+            probe.snapshot({dead})
+
+    assert len([m for m in caplog.messages if dead in m]) == 1

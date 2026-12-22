@@ -133,8 +133,8 @@ Added at P02 (LWSM-1005), contract in
   One `psutil.net_connections` call per snapshot. `free_port` picks a
   port to suggest from a snapshot (LWSM-1037). **`snapshot(sockets)` also
   says who listens on those unix sockets** (LWSM-1020), matched by the file
-  at the path and never by name. Where `sockets_read` is False, a path
-  missing from `sockets` is unknown, not free.
+  at the path and never by name. A path for which `socket_unread` is true is
+  unknown, not free: no socket could be read, or its own folder did not answer.
   **`ProjectRecord.effective_port` is None while `socket_path` is set**; code
   that serves both reads `ProjectRecord.endpoint`, and a row's port readers
   need no case of their own.
