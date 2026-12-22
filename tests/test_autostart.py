@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import threading
 from pathlib import Path
 
 import pytest
@@ -161,3 +163,22 @@ def test_enable_and_disable_are_logged(tmp_path: Path, caplog) -> None:
         autostart.disable(path)
     text = caplog.text
     assert "written" in text and "removed" in text and str(path) in text
+
+
+def test_a_pipe_at_the_entry_s_path_does_not_hold_the_app(tmp_path) -> None:
+    """LWSM-1638. Read before the window exists, so a FIFO there held the start
+    for ever. It reads as off, like any file that cannot be read."""
+    entry = tmp_path / f"{NAME}.desktop"
+    os.mkfifo(entry)
+    answers: list[bool] = []
+    reader = threading.Thread(
+        target=lambda: answers.append(autostart.is_enabled(entry)), daemon=True
+    )
+    reader.start()
+    reader.join(timeout=5)
+    if reader.is_alive():  # let it go before failing
+        os.close(os.open(entry, os.O_WRONLY | os.O_NONBLOCK))
+        reader.join(timeout=5)
+        pytest.fail("reading the entry waited on the pipe")
+
+    assert answers == [False]

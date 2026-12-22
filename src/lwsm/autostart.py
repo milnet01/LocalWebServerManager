@@ -13,7 +13,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from lwsm.applog import get_logger
-from lwsm.configfile import ConfigFileError, quoted, write_atomically
+from lwsm.configfile import (
+    ConfigFileError,
+    quoted,
+    read_bounded,
+    write_atomically,
+)
 from lwsm.registry import default_projects_path
 
 log = get_logger(__name__)
@@ -45,9 +50,13 @@ def default_entry_path(desktop_file_name: str) -> Path:
 
 
 def _keys(path: Path) -> dict[str, str] | None:
-    """The entry's `key=value` lines (last one wins), or `None` if unreadable."""
+    """The entry's `key=value` lines (last one wins), or `None` if unreadable.
+
+    Through `read_bounded`: this runs before the window exists, and a FIFO at
+    the path would hold the app's start for ever.
+    """
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_bounded(path).decode("utf-8", errors="replace")
     except OSError:
         return None
     found: dict[str, str] = {}
