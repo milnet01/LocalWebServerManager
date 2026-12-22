@@ -17432,6 +17432,13 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   reference itself, which never hung in the runs.
   Evidence: docs/private/evidence/LWSM-1580/ (minimal.py is the PySide6-only
   script). Not reported to PySide6: the user's call.
+  2026-12-22: the user asked for this to be reported to PySide6. Qt already
+  has it as PYSIDE-3512, closed as fixed in 6.12.1, but that fix only covers
+  some QAction setters. Measured on 6.12.1, the newest release: QMenu.addAction
+  and the QScrollArea constructor still deadlock, and the same cause can crash.
+  So maincollect.py stays. A follow-up report, a standalone script and native
+  stacks are ready in docs/private/evidence/LWSM-1580/report/ (REPORT.md);
+  filing it needs the user's Qt account.
   **Layman:** Once, a test stopped forever instead of passing or failing, which froze a push until it was stopped by hand.
   Kind: investigate.
   Source: pre-push-hang-2026-11-18.
