@@ -12,6 +12,7 @@ import os
 import stat
 import subprocess
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -396,6 +397,7 @@ def test_relaunch_starts_the_waiter_in_its_own_scope(monkeypatch) -> None:
     class Recorder:
         def __init__(self, argv, **kwargs) -> None:
             seen.append((argv, kwargs))
+            os.write(kwargs["stdout"], b"ready\n")
 
     monkeypatch.setattr(update.subprocess, "Popen", Recorder)
     calls: list[str] = []
@@ -416,9 +418,82 @@ def test_relaunch_starts_the_waiter_in_its_own_scope(monkeypatch) -> None:
     ]
     assert kwargs["start_new_session"] is True
     assert kwargs["env"] == dict(os.environ)
-    for stream in ("stdin", "stdout", "stderr"):
+    for stream in ("stdin", "stderr"):
         assert kwargs[stream] == subprocess.DEVNULL
     assert calls == []
+
+
+@pytest.fixture
+def started(monkeypatch) -> Iterator[list[subprocess.Popen]]:
+    """What `relaunch` starts, for a process already gone, so its waiter runs the
+    target at once. Each is waited for at the end."""
+    children: list[subprocess.Popen] = []
+    real = subprocess.Popen
+
+    def popen(*args, **kwargs):
+        children.append(real(*args, **kwargs))
+        return children[-1]
+
+    gone = real(["true"])
+    gone.wait()
+    monkeypatch.setattr(update.subprocess, "Popen", popen)
+    monkeypatch.setattr(update.os, "getpid", lambda: gone.pid)
+    yield children
+    for child in children:
+        child.wait(timeout=10)
+
+
+@pytest.mark.integration
+def test_relaunch_returns_only_once_the_waiter_runs(
+    monkeypatch, tmp_path: Path, started
+) -> None:
+    """LWSM-1638. Until `systemd-run` has moved into its scope it is in the app's
+    own unit, so an app that quit first ended it and never reopened. The prefix
+    here is one that takes its time and says when it is done."""
+    moved, ran = tmp_path / "moved", tmp_path / "ran"
+    slow = ("/bin/sh", "-c", f"sleep 0.5; : > '{moved}'; exec \"$@\"", "sh")
+    monkeypatch.setattr(supervisor, "scope_prefix", lambda _env: slow)
+    target = tmp_path / "target.sh"
+    target.write_text(f"#!/bin/sh\nexec 3>&1\nreadlink /proc/$$/fd/3 > '{ran}'\n")
+    target.chmod(0o755)
+
+    update.relaunch(target)
+
+    assert moved.exists(), "the app would quit with the relaunch still in its unit"
+    assert started[0].wait(timeout=10) == 0
+    assert ran.exists(), "the target did not run"
+    assert ran.read_text().strip() == "/dev/null", "the app writes to a dead pipe"
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("started")
+def test_a_relaunch_that_ends_at_once_is_an_error(monkeypatch) -> None:
+    """The window then tells the user to open the app again by hand."""
+    monkeypatch.setattr(supervisor, "scope_prefix", lambda _env: ("/bin/false",))
+    with pytest.raises(OSError, match="ended before"):
+        update.relaunch(Path("/nowhere"))
+
+
+@pytest.mark.integration
+def test_a_relaunch_that_says_nothing_does_not_hold_the_quit(
+    monkeypatch, tmp_path: Path, started, caplog
+) -> None:
+    """Quitting anyway is what it did before. The waiter still runs, although
+    nobody listens when it speaks."""
+    ran = tmp_path / "ran"
+    slow = ("/bin/sh", "-c", 'sleep 0.5; exec "$@"', "sh")
+    monkeypatch.setattr(supervisor, "scope_prefix", lambda _env: slow)
+    monkeypatch.setattr(update, "RELAUNCH_READY_SECONDS", 0.05, raising=False)
+    target = tmp_path / "target.sh"
+    target.write_text(f"#!/bin/sh\n: > '{ran}'\n")
+    target.chmod(0o755)
+
+    with caplog.at_level("WARNING", logger="lwsm.update"):
+        update.relaunch(target)
+
+    assert "quitting anyway" in caplog.text
+    assert started[0].wait(timeout=10) == 0
+    assert ran.exists()
 
 
 @pytest.mark.integration

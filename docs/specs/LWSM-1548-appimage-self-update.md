@@ -309,8 +309,10 @@ def relaunch(target: Path) -> None:  # update.py
     """subprocess.Popen([*supervisor.scope_prefix(os.environ), '/bin/sh',
     '-c', WAITER, 'sh', str(os.getpid()), str(target)],
     start_new_session=True, env=dict(os.environ),
-    stdin/stdout/stderr=DEVNULL). The caller then closes the main window
-    through its normal close path."""
+    stdin/stderr=DEVNULL, stdout=a pipe), and return once the waiter has said
+    on the pipe that it is running. The caller then closes the main window
+    through its normal close path. Raises OSError if the waiter could not
+    start."""
 ```
 
 - **`WAITER` polls every 0.1 s, for at most 60 s, until the pid has gone**,
@@ -322,6 +324,12 @@ def relaunch(target: Path) -> None:  # update.py
   2026-11-11 with `systemd-run --user`: a `start_new_session` child died when
   the service's main process exited. Where `scope_prefix` returns `()`, the
   waiter starts plainly.
+- **The app quits only once the waiter runs** (LWSM-1638). `systemd-run` starts
+  in the app's own cgroup and runs the waiter from the new scope, so an app
+  that quit first ended the relaunch with itself. `WAITER` says so on a pipe.
+  `relaunch` waits `RELAUNCH_READY_SECONDS` at most and then lets the app quit
+  as before, with a line in the log. A pipe that closes unheard is an
+  `OSError`, and the window asks the user to open the app by hand.
 - **One pid**, because `AppRun` `exec`s the frozen app and `--onedir` has no
   bootloader parent (§2).
 - **The environment is `os.environ` as the app holds it**: `run` and `main`
@@ -464,12 +472,15 @@ cannot verify is never released.
 
 - **INV-9** — `relaunch` starts `/bin/sh` behind `scope_prefix`'s argv, in a
   new session, with the waiter, this pid and the target, in the app's current
-  environment, and never calls `os.exec*`; the waiter execs once the pid has
-  gone, or at its 60 s limit.
+  environment, returns only once that waiter runs, and never calls
+  `os.exec*`; the waiter execs once the pid has gone, or at its 60 s limit.
   *Test:* `tests/test_update.py` — `subprocess.Popen` patched to record: argv
   and `start_new_session=True` as specified, `env` equal to `os.environ`; the
   waiter run for real against a child `sleep 0.5` → it exits after the child,
-  not before. The relaunch inside a real AppImage is §7's manual recipe.
+  not before; `relaunch` run for real behind a prefix that takes 0.5 s → it
+  returns after the prefix is done
+  (`::test_relaunch_returns_only_once_the_waiter_runs`). The relaunch inside a
+  real AppImage is §7's manual recipe.
   *Breaks when:* the relaunch is an `execv`, the waiter stays in the app's
   cgroup and dies with it, or the new copy starts while the old one still
   holds the single-instance socket.

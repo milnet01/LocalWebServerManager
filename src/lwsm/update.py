@@ -12,6 +12,7 @@ behind it is ADR-0008.
 from __future__ import annotations
 
 import os
+import select
 import stat
 import subprocess
 import tempfile
@@ -306,7 +307,11 @@ def sweep_leftovers(appimage: str, *, now: float | None = None) -> list[Path]:
 # copy own the single-instance socket instead of handing itself back to us.
 # The state is the field after the last ')' of /proc/<pid>/stat, because the
 # command name before it may hold spaces.
+# First it says it is running, which `relaunch` waits to hear. In a subshell
+# that ignores SIGPIPE, so nobody listening any more cannot end the waiter.
 WAITER = """\
+(trap '' PIPE; echo ready)
+exec >/dev/null
 i=0
 while [ "$i" -lt 600 ]; do
     state=$(sed -n 's/.*) \\(.\\).*/\\1/p' "/proc/$1/stat" 2>/dev/null)
@@ -318,12 +323,22 @@ exec "$2"
 """
 
 
+# How long `relaunch` waits to hear from the waiter. Starting it takes well
+# under a second; a loaded machine may need more, and nothing else is left to do.
+RELAUNCH_READY_SECONDS = 10.0
+
+
 def relaunch(target: Path) -> None:
     """subprocess.Popen([*supervisor.scope_prefix(os.environ), '/bin/sh',
     '-c', WAITER, 'sh', str(os.getpid()), str(target)],
     start_new_session=True, env=dict(os.environ),
-    stdin/stdout/stderr=DEVNULL). The caller then closes the main window
-    through its normal close path.
+    stdin/stderr=DEVNULL, stdout=a pipe), and return once the waiter has said on
+    the pipe that it is running. The caller then closes the main window through
+    its normal close path. Raises `OSError` if the waiter could not start.
+
+    The wait is what makes the scope hold: `systemd-run` starts in the app's own
+    unit and runs the waiter only once it is in the new scope, so an app that
+    quit first took it along and never reopened.
 
     In a systemd scope of its own, as each server is: a desktop launch runs
     the app in a unit that kills its whole cgroup on exit, and a new session
@@ -334,19 +349,31 @@ def relaunch(target: Path) -> None:
     # this module for `parse_version`.
     from lwsm import supervisor
 
-    subprocess.Popen(  # noqa: S603 — a fixed argv; no shell parses the target
-        [
-            *supervisor.scope_prefix(os.environ),
-            "/bin/sh",
-            "-c",
-            WAITER,
-            "sh",
-            str(os.getpid()),
-            str(target),
-        ],
-        start_new_session=True,
-        env=dict(os.environ),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    heard, said = os.pipe()
+    try:
+        try:
+            subprocess.Popen(  # noqa: S603 — a fixed argv; no shell parses the target
+                [
+                    *supervisor.scope_prefix(os.environ),
+                    "/bin/sh",
+                    "-c",
+                    WAITER,
+                    "sh",
+                    str(os.getpid()),
+                    str(target),
+                ],
+                start_new_session=True,
+                env=dict(os.environ),
+                stdin=subprocess.DEVNULL,
+                stdout=said,
+                stderr=subprocess.DEVNULL,
+            )
+        finally:
+            os.close(said)
+        ready, _, _ = select.select([heard], [], [], RELAUNCH_READY_SECONDS)
+        if not ready:
+            log.warning("the relaunch has not said it is waiting; quitting anyway")
+        elif not os.read(heard, 16):
+            raise OSError("the relaunch ended before it began to wait")
+    finally:
+        os.close(heard)
