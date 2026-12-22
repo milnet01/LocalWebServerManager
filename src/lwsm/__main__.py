@@ -434,6 +434,7 @@ def build_window(
         `also` is a further write whose failure belongs in the same message:
         Preferences' start-at-login entry, which a profile never carries.
         """
+        nonlocal roots_on_disk
         changes = dict(values or {})
         # Typed values, read as `Settings` holds them.
         chosen = replace(Settings(), **changes)
@@ -494,6 +495,8 @@ def build_window(
             # The file is hand-editable, and may have been edited since.
             merged = with_hand_edit(roots, roots_on_disk)
             roots = merged.roots
+            if merged.on_disk is not None:
+                roots_on_disk = merged.on_disk
             if merged.added:
                 notes.append(
                     "Kept in the folder list, where they were added by hand: "

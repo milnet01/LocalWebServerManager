@@ -4361,6 +4361,55 @@ def test_a_changed_folder_list_keeps_what_was_edited_by_hand(
 
 
 @pytest.mark.gui
+@pytest.mark.parametrize("by_hand", ["/srv/one\n/srv/hand\n", ""], ids=["add", "off"])
+def test_a_later_choice_wins_over_a_hand_edit_already_taken_in(
+    qtbot, tmp_path, monkeypatch, by_hand
+) -> None:
+    """The save that took it in failed, so the same edit was found again, and
+    undid what the user chose since."""
+    from lwsm.configfile import ConfigFileError
+    from lwsm.scanroots import default_scan_roots, scan_roots_path
+
+    def refused(*_args, **_kwargs) -> None:
+        raise ConfigFileError("the folder is read-only")
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    path = scan_roots_path()
+    path.parent.mkdir(parents=True, mode=0o700)
+    path.write_text("/srv/one\n/srv/two\n", encoding="utf-8")
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    edits = [lambda roots: (*roots, Path("/srv/new"))]
+    _accept_roots(monkeypatch, lambda roots: edits[-1](roots))
+    try:
+        path.write_text(by_hand or "/srv/one\n", encoding="utf-8")
+        with monkeypatch.context() as broken:
+            broken.setattr(scanroots, "save_scan_roots", refused)
+            window._open_settings()
+        assert (Path("/srv/hand") in window.scan_roots()) is bool(by_hand)
+        assert Path("/srv/two") not in window.scan_roots()
+
+        chosen = (Path("/srv/two"), Path("/srv/last"))
+        edits.append(lambda _roots: chosen)
+        window.set_status_message("before")
+        window._open_settings()
+
+        assert default_scan_roots() == window.scan_roots() == chosen
+        assert message_of(window) == "before"
+    finally:
+        controller.stop()
+
+
+def test_a_folder_written_twice_by_hand_is_listed_once(tmp_path) -> None:
+    config = tmp_path / "scan-roots"
+    config.write_text("/srv/one\n/srv/two\n/srv/one\n", encoding="utf-8")
+    once = (Path("/srv/one"), Path("/srv/two"))
+
+    assert scanroots.default_scan_roots(config) == once
+    assert scanroots.with_hand_edit((), (), config).roots == once
+
+
+@pytest.mark.gui
 def test_a_file_that_names_no_folder_is_not_a_hand_edit(
     qtbot, tmp_path, monkeypatch
 ) -> None:

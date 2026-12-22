@@ -197,23 +197,26 @@ def _leading_comment_block(path: Path) -> str:
 
 
 def _roots_in(text: str) -> tuple[Path, ...]:
-    """The directories the file's `text` names, in order."""
-    return tuple(
-        root
-        for root in (
-            _expanded(line.strip()) for line in text.splitlines() if _is_root_line(line)
-        )
-        if root is not None
+    """The directories the file's `text` names, each once, in order."""
+    named = (
+        _expanded(line.strip()) for line in text.splitlines() if _is_root_line(line)
     )
+    return tuple(dict.fromkeys(root for root in named if root is not None))
 
 
 @dataclass(frozen=True)
 class HandEdit:
-    """A folder list to save, with what the file's own edits changed in it."""
+    """A folder list to save, with what the file's own edits changed in it.
+
+    `on_disk` is what the file held, the next `last_known`: an edit taken in
+    once is not taken in again where the save then fails. None where the file
+    could not be read.
+    """
 
     roots: tuple[Path, ...]
     added: tuple[Path, ...] = ()
     removed: tuple[Path, ...] = ()
+    on_disk: tuple[Path, ...] | None = None
 
 
 def with_hand_edit(
@@ -239,7 +242,7 @@ def with_hand_edit(
     added = tuple(r for r in now if r not in last_known and r not in chosen)
     removed = tuple(r for r in chosen if r in last_known and r not in now)
     kept = tuple(r for r in chosen if r not in removed)
-    return HandEdit((*kept, *added), added, removed)
+    return HandEdit((*kept, *added), added, removed, now)
 
 
 def scan_root_fallback() -> tuple[Path, ...]:

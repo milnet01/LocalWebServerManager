@@ -657,7 +657,8 @@ Added at P04 (LWSM-1018). **No spec** — build-first, per § Review cadence:
   The scan-roots list is a `controls.FocusTrueList`. `build_window` writes the
   `scan-roots` file only when OK changed the list, or when an earlier save of
   it failed, the first run's own save included, and keeps in it the folders
-  added or removed by hand while the app ran, saying so (LWSM-1637).
+  added or removed by hand while the app ran, saying so (LWSM-1637). An edit
+  taken in once is not taken in again, though the save then fails.
   **Both numbers apply without a restart** — `QTimer.setInterval` is honoured
   on a live timer, and `rotate_if_needed` re-reads `Supervisor.max_log_bytes`
   each poll. `settings.py` owns both defaults and `controller.POLL_INTERVAL_MS`
