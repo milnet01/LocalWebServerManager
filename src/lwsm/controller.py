@@ -359,7 +359,10 @@ class SupportsSupervision(Protocol):
     ) -> ManagedProcess: ...
 
     def check_launcher(
-        self, resolved_project: Path, argv: tuple[str, ...]
+        self,
+        resolved_project: Path,
+        argv: tuple[str, ...],
+        chosen_port: int | None = None,
     ) -> str | None: ...
 
     def stop_async(self, project: Path) -> Future[StopOutcome]: ...
@@ -457,6 +460,12 @@ def _socket_conflict(name: str, refusal: SocketAlreadyBound) -> str:
 def _endpoint_noun(record: ProjectRecord | None) -> str:
     """What a message about who holds the project's endpoint calls it."""
     return "port" if record is None or record.socket_path is None else "socket"
+
+
+def _chosen_port(record: ProjectRecord) -> int | None:
+    """The port the user set for `record`, or None. One kept on a socket project
+    asks for nothing (LWSM-1020)."""
+    return None if record.socket_path is not None else record.port_override
 
 
 def _start_argv(record: ProjectRecord) -> tuple[str, ...] | str:
@@ -1847,8 +1856,7 @@ class ProjectController(QObject):
             self.action_failed.emit(path, argv)
             return False
         chosen = browsers.by_id(self._browsers, record.browser)
-        # An override kept on a socket project asks for nothing (LWSM-1020).
-        override = None if record.socket_path is not None else record.port_override
+        override = _chosen_port(record)
         try:
             self._supervisor.start(
                 record.path,
@@ -2085,7 +2093,9 @@ class ProjectController(QObject):
         if isinstance(argv, str):
             return argv
         try:
-            self._supervisor.check_launcher(record.path.resolve(), argv)
+            self._supervisor.check_launcher(
+                record.path.resolve(), argv, _chosen_port(record)
+            )
         except LauncherUntrusted as refusal:
             return refusal
         except (LauncherRefused, OSError) as exc:

@@ -2804,7 +2804,8 @@ class MainWindow(QMainWindow):
         projects_file: registry.ProjectsFile | None = None,
         load: LoadResult | RegistryError | None = None,
         confirm: Callable[
-            [Path, str, tuple[str, ...], tuple[tuple[str, str], ...]], bool
+            [Path, str, tuple[str, ...], tuple[tuple[str, str], ...], int | None],
+            bool,
         ]
         | None = None,
         disclose: Callable[[Path, object], bool] | None = None,
@@ -5007,6 +5008,7 @@ class MainWindow(QMainWindow):
         resolved: str,
         argv: tuple[str, ...],
         npm_shown: tuple[tuple[str, str], ...] = (),
+        port: int | None = None,
     ) -> bool:
         """ADR-0003 § Trust, on screen.
 
@@ -5036,6 +5038,10 @@ class MainWindow(QMainWindow):
         the project's `.npmrc` lines are listed under a heading of their own,
         one `label: text` line each, each escaped like the other fields
         (LWSM-1365). They are what the confirmation is bound to.
+
+        **`port` is the user's own port, where it changes the command.** The
+        argv stays the one the confirmation is bound to, so a sentence says what
+        differs when it runs (LWSM-1628 § 4.1).
         """
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
@@ -5061,6 +5067,7 @@ class MainWindow(QMainWindow):
                 f"{_no_layout_forgery(label)}: {_no_layout_forgery(text)}"
                 for label, text in npm_shown
             ),
+            "" if port is None else str(port),
         )
         template = QCoreApplication.translate(
             "ProjectRow",
@@ -5070,6 +5077,10 @@ class MainWindow(QMainWindow):
         if npm_shown:
             template += QCoreApplication.translate(
                 "ProjectRow", "\n\nwhich runs, from the project's own files:\n%4"
+            )
+        if port is not None:
+            template += QCoreApplication.translate(
+                "ProjectRow", "\n\nIt will use the port you chose, %5."
             )
         box.setText(_filled(template, *fields))
         box.setStandardButtons(
@@ -5176,9 +5187,12 @@ class MainWindow(QMainWindow):
 
     def _trust_question(
         self, project: Path, refusal: object
-    ) -> tuple[str, tuple[str, ...], tuple[tuple[str, str], ...], str] | None:
+    ) -> (
+        tuple[str, tuple[str, ...], tuple[tuple[str, str], ...], int | None, str] | None
+    ):
         """What ADR-0003's confirmation shows for `refusal`: the launcher, the
-        argv, the npm material and the fingerprint a yes binds to.
+        argv, the npm material and the user's own port, then the fingerprint a
+        yes binds to.
 
         None when there is no launcher to show, which it says in the banner.
         """
@@ -5202,15 +5216,16 @@ class MainWindow(QMainWindow):
             )
             return None
         npm_shown = getattr(refusal, "npm_shown", ())
-        return launcher, argv, npm_shown, getattr(refusal, "fingerprint", "")
+        port = getattr(refusal, "port", None)
+        return launcher, argv, npm_shown, port, getattr(refusal, "fingerprint", "")
 
     def _ask_to_trust(self, project: Path, refusal: object) -> None:
         question = self._trust_question(project, refusal)
         if question is None:
             return
-        launcher, argv, npm_shown, fingerprint = question
+        launcher, argv, npm_shown, port, fingerprint = question
         self._show_before_asking()
-        if self._confirm(project, launcher, argv, npm_shown):
+        if self._confirm(project, launcher, argv, npm_shown, port):
             self._controller.confirm_and_start(project, fingerprint)
         else:
             self.set_status_message(
@@ -5777,8 +5792,8 @@ class MainWindow(QMainWindow):
                 if question is None:
                     self._untick_login(path)
                     return
-                launcher, argv, npm_shown, fingerprint = question
-                if not self._confirm(path, launcher, argv, npm_shown):
+                launcher, argv, npm_shown, port, fingerprint = question
+                if not self._confirm(path, launcher, argv, npm_shown, port):
                     self._untick_login(path)
                     self.set_status_message(
                         QCoreApplication.translate(

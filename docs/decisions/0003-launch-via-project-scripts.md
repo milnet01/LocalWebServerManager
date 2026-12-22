@@ -118,8 +118,9 @@ ordinary shape of a system-installed one.
 
 The confirmation is not security theatre only if it shows what will
 actually run: the resolved path and argv, never a friendly summary.
-One thing the manager adds is not shown: the port argument of ADR-0002's
-amendment, a fixed template plus the port the user set.
+One thing is said in words instead: where a port the user set changes the
+command (ADR-0002's amendment), the argv shown is the one confirmed, and a
+sentence under it names that port.
 - stdout and stderr are **merged and redirected to a per-project
   file** under `$XDG_STATE_HOME/localwebservermanager/logs/`
   (falling back to `~/.local/state` when unset), not

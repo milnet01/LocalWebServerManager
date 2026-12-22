@@ -376,14 +376,12 @@ def php_site(project: Path) -> Path:
         ("localhost:\N{ARABIC-INDIC DIGIT EIGHT}", None),
         ("example.org:8080", None),
         ("[::1]:8080", None),
-        ("", None),
     ],
 )
 def test_php_server_shapes(
     php_site: Path, supervisor: Supervisor, words: str, named: str | None
 ) -> None:
-    """INV-14 of LWSM-1628. Files called `-S` and `-d` are the hazard: the
-    two-element `<interpreter> <file>` form would take an option for one."""
+    """INV-14 of LWSM-1628."""
     argv = ("php", "-S", *words.split())
     if named is None:
         assert launcher_path(php_site, argv) is None
@@ -397,6 +395,20 @@ def test_php_server_shapes(
     (php_site / named).write_text("two\n", encoding="utf-8")
 
     with pytest.raises(LauncherUntrusted):
+        supervisor.check_launcher(php_site, argv)
+
+
+@pytest.mark.parametrize(
+    "argv", [("php", "-S"), ("php", "-d"), ("python3", "-d")], ids=" ".join
+)
+def test_an_option_is_never_taken_for_the_file(
+    php_site: Path, supervisor: Supervisor, argv: tuple[str, ...]
+) -> None:
+    """INV-14 of LWSM-1628. The project holds files called `-S` and `-d`, which
+    the two-element `<interpreter> <file>` form would name while the program
+    reads an option."""
+    assert (php_site / argv[1]).is_file()
+    with pytest.raises(LauncherRefused, match="cannot check"):
         supervisor.check_launcher(php_site, argv)
 
 

@@ -2290,11 +2290,18 @@ def _match_composer(
 
 
 def _composer_command(value: object) -> tuple[str, ...]:
-    """The words of a Composer script that is one plain command, else ()."""
+    """The words of a Composer script that is one plain command, else ().
+
+    One over the line cap is none: it is longer than any path Linux opens, and
+    resolving a path costs the square of its length, minutes for one that fills
+    a file under the byte cap.
+    """
     if isinstance(value, list):
         commands = [entry for entry in value if entry != _COMPOSER_NO_TIMEOUT]
         value = commands[0] if len(commands) == 1 else None
-    words = plain_words(value) if isinstance(value, str) else None
+    if not isinstance(value, str) or len(value) > MAX_SOURCE_LINE_CHARS:
+        return ()
+    words = plain_words(value)
     if not words:
         return ()
     # `@php` is Composer's name for the PHP it runs on.

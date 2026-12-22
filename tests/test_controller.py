@@ -1526,6 +1526,8 @@ class FakeSupervisor:
         self.done_immediately = False
         # What `stop_async` raises, as a torn-down executor does (LWSM-1527).
         self.stop_refusal: Exception | None = None
+        # The port each `check_launcher` call was given.
+        self.vetted_ports: list[int | None] = []
         # What `check_launcher` raises (LWSM-1027).
         self.launcher_refusal: Exception | None = None
         # Custom commands run (LWSM-1029): (project, label, argv, on_done).
@@ -1551,7 +1553,8 @@ class FakeSupervisor:
         self._running[project] = object()
         return self._running[project]
 
-    def check_launcher(self, resolved_project, argv):
+    def check_launcher(self, resolved_project, argv, chosen_port=None):
+        self.vetted_ports.append(chosen_port)
         if self.launcher_refusal is not None:
             raise self.launcher_refusal
 
@@ -6425,7 +6428,7 @@ def test_the_login_check_vets_the_users_command(qtbot, controllers) -> None:
             super().__init__()
             self.checked: list[tuple[str, ...]] = []
 
-        def check_launcher(self, resolved_project, argv):
+        def check_launcher(self, resolved_project, argv, chosen_port=None):
             self.checked.append(tuple(argv))
 
     supervisor = CheckingSupervisor()
@@ -6434,6 +6437,29 @@ def test_the_login_check_vets_the_users_command(qtbot, controllers) -> None:
 
     assert controller.launcher_check(Path("/srv/a")) is None
     assert supervisor.checked == [("node", "app.js")]
+
+
+@pytest.mark.parametrize(
+    ("changes", "asked"),
+    [
+        ({"port_override": 8123}, 8123),
+        ({}, None),
+        ({"port_override": 8123, "socket_path": "/run/a.sock"}, None),
+    ],
+    ids=["override", "detected", "socket"],
+)
+def test_ticking_vets_the_port_a_start_would_ask_for(
+    controllers, changes, asked
+) -> None:
+    """LWSM-1628 § 4.1: the login question and a Start's name one port."""
+    supervisor = FakeSupervisor()
+    chosen = replace(startable("a"), **changes)
+    controller = supervised(controllers, [chosen], FakeProbe(), supervisor)
+
+    assert controller.launcher_check(Path("/srv/a")) is None
+    assert supervisor.vetted_ports == [asked]
+    assert controller.start_project(Path("/srv/a"))
+    assert supervisor.ports_chosen == [asked is not None]
 
 
 def test_a_new_start_command_is_asked_about_though_the_detected_one_is_trusted(

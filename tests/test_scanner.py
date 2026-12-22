@@ -4588,7 +4588,8 @@ def test_any_other_composer_json_is_no_match_and_harms_nothing(
         "linked.php",
         "linked/index.php",
         "-t inside",
-        "-t " + "a" * 5000,
+        # Longer than a file name may be, which `lstat` refuses with an error.
+        "-t " + "a" * 300,
     ],
     ids=lambda words: words[:20],
 )
@@ -4618,6 +4619,38 @@ def test_a_php_server_whose_file_is_not_the_projects_own_says_so(
 
     assert result.projects == ()
     assert any("composer.json's start script" in r for r in result.skipped)
+
+
+@pytest.mark.parametrize("option", ["-t ", ""], ids=["DIR", "ROUTER"])
+@pytest.mark.parametrize("listed", [False, True], ids=["string", "list"])
+def test_an_over_long_composer_script_is_refused_before_its_path_is_resolved(
+    tmp_path: Path, monkeypatch, option: str, listed: bool
+) -> None:
+    """LWSM-1628 § 4.1. Resolving a path costs the square of its length, so a
+    script that fills a file under the byte cap held the scan for minutes, with
+    no deadline check inside. A script at the line cap is still read: the time of
+    one is what the second half bounds."""
+    fill = f"{PHP_SERVE} {option}"
+    over = fill + "a/" * scanner.MAX_SOURCE_LINE_CHARS
+    make_project(tmp_path, "over", composer(start=[over] if listed else over))
+    at_cap = (fill + "a/" * scanner.MAX_SOURCE_LINE_CHARS)[
+        : scanner.MAX_SOURCE_LINE_CHARS
+    ]
+    make_project(tmp_path, "at-cap", composer(start=[at_cap] if listed else at_cap))
+    asked: list[int] = []
+    real = scanner.launcher_path
+
+    def counted(project: Path, argv: tuple[str, ...]) -> Path | None:
+        asked.append(max(map(len, argv)))
+        return real(project, argv)
+
+    monkeypatch.setattr(scanner, "launcher_path", counted)
+
+    started = time.perf_counter()
+    assert scan_root(tmp_path).projects == ()
+    assert time.perf_counter() - started < 1.0
+
+    assert asked == [len(at_cap) - len(fill)]
 
 
 def test_a_linked_composer_json_is_not_read(tmp_path: Path) -> None:

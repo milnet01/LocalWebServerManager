@@ -61,7 +61,9 @@ php -S HOST:PORT [-t DIR] [ROUTER]
 
 - The value is a string, or a list of that command and
   `Composer\Config::disableProcessTimeout` only. A leading `@php` reads as `php`.
-- It must match `trust._PLAIN_SCRIPT`, and is split on spaces. HOST is `localhost`,
+- It is at most `scanner.MAX_SOURCE_LINE_CHARS` long, since resolving a long path
+  costs the square of its length. It must match `trust._PLAIN_SCRIPT`, and is split
+  on spaces. HOST is `localhost`,
   `127.0.0.1` or `0.0.0.0`. Any other word means no match.
 - `argv` is that command, `kind` is `PHP`, and the port is PORT, recorded `EXPLICIT`
   from `composer.json`. The gate's file (below) must exist, else no match, with a
@@ -89,6 +91,11 @@ pages it serves, as with `python3 serve.py`.
 So a port override from 1024 to 65535 **replaces** PORT in HOST:PORT, after the gate,
 in a detected or typed command. This is an exception to ADR-0002's amendment, by
 which a command that names a port keeps it. The rest is the ordinary process path.
+
+**The question still shows the command the confirmation is bound to.** Where the
+user's port makes another command run (`trust.command_on_port`), one sentence under
+it says so: *It will use the port you chose, 8123.* That covers LWSM-1629's
+frameworks too, and Start, Restart and ticking start-at-login alike.
 
 ### 4.2 Which Compose files count
 
@@ -380,7 +387,8 @@ labels; anyone who can forge a label already controls Docker.
 - **INV-14** — Of `php -S` commands only § 4.1's form passes, naming the file it serves.
   *Test:* `tests/test_trust.py::test_php_server_shapes`: accepts § 4.1's samples and a
   router; refuses `-d auto_prepend_file=x`, a missing port, and `-t ..` with and
-  without a router.
+  without a router. `::test_an_option_is_never_taken_for_the_file`: `php -d` beside
+  a file called `-d`.
   *Breaks when:* unknown words are ignored.
 - **INV-15** — Rule 12 needs the Composer script.
   *Test:* corpus `php-composer-start` and `php-composer-serve-list` (8080), and

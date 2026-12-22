@@ -820,11 +820,11 @@ class Supervisor:
                 if snapshot.socket_bound(socket):
                     raise SocketAlreadyBound(socket, snapshot.socket_holder(socket))
 
-            script = self.check_launcher(resolved_project, argv)
+            chosen = port_to_pass(port) if port_chosen else None
+            script = self.check_launcher(resolved_project, argv, chosen)
             # Applied after the gate, which vets and fingerprints `argv` alone.
-            passed = port_to_pass(port) if port_chosen else None
-            if passed is not None:
-                argv = command_on_port(argv, script, passed)
+            if chosen is not None:
+                argv = command_on_port(argv, script, chosen)
 
             log_path = self.log_path_for(resolved_project, name)
             fd = self._open_log(log_path)
@@ -867,11 +867,18 @@ class Supervisor:
         return managed
 
     def check_launcher(
-        self, resolved_project: Path, argv: tuple[str, ...]
+        self,
+        resolved_project: Path,
+        argv: tuple[str, ...],
+        chosen_port: int | None = None,
     ) -> str | None:
         """Every launcher check `start` makes, and nothing else: no port
         pre-flight, no reservation, no spawn. Returns the text of the script
         an `npm run` argv names, as fingerprinted, and None for any other.
+
+        `chosen_port`, the port the user set, decides nothing here: it is for
+        the question `LauncherUntrusted` carries, which names it where it
+        changes the command that will run.
 
         Raises `LauncherRefused` for a launcher this manager will never run,
         and `LauncherUntrusted` for one the user has not confirmed, or whose
@@ -926,12 +933,16 @@ class Supervisor:
                 f"package.json has no readable `{argv[2]}` script, or "
                 "a script or .npmrc around it could not be read"
             )
+        script = None
+        if launcher is None:
+            # The first of that name: the `.npmrc` lines come after the scripts.
+            script = next(text for label, text in npm_shown if label == argv[2])
         if not self.trust.is_confirmed(resolved_project, fingerprint):
-            raise LauncherUntrusted(launcher, argv, fingerprint, npm_shown)
-        if launcher is not None:
-            return None
-        # The first of that name: the `.npmrc` lines come after the scripts.
-        return next(text for label, text in npm_shown if label == argv[2])
+            named = port_to_pass(chosen_port)
+            if named is not None and command_on_port(argv, script, named) == argv:
+                named = None
+            raise LauncherUntrusted(launcher, argv, fingerprint, npm_shown, named)
+        return script
 
     def _spawn(
         self,

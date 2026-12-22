@@ -55,6 +55,7 @@ class LauncherUntrusted(SupervisorError):
         argv: tuple[str, ...],
         fingerprint: str,
         npm_shown: tuple[tuple[str, str], ...] = (),
+        port: int | None = None,
     ):
         super().__init__(
             f"{resolved or argv[0]} has not been confirmed for this project"
@@ -65,6 +66,9 @@ class LauncherUntrusted(SupervisorError):
         # For `npm run`, what `/bin/sh` will run and the `.npmrc` that shapes
         # it, as (label, text) pairs: `npm` itself shows nothing (LWSM-1365).
         self.npm_shown = npm_shown
+        # The user's own port, where running on it changes `argv`
+        # (`command_on_port`); None where `argv` is run as shown.
+        self.port = port
 
 
 # --------------------------------------------------------------------------
@@ -342,7 +346,8 @@ def command_on_port(
     A plain PHP server takes its port only from its address, so ADR-0002's rule
     that a command keeps the port it names would leave it no way to be moved
     (LWSM-1628 § 4.1). `port_arguments`' rule holds here too: outside the
-    fingerprint, and only the integer is new.
+    fingerprint, and only the integer is new. The confirmation names that port
+    where this changes the command (`LauncherUntrusted.port`).
     """
     server = php_server(argv)
     if server is None:

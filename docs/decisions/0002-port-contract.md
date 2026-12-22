@@ -291,7 +291,8 @@ The rules, held by `trust.port_arguments` and `Supervisor.start`:
   confirms, and what is fingerprinted, is the command without the
   addition, so changing a port does not ask again. The addition is a fixed
   template plus one range-checked integer, and nothing the project
-  controls reaches it. The app log shows the command as run.
+  controls reaches it. The question names the port the user set, and the
+  app log shows the command as run.
 
 **The exception is PHP's built-in server** (LWSM-1628). `php -S HOST:PORT`
 takes its address

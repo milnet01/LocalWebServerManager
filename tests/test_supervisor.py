@@ -4902,6 +4902,52 @@ def test_php_port_is_replaced(supervisor, project: Path, recorded, caplog) -> No
     assert recorded(supervisor, argv, 80, True)[2] == argv
 
 
+@pytest.mark.parametrize(
+    ("argv", "named", "port", "said"),
+    [
+        *((argv, named, 8001, 8001) for argv, named, _added in PORT_TAKERS),
+        (("php", "-S", "localhost:8080"), "index.php", 8001, 8001),
+        (("php", "-S", "localhost:8080"), "index.php", 8080, None),
+        (("php", "-S", "localhost:8080"), "index.php", 80, None),
+        (("node", "serve.mjs"), "serve.mjs", 8001, None),
+    ],
+    ids=[
+        *(case[0][0] for case in PORT_TAKERS),
+        "php -S",
+        "the port it names",
+        "below 1024",
+        "reads PORT",
+    ],
+)
+def test_the_question_names_the_port_that_changes_the_command(
+    supervisor, project: Path, argv, named, port, said
+) -> None:
+    """LWSM-1628 § 4.1. The question shows the command it is bound to, so where
+    the user's port makes another one run it carries that port. A Start and
+    ticking start-at-login ask the same question, and the fingerprint is the
+    one the command has without a port."""
+    write_shape_file(project, named)
+    refusals = []
+    for ask in (
+        lambda: supervisor.start(project, "demo", argv, port, port_chosen=True),
+        lambda: supervisor.check_launcher(project, argv, port),
+    ):
+        with pytest.raises(LauncherUntrusted) as caught:
+            ask()
+        refusals.append(caught.value)
+
+    assert [refusal.port for refusal in refusals] == [said, said]
+    assert [refusal.argv for refusal in refusals] == [argv, argv]
+    assert {refusal.fingerprint for refusal in refusals} == {
+        launcher_fingerprint(project, argv)
+    }
+
+    # A port the app worked out itself is never put in the command.
+    with pytest.raises(LauncherUntrusted) as caught:
+        supervisor.start(project, "demo", argv, port)
+    assert caught.value.port is None
+
+
 @pytest.mark.integration
 def test_the_script_judged_is_the_one_the_confirmation_read(
     supervisor, project: Path, recorded, monkeypatch
