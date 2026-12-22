@@ -25,6 +25,7 @@ from lwsm.service import (
     Holder,
     describe_holder,
     drive_unit,
+    is_user_manager,
     unit_argv,
     unit_belongs_to,
     unit_for_pid,
@@ -1051,3 +1052,30 @@ def test_a_command_naming_a_path_with_a_space_anchors_the_unit(
     }
 
     assert unit_belongs_to("a.service", project, properties=_reader(props)) is belongs
+
+
+@pytest.mark.parametrize(
+    ("cgroup", "manager"),
+    [
+        ("0::/user.slice/user-{uid}.slice/user@{uid}.service/init.scope\n", True),
+        (
+            "0::/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/a.service\n",
+            False,
+        ),
+        ("0::/user.slice/user-9{uid}.slice/user@9{uid}.service/init.scope\n", False),
+        ("0::/init.scope\n", False),
+        ("", False),
+    ],
+    ids=["ours", "a service", "another user's", "the system's", "nothing"],
+)
+def test_the_user_s_service_manager_is_known_by_its_cgroup(cgroup, manager) -> None:
+    """It holds the port of a service that its `.socket` unit starts."""
+    raw = cgroup.replace("{uid}", str(os.getuid()))
+    assert is_user_manager(4242, read_cgroup=lambda pid: raw) is manager
+
+
+def test_a_process_that_has_gone_is_not_the_service_manager() -> None:
+    def gone(pid: int) -> str:
+        raise FileNotFoundError(pid)
+
+    assert not is_user_manager(4242, read_cgroup=gone)

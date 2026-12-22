@@ -192,9 +192,10 @@ Added at P02 (LWSM-1005), contract in
   the snapshot task; `_classify` reads those answers and asks only `owns_pid`. `RowView` carries
   **`managed`**, read once per render from `supervisor.running()`, because
   ADR-0004 derives state from the socket table and `status` therefore cannot say
-  whose server it is. **A per-unit lock** (`_unit_lock`) orders the service
-  verbs on one unit, so a second verb waits for the first and the drop-in one
-  writes is not removed by the one before it. **A named holder decides the log
+  whose server it is. **`_UnitTurns`** orders the service
+  verbs on one unit: a start or restart waits for the verbs before it, so the
+  drop-in it writes is not removed by theirs, and is not sent once a later Stop
+  was clicked; a stop waits for no start (LWSM-1635). **A named holder decides the log
   source** (`_log_unit`): a holder outside the project's own unit gives no
   journal, and the bound unit's journal is not shown as its output. `stop_project`
   catches what `stop_async` raises, as `start_project` does, so the row's

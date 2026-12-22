@@ -734,8 +734,9 @@ correctness one, and the poll skips a tick rather than queueing.
    without a shell. A new one is asked about once, as a changed
    launcher is (ADR-0003), and one that cannot be split refuses the
    start rather than running the detected launcher.
-   **A `systemd` project takes a different path** after the same
-   pre-flight: the launcher is
+   **A `systemd` project takes a different path** after a
+   pre-flight that refuses less (ADR-0003 § Service-managed projects):
+   the launcher is
    `systemctl --user start <unit>`, and because systemd starts the
    unit in its own environment rather than the caller's, **both
    variables travel in the drop-in** — `Environment=PORT=…` and
@@ -878,7 +879,8 @@ already out when the user clicks shows the project as it was, so it ends
 nothing. The rule has three uses:
 
 - A systemd Restart is one command that stops the old server first, so a
-  poll counts only from when that command has ended.
+  poll counts only from when that command has ended. So for a systemd Stop:
+  the port of a server that never came up is free before it has begun.
 - A stop that has reported is over. The next poll ends `stopping`
   whatever it shows: something else may have taken the port already.
 - A command that ends after a later click on the same project changes
@@ -887,7 +889,8 @@ nothing. The rule has three uses:
 Other things end it, and each is an observation rather than a
 timer: a stop that is over while the port table cannot be read; the
 project leaving the list, which a rescan can do; a
-project with no port, which has nothing to wait for and whose
+project with no port, which has nothing to wait for but a systemd
+command at work, and whose
 honest answer `unknown` is already available; and, for a start
 only, the supervisor reporting that the child exited, or a
 systemd unit reporting `failed` or `inactive` after systemd

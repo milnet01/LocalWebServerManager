@@ -250,6 +250,18 @@ the launcher. Adoptions last for the session only. Every unit that
 stop or restart drives, and an adopted unit that start drives, is
 first checked by the rule for adopted units below.
 
+**Before a unit's start** the port or socket is looked at, as before any start,
+but it is refused only where a process that can be named is in the way, is
+neither the unit's own nor the user's service manager, and the unit is not up
+already. A unit started by its own `.socket` unit has the service manager on its
+port before it runs. In every other case `systemctl` decides, and its answer is
+what the user is told.
+
+**A unit's stop does not wait for its start.** systemd replaces a pending start
+by it (`systemctl(1)`, `--job-mode=`, by default `replace`), so Stop is the way
+out of a start that hangs. Where a start was at work the stop is sent again after
+it, for one that had only just been sent.
+
 Port probing is unchanged — ADR-0004 classifies from the socket
 table either way, which is precisely the benefit of deriving
 state from observation rather than from ownership. A

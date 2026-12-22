@@ -1237,7 +1237,7 @@ def test_stop_is_bounded_when_a_probe_never_returns(
     ("pool_name", "signals_name", "threads"),
     [
         ("_pool", "_signals", 1),
-        ("_service_pool", "_service_signals", 2),
+        ("_service_pool", "_service_signals", controller_module.SERVICE_THREADS),
         ("_tree_pool", "_service_signals", controller_module.TREE_STOP_THREADS),
         ("_health_pool", "_health_signals", controller_module.HEALTH_THREADS),
         ("_scheme_pool", "_scheme_signals", controller_module.SCHEME_THREADS),
@@ -8864,9 +8864,8 @@ def test_a_stop_ends_at_the_first_poll_after_it_whatever_that_shows(
 def test_a_verb_that_ends_after_the_next_click_says_nothing_about_it(
     qtbot, controllers, monkeypatch, worked: bool
 ) -> None:
-    """`systemctl stop` outlives the port, so Start is offered while it still
-    runs. Its result then ended the new `starting`, or put its failure on the
-    row of the start.
+    """The result of a `systemctl stop` ended the `starting` of a start asked for
+    meanwhile, or put its failure on the row of that start.
 
     Dies on applying a verb's result to whatever overlay is there."""
     drive = HeldDrive(worked, True)
@@ -8883,7 +8882,7 @@ def test_a_verb_that_ends_after_the_next_click_says_nothing_about_it(
     controller.stop_project(PROJECT_A)
     probe.holders = {}
     one_poll(qtbot, controller)
-    assert controller.rows()[0].status is ProjectStatus.STOPPED
+    assert controller.rows()[0].status is ProjectStatus.STOPPING
 
     controller.start_project(PROJECT_A)
     drive.release.set()
@@ -9331,32 +9330,6 @@ def test_a_link_led_elsewhere_is_followed_after_a_rescan(linked, tmp_path) -> No
 # --- LWSM-1635: what a Start, a Restart and Stop all check first ---------------
 
 
-def test_a_unit_start_asks_about_its_port_first(
-    qtbot, controllers, monkeypatch
-) -> None:
-    """design.md § Data flow starts every Start with the pre-flight. A unit's went
-    straight to systemd: on a held port it failed there, with no holder named and
-    no other port offered.
-
-    Dies on starting the unit unasked."""
-    drive = RecordingDrive()
-    adopted(monkeypatch, drive, None)
-    bound = replace(startable(), argv=(), unit="project-a.service")
-    supervisor = FakeSupervisor(refusal=PortAlreadyBound(5005))
-    controller = supervised(controllers, [bound], FakeProbe(), supervisor)
-    messages = told(controller)
-    taken: list[Path] = []
-    controller.port_taken.connect(taken.append)
-
-    assert controller.start_project(PROJECT_A) is False
-
-    assert len(messages) == 1 and "5005" in messages[0]
-    assert taken == [PROJECT_A]
-    assert controller._overlays == {}
-    assert controller._service_pool.waitForDone(5000)
-    assert drive.calls == []
-
-
 @pytest.mark.parametrize("kind", ["child", "unit"])
 def test_a_restart_onto_a_claimed_port_stops_nothing(
     qtbot, controllers, monkeypatch, kind: str
@@ -9567,3 +9540,253 @@ def test_a_quit_begins_the_queued_unit_stops_and_no_start(
         assert sorted(drive.calls) == begun
     finally:
         drive.release.set()
+
+
+# --- LWSM-1635: what a cold review of the above found --------------------------
+
+STRANGER = 4242
+
+
+def unit_start_on_a_held_port(controllers, monkeypatch, refusal, **patches):
+    """Start a project bound to `A_UNIT` where the pre-flight raises `refusal`."""
+    drive = RecordingDrive()
+    adopted(monkeypatch, drive, None)
+    monkeypatch.setattr(
+        controller_module, "is_user_manager", lambda pid: False, raising=False
+    )
+    monkeypatch.setattr(controller_module, "unit_state", lambda unit: "inactive")
+    for name, answer in patches.items():
+        monkeypatch.setattr(controller_module, name, answer)
+    bound = replace(startable(), argv=(), unit=A_UNIT)
+    controller = supervised(
+        controllers, [bound], FakeProbe(), FakeSupervisor(refusal=refusal)
+    )
+    return controller, drive, told(controller)
+
+
+@pytest.mark.parametrize(
+    ("refusal", "patches"),
+    [
+        (PortAlreadyBound(5005), {}),
+        (ProbeError("no table"), {}),
+        (
+            PortAlreadyBound(5005, STRANGER),
+            {"is_user_manager": lambda pid: pid == STRANGER},
+        ),
+        (
+            SocketAlreadyBound("/run/a.sock", STRANGER),
+            {"is_user_manager": lambda pid: pid == STRANGER},
+        ),
+        (PortAlreadyBound(5005, STRANGER), {"unit_for_pid": lambda pid: A_UNIT}),
+        (PortAlreadyBound(5005, STRANGER), {"unit_state": lambda unit: "active"}),
+    ],
+    ids=[
+        "nobody named",
+        "no port table",
+        "its own .socket unit, port",
+        "its own .socket unit, socket",
+        "its own process",
+        "already active",
+    ],
+)
+def test_systemd_decides_about_a_unit_s_start_unless_a_stranger_is_in_the_way(
+    qtbot, controllers, monkeypatch, refusal, patches
+) -> None:
+    """A unit started by its own `.socket` unit has the user's service manager on
+    its port before it runs, and was refused at every Start.
+
+    Dies on refusing whatever holds the port."""
+    controller, drive, messages = unit_start_on_a_held_port(
+        controllers, monkeypatch, refusal, **patches
+    )
+
+    assert controller.start_project(PROJECT_A)
+
+    qtbot.waitUntil(lambda: drive.calls == [("start", A_UNIT)], timeout=5000)
+    assert messages == []
+
+
+@pytest.mark.parametrize(
+    ("refusal", "offers"),
+    [
+        (PortAlreadyBound(5005, STRANGER), [PROJECT_A]),
+        (SocketAlreadyBound("/run/a.sock", STRANGER), []),
+    ],
+    ids=["port", "socket"],
+)
+def test_a_unit_s_start_names_the_stranger_in_its_way(
+    qtbot, controllers, monkeypatch, refusal, offers
+) -> None:
+    """As every other Start does (design.md § Data flow): nothing is started, the
+    holder is named, and another port is offered."""
+    controller, drive, messages = unit_start_on_a_held_port(
+        controllers, monkeypatch, refusal
+    )
+    taken: list[Path] = []
+    controller.port_taken.connect(taken.append)
+
+    controller.start_project(PROJECT_A)
+
+    qtbot.waitUntil(lambda: bool(messages), timeout=5000)
+    assert len(messages) == 1 and str(STRANGER) in messages[0]
+    assert "could not start" not in messages[0]
+    assert taken == offers
+    assert controller._overlays == {}
+    assert drive.calls == []
+
+
+class GatedDrive(RecordingDrive):
+    """A `systemctl` whose every call ends only when the test lets that one end."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.gates: list[threading.Event] = []
+        self.over = False
+
+    def __call__(self, verb: str, unit: str, **kwargs: object):
+        gate = threading.Event()
+        self.gates.append(gate)
+        if self.over:
+            gate.set()
+        outcome = super().__call__(verb, unit, **kwargs)
+        assert gate.wait(10), "the test never let the verb end"
+        return outcome
+
+    def end(self, number: int) -> None:
+        self.gates[number].set()
+
+
+@pytest.fixture
+def gated(controllers, monkeypatch):
+    """A project bound to `A_UNIT`, and a `systemctl` that waits to be let go."""
+    drive = GatedDrive()
+    adopted(monkeypatch, drive, None)
+    monkeypatch.setattr(controller_module, "unit_state", lambda unit: "activating")
+    bound = replace(startable(), argv=(), unit=A_UNIT)
+    controller = supervised(controllers, [bound], FakeProbe(), FakeSupervisor())
+    try:
+        yield controller, drive
+    finally:
+        drive.over = True
+        for gate in drive.gates:
+            gate.set()
+        controller._service_pool.waitForDone(5000)
+
+
+def test_a_unit_s_stop_does_not_wait_for_its_start(qtbot, gated) -> None:
+    """Stop is the way out of a start that hangs. It stood behind that start's
+    command instead, for up to its whole limit, and a Quit then lost it.
+
+    And its `stopping` stands until the command is over: the port of a server that
+    never came up is free from the first moment.
+
+    Dies on one lock for all of a unit's verbs, and on settling by the port."""
+    controller, drive = gated
+    controller.start_project(PROJECT_A)
+    qtbot.waitUntil(lambda: len(drive.gates) == 1, timeout=5000)
+
+    controller.stop_project(PROJECT_A)
+    qtbot.waitUntil(
+        lambda: drive.calls == [("start", A_UNIT), ("stop", A_UNIT)], timeout=2000
+    )
+    one_poll(qtbot, controller)
+    one_poll(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.STOPPING
+
+    # The start cleans up after itself first, and only then the stop after it.
+    drive.end(1)
+    qtbot.wait(100)
+    assert len(drive.gates) == 2
+    drive.end(0)
+    qtbot.waitUntil(lambda: len(drive.gates) == 3, timeout=5000)
+    assert drive.calls[2] == ("stop", A_UNIT), (
+        "a start sent just after the stop runs on"
+    )
+    with qtbot.waitSignal(controller.action_done, timeout=5000):
+        drive.end(2)
+    one_poll(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.STOPPED
+
+
+def test_a_unit_s_start_waits_for_its_stop_and_yields_to_a_later_one(
+    qtbot, gated
+) -> None:
+    """Start, clicked while a Stop is at work, runs after it. A Stop clicked after
+    that is the user's last word, so the waiting start is not made at all.
+
+    Dies on starting beside a stop, and on starting after a later one."""
+    controller, drive = gated
+    controller.stop_project(PROJECT_A)
+    qtbot.waitUntil(lambda: len(drive.gates) == 1, timeout=5000)
+    controller.start_project(PROJECT_A)
+    qtbot.wait(100)
+    assert drive.calls == [("stop", A_UNIT)]
+
+    controller.stop_project(PROJECT_A)
+    qtbot.waitUntil(lambda: len(drive.gates) == 2, timeout=5000)
+    drive.end(0)
+    drive.end(1)
+    assert controller._service_pool.waitForDone(5000)
+    assert drive.calls == [("stop", A_UNIT)] * 2
+
+    controller.start_project(PROJECT_A)
+    qtbot.waitUntil(lambda: len(drive.gates) == 3, timeout=5000)
+    assert drive.calls[-1] == ("start", A_UNIT)
+
+
+def test_a_unit_with_no_known_port_reads_stopping_until_it_is_stopped(
+    qtbot, gated
+) -> None:
+    """There is no port to wait for, but there is a command."""
+    controller, drive = gated
+    controller.set_records([replace(controller.records()[0], port=None)])
+    controller.stop_project(PROJECT_A)
+    qtbot.waitUntil(lambda: len(drive.gates) == 1, timeout=5000)
+    one_poll(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.STOPPING
+
+    with qtbot.waitSignal(controller.action_done, timeout=5000):
+        drive.end(0)
+    one_poll(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.UNKNOWN
+
+
+@pytest.mark.parametrize("asked", ["before the new start", "during the old one"])
+def test_an_earlier_start_s_unit_watch_does_not_judge_the_next(
+    qtbot, gated, monkeypatch, asked: str
+) -> None:
+    """The unit reads `inactive` until systemd gets to it. A watch, or a question
+    still out, from the start before then called this one failed.
+
+    Dies on keeping the watch, and on taking an answer to an earlier question."""
+    controller, drive = gated
+    answer, let_go = threading.Event(), threading.Event()
+
+    def unit_state(unit: str) -> str:
+        answer.set()
+        assert let_go.wait(10)
+        return "inactive"
+
+    messages = told(controller)
+    controller.start_project(PROJECT_A)
+    qtbot.waitUntil(lambda: len(drive.gates) == 1, timeout=5000)
+    with qtbot.waitSignal(controller.action_done, timeout=5000):
+        drive.end(0)
+    monkeypatch.setattr(controller_module, "unit_state", unit_state)
+    if asked == "during the old one":
+        controller._check_watched_unit()
+        assert answer.wait(5)
+    controller._clear_overlay(PROJECT_A)
+
+    controller.start_project(PROJECT_A)
+    controller._check_watched_unit()
+    if asked == "during the old one":
+        # Its command has ended, so this start is watched by now.
+        qtbot.waitUntil(lambda: len(drive.gates) == 2, timeout=5000)
+        with qtbot.waitSignal(controller.action_done, timeout=5000):
+            drive.end(1)
+    let_go.set()
+    qtbot.waitUntil(lambda: not controller._unit_checks_in_flight, timeout=5000)
+
+    assert controller.rows()[0].status is ProjectStatus.STARTING
+    assert messages == []

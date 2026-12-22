@@ -15,7 +15,7 @@ import shutil
 import sys
 import threading
 import time
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from concurrent.futures import Future
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
@@ -47,10 +47,12 @@ from lwsm.registry import (
 )
 from lwsm.service import (
     ENDED_STATES,
+    UNIT_VERB_TIMEOUT_SECONDS,
     UnitOutcome,
     clear_drop_in,
     describe_holder,
     drive_unit,
+    is_user_manager,
     set_drop_in,
     unit_belongs_to,
     unit_for_pid,
@@ -76,15 +78,72 @@ from lwsm.usage import Usage, UsageSampler
 
 log = logging.getLogger(__name__)
 
-_UNIT_LOCKS: dict[str, threading.Lock] = {}
-_UNIT_LOCKS_GUARD = threading.Lock()
+
+class _UnitTurns:
+    """Whose turn it is to drive one unit.
+
+    A start or restart waits for the verbs before it, so that the drop-in it writes
+    is not removed by their clean-up. A stop waits for nobody: systemd replaces a
+    pending start by it, which ends the start's command too (systemctl(1),
+    `--job-mode=`, whose default is `replace`)."""
+
+    def __init__(self) -> None:
+        self._changed = threading.Condition()
+        self._starting = False
+        self._stopping = 0
+        self._stops_asked = 0
+
+    def ask(self, verb: str) -> int:
+        """Taken at the click: how many stops had been asked for by then."""
+        with self._changed:
+            self._stops_asked += verb == "stop"
+            return self._stops_asked
+
+    def stopped_since(self, asked: int) -> bool:
+        with self._changed:
+            return self._stops_asked != asked
+
+    @contextlib.contextmanager
+    def starting(self) -> Iterator[None]:
+        with self._changed:
+            self._changed.wait_for(lambda: not self._starting and not self._stopping)
+            self._starting = True
+        try:
+            yield
+        finally:
+            with self._changed:
+                self._starting = False
+                self._changed.notify_all()
+
+    @contextlib.contextmanager
+    def stopping(self) -> Iterator[bool]:
+        """Yields whether a start is at work."""
+        with self._changed:
+            self._stopping += 1
+            starting = self._starting
+        try:
+            yield starting
+        finally:
+            with self._changed:
+                self._stopping -= 1
+                self._changed.notify_all()
+
+    def outlast_start(self) -> None:
+        """For a stop, which holds back any new start: wait for one at work to end,
+        which its command's own limit sees to."""
+        with self._changed:
+            self._changed.wait_for(
+                lambda: not self._starting, UNIT_VERB_TIMEOUT_SECONDS
+            )
 
 
-def _unit_lock(unit: str) -> threading.Lock:
-    """One lock per unit, so two verbs on it run in the order they were taken,
-    and the drop-in one writes is not removed by the one before it."""
-    with _UNIT_LOCKS_GUARD:
-        return _UNIT_LOCKS.setdefault(unit, threading.Lock())
+_UNIT_TURNS: dict[str, _UnitTurns] = {}
+_UNIT_TURNS_GUARD = threading.Lock()
+
+
+def _unit_turns(unit: str) -> _UnitTurns:
+    with _UNIT_TURNS_GUARD:
+        return _UNIT_TURNS.setdefault(unit, _UnitTurns())
 
 
 def _emit_or_log(report: Callable[[], None], gone: str, unreported: str) -> None:
@@ -141,6 +200,9 @@ HEALTH_THREADS = 4
 # Not the health pool: Open would wait behind a slow server's check.
 SCHEME_THREADS = 4
 
+# How many `systemctl` verbs and questions may be at work at once: a Stop must not
+# stand behind other units' slow starts.
+SERVICE_THREADS = 8
 # How many foreign stops may be at work at once, and how long a quit waits for them:
 # the grace before SIGKILL and the wait after it, as for a server of our own. The
 # user said yes to ending exactly those processes (ADR-0004).
@@ -1235,6 +1297,7 @@ class _ServiceTask(QRunnable):
         bind_to: Path | None = None,
         action: int | None = None,
         quitting: threading.Event | None = None,
+        conflict: Exception | None = None,
     ) -> None:
         super().__init__()
         self._path = path
@@ -1246,9 +1309,13 @@ class _ServiceTask(QRunnable):
         # Reported back, so that a result can be told from a later click's.
         self._action = action
         self._quitting = quitting
+        # The stranger the pre-flight named on the project's port or socket.
+        self._conflict = conflict
+        self._turns = _unit_turns(unit)
+        self._asked = self._turns.ask(verb)
         self._bound = False
 
-    def _drive(self) -> UnitOutcome:
+    def _drive(self, *, over_a_start: bool = False) -> UnitOutcome:
         """The verb with this app's drop-in around it (LWSM-1028).
 
         Written before a start or restart, so `PORT` and `LWSM_MANAGED` reach a
@@ -1279,6 +1346,18 @@ class _ServiceTask(QRunnable):
                 return refusal
             self._bound = True
         starting = self._verb in ("start", "restart")
+        if self._conflict is not None and unit_state(self._unit) in (
+            None,
+            *ENDED_STATES,
+        ):
+            # Where the unit is already up, systemd has nothing to start.
+            return UnitOutcome(
+                ok=False,
+                verb=self._verb,
+                unit=self._unit,
+                reason=str(self._conflict),
+                conflict=self._conflict,
+            )
         if starting:
             prepared = set_drop_in(
                 self._unit, self._port, open_url_file=openlink.prepare(self._path)
@@ -1291,7 +1370,22 @@ class _ServiceTask(QRunnable):
                     unit=self._unit,
                     reason=prepared.reason,
                 )
-        outcome = drive_unit(self._verb, self._unit)
+        if starting and self._turns.stopped_since(self._asked):
+            # A Stop was asked for after it. Told as a start systemd refused.
+            outcome = UnitOutcome(
+                ok=False,
+                verb=self._verb,
+                unit=self._unit,
+                reason="a later Stop took its place",
+                rejected=True,
+            )
+        else:
+            outcome = drive_unit(self._verb, self._unit)
+        if over_a_start:
+            # Again, for a start sent just after the first; a unit already
+            # stopped answers at once. Then the clean-up is after that start's.
+            self._turns.outlast_start()
+            outcome = drive_unit(self._verb, self._unit)
         if outcome.ok or outcome.rejected:
             cleared = clear_drop_in(self._unit)
             if not cleared.ok:
@@ -1335,15 +1429,17 @@ class _ServiceTask(QRunnable):
 
     def _report(self) -> None:
         try:
-            with _unit_lock(self._unit):
+            stopping = self._verb == "stop"
+            turn = self._turns.stopping() if stopping else self._turns.starting()
+            with turn as over_a_start:
                 # A Stop still queued at the quit is carried out; a start that has
                 # not begun is not wanted any more.
-                if self._verb != "stop" and (
+                if not stopping and (
                     self._quitting is not None and self._quitting.is_set()
                 ):
                     log.info("quit before systemctl %s %s", self._verb, self._unit)
                     return
-                outcome = self._drive()
+                outcome = self._drive(over_a_start=bool(over_a_start))
         except BaseException as exc:
             log.warning("systemctl %s %s raised", self._verb, self._unit, exc_info=True)
             outcome = UnitOutcome(
@@ -1830,9 +1926,10 @@ class ProjectController(QObject):
         # while their rows read `starting`: the exit code said only that
         # systemd accepted the verb (L6-M3). One check out per project.
         self._watched_units: dict[Path, str] = {}
-        self._unit_checks_in_flight: set[Path] = set()
+        # Each with the action it was asked for.
+        self._unit_checks_in_flight: dict[Path, int | None] = {}
         self._service_pool = QThreadPool(self)
-        self._service_pool.setMaxThreadCount(2)
+        self._service_pool.setMaxThreadCount(SERVICE_THREADS)
         # What the workers can see of a quit.
         self._quitting = threading.Event()
         # Foreign stops, apart from the units': a quit waits longer for them, and
@@ -2403,10 +2500,11 @@ class ProjectController(QObject):
             return False
         chosen = browsers.by_id(self._browsers, record.browser)
         override = _chosen_port(record)
+        conflict: SupervisorError | None = None
         in_docker = unit is None and self._is_compose(record)
         try:
             if unit is not None:
-                self._supervisor.preflight(record.effective_port, record.socket_path)
+                conflict = self._unit_conflict(record, unit)
             elif in_docker:
                 self._start_compose(record, argv, unattended=unattended)
             else:
@@ -2425,20 +2523,16 @@ class ProjectController(QObject):
             self._ask_about_launcher(record, refusal, unattended=unattended)
             return False
         except PortAlreadyBound as refusal:
-            said = _port_conflict(display_text(record.name), refusal)
             if in_docker and self._compose_error is not None:
+                said = _port_conflict(display_text(record.name), refusal)
                 # The holder may be the project's own server, which Docker did not
                 # say. So no `port_taken`: another port would start a second one.
                 self.action_failed.emit(path, f"{self._compose_error} {said}")
                 return False
-            self.action_failed.emit(path, said)
-            self.port_taken.emit(path)
+            self._say_conflict(record, refusal)
             return False
         except SocketAlreadyBound as refusal:
-            # No `port_taken`: its handler offers *Change port…*.
-            self.action_failed.emit(
-                path, _socket_conflict(display_text(record.name), refusal)
-            )
+            self._say_conflict(record, refusal)
             return False
         except SupervisorError as exc:
             self.action_failed.emit(
@@ -2463,7 +2557,9 @@ class ProjectController(QObject):
             return False
         if unit is not None:
             self._set_overlay(path, ProjectStatus.STARTING, service=True, timed=True)
-            self._run_service_verb(path, "start", unit, adopted=unit != record.unit)
+            self._run_service_verb(
+                path, "start", unit, adopted=unit != record.unit, conflict=conflict
+            )
             return True
         if record.effective_port is None:
             self._started_on.pop(path, None)
@@ -2481,6 +2577,38 @@ class ProjectController(QObject):
             in_docker=in_docker,
         )
         return True
+
+    def _say_conflict(self, record: ProjectRecord, refusal: Exception) -> None:
+        """Tell the user who is on `record`'s port or socket, and offer another port."""
+        name = display_text(record.name)
+        if isinstance(refusal, SocketAlreadyBound):
+            # No `port_taken`: its handler offers *Change port…*.
+            self.action_failed.emit(record.path, _socket_conflict(name, refusal))
+        elif isinstance(refusal, PortAlreadyBound):
+            self.action_failed.emit(record.path, _port_conflict(name, refusal))
+            self.port_taken.emit(record.path)
+
+    def _unit_conflict(
+        self, record: ProjectRecord, unit: str
+    ) -> SupervisorError | None:
+        """The pre-flight for a start through `unit`: what is in its way, or None
+        where systemd is to decide.
+
+        Only a process that is named and is not the unit's own. The user's service
+        manager holds the port of a service its `.socket` unit starts, and a holder
+        nobody can name may be that service."""
+        if self._supervisor is None:
+            return None
+        try:
+            self._supervisor.preflight(record.effective_port, record.socket_path)
+        except (PortAlreadyBound, SocketAlreadyBound) as refusal:
+            holder = refusal.holder
+            if holder is None or is_user_manager(holder):
+                return None
+            return None if unit_for_pid(holder) == unit else refusal
+        except Exception:
+            log.info("could not look at %s's port first", unit, exc_info=True)
+        return None
 
     def _ask_about_launcher(
         self, record: ProjectRecord, refusal: LauncherUntrusted, *, unattended: bool
@@ -3029,10 +3157,19 @@ class ProjectController(QObject):
         # binding check passes (LWSM-1453).
         self._pending_units[path] = unit
         self._set_overlay(path, ProjectStatus.STOPPING)
+        # Until the verb has ended a free port is no sign of it: a server that
+        # never came up has held none.
+        self._evidence_from[path] = _NO_SNAPSHOT_YET
         self._run_service_verb(path, "stop", unit, adopted=True)
 
     def _run_service_verb(
-        self, path: Path, verb: str, unit: str, *, adopted: bool = False
+        self,
+        path: Path,
+        verb: str,
+        unit: str,
+        *,
+        adopted: bool = False,
+        conflict: Exception | None = None,
     ) -> None:
         """`adopted` marks a unit read off the port's holder rather than bound
         by the scanner, which must pass ADR-0003's binding rule before it is
@@ -3049,6 +3186,7 @@ class ProjectController(QObject):
                 bind_to=path if adopted else None,
                 action=self._latest_action.get(path),
                 quitting=self._quitting,
+                conflict=conflict,
             )
         )
 
@@ -3103,11 +3241,15 @@ class ProjectController(QObject):
                     # Forgotten, or the next Start drives the refused unit.
                     del self._adopted_units[path]
                 self._clear_overlay(path)
-                self.action_failed.emit(
-                    path,
-                    f"could not {outcome.verb} {display_text(path.name)}: "
-                    f"{display_text(outcome.reason)}",
-                )
+                record = self._record(path)
+                if outcome.conflict is not None and record is not None:
+                    self._say_conflict(record, outcome.conflict)
+                else:
+                    self.action_failed.emit(
+                        path,
+                        f"could not {outcome.verb} {display_text(path.name)}: "
+                        f"{display_text(outcome.reason)}",
+                    )
             elif isinstance(outcome, UnitOutcome):
                 # Exclusive with the failure above: one click must not put a
                 # success and a failure on screen together, since the user would
@@ -3238,6 +3380,9 @@ class ProjectController(QObject):
         self._latest_action[path] = self._actions_begun
         self._evidence_from[path] = self._snapshots_sent + 1
         self._over_from.pop(path, None)
+        # The unit an earlier start is watched by reads `inactive` until systemd
+        # gets to this one.
+        self._watched_units.pop(path, None)
         self._overlays[path] = status
         self._overlay_upkeep[path] = self._upkeep_count
         if service:
@@ -3491,7 +3636,10 @@ class ProjectController(QObject):
         # unit's own shutdown, so this is the pool most likely to still be busy
         # at teardown.
         self._service_pool = self._join_or_abandon(
-            self._service_pool, self._service_signals, "a systemctl verb was", 2
+            self._service_pool,
+            self._service_signals,
+            "a systemctl verb was",
+            SERVICE_THREADS,
         )
         # The health pool (LWSM-1034 INV-7): one call is bounded by
         # `health.HEALTH_TIMEOUT_SECONDS` per socket operation, not overall, so
@@ -3725,7 +3873,7 @@ class ProjectController(QObject):
                 continue
             if path in self._unit_checks_in_flight:
                 continue
-            self._unit_checks_in_flight.add(path)
+            self._unit_checks_in_flight[path] = self._latest_action.get(path)
             self._service_pool.start(_UnitStateTask(path, unit, self._service_signals))
 
     def _on_unit_state(self, path: Path, state: object) -> None:
@@ -3735,9 +3883,11 @@ class ProjectController(QObject):
         `failed` or `inactive` is that evidence. Anything else, including an
         unreadable state, leaves the overlay to the poll.
         """
-        self._unit_checks_in_flight.discard(path)
+        asked_for = self._unit_checks_in_flight.pop(path, None)
         if self._stopped or state not in ENDED_STATES:
             return
+        if asked_for != self._latest_action.get(path):
+            return  # asked about an earlier start
         if self._watched_units.pop(path, None) is None:
             return
         if self._overlays.get(path) is not ProjectStatus.STARTING:
@@ -3984,6 +4134,11 @@ class ProjectController(QObject):
             return self._compose_overlay_ends(path, pending)
         if self._compose.undecided(path):
             return False  # the row reads an earlier state until Docker answers
+        if (
+            self._evidence_from.get(path) == _NO_SNAPSHOT_YET
+            and path not in self._over_from
+        ):
+            return False  # its command is still at work
         record = self._record(path)
         if record is not None and record.endpoint is None:
             # Nothing to wait for, so the overlay ends here (LWSM-1133).

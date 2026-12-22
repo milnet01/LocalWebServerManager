@@ -121,6 +121,8 @@ class UnitOutcome:
     # a unit read off a port's holder; a check that raised never set it
     # (LWSM-1606).
     bound: bool = False
+    # Why the verb was not sent: somebody else holds the project's port or socket.
+    conflict: Exception | None = None
 
 
 # A unit under OUR user's service manager, the only kind `--user` drives. Any
@@ -172,6 +174,20 @@ def unit_for_pid(pid: int, *, read_cgroup: object = None) -> str | None:
             return None
         return leaf
     return None
+
+
+def is_user_manager(pid: int, *, read_cgroup: object = None) -> bool:
+    """Whether `pid` is our user's service manager. It holds the port or socket of
+    a service that its own `.socket` unit starts, before that service runs."""
+    reader = read_cgroup if read_cgroup is not None else _read_cgroup
+    try:
+        raw = reader(pid)  # type: ignore[operator]
+    except (OSError, ValueError):
+        return False
+    return any(
+        line.endswith(f"/user@{os.getuid()}.service/init.scope")
+        for line in raw.splitlines()
+    )
 
 
 # What `unit_belongs_to` reads. `ExecStart` is the anchor an XDG-autostart unit
