@@ -449,6 +449,13 @@ over: for anything the compositor owns, a green suite is not evidence — run
 the app and ask KWin where the window went.** A KWin script's `print()` reaches
 `journalctl --user -u plasma-kwin_wayland`, which is how all of this was read.
 
+**Trap: the id KWin's `loadScript` answers does not name your script.** Ids are
+shared by every app on the desktop, and KWin gives one out again while an older
+script still holds it. `run` on `/Scripting/Script<id>` then reaches the older
+one and reports success (KWin 6.8.4, 2026-12-22, LWSM-1654). Use
+`Scripting.start`, under a script name nothing else uses, and keep the script
+loaded until it has run: `start` only queues it.
+
 **Trap: `setToolTip("")` does not remove a `QAction`'s tooltip.** Qt falls
 back to the action's own **text**, so an entry meant to carry an explanation
 only when disabled reports its label the rest of the time — and a test

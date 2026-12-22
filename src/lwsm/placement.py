@@ -27,10 +27,10 @@ that app writes its script into the shared temp directory, and it looks for
 from __future__ import annotations
 
 import os
-import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -52,16 +52,18 @@ log = applog.get_logger(__name__)
 # path is precisely the wedged compositor the deadline exists for.
 DBUS_TIMEOUT_S = 3.0
 
-# The name the script is loaded under. Constant rather than generated: it is
-# unloaded before the load and after it, on every path, so a stale entry from a
-# crashed run is cleared rather than accumulating. KWin refuses a load under a
-# name still loaded, so the leading unload is what makes that true (L2-M2).
-KWIN_SCRIPT_NAME = "lwsm_place"
+# How long a script stays loaded, and its file on disk, after it is started.
+# `Scripting.start` only queues it and KWin reads the file later, so cleaning up
+# at once can beat the read and lose the placement (LWSM-1483, LWSM-1654).
+KWIN_SCRIPT_KEEP_S = 3.0
 
-# `loadScript`'s reply carries the id KWin registered the script under, which
-# names its own D-Bus object, `/Scripting/Script<id>` (introspected on Plasma 6,
-# 2026-11-05). `-1` is a refusal and never reaches this.
-_SCRIPT_ID = re.compile(rb"int32\s+(\d+)")
+# How long a quit may wait for the calls that unload what is still loaded. They
+# ask for no reply, so KWin being slow does not use it up.
+QUIT_TIMEOUT_S = 0.5
+
+# A script file this old was left by a copy of the app that was killed. Far past
+# `KWIN_SCRIPT_KEEP_S`, so a file another running copy still needs is not it.
+STALE_SCRIPT_S = 60.0
 
 
 @dataclass(frozen=True)
@@ -411,18 +413,168 @@ for (var i = 0; i < wins.length; i++) {{
 """
 
 
+@dataclass(frozen=True)
+class _StartedScript:
+    """A script KWin was given, waiting to be unloaded and its file deleted."""
+
+    runner: Callable[..., subprocess.CompletedProcess[bytes]]
+    timer: threading.Timer
+
+
+# By file. Each entry leaves once: `dict.pop` decides between the timer's thread
+# and a quit.
+_started: dict[Path, _StartedScript] = {}
+
+
+def _script_name(path: Path) -> str:
+    """The name KWin knows the script in `path` by.
+
+    Taken from the file's own random name, so no two placements share one: KWin
+    refuses a load under a name still loaded. It also lets a leftover file say
+    which script to unload.
+    """
+    return f"lwsm_{path.stem}"
+
+
+def _call_kwin(
+    runner: Callable[..., subprocess.CompletedProcess[bytes]],
+    timeout: float,
+    method: str,
+    *arguments: str,
+    reply: bool = True,
+) -> bytes | None:
+    """One call to KWin's scripting service: its reply, or None. Never raises.
+
+    A timeout or an OS error is the call not landing, the same as a nonzero
+    status. With `reply=False` the message is sent and KWin is not waited for.
+    """
+    argv = [
+        "dbus-send",
+        "--session",
+        "--dest=org.kde.KWin",
+        "--print-reply" if reply else "--type=method_call",
+        "/Scripting",
+        f"org.kde.kwin.Scripting.{method}",
+        *(f"string:{argument}" for argument in arguments),
+    ]
+    try:
+        # An argument vector, never a shell string (`coding-overrides.md § O4`).
+        result = runner(argv, capture_output=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as exc:
+        log.warning("KWin did not answer %s: %s", method, exc)
+        return None
+    if result.returncode != 0:
+        # `dbus-send` puts the reason on stderr, which is why the calls capture
+        # output they otherwise never read.
+        log.warning(
+            "KWin would not accept %s: %s",
+            method,
+            result.stderr.decode("utf-8", "replace").strip()
+            or f"exit status {result.returncode}",
+        )
+        return None
+    return result.stdout or b""
+
+
+def _delete_script_file(path: Path) -> None:
+    """Delete `path`, logging a failure: these are files the compositor
+    executes, so one left behind is worth a line (LWSM-1277)."""
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:
+        log.warning("could not delete the KWin script %s: %s", path, exc)
+
+
+def _drop_later(
+    path: Path, runner: Callable[..., subprocess.CompletedProcess[bytes]]
+) -> None:
+    """Unload the script in `path` and delete it once KWin has had time to run it.
+
+    On a thread, because the caller is the GUI thread. A daemon one, so a quit
+    does not wait for it: `drop_pending_scripts` does its work then.
+    """
+    timer = threading.Timer(KWIN_SCRIPT_KEEP_S, _drop_script, args=(path,))
+    timer.daemon = True
+    _started[path] = _StartedScript(runner, timer)
+    try:
+        timer.start()
+    except RuntimeError as exc:
+        # No thread to be had. The placement stands, and the quit cleans up.
+        log.warning("could not schedule the KWin script's cleanup: %s", exc)
+
+
+def _drop_script(path: Path) -> None:
+    """The timer's half: unload and delete one script, then clear leftovers."""
+    script = _started.pop(path, None)
+    if script is None:
+        return
+    _call_kwin(script.runner, DBUS_TIMEOUT_S, "unloadScript", _script_name(path))
+    _delete_script_file(path)
+    _clear_stale_scripts(path.parent, script.runner)
+
+
+def _clear_stale_scripts(
+    state_dir: Path, runner: Callable[..., subprocess.CompletedProcess[bytes]]
+) -> None:
+    """Unload and delete the scripts a killed copy of the app left behind.
+
+    By age, so another running copy's script is left alone (`STALE_SCRIPT_S`).
+    """
+    oldest_kept = time.time() - STALE_SCRIPT_S
+    for path in state_dir.glob("place-*.js"):
+        try:
+            stale = path not in _started and path.lstat().st_mtime < oldest_kept
+        except OSError:  # deleted since the listing
+            continue
+        if stale:
+            _call_kwin(runner, DBUS_TIMEOUT_S, "unloadScript", _script_name(path))
+            _delete_script_file(path)
+
+
+def drop_pending_scripts() -> None:
+    """Unload and delete every script still waiting, now. For a quit.
+
+    A script that has not run yet is lost, which costs nothing: the window it
+    would move is gone. KWin is not waited for, and the calls share
+    `QUIT_TIMEOUT_S`, so a wedged desktop does not hold the quit up.
+    """
+    deadline = time.monotonic() + QUIT_TIMEOUT_S
+    for path in list(_started):
+        script = _started.pop(path, None)
+        if script is None:  # its timer got there first
+            continue
+        script.timer.cancel()
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            _call_kwin(
+                script.runner,
+                remaining,
+                "unloadScript",
+                _script_name(path),
+                reply=False,
+            )
+        _delete_script_file(path)
+
+
 def run_kwin_script(
     js: str,
     state_dir: Path,
     run: Callable[..., subprocess.CompletedProcess[bytes]] | None = None,
 ) -> bool:
-    """Load, run and unload a one-shot KWin script. True if it was asked.
+    """Load and start a one-shot KWin script. True if it was asked.
 
-    True means the load and the run were made and accepted, **never
+    True means the load and the start were made and accepted, **never
     that the window moved** — KWin reports nothing back about what the script
     did, and this module has no way to observe the result. The caller reads the
     window's own geometry if it wants to know, which is what ADR-0007's
     behavioural verification does.
+
+    **Started with `Scripting.start`, never by the id `loadScript` answers.**
+    KWin can give a new script the id of one still loaded, when scripts unload
+    out of order, and every app on the desktop shares those ids. A `run` on
+    `/Scripting/Script<id>` then reaches the older script and ours never runs
+    (LWSM-1654). `start` runs every loaded script that has not run yet, and
+    only queues it, so the script outlives this call: `_drop_later` unloads it.
 
     A nonzero exit status is the only failure `dbus-send` reports, and it means
     the CALL did not land: off KWin the session bus answers `ServiceUnknown`,
@@ -430,11 +582,10 @@ def run_kwin_script(
     ADR-0007 forbids in as many words (LWSM-1170). Measured against real KWin on
     2026-08-25, the status says nothing about the script itself — a `loadScript`
     naming a file that does not exist still exits 0, as does an `unloadScript`
-    for a name never registered. So every call is checked, because a failure
-    that reaches one reaches all three, and none can tell us more than that.
+    for a name never registered. A refused load says so only in its reply.
 
     The script goes to a private temporary file in an owner-only state
-    directory at 0600 (`mkstemp`'s mode), not to a predictable path: between
+    directory at 0600 (`tempfile`'s mode), not to a predictable path: between
     writing it and KWin reading it, a predictable path is a symlink-replacement
     target, and what would be swapped in is a file the compositor executes.
 
@@ -447,7 +598,24 @@ def run_kwin_script(
     # a default argument is bound at definition time and no monkeypatch of the
     # module reaches it.
     runner = subprocess.run if run is None else run
-    handle, name = None, None
+    path: Path | None = None
+    # One deadline for both calls: this is the GUI thread.
+    deadline = time.monotonic() + DBUS_TIMEOUT_S
+
+    def ask(method: str, *arguments: str) -> bytes | None:
+        """One call inside the shared budget: its reply, or None."""
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            # Refused rather than given a fresh budget: restarting the clock per
+            # call is what the shared deadline exists to stop.
+            log.warning(
+                "KWin did not answer within %.1fs; gave up before %s",
+                DBUS_TIMEOUT_S,
+                method,
+            )
+            return None
+        return _call_kwin(runner, remaining, method, *arguments)
+
     try:
         # `applog`'s, not a third copy: `mkdir(parents=True, mode=0o700)` sets
         # the mode on the leaf alone and leaves every parent it created at the
@@ -456,172 +624,33 @@ def run_kwin_script(
         # component explicitly and re-chmods the leaf. `supervisor.py` reaches
         # for the same private name for the same tree.
         applog.prepare_state_dir(state_dir)
-        handle, name = tempfile.mkstemp(suffix=".js", prefix="place-", dir=state_dir)
-        with os.fdopen(handle, "w", encoding="utf-8") as script:
-            # The descriptor is now owned by the file object, so the `finally`
-            # below must not close it a second time.
-            handle = None
+        with tempfile.NamedTemporaryFile(
+            "w",
+            encoding="utf-8",
+            suffix=".js",
+            prefix="place-",
+            dir=state_dir,
+            delete=False,
+        ) as script:
+            # Before the write, so a write that fails still cleans up.
+            path = Path(script.name)
             script.write(js)
 
-        base = [
-            "dbus-send",
-            "--session",
-            "--dest=org.kde.KWin",
-            "--print-reply",
-            "/Scripting",
-        ]
-        # One deadline for the three calls below. Computed here rather than
-        # threaded through a helper: it is two lines used in one loop, where
-        # `scanner.Deadline` carries a scan's own budget accounting and would
-        # be a dependency for arithmetic.
-        deadline = time.monotonic() + DBUS_TIMEOUT_S
-        unload = [
-            *base,
-            "org.kde.kwin.Scripting.unloadScript",
-            f"string:{KWIN_SCRIPT_NAME}",
-        ]
-
-        def issue(call: list[str]) -> bytes | None:
-            """One D-Bus call inside the shared budget: its reply, or None.
-
-            Never raises. A timeout or an OS error is the call not landing, the
-            same as a nonzero status, so the cleanup below runs on every path
-            and a slow final unload cannot turn a placement into a failure
-            (L2-M1, L2-M2).
-            """
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                # Refused rather than given a fresh budget: restarting the
-                # clock per call is what the shared deadline exists to stop.
-                log.warning(
-                    "KWin did not answer within %.1fs; gave up before %s",
-                    DBUS_TIMEOUT_S,
-                    call[len(base)],
-                )
-                return None
-            try:
-                # An argument vector, never a shell string (`coding-overrides.md § O4`).
-                result = runner(call, capture_output=True, timeout=remaining)
-            except (OSError, subprocess.SubprocessError) as exc:
-                log.warning("KWin did not answer %s: %s", call[len(base)], exc)
-                return None
-            if result.returncode != 0:
-                # `dbus-send` puts the reason on stderr, which is why the calls
-                # capture output they otherwise never read.
-                log.warning(
-                    "KWin would not accept %s: %s",
-                    call[len(base)],
-                    result.stderr.decode("utf-8", "replace").strip()
-                    or f"exit status {result.returncode}",
-                )
-                return None
-            return result.stdout or b""
-
-        # Cleared first. The name is a CONSTANT, and a registration a previous
-        # run left behind (one killed between calls, say) makes KWin refuse the
-        # load: measured on KWin 2026-10-01, a second `loadScript` under a
-        # loaded name replies `int32 -1` while `dbus-send` still exits 0, so
-        # that placement silently did nothing (L2-M2). Its result is ignored:
-        # an unload of a name never registered is harmless.
-        issue(unload)
-
-        def give_up() -> bool:
-            """Unload anyway, then report the placement as not asked.
-
-            The name is a CONSTANT, so a registration left behind here outlives
-            the file the `finally` is about to delete (LWSM-1243); the next
-            run's leading unload would clear it, but there is no reason to
-            leave it. Nearly free: `unloadScript` for a name that was never
-            registered exits 0, re-measured against real KWin on 2026-09-06.
-
-            Attempted even when the LOAD is what failed, and that is
-            deliberate: a nonzero status says the CALL did not land and says
-            nothing about what KWin registered — this module's own measurement
-            is that a `loadScript` naming a missing file exits 0. "It failed,
-            so nothing is registered" is not a conclusion available here.
-
-            Not attempted after a TIMEOUT, though: that call was given all of
-            the shared budget, so `issue` refuses this one (review-code
-            2026-11-04 L10-L1). The next run's leading unload clears what it
-            may have left.
-            """
-            issue(unload)
-            return False
-
-        loaded = issue(
-            [
-                *base,
-                "org.kde.kwin.Scripting.loadScript",
-                f"string:{name}",
-                f"string:{KWIN_SCRIPT_NAME}",
-            ]
-        )
+        loaded = ask("loadScript", str(path), _script_name(path))
         if loaded is None:
-            return give_up()
+            return False
         if b"int32 -1" in loaded:
             log.warning("KWin refused to load the placement script")
-            return give_up()
-
-        # The script's OWN `run`, not `Scripting.start` (LWSM-1483). `start`
-        # returns before KWin reads the file, so the unload and the delete
-        # below could beat the read: measured against live KWin on 2026-11-05,
-        # 8 of 2300 print-only probes in that order never ran. `run` on
-        # `/Scripting/Script<id>` replies once the script has run, and lost 0
-        # of 2000. A KWin that answers no id, or has no such object, gets
-        # `start`, race and all: a placement that nearly always lands beats
-        # none.
-        ran = None
-        script_id = _SCRIPT_ID.search(loaded)
-        if script_id is not None:
-            ran = issue(
-                [
-                    *base[:4],
-                    f"/Scripting/Script{int(script_id.group(1))}",
-                    "org.kde.kwin.Script.run",
-                ]
-            )
-        if ran is None and issue([*base, "org.kde.kwin.Scripting.start"]) is None:
-            return give_up()
-
-        # Checked like the other calls, but NOT fatal (LWSM-1277). Reaching this
-        # line means the load and the run were both accepted, so the
-        # placement has been asked for and the window has almost certainly
-        # already moved — reporting failure here tells the caller a placement
-        # that DID happen did not, and `place_window`'s caller then shows the
-        # user an error about a window sitting exactly where they wanted it.
-        #
-        # This is what the previous comment here declined to change, on the
-        # grounds that a failure reaching ONLY this call cannot happen off KWin
-        # — where the bus answers `ServiceUnknown` to all three. That is true
-        # and it is the argument for the change rather than against it: the
-        # all-three case returns False above and never gets here,
-        # so the only way to reach a failed unload is a KWin that took the
-        # load and the run. That is not a failed placement.
-        #
-        # `issue` has already logged the reason. What is lost is the cleanup,
-        # not the placement: a registration left behind is cleared by the next
-        # run's leading unload, and the temporary file is still deleted by the
-        # `finally`.
-        issue(unload)
+            return False
+        return ask("start") is not None
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         log.warning("could not ask KWin to place the window: %s", exc)
         return False
     finally:
-        if handle is not None:
-            os.close(handle)
-        if name is not None:
-            try:
-                os.unlink(name)
-            except OSError as exc:
-                # Logged rather than swallowed (LWSM-1277). Never raised: this
-                # is a `finally` on a startup path, and a leaked temporary file
-                # must not become a traceback. But silence meant a `place-*.js`
-                # accumulating in the state directory on every launch with
-                # nothing anywhere to say why — and these are files the
-                # compositor executes, so the directory filling up is worth a
-                # line even though the file itself is 0600 in a 0700 tree.
-                log.warning("could not delete the KWin script %s: %s", name, exc)
-    return True
+        # After a failure too: a load that timed out may still land in KWin, and
+        # the unload is sent after it with a budget of its own.
+        if path is not None:
+            _drop_later(path, runner)
 
 
 def place_window(

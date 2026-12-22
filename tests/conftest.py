@@ -55,6 +55,7 @@ import os
 import sys
 import threading
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import psutil
@@ -345,6 +346,19 @@ def _no_usage_sampling(monkeypatch) -> None:
     from lwsm import controller
 
     monkeypatch.setattr(controller, "UsageSampler", _NoUsage)
+
+
+@pytest.fixture(autouse=True)
+def _no_placement_outlives_its_test() -> Iterator[None]:
+    """Clear the KWin scripts a test placed with, as the app's quit does.
+
+    Their cleanup is on a timer, seconds away, and would log into whichever
+    test is running by then (LWSM-1654).
+    """
+    from lwsm import placement
+
+    yield
+    placement.drop_pending_scripts()
 
 
 @pytest.fixture

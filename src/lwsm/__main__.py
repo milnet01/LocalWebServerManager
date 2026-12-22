@@ -1568,6 +1568,8 @@ def main(argv: list[str] | None = None) -> int:
     # stopped below: one still pending when `main` returns must not fire later.
     from PySide6.QtCore import QTimer
 
+    from lwsm import placement
+
     first_run = QTimer()
     first_run.setSingleShot(True)
     first_run.timeout.connect(lambda: start_first_run(window))
@@ -1638,6 +1640,8 @@ def main(argv: list[str] | None = None) -> int:
             # about 9 s per four, and a relaunch in that time did nothing
             # (LWSM-1447). The user accepted the overlap, 2026-11-05.
             ("release the single-instance socket", _release(claim)),
+            # Placed seconds ago, its cleanup is still on a timer (LWSM-1654).
+            ("unload the placement scripts", placement.drop_pending_scripts),
             # ADR-0003: the servers themselves are LEFT RUNNING, deliberately —
             # this releases our descriptors and threads and signals nothing.
             ("close the supervisor", controller.close_supervisor),

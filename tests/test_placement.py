@@ -16,6 +16,7 @@ import logging
 import os
 import stat
 import subprocess
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -25,10 +26,10 @@ import pytest
 from lwsm import placement
 from lwsm.placement import (
     DBUS_TIMEOUT_S,
-    KWIN_SCRIPT_NAME,
     Rect,
     centre_in,
     clamp_to_screens,
+    drop_pending_scripts,
     kwin_on_bus,
     kwin_script,
     on_wayland,
@@ -82,9 +83,7 @@ class FakeRun:
     ) -> subprocess.CompletedProcess[bytes]:
         self.calls.append(list(argv))
         self.kwargs.append(dict(kwargs))
-        # Read the script back while KWin still could — the file is deleted the
-        # moment `run_kwin_script` returns, so a test that read it afterwards
-        # would be reading nothing.
+        # Read the script back at the call that names it, as KWin is told of it.
         for arg in argv:
             if arg.startswith("string:") and arg.endswith(".js"):
                 self.scripts.append(Path(arg[len("string:") :]).read_text())
@@ -94,6 +93,24 @@ class FakeRun:
         return subprocess.CompletedProcess(
             argv, 1 if failed else 0, b"", SERVICE_UNKNOWN if failed else b""
         )
+
+
+@pytest.fixture
+def short_keep(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real cleanup timer, without the real wait."""
+    monkeypatch.setattr(placement, "KWIN_SCRIPT_KEEP_S", 0.05)
+
+
+def wait_until_empty(directory: Path) -> None:
+    """Wait for the cleanup timer to have deleted every script file."""
+    deadline = time.monotonic() + 5
+    while list(directory.iterdir()):
+        assert time.monotonic() < deadline, "the script file was never deleted"
+        time.sleep(0.01)
+
+
+def verbs(run: FakeRun) -> list[str]:
+    return [argv[5].rsplit(".", 1)[-1] for argv in run.calls]
 
 
 # --- The arithmetic -------------------------------------------------------
@@ -390,7 +407,9 @@ def test_a_float_coordinate_is_truncated_rather_than_interpolated() -> None:
 # --- The D-Bus call -------------------------------------------------------
 
 
-def test_the_script_is_written_privately_and_then_deleted(tmp_path: Path) -> None:
+def test_the_script_is_written_privately_and_then_deleted(
+    tmp_path: Path, short_keep: None
+) -> None:
     """`mkstemp` in the app's own state directory, at 0600. A predictable path
     is a symlink-replacement target in the window between writing the file and
     KWin reading it — and what would be swapped in is a file the compositor
@@ -412,10 +431,9 @@ def test_the_script_is_written_privately_and_then_deleted(tmp_path: Path) -> Non
     path, mode = seen[0]
     assert path.parent == tmp_path / "state"
     assert mode == 0o600
-    # Deleted on the way out, so a crashed compositor does not leave a trail of
-    # scripts in the state directory.
-    assert not path.exists()
-    assert list((tmp_path / "state").iterdir()) == []
+    # Deleted once KWin has had time to run it, so scripts do not pile up in the
+    # state directory.
+    wait_until_empty(tmp_path / "state")
 
 
 @pytest.fixture
@@ -463,53 +481,46 @@ def test_a_state_directory_left_loose_by_something_else_is_tightened(
     assert stat.S_IMODE(state_dir.stat().st_mode) == 0o700
 
 
-def test_the_three_dbus_calls_are_argument_vectors_with_a_deadline(
-    tmp_path: Path,
+def test_the_dbus_calls_are_argument_vectors_with_a_deadline(
+    tmp_path: Path, short_keep: None
 ) -> None:
     """`coding-overrides.md § O4` — an argument vector, never a shell string. The
-    timeout
-    is what stops a wedged compositor taking the window with it.
-
-    The timeout assertion was `== DBUS_TIMEOUT_S` until LWSM-1240, which is
-    the per-call shape that made a wedged compositor cost nine seconds rather
-    than three. The claim in the sentence above is unchanged and is what this
-    still asserts — every call is bounded — while HOW MUCH each is given is
-    now the remaining budget, asserted by
-    `test_the_three_kwin_calls_share_one_deadline`.
+    timeout is what stops a wedged compositor taking the window with it. HOW
+    MUCH each is given is `test_the_kwin_calls_share_one_deadline`'s.
     """
     run = FakeRun()
 
     assert run_kwin_script("// script", tmp_path, run)
+    (script,) = tmp_path.iterdir()
+    wait_until_empty(tmp_path)
 
-    verbs = [argv[5] for argv in run.calls]
-    # A leading unload clears a stale registration first (L2-M2).
-    assert verbs == [
-        "org.kde.kwin.Scripting.unloadScript",
-        "org.kde.kwin.Scripting.loadScript",
-        "org.kde.kwin.Scripting.start",
-        "org.kde.kwin.Scripting.unloadScript",
-    ]
+    assert verbs(run) == ["loadScript", "start", "unloadScript"]
     for argv, kwargs in zip(run.calls, run.kwargs, strict=True):
         assert argv[0] == "dbus-send"
-        assert 0 < float(kwargs["timeout"]) <= DBUS_TIMEOUT_S
-    for index in (0, 1, 3):
-        assert f"string:{KWIN_SCRIPT_NAME}" in run.calls[index]
+        assert 0 < float(kwargs["timeout"]) <= DBUS_TIMEOUT_S  # type: ignore[arg-type]
+    assert run.calls[0][6] == f"string:{script}"
+    # Unloaded under the name it was loaded under.
+    assert run.calls[0][7] == run.calls[2][6]
 
 
-def test_a_failed_dbus_call_is_a_false_and_still_cleans_up(tmp_path: Path) -> None:
+def test_a_failed_dbus_call_is_a_false_and_still_cleans_up(
+    tmp_path: Path, short_keep: None
+) -> None:
     """A window in the wrong place is a nuisance; a traceback out of a startup
     path is not a window."""
     run = FakeRun(fail=subprocess.SubprocessError("no session bus"))
 
     assert not run_kwin_script("// script", tmp_path, run)
-    assert list(tmp_path.iterdir()) == []
+    wait_until_empty(tmp_path)
 
 
-# 1 and 2 are `loadScript` and `start`; 0 is the leading unload, whose result
-# is ignored (L2-M2).
-@pytest.mark.parametrize("failing_call", [1, 2])
+# 0 and 1 are `loadScript` and `start`.
+@pytest.mark.parametrize("failing_call", [0, 1])
 def test_a_dbus_call_that_reports_an_error_is_a_false(
-    tmp_path: Path, failing_call: int, caplog: pytest.LogCaptureFixture
+    tmp_path: Path,
+    failing_call: int,
+    caplog: pytest.LogCaptureFixture,
+    short_keep: None,
 ) -> None:
     """LWSM-1170. `dbus-send` exits 1 and prints `ServiceUnknown` when nothing
     owns `org.kde.KWin` — a GNOME or wlroots session with `dbus-send` installed,
@@ -522,14 +533,10 @@ def test_a_dbus_call_that_reports_an_error_is_a_false(
     all — a `loadScript` naming a file that does not exist still exits 0, and so
     does an `unloadScript` for a name never registered. So the status says the
     CALL did not land and nothing else, and checking the first alone would leave
-    the other two exactly as silent as they were.
+    the other exactly as silent as it was.
 
-    **`loadScript` and `start` only, since LWSM-1277.** The unload was a third
-    case here and is now its own test below, because CHECKED and FATAL are
-    different properties and this one was asserting both. LWSM-1170 is about
-    the first: a status nobody reads. Nothing in it asks for the third call to
-    fail the placement, and making it do so reported a window that had already
-    moved as unplaced.
+    The unload is checked too and is not fatal:
+    `test_a_failed_unload_still_reports_the_placement`.
     """
     run = FakeRun(rc_on=failing_call)
 
@@ -539,21 +546,18 @@ def test_a_dbus_call_that_reports_an_error_is_a_false(
     # The reason reaches the log, not only the return value — `dbus-send` puts
     # it on stderr, which `capture_output` is already collecting.
     assert "ServiceUnknown" in caplog.text
-    assert list(tmp_path.iterdir()) == []
+    wait_until_empty(tmp_path)
 
 
 def test_a_failed_unlink_reaches_the_log(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch, short_keep: None
 ) -> None:
     """A leaked script file said nothing at all (LWSM-1277).
 
-    The `finally` swallowed every `OSError` from `os.unlink`, so a `place-*.js`
-    accumulating in the state directory on each launch had no line anywhere
-    explaining it. These are files the compositor executes, so the directory
-    filling up is worth saying out loud even though each is 0600 in a 0700 tree.
-
-    Still not raised: this is a `finally` on a startup path, and a leaked
-    temporary file must not become a traceback. So the placement is still
+    A swallowed `OSError` let a `place-*.js` accumulate in the state directory
+    on each launch with no line anywhere explaining it. These are files the
+    compositor executes, so the directory filling up is worth saying out loud
+    even though each is 0600 in a 0700 tree. Not raised: the placement is still
     reported as asked.
     """
     real_unlink = os.unlink
@@ -568,6 +572,9 @@ def test_a_failed_unlink_reaches_the_log(
 
     with caplog.at_level(logging.WARNING, logger="lwsm.placement"):
         assert run_kwin_script("// script", tmp_path, run)
+        deadline = time.monotonic() + 5
+        while "could not delete" not in caplog.text and time.monotonic() < deadline:
+            time.sleep(0.01)
 
     assert "could not delete" in caplog.text, (
         "a leaked KWin script must reach the log; silence is what left the "
@@ -610,36 +617,24 @@ def test_a_rect_that_is_not_integers_is_refused(
 
 
 def test_a_failed_unload_still_reports_the_placement(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, short_keep: None
 ) -> None:
-    """The last call is cleanup, so its failure is logged and not fatal.
+    """The last call is cleanup, so its failure is logged and not fatal
+    (LWSM-1277), and it does not keep the file.
 
     Reaching the unload means `loadScript` and `start` were both accepted, so
-    the script has run and the window has almost certainly already moved.
-    Returning `False` there made `place_window` return `None`, and its caller
-    shows the user a placement failure about a window sitting exactly where
-    they asked for it (LWSM-1277).
-
-    **The off-KWin case cannot reach here, and that is the argument.** Nothing
-    owns `org.kde.KWin`, so all three calls fail, the loop returns `False` at
-    the first one, and this line is never reached. The only way to a failed
-    unload is a KWin that accepted the first two — which is not a failed
-    placement.
-
-    Still LOGGED: the registration is left behind, and the next run's leading
-    unload clears it (L2-M2) — KWin would otherwise refuse that run's load. The
-    temporary file is the `finally`'s job either way.
+    the placement was asked for.
     """
-    run = FakeRun(rc_on=3)
+    run = FakeRun(rc_on=2)
 
     with caplog.at_level(logging.WARNING, logger="lwsm.placement"):
         assert run_kwin_script("// script", tmp_path, run)
+        wait_until_empty(tmp_path)
 
     assert "unloadScript" in caplog.text, (
         "a failed unload must still reach the log — it leaves a registration "
         "behind, and silence is what LWSM-1170 was filed about"
     )
-    assert list(tmp_path.iterdir()) == []
 
 
 def test_an_unwritable_state_directory_is_a_false_not_a_crash(tmp_path: Path) -> None:
@@ -791,28 +786,27 @@ def test_the_real_environment_is_read_when_none_is_injected(
 # --- LWSM-1240: the deadline bounds the whole exchange, not each call --------
 
 
-def test_the_three_kwin_calls_share_one_deadline(tmp_path: Path) -> None:
+def test_the_kwin_calls_share_one_deadline(tmp_path: Path) -> None:
     """`DBUS_TIMEOUT_S` is a budget for asking KWin, not a budget per call.
 
     Its comment justifies itself by the wedged compositor — "must not take the
     window with it" — and that is precisely the case where every call is slow,
-    so three calls at 3.0s each blocked the GUI thread for nine seconds during
-    startup. An ABSENT service is the fast case: the bus answers
-    `ServiceUnknown` immediately.
+    so a full timeout for each blocks the GUI thread for several of them. An
+    ABSENT service is the fast case: the bus answers `ServiceUnknown`
+    immediately.
 
-    Asserted as a strictly shrinking budget rather than by waiting nine
-    seconds. Each call is handed what remains, so the second can never be
-    granted as much as the first — which a per-call timeout cannot produce,
-    since it hands every call the identical constant.
+    Asserted as a strictly shrinking budget rather than by waiting. Each call is
+    handed what remains, so the second can never be granted as much as the
+    first — which a per-call timeout cannot produce, since it hands every call
+    the identical constant.
     """
     run = FakeRun()
 
     assert run_kwin_script("// js", tmp_path, run=run)
 
     budgets = [float(kw["timeout"]) for kw in run.kwargs]  # type: ignore[arg-type]
-    assert len(budgets) == 4, "precondition: unload, load, start, unload"
-    assert budgets[0] <= DBUS_TIMEOUT_S
-    assert budgets[0] > budgets[1] > budgets[2] > budgets[3], (
+    assert len(budgets) == 2, "precondition: load and start, on the GUI thread"
+    assert DBUS_TIMEOUT_S >= budgets[0] > budgets[1], (
         f"each call was handed its own full budget, not the remainder: {budgets}"
     )
 
@@ -824,7 +818,7 @@ def test_a_call_is_refused_once_the_deadline_has_passed(
 
     The constant is lowered rather than waiting it out, and the first call is
     made to overrun it — so the second is reached with nothing left. Without
-    the deadline this returns True having made all three calls; with it, the
+    the deadline this returns True having made both calls; with it, the
     exchange stops and says so.
     """
     monkeypatch.setattr(placement, "DBUS_TIMEOUT_S", 0.05)
@@ -935,168 +929,245 @@ def test_place_window_carries_the_centre_flag_into_the_script(tmp_path: Path) ->
 # --- LWSM-1243: the registration is cleaned up even when the ask fails -------
 
 
-def test_a_failed_start_still_unloads_the_script(tmp_path: Path) -> None:
+@pytest.mark.parametrize("failing_call", [0, 1], ids=["load", "start"])
+def test_a_failed_call_still_unloads_the_script(
+    tmp_path: Path, failing_call: int, short_keep: None
+) -> None:
     """A half-finished exchange must not leave a registration behind.
 
-    The loop returned on the FIRST nonzero status, so a `loadScript` that
-    succeeded followed by a `start` that failed left the script registered
-    under the constant name `lwsm_place` while the `finally` deleted the file
-    it was loaded from — a registration pointing at nothing, and
-    `KWIN_SCRIPT_NAME`'s own comment ("it is unloaded in the same call") true
-    only on the success path.
-
-    Cleanup is unconditional because it is nearly free: `unloadScript` for a
-    name that was never registered exits 0, re-measured against real KWin on
-    2026-09-06.
+    After a failed LOAD too: a nonzero status or a timeout says the CALL did not
+    land and says nothing about what KWin registered, so "it failed, therefore
+    nothing is registered" is not a conclusion available here. The unload is
+    nearly free: for a name that was never registered it exits 0, measured
+    against real KWin on 2026-09-06.
     """
-    run = FakeRun(rc_on=2)  # loadScript accepted, start refused
+    run = FakeRun(rc_on=failing_call)
 
     assert run_kwin_script("// js", tmp_path, run=run) is False
+    wait_until_empty(tmp_path)
 
-    verbs = [argv[5] for argv in run.calls]
-    assert verbs == [
-        "org.kde.kwin.Scripting.unloadScript",
-        "org.kde.kwin.Scripting.loadScript",
-        "org.kde.kwin.Scripting.start",
-        "org.kde.kwin.Scripting.unloadScript",
-    ], f"the registration was left behind: {verbs}"
+    assert verbs(run) == ["loadScript", "start"][: failing_call + 1] + ["unloadScript"]
 
 
-def test_a_failed_load_still_attempts_the_unload(tmp_path: Path) -> None:
-    """Even the first call failing gets the cleanup, and that is deliberate.
+def test_a_load_that_times_out_still_unloads(tmp_path: Path, short_keep: None) -> None:
+    """The load may still land once KWin wakes, so the unload is sent after it
+    with a budget of its own, whatever the load used up (L2-M2)."""
 
-    A `loadScript` reporting nonzero says the CALL did not land, which this
-    module's own docstring records as saying nothing about whether KWin
-    registered anything — measured, a `loadScript` naming a file that does not
-    exist exits 0. So "it failed, therefore nothing is registered" is not a
-    conclusion available here, and the cheap unload is preferred to the
-    assumption.
-    """
-    run = FakeRun(rc_on=1)
+    class SlowLoad(FakeRun):
+        def __call__(self, argv, **kwargs):
+            super().__call__(argv, **kwargs)
+            if argv[5].endswith("loadScript"):
+                raise subprocess.TimeoutExpired("dbus-send", 1.0)
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    run = SlowLoad()
 
     assert run_kwin_script("// js", tmp_path, run=run) is False
+    wait_until_empty(tmp_path)
 
-    assert run.calls[-1][5] == "org.kde.kwin.Scripting.unloadScript"
-
-
-def _scripted_run(on_verb: dict[str, object]):
-    """A runner that answers per verb: an exception to raise, or stdout bytes."""
-    calls: list[str] = []
-
-    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
-        verb = argv[5].rsplit(".", 1)[-1]
-        calls.append(verb)
-        outcome = on_verb.get(verb, b"")
-        if isinstance(outcome, BaseException):
-            raise outcome
-        return subprocess.CompletedProcess(argv, 0, outcome, b"")
-
-    return run, calls
-
-
-def test_a_slow_final_unload_still_reports_the_placement(tmp_path: Path) -> None:
-    """LWSM-1277's rule held for a nonzero status only: a `TimeoutExpired` from
-    the last call reached the outer `except` and reported a window that had
-    moved as unplaced (2026-10-01 review, L2-M1).
-
-    Dies on letting `issue` raise.
-    """
-    run, calls = _scripted_run({})
-    unloads = iter([b"", subprocess.TimeoutExpired("dbus-send", 1.0)])
-
-    def slow_last_unload(argv, **kwargs):
-        if argv[5].endswith("unloadScript"):
-            outcome = next(unloads)
-            if isinstance(outcome, BaseException):
-                raise outcome
-        return run(argv, **kwargs)
-
-    assert run_kwin_script("// js", tmp_path, run=slow_last_unload)
-
-
-def test_a_load_that_times_out_still_unloads(tmp_path: Path) -> None:
-    """The exception path skipped the cleanup entirely (L2-M2).
-
-    Dies on letting `issue` raise.
-    """
-    run, calls = _scripted_run(
-        {"loadScript": subprocess.TimeoutExpired("dbus-send", 1.0)}
-    )
-
-    assert run_kwin_script("// js", tmp_path, run=run) is False
-    assert calls == ["unloadScript", "loadScript", "unloadScript"]
-
-
-def _kwin_with_script_objects(run_status: int = 0):
-    """A KWin whose `loadScript` answers an id, recording each call's object
-    path and verb, and whether the script file still existed at that call."""
-    seen: list[tuple[str, str, bool]] = []
-    loaded: list[Path] = []
-
-    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
-        verb = argv[5].rsplit(".", 1)[-1]
-        if verb == "loadScript":
-            loaded.append(Path(argv[6][len("string:") :]))
-        seen.append((argv[4], verb, bool(loaded) and loaded[0].exists()))
-        if verb == "loadScript":
-            return subprocess.CompletedProcess(argv, 0, b"   int32 7\n", b"")
-        status = run_status if verb == "run" else 0
-        return subprocess.CompletedProcess(argv, status, b"", b"no such object")
-
-    return run, seen
-
-
-def test_the_script_is_run_through_its_own_object_before_cleanup(
-    tmp_path: Path,
-) -> None:
-    """LWSM-1483: `Scripting.start` returns before KWin reads the file, so the
-    unload and delete straight after it can beat the read — measured against
-    live KWin on 2026-11-05, 8 of 2300 print-only probes never ran. The
-    script's own `run` replies only once it has run: 0 of 2000 lost.
-
-    Dies on calling `start` when the load answered an id."""
-    run, seen = _kwin_with_script_objects()
-
-    assert run_kwin_script("// js", tmp_path, run=run)
-
-    assert [(path, verb) for path, verb, _ in seen] == [
-        ("/Scripting", "unloadScript"),
-        ("/Scripting", "loadScript"),
-        ("/Scripting/Script7", "run"),
-        ("/Scripting", "unloadScript"),
-    ]
-    assert seen[2][2], "the file was gone before KWin was asked to run it"
-    assert not list(tmp_path.glob("place-*.js"))
-
-
-def test_a_kwin_with_no_script_object_falls_back_to_start(tmp_path: Path) -> None:
-    """A KWin that registers its scripts elsewhere answers the `run` with an
-    error. `start` still places the window, with the race above, which beats
-    not placing it."""
-    run, seen = _kwin_with_script_objects(run_status=1)
-
-    assert run_kwin_script("// js", tmp_path, run=run)
-
-    assert [verb for _, verb, _ in seen] == [
-        "unloadScript",
-        "loadScript",
-        "run",
-        "start",
-        "unloadScript",
-    ]
+    assert verbs(run) == ["loadScript", "unloadScript"]
 
 
 def test_a_load_kwin_refuses_is_a_false(tmp_path: Path) -> None:
-    """Measured on KWin 2026-10-01: `loadScript` under a name still loaded
-    replies `int32 -1` and `dbus-send` exits 0. Reading only the status made
-    that placement a silent no-op reported as asked (L2-M2).
+    """Measured on KWin 2026-10-01: a refused `loadScript` replies `int32 -1`
+    and `dbus-send` exits 0. Reading only the status made that placement a
+    silent no-op reported as asked (L2-M2).
 
     Dies on not reading the load's reply.
     """
-    run, calls = _scripted_run({"loadScript": b"   int32 -1\n"})
+    calls: list[str] = []
 
-    assert run_kwin_script("// js", tmp_path, run=run) is False
-    assert calls == ["unloadScript", "loadScript", "unloadScript"]
+    def refuse(argv, **kwargs):
+        calls.append(argv[5].rsplit(".", 1)[-1])
+        return subprocess.CompletedProcess(argv, 0, b"   int32 -1\n", b"")
+
+    assert run_kwin_script("// js", tmp_path, run=refuse) is False
+    assert calls == ["loadScript"]
+
+
+# --- LWSM-1654: KWin's shared ids, and a script that runs later --------------
+
+
+class KWin:
+    """KWin's scripting service as measured on 6.8.4 (LWSM-1654).
+
+    A load takes the number of scripts loaded as its id, so an id is given out
+    twice when scripts unload out of order. `run` on an id reaches the OLDER
+    script holding it. `start` queues every script that has not run, and the
+    file is read later, by `turn`.
+    """
+
+    def __init__(self) -> None:
+        self.loaded: list[dict] = []
+        self.ran: list[str] = []
+
+    def load(self, name: str, path: Path | None = None) -> int:
+        if any(script["name"] == name for script in self.loaded):
+            return -1
+        number = len(self.loaded)
+        self.loaded.append(
+            {"name": name, "path": path, "id": number, "state": "loaded"}
+        )
+        return number
+
+    def unload(self, name: str) -> None:
+        self.loaded = [s for s in self.loaded if s["name"] != name]
+
+    def __call__(self, argv, **kwargs) -> subprocess.CompletedProcess[bytes]:
+        method = argv[5].rsplit(".", 1)[-1]
+        values = [arg.removeprefix("string:") for arg in argv[6:]]
+        reply = b""
+        if method == "loadScript":
+            reply = f"   int32 {self.load(values[1], Path(values[0]))}\n".encode()
+        elif method == "unloadScript":
+            self.unload(values[0])
+        elif method == "start":
+            for script in self.loaded:
+                if script["state"] == "loaded":
+                    script["state"] = "queued"
+        elif method == "run":
+            number = int(argv[4].removeprefix("/Scripting/Script"))
+            self.execute(next(s for s in self.loaded if s["id"] == number))
+        return subprocess.CompletedProcess(argv, 0, reply, b"")
+
+    def execute(self, script: dict) -> None:
+        if script["state"] == "ran":
+            return
+        script["state"] = "ran"
+        if script["path"] is None:
+            self.ran.append(script["name"])
+        elif script["path"].exists():
+            self.ran.append(script["path"].read_text())
+
+    def turn(self) -> None:
+        """KWin gets to the scripts `start` queued."""
+        for script in self.loaded:
+            if script["state"] == "queued":
+                self.execute(script)
+
+
+def test_a_reused_script_id_does_not_lose_the_placement(tmp_path: Path) -> None:
+    """Another app loads two scripts and unloads the first, so our load is
+    answered with the id its second still holds. Running by id then reaches
+    that one and ours never runs, with nothing reporting an error.
+
+    Dies on running the script by the id `loadScript` answers.
+    """
+    kwin = KWin()
+    kwin.load("other-a")
+    kwin.load("other-b")
+    kwin.unload("other-a")
+    kwin.loaded[0]["state"] = "ran"
+
+    assert run_kwin_script("// ours", tmp_path, run=kwin)
+    kwin.turn()
+
+    assert kwin.ran == ["// ours"]
+    assert [s["id"] for s in kwin.loaded] == [1, 1], "precondition: the ids clash"
+
+
+def test_two_placements_in_a_row_both_run(tmp_path: Path, short_keep: None) -> None:
+    """Centre pressed twice, before KWin has got to the first: the second is not
+    refused, does not unload the first, and neither runs twice."""
+    kwin = KWin()
+
+    assert run_kwin_script("// first", tmp_path, run=kwin)
+    assert run_kwin_script("// second", tmp_path, run=kwin)
+    kwin.turn()
+    kwin.turn()
+
+    assert kwin.ran == ["// first", "// second"]
+    wait_until_empty(tmp_path)
+    assert kwin.loaded == []
+
+
+def test_a_quit_clears_the_waiting_scripts_at_once(tmp_path: Path) -> None:
+    """The cleanup timer is still seconds away when the app quits, and KWin is
+    not waited for: no reply is asked, and the budget is a small one."""
+    run = FakeRun()
+    assert run_kwin_script("// one", tmp_path, run=run)
+    assert run_kwin_script("// two", tmp_path, run=run)
+    assert len(list(tmp_path.iterdir())) == 2, "the files went before KWin read them"
+    timers = [t for t in threading.enumerate() if isinstance(t, threading.Timer)]
+    assert len(timers) == 2
+    # One caught mid-cleanup by the quit must not hold the process open.
+    assert all(timer.daemon for timer in timers)
+
+    drop_pending_scripts()
+
+    assert list(tmp_path.iterdir()) == []
+    unloads = run.calls[4:]
+    assert [argv[5].rsplit(".", 1)[-1] for argv in unloads] == ["unloadScript"] * 2
+    assert {argv[6] for argv in unloads} == {run.calls[0][7], run.calls[2][7]}
+    for argv, kwargs in zip(unloads, run.kwargs[4:], strict=True):
+        assert "--print-reply" not in argv
+        assert "--type=method_call" in argv
+        assert float(kwargs["timeout"]) <= placement.QUIT_TIMEOUT_S  # type: ignore[arg-type]
+
+
+def test_a_quit_on_a_wedged_bus_still_deletes_every_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The calls share one budget; the files go whether or not it is spent."""
+    monkeypatch.setattr(placement, "QUIT_TIMEOUT_S", 0.05)
+    unloads: list[str] = []
+
+    def wedged(argv, **kwargs):
+        if argv[5].endswith("unloadScript"):
+            unloads.append(argv[6])
+            time.sleep(0.06)
+            raise subprocess.TimeoutExpired("dbus-send", 0.05)
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    for _ in range(3):
+        assert run_kwin_script("// js", tmp_path, run=wedged)
+
+    drop_pending_scripts()
+
+    assert len(unloads) == 1, "each call was given a budget of its own"
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_scripts_left_by_a_killed_copy_are_cleared(
+    tmp_path: Path, short_keep: None
+) -> None:
+    """The next placement's cleanup unloads and deletes them. A recent file may
+    be another running copy's, still to be read, so it stays; so does anything
+    in the state directory that is not a script."""
+    old = time.time() - placement.STALE_SCRIPT_S - 5
+    left, recent, other = (
+        tmp_path / name for name in ("place-left.js", "place-recent.js", "app.log")
+    )
+    for file in (left, recent, other):
+        file.write_text("x")
+    for file in (left, other):
+        os.utime(file, (old, old))
+    run = FakeRun()
+
+    assert run_kwin_script("// js", tmp_path, run=run)
+    deadline = time.monotonic() + 5
+    while left.exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+
+    assert sorted(tmp_path.iterdir()) == sorted([recent, other])
+    assert verbs(run) == ["loadScript", "start", "unloadScript", "unloadScript"]
+    assert run.calls[-1][6] == "string:lwsm_place-left"
+
+
+def test_no_thread_for_the_cleanup_is_not_a_crash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The placement stands, and the quit does the cleanup."""
+
+    def refuse(self) -> None:
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(placement.threading.Timer, "start", refuse)
+
+    assert run_kwin_script("// js", tmp_path, run=FakeRun())
+    drop_pending_scripts()
+
+    assert list(tmp_path.iterdir()) == []
 
 
 # --- LWSM-1242: who applies the size, and on which platform ------------------

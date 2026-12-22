@@ -73,10 +73,9 @@ centre, so there is one code path and one set of failure modes.
 - **X11:** `move()` to the target, after clamping the frame
   geometry to `screen.availableGeometry()`. Direct and reliable.
 - **Wayland:** run a one-shot KWin script over D-Bus
-  (`org.kde.KWin` `/Scripting`: `unloadScript` of any stale
-  registration, then `loadScript` → the script's own
-  `/Scripting/Script<id>` `run` → `unloadScript`, then the file is
-  deleted; KWin refuses a load under a name still loaded) that finds this process's own window by PID,
+  (`org.kde.KWin` `/Scripting`: `loadScript` under a name of its own
+  → `start`, then about three seconds later `unloadScript` and the
+  file is deleted) that finds this process's own window by PID,
   skips transients so it never places a dialog instead of the
   main window, and sets `frameGeometry`. The target is either the
   remembered `x`/`y` or the centre of
@@ -88,19 +87,27 @@ centre, so there is one code path and one set of failure modes.
   worked only because `undefined` coerces to 0 and
   `PlacementArea` happens to be 0. `KWin.PlacementArea` is 0 and
   `KWin.MaximizeArea` is 2, read off a probe script.
-- **The script's own `run`, not `Scripting.start`, before cleanup.**
-  `start` replies before KWin reads the file, so the unload and
-  delete straight after it can beat the read, and the placement
-  reports as asked while nothing ran. Measured against live KWin on
-  2026-11-05 with a print-only script (LWSM-1483): deleting the file
-  between `loadScript` and `start` gave 0 prints of 300, so the read
-  happens after `start` replies. The `start` order lost 9 runs of
-  6300, while `run` on `/Scripting/Script<id>` lost 0 of 6000. That
-  `run` replies only after the script has run is inferred from those
-  counts, not read in KWin's source. A KWin whose
-  `loadScript` answers no id, or that has no such object, gets
-  `start`. Refute by re-running the probe and counting a `run`-order
-  miss.
+- **`Scripting.start`, never `run` by the id `loadScript` answers.**
+  Every app on the desktop shares those ids, and KWin gives a new
+  script the id of one still loaded when scripts unload out of order.
+  `run` on `/Scripting/Script<id>` then reaches the older script,
+  ours never runs, and every call reports success. Measured on a
+  private KWin 6.8.4, 2026-12-22 (LWSM-1654): loading A and B,
+  unloading A and loading C gave the ids 0, 1 and 1. Run by id,
+  0 of 30 placements ran under that clash; with `start`, 30 of 30.
+- **A script stays loaded, with its file in place, for
+  `KWIN_SCRIPT_KEEP_S`.** `start` only queues it: KWin reads the file
+  later, so cleaning up straight after can beat the read
+  (LWSM-1483). A timer thread does the cleanup, so the window never
+  waits for it. Each script has a name of its own, so a second
+  placement in that time neither unloads the first nor is refused:
+  500 placements without a pause each ran exactly once, on the same
+  private KWin.
+- **A quit cleans up at once, without waiting for KWin's reply**
+  (`drop_pending_scripts`). A copy that was killed leaves its files;
+  the cleanup after a later placement unloads and deletes those older
+  than `STALE_SCRIPT_S`. The age is what spares another running
+  copy's.
 - **Only the Wayland branch asks, and that asymmetry is measured.**
   X11 hands Qt a panel-aware `availableGeometry` — 3840x2114 on
   this desktop, the 46 px its panel reserves — so the caller's own
@@ -126,9 +133,9 @@ centre, so there is one code path and one set of failure modes.
   reaching the template, and the clamp to screen geometry that this
   ADR already requires for correctness is the same step. It is a
   security boundary, not only a usability one.
-- **The script file is written safely**: `tempfile.mkstemp` in the
-  app's own state directory at 0600, loaded, unloaded, deleted. A
-  predictable path is a symlink-replacement target in the window
+- **The script file is written safely**: `tempfile`, under a random name in the
+  app's own state directory at 0600, deleted once KWin has had time to
+  run it. A predictable path is a symlink-replacement target in the window
   between writing it and KWin reading it.
 - Platform is detected by `XDG_SESSION_TYPE == "wayland"`, **or by
   `WAYLAND_DISPLAY` being set to a non-empty value**. This started as

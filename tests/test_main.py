@@ -20,13 +20,14 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from subprocess import CompletedProcess
 
 import pytest
 
 from banner import message_of
 from core_translator import marked, unmarked
 from lwsm import __main__ as entry
-from lwsm import __version__, applog, configfile, scanroots
+from lwsm import __version__, applog, configfile, placement, scanroots
 from lwsm.__main__ import build_window, main
 from lwsm.configfile import ConfigFileError
 from lwsm.message import Message, shown
@@ -600,8 +601,16 @@ def test_main_stops_the_controller_when_the_loop_returns(
     monkeypatch.setattr(
         entry, "build_window", lambda _path=None, **_kw: (FakeWindow(), SpyController())
     )
+    # A window placed just before the quit: its script file is still waiting to
+    # be deleted (LWSM-1654).
+    scripts = tmp_path / "scripts"
+    assert placement.run_kwin_script(
+        "// js", scripts, lambda argv, **_kw: CompletedProcess(argv, 0, b"", b"")
+    )
+    assert list(scripts.iterdir()), "precondition: the script is still waiting"
 
     assert main([]) == 0
+    assert list(scripts.iterdir()) == [], "main() left a placement script behind"
     assert stops == [1], "main() returned without stopping the controller"
     assert shutdowns == [1], "main() returned without waiting for the rescan pool"
     assert supervisor_closes == [1], "main() returned without closing the supervisor"

@@ -297,12 +297,15 @@ Added at P02 (LWSM-1005), contract in
   boundary, and a boundary is worth testing with no display. `Rect`,
   `clamp_to_screens`, `centre_in`, `pair_or_none`, `on_wayland`,
   `placement_available`, `position_is_readable`, `kwin_script`,
-  `run_kwin_script`, `place_window`. Added by LWSM-1033; the technique is
-  transcribed from `OneUp/oneup/gui/placement.py`, **not** the
+  `run_kwin_script`, `drop_pending_scripts`, `place_window`. Added by
+  LWSM-1033; the technique is transcribed from `OneUp/oneup/gui/placement.py`, **not** the
   `OneUp/updater.py` lines ADR-0007 once cited, which stopped resolving and
   were removed (LWSM-1060). **Restoring a position and centring are one operation
   with two targets**, so both go through `place_window` and the clamp cannot
-  be forgotten by either. **Setting a position and READING one are not
+  be forgotten by either. **A KWin script outlives the call that starts it**
+  (LWSM-1654): a timer thread unloads it and deletes its file after
+  `KWIN_SCRIPT_KEEP_S`, and `main`'s shutdown steps call
+  `drop_pending_scripts` for what is still waiting. **Setting a position and READING one are not
   symmetric** — see the Wayland trap below, which is the item's whole shape.
   **At startup the window spends one `DBUS_TIMEOUT_S` on the bus, not one
   per question** (LWSM-1484): the KWin check gets what the contrast read
