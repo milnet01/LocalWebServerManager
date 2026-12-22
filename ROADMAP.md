@@ -17674,6 +17674,11 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Restart leaves that server stopped. Tested with stand-ins, not against
   real systemd; the two Docker display fixes were not re-checked with real
   containers.
+  2026-12-22, later: eight points of a second short review fixed (8f22092
+  and 15cc17d before their rebase). Checked against real systemd 262 with
+  transient units: a stop of a service with a listening socket works, and the
+  socket starts it again at the next connection, which the app now says. The
+  Docker display fixes are still checked with stand-ins only.
   **Layman:** Start, Stop and Restart always show the truth, even when things happen at the same moment.
   Kind: review-fix.
   Source: review-code-2026-12-22.
