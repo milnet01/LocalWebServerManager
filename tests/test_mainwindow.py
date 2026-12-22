@@ -16101,6 +16101,31 @@ def test_a_compose_row_acts_with_no_disclosure(
 # --- LWSM-1637: the window under a magnifier ----------------------------------
 
 
+def test_the_wheel_over_a_browser_box_scrolls_the_list_and_changes_nothing(
+    qtbot, built, tmp_path, turn_wheel
+) -> None:
+    """It changed that project's browser and saved it, and the list stood still."""
+    saves: list = []
+    window, _ = browser_window(
+        qtbot, built, tmp_path, [record(f"p{n}", 3000 + n) for n in range(30)], saves
+    )
+    with qtbot.waitExposed(window):
+        window.show()
+    bar = window._scroll.verticalScrollBar()
+    assert bar.maximum() > 0, "precondition: the list overflows"
+    box = window._ordered_rows()[1].browser_box
+    assert box.count() > 1
+
+    turn_wheel(box)
+    assert box.currentIndex() == 0
+    assert bar.value() > 0, "the list did not get the wheel"
+    box.setFocus()
+    turn_wheel(box)
+
+    assert box.currentIndex() == 0
+    assert saves == []
+
+
 def _described(widget) -> str:
     """What a screen reader is given, not the property (the QComboBox trap)."""
     from PySide6.QtGui import QAccessible

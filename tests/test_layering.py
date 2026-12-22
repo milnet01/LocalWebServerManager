@@ -69,6 +69,7 @@ CORE_MODULES = [
 # `test_core_never_imports_qtwidgets` on the day the derivation landed.
 NON_CORE_MODULES = {
     "mainwindow.py",
+    "controls.py",
     "actionsdialog.py",
     "startcommanddialog.py",
     "settingsdialog.py",
@@ -90,6 +91,7 @@ NON_CORE_MODULES = {
 COLOUR_EXEMPT = {"theme.py"}
 WIDGET_MODULES = [
     "mainwindow.py",
+    "controls.py",
     "logpanel.py",
     "outline.py",
     "themedialog.py",
@@ -455,3 +457,56 @@ def test_every_test_needing_a_qt_application_carries_the_gui_marker() -> None:
     assert unmarked == [], "tests using a Qt fixture with no `gui` marker:\n" + (
         "\n".join(unmarked)
     )
+
+
+# Their own `wheelEvent` changes the value; `controls.py`'s versions pass the
+# wheel on (LWSM-1637).
+WHEEL_CHANGES_IT = {
+    "QComboBox",
+    "QFontComboBox",
+    "QSpinBox",
+    "QDoubleSpinBox",
+    "QDateEdit",
+    "QTimeEdit",
+    "QDateTimeEdit",
+    "QSlider",
+    "QDial",
+    "QTabBar",
+    "QTabWidget",
+}
+
+
+def wheel_changed_controls(source: str) -> set[str]:
+    """The Qt controls in `WHEEL_CHANGES_IT` this source builds or subclasses."""
+    used: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        names: list[ast.expr] = []
+        if isinstance(node, ast.Call):
+            names = [node.func]
+        elif isinstance(node, ast.ClassDef):
+            names = node.bases
+        for name in names:
+            text = name.attr if isinstance(name, ast.Attribute) else None
+            text = name.id if isinstance(name, ast.Name) else text
+            if text in WHEEL_CHANGES_IT:
+                used.add(text)
+    return used
+
+
+def test_no_control_changes_its_value_on_the_wheel() -> None:
+    """LWSM-1637: scrolling the project list with the pointer over a row's
+    browser box changed that project's browser and saved it."""
+    found = {
+        path.name: used
+        for path in sorted(SRC.glob("*.py"))
+        if path.name != "controls.py"
+        and (used := wheel_changed_controls(path.read_text(encoding="utf-8")))
+    }
+
+    assert not found, f"use controls.py's versions instead: {found}"
+
+
+def test_the_wheel_check_sees_each_shape() -> None:
+    assert wheel_changed_controls("class A(QtWidgets.QComboBox): pass") == {"QComboBox"}
+    assert wheel_changed_controls("box = QSpinBox()") == {"QSpinBox"}
+    assert not wheel_changed_controls("isinstance(box, QComboBox)")

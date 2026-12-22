@@ -348,6 +348,45 @@ def _no_usage_sampling(monkeypatch) -> None:
 
 
 @pytest.fixture
+def spoken(monkeypatch) -> list[str]:
+    """Every announcement a screen reader is sent, in order (LWSM-1637).
+
+    Patched on the class itself, so it hears whichever module raised it.
+    """
+    from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent
+
+    said: list[str] = []
+
+    def update(event) -> None:
+        if isinstance(event, QAccessibleAnnouncementEvent):
+            said.append(event.message())
+
+    monkeypatch.setattr(QAccessible, "updateAccessibility", update)
+    return said
+
+
+@pytest.fixture
+def turn_wheel():
+    """Turn the mouse wheel one notch down over a widget, as a user who scrolls
+    a list with the pointer on it does (LWSM-1637).
+
+    Through the window system: Qt offers a wheel event sent straight to a
+    widget to that widget alone, never to the list behind it.
+    """
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    def turn(widget) -> None:
+        window = widget.window()
+        at = widget.mapTo(window, widget.rect().center())
+        QTest.wheelEvent(window.windowHandle(), at, QPoint(0, -120))
+        QApplication.processEvents()
+
+    return turn
+
+
+@pytest.fixture
 def asks_the_server() -> None:
     """Named by a test whose Open really asks its server (`_speaks_http`)."""
 

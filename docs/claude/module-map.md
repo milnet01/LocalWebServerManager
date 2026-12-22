@@ -637,12 +637,7 @@ Added at P04 (LWSM-1018). **No spec** — build-first, per § Review cadence:
   objects are in reach, which is what the `open_settings` seam was left for
   (LWSM-1146). `choose_directory` is an injected seam, for `confirm`'s
   reason: a real `QFileDialog` in a test hangs the run.
-  **`RootsList`** is the scan-roots list (LWSM-1505), for `BrowserPicker`'s
-  reason: its current folder reported FOCUSED on the accessibility bus while
-  another control had focus. It clears the current item when focus leaves and
-  puts it back when focus returns, which Qt's own `focusInEvent` does not once
-  it is cleared; when that folder was removed, focus resumes on the folder
-  now in its row, or on the last.
+  The scan-roots list is a `controls.FocusTrueList`.
   **Both numbers apply without a restart** — `QTimer.setInterval` is honoured
   on a live timer, and `rotate_if_needed` re-reads `Supervisor.max_log_bytes`
   each poll. `settings.py` owns both defaults and `controller.POLL_INTERVAL_MS`
@@ -651,6 +646,21 @@ Added at P04 (LWSM-1018). **No spec** — build-first, per § Review cadence:
   **A saved scan-roots file keeps the user's LEADING comment block and loses
   interleaved ones** — a stated loss, pinned by a test: re-attaching a comment
   to the wrong surviving line is worse than dropping it.
+
+Added for LWSM-1637. **No spec** — build-first, per § Review cadence:
+
+- **`src/lwsm/controls.py`** — UI layer. What every window's controls share for
+  a magnifier user, importing PySide6 alone so any UI module can use it.
+  `WheelProofComboBox` and `WheelProofSpinBox` pass the wheel to the list behind
+  them; `tests/test_layering.py` refuses Qt's own anywhere else.
+  **`FocusTrueList`** (LWSM-1505), for `BrowserPicker`'s reason: a list's
+  current item reported FOCUSED on the accessibility bus while another control
+  had focus. It clears the current item when focus leaves and puts it back when
+  focus returns, which Qt's own `focusInEvent` does not once it is cleared; when
+  that item was removed, focus resumes on the one now in its row, or on the
+  last. **So read the selection, never `currentRow`**, for what a button beside
+  it acts on. `MIN_TARGET_PX` and `hold_target_floor` keep targets big enough,
+  and `announce` says a message away from the focus.
 
 Added for LWSM-1008. **No spec** — build-first, per § Review cadence:
 

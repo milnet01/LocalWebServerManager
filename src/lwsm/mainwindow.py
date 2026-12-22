@@ -67,7 +67,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QAccessibleWidget,
     QApplication,
-    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -118,6 +117,7 @@ from lwsm.controller import (
     RowView,
     abandon_pool,
 )
+from lwsm.controls import MIN_TARGET_PX, WheelProofComboBox
 from lwsm.foreign import HolderIdentity, Tree, TreeRefused, enumerate_tree
 from lwsm.logpanel import LogPanel
 from lwsm.outline import focus_ring_width, install_outline_style
@@ -277,11 +277,6 @@ BROWSER_COLUMN_CHARS = 10
 # is the name that gives way, not the controls. 15 since LWSM-1393: the widest
 # port cell, with the suite's DejaVu Sans, ended the controls at 601 px on 16.
 NAME_COLUMN_CHARS = 15
-
-MIN_TARGET_PX = 24
-"""`design.md § Accessibility`: no clickable target smaller than 24x24 at
-100 %. A FLOOR, not a size — everything here is derived from the text metric
-and grows with the text-size control (`§ O7`)."""
 
 # Decorative only. One of the three signals design.md § Accessibility requires,
 # and excluded from the accessible name — a screen reader announcing "black
@@ -1223,7 +1218,7 @@ class _ImportTask(_MergeTask):
         return _Imported(merged, profile.folders_on_disk(self._folders))
 
 
-class BrowserPicker(QComboBox):
+class BrowserPicker(WheelProofComboBox):
     """The row's browser choice, minus a false "focused" on its closed list.
 
     Qt's accessible list item reports FOCUSED when it is its view's current

@@ -17,7 +17,6 @@ from pathlib import Path
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -43,6 +42,7 @@ from lwsm.actions import (
     OpenUrl,
 )
 from lwsm.configfile import display_text
+from lwsm.controls import WheelProofComboBox
 
 # More than `shlex.join` makes of the longest command allowed, each character
 # of which it may write as five.
@@ -255,7 +255,7 @@ class ActionForm(QDialog):
             QLineEdit(self), QCoreApplication.translate("ActionsDialog", "&Label")
         )
         self.kind_box = _named(
-            QComboBox(self),
+            WheelProofComboBox(self),
             QCoreApplication.translate("ActionsDialog", "&What it does"),
         )
 

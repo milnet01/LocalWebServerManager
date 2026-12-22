@@ -540,3 +540,16 @@ def test_a_folder_the_scan_roots_file_cannot_store_is_refused_when_added(
     dialog._add_root()
     assert not dialog._roots_problem.isVisible()
     assert dialog.values()[0][-1] == Path("/srv/two")
+
+
+def test_the_wheel_changes_no_number(qtbot, turn_wheel) -> None:
+    """LWSM-1637: a wheel turned with the pointer over a box, focused or not."""
+    dialog = build(qtbot, poll=1000, log=5)
+    dialog.show()
+
+    for box in (dialog._poll, dialog._log):
+        turn_wheel(box)
+        box.setFocus()
+        turn_wheel(box)
+
+    assert dialog.values()[1:] == (1000, 5)
