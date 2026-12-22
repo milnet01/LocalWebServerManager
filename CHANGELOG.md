@@ -23,6 +23,8 @@ signaling per
 
 ### Added
 
+- **Changing a project's port now works for more frameworks.** (LWSM-1629)
+  Django, Laravel, Hugo, Jekyll, ASP.NET Core, Astro and Vite ignore the usual way of being told which port to use, so a port you set left them on their old one. The app now adds the port to their start command, in the form each one expects. It does this only for a port you set yourself, and only when the command is simple enough to be sure; a command that already names a port is left as it is. With a port you set, an ASP.NET Core project answers only on this computer and without HTTPS. Going back to the detected port while the server runs no longer makes the app remember the old one.
 - **The app finds many more kinds of web project.** (LWSM-1023)
   A scan now also lists Laravel, Rails, Django, Hugo, Jekyll, ASP.NET Core and Go projects, each with its start command and its usual port, or the port its own settings name. Astro sites get Astro's port. You can also type one of these start commands yourself in **Start command…**. A project that holds one of these frameworks beside a `package.json` or a `serve.py` is now started as the framework, so the app asks once before running the new command.
 - **Your preferences travel with your profile.** *File > Export profile…* now also saves your preferences (theme, text size, refresh interval, log size, error words, shortcuts and update checks) and the folders the app scans. *Import profile…* adds any of those folders it can use on this computer, then asks before replacing your preferences with the profile's. A profile from 0.7.0 still imports as before, and 0.7.0 reads a new profile's projects and ignores the rest. (LWSM-1558)

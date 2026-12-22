@@ -17488,12 +17488,17 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: user-decision-2026-12-07.
   Lanes: core.
 
-- 📋 [LWSM-1629] **Pass the port the way each framework expects.**
+- ✅ [LWSM-1629] **Pass the port the way each framework expects.**
   Split out of LWSM-1023 (user, 2026-12-07). Laravel, Django, Hugo,
   Jekyll, ASP.NET Core and Astro ignore `PORT`, so a changed port reads
   `running (wrong port)`. Pass it as each framework's argument (e.g.
   `runserver 8001`). Builds after LWSM-1023. Workaround until then: a
   typed Start command (LWSM-1314).
+  2026-12-22: built 3f1fe3e, no spec (build-first); cold review lane
+  G1-G4 closed in 73565db (record
+  docs/private/reviews/2026-12-22-LWSM-1629-review.md). The contract is
+  ADR-0002's amendment. Clearing an override on a running server no
+  longer re-learns the old port. No real framework was run.
   **Layman:** When you change a project's port, start the server on that port even for frameworks that ignore the usual PORT setting.
   Kind: feature.
   Source: user-decision-2026-12-07.
