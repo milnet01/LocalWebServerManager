@@ -3046,6 +3046,7 @@ class MainWindow(QMainWindow):
         open_url: Callable[[QUrl], bool] | None = None,
         list_browsers: Callable[[], browsers.LoadResult] | None = None,
         open_settings: Callable[[], None] | None = None,
+        save_scan_roots: Callable[[Sequence[Path]], None] | None = None,
         save_theme: Callable[[str], None] | None = None,
         theme_id: str | None = None,
         read_high_contrast: Callable[[], bool | None] | None = None,
@@ -3168,6 +3169,7 @@ class MainWindow(QMainWindow):
         # An injected seam, and the reason LWSM-1146 could land without
         # LWSM-1018: this item owns the BAR, not the dialog. The dialog arrives
         # as an argument rather than as an edit to `_build_menus`.
+        self._save_scan_roots = save_scan_roots
         self._open_settings = (
             open_settings if open_settings is not None else self._settings_unavailable
         )
@@ -5009,6 +5011,15 @@ class MainWindow(QMainWindow):
         """
         if self._rescan is not None:
             self._rescan = replace(self._rescan, roots=tuple(roots))
+
+    def save_scan_roots(self) -> None:
+        """Write the folders in use to their file; raises what the save raises.
+
+        The seam Preferences saves by, so a folder it could not write is tried
+        again there (LWSM-1637).
+        """
+        if self._save_scan_roots is not None:
+            self._save_scan_roots(self.scan_roots())
 
     def _set_registry_writers_enabled(self, enabled: bool) -> None:
         """Enable or disable every control that starts a merge into the registry.

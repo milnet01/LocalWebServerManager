@@ -536,7 +536,9 @@ Added at P03 (LWSM-1006, which also lands LWSM-1050), contract in
   `save_scan_roots()`, `scan_roots_path()`, `scan_root_fallback()`, and
   `_is_root_line()`, the one statement of which lines are directories.
   Moved out of `__main__.py` (LWSM-1359), where the reader and the writer
-  each spelled that rule out.
+  each spelled that rule out. `with_hand_edit` merges a list about to be saved
+  with what was changed in the file by hand since this app last read or wrote
+  it (LWSM-1637).
 
 Added at P05 (LWSM-1009, which also lands LWSM-1048 and the core
 halves of LWSM-1046 and LWSM-1047). **No spec** — the first item
@@ -650,7 +652,8 @@ Added at P04 (LWSM-1018). **No spec** — build-first, per § Review cadence:
   reason: a real `QFileDialog` in a test hangs the run.
   The scan-roots list is a `controls.FocusTrueList`. `build_window` writes the
   `scan-roots` file only when OK changed the list, or when an earlier save of
-  it failed, so an edit made by hand while the app runs is kept (LWSM-1637).
+  it failed, the first run's own save included, and keeps in it the folders
+  added or removed by hand while the app ran, saying so (LWSM-1637).
   **Both numbers apply without a restart** — `QTimer.setInterval` is honoured
   on a live timer, and `rotate_if_needed` re-reads `Supervisor.max_log_bytes`
   each poll. `settings.py` owns both defaults and `controller.POLL_INTERVAL_MS`

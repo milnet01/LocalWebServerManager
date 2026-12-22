@@ -70,7 +70,7 @@ def build_window(
     """
     from PySide6.QtCore import QCoreApplication
 
-    from lwsm import autostart
+    from lwsm import autostart, scanroots
     from lwsm.configfile import ConfigFileError, ConfigFileNotDurable, quoted
     from lwsm.controller import ProjectController
     from lwsm.mainwindow import MainWindow, RescanContext, UpdateContext
@@ -93,7 +93,7 @@ def build_window(
         load_projects,
         restore_backup,
     )
-    from lwsm.scanroots import default_scan_roots, save_scan_roots, scan_root_fallback
+    from lwsm.scanroots import default_scan_roots, scan_root_fallback, with_hand_edit
     from lwsm.settings import (
         Settings,
         SettingsError,
@@ -403,17 +403,21 @@ def build_window(
 
     # Whether the folders in use are ones a save could not write.
     roots_unsaved = False
+    # The list the file held when this app last read or wrote it.
+    roots_on_disk = default_scan_roots()
 
     def write_scan_roots(roots: Sequence[Path]) -> None:
-        nonlocal roots_unsaved
+        nonlocal roots_unsaved, roots_on_disk
         roots_unsaved = True
         try:
-            save_scan_roots(roots)
+            scanroots.save_scan_roots(roots)
         except ConfigFileNotDurable:
             # Written; only its survival of a crash is in doubt.
             roots_unsaved = False
+            roots_on_disk = tuple(roots) or scan_root_fallback()
             raise
         roots_unsaved = False
+        roots_on_disk = tuple(roots) or scan_root_fallback()
 
     def apply_preferences(
         values: Mapping[str, object] | None,
@@ -487,6 +491,21 @@ def build_window(
             notes.append("The text size cannot be changed on this desktop.")
             del changes["text_scale"]
         if roots is not None:
+            # The file is hand-editable, and may have been edited since.
+            merged = with_hand_edit(roots, roots_on_disk)
+            roots = merged.roots
+            if merged.added:
+                notes.append(
+                    "Kept in the folder list, where they were added by hand: "
+                    + ", ".join(quoted(str(root)) for root in merged.added)
+                    + "."
+                )
+            if merged.removed:
+                notes.append(
+                    "Left out of the folder list, where they were removed by hand: "
+                    + ", ".join(quoted(str(root)) for root in merged.removed)
+                    + "."
+                )
             # `or scan_root_fallback()`, because an empty list is not "scan
             # nowhere" anywhere else: `default_scan_roots` resolves an empty
             # file to the fallback, so applying `()` literally here made this
@@ -674,9 +693,7 @@ def build_window(
         # A control that cannot work is not offered, which is the same answer
         # this file already gives for the log and the theme.
         projects_file=(None if projects_path is None else ProjectsFile(projects_path)),
-        rescan=(
-            None if projects_path is None else RescanContext(roots=default_scan_roots())
-        ),
+        rescan=(None if projects_path is None else RescanContext(roots=roots_on_disk)),
         save_theme=save_theme,
         # The stored id as well as the palette it names, because `follow-system`
         # names a rule instead and no palette expresses it (LWSM-1244). The
@@ -687,6 +704,7 @@ def build_window(
         text_scale=stored.text_scale,
         save_text_scale=save_text_scale,
         open_settings=open_settings,
+        save_scan_roots=write_scan_roots,
         profile_extras=profile_extras,
         apply_profile_extras=apply_profile_extras,
         position=pair_or_none(stored.x, stored.y),
@@ -818,7 +836,6 @@ def start_first_run(
     from PySide6.QtCore import QCoreApplication
 
     from lwsm.configfile import ConfigFileError, ConfigFileNotDurable
-    from lwsm.scanroots import save_scan_roots
 
     if not window.is_first_run():
         return
@@ -839,7 +856,7 @@ def start_first_run(
             return
         window.set_scan_roots((Path(chosen),))
         try:
-            save_scan_roots((Path(chosen),))
+            window.save_scan_roots()
         except ConfigFileNotDurable as exc:
             # Written; only a crash before the disk catches up could lose it
             # (L08-L3's mechanism, here in the log alone).

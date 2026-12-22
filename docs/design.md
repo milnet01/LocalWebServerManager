@@ -186,7 +186,8 @@ Two rules the diagram encodes:
   a marker list `settings.json` would refuse, and says why beside it. Theme and text size are entries on
   the Settings menu, not in the dialog. Main responsibility:
   capturing configuration edits and returning them; `__main__`
-  applies them and writes `settings.json` and `scan-roots`.
+  applies them and writes `settings.json` and `scan-roots`, keeping
+  folders added to or taken off `scan-roots` by hand meanwhile.
   **Per-project** configuration — launcher, port
   override, custom actions — is edited on the project's own row
   instead, never in here.

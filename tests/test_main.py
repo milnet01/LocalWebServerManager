@@ -18,6 +18,7 @@ import os
 import signal
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -4253,5 +4254,130 @@ def test_ok_leaves_a_hand_edited_scan_roots_file_alone_unless_the_list_changed(
         path.rmdir()
         window._open_settings()
         assert default_scan_roots() == (Path("/srv/three"),)
+    finally:
+        controller.stop()
+
+
+def _accept_roots(monkeypatch, change: Callable[[tuple[Path, ...]], object]) -> None:
+    """Preferences answers OK, its folder list passed through `change`."""
+    from lwsm.settingsdialog import SettingsDialog
+
+    real = SettingsDialog.values
+
+    def values(self):
+        roots, *numbers = real(self)
+        return (change(roots), *numbers)
+
+    monkeypatch.setattr(SettingsDialog, "values", values)
+    monkeypatch.setattr(
+        SettingsDialog, "exec", lambda self: SettingsDialog.DialogCode.Accepted
+    )
+
+
+@pytest.mark.gui
+def test_a_first_run_folder_that_could_not_be_saved_is_tried_again(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1637: Preferences' OK saw a list no different from the one in use,
+    so the folder was never written and the next start asked again."""
+    from lwsm.configfile import ConfigFileError
+    from lwsm.scanroots import default_scan_roots
+
+    projects = tmp_path / "work"
+    projects.mkdir()
+
+    def refused(*_args, **_kwargs) -> None:
+        raise ConfigFileError("the folder is read-only")
+
+    window, controller = first_run_window(qtbot, tmp_path, monkeypatch)
+    _accept_roots(monkeypatch, lambda roots: roots)
+    try:
+        with monkeypatch.context() as broken:
+            broken.setattr(scanroots, "save_scan_roots", refused)
+            entry.start_first_run(
+                window, choose_directory=lambda _window: str(projects)
+            )
+            qtbot.waitUntil(lambda: not window._rescan_in_flight, timeout=10000)
+
+        window._open_settings()
+
+        assert default_scan_roots() == (projects,)
+    finally:
+        controller.stop()
+        window.shutdown()
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("by_hand", "kept", "said"),
+    [
+        ("/srv/one\n/srv/two\n/srv/hand\n", ("two", "new", "hand"), "/srv/hand"),
+        ("/srv/one\n", ("new",), "/srv/two"),
+        ("/srv/one\n/srv/two\n/srv/new\n", ("two", "new"), ""),
+        ("/srv/one\n/srv/two\n", ("two", "new"), ""),
+        (None, ("two", "new"), ""),
+    ],
+    ids=["added", "removed", "both added it", "untouched", "no file"],
+)
+def test_a_changed_folder_list_keeps_what_was_edited_by_hand(
+    qtbot, tmp_path, monkeypatch, by_hand, kept, said
+) -> None:
+    """LWSM-1637: the window's list was written over the file, so a folder
+    added to it by hand while the app ran was gone."""
+    from lwsm.scanroots import default_scan_roots, scan_roots_path
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    path = scan_roots_path()
+    path.parent.mkdir(parents=True, mode=0o700)
+    path.write_text("/srv/one\n/srv/two\n", encoding="utf-8")
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    # The user takes /srv/one off and adds /srv/new; then, the second time, last.
+    edits = [lambda roots: (*roots[1:], Path("/srv/new"))]
+    _accept_roots(monkeypatch, lambda roots: edits[-1](roots))
+    try:
+        if by_hand is None:
+            path.unlink()
+        else:
+            path.write_text(by_hand, encoding="utf-8")
+
+        window._open_settings()
+
+        expected = tuple(Path("/srv") / name for name in kept)
+        assert default_scan_roots() == expected
+        assert window.scan_roots() == expected
+        assert said in message_of(window)
+        assert ("by hand" in message_of(window)) is bool(said)
+
+        # What was written is now what the file is compared with, so the first
+        # folder, taken off now, is not one somebody added by hand.
+        edits.append(lambda roots: (*expected[1:], Path("/srv/last")))
+        window.set_status_message("before")
+        window._open_settings()
+        assert default_scan_roots() == (*expected[1:], Path("/srv/last"))
+        assert message_of(window) == "before"
+    finally:
+        controller.stop()
+
+
+@pytest.mark.gui
+def test_a_file_that_names_no_folder_is_not_a_hand_edit(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """It means the usual folder, the one the list opened with."""
+    from lwsm.scanroots import default_scan_roots, scan_root_fallback, scan_roots_path
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    path = scan_roots_path()
+    path.parent.mkdir(parents=True, mode=0o700)
+    path.write_text("# nothing yet\n", encoding="utf-8")
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    _accept_roots(monkeypatch, lambda roots: (*roots, Path("/srv/new")))
+    try:
+        window._open_settings()
+
+        assert default_scan_roots() == (*scan_root_fallback(), Path("/srv/new"))
+        assert "by hand" not in message_of(window)
     finally:
         controller.stop()

@@ -13,6 +13,7 @@ first non-space character is `#` are comments. The file sits beside
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from lwsm.applog import get_logger
@@ -195,6 +196,52 @@ def _leading_comment_block(path: Path) -> str:
     return "".join(f"{line}\n" for line in kept) or SCAN_ROOTS_HEADER
 
 
+def _roots_in(text: str) -> tuple[Path, ...]:
+    """The directories the file's `text` names, in order."""
+    return tuple(
+        root
+        for root in (
+            _expanded(line.strip()) for line in text.splitlines() if _is_root_line(line)
+        )
+        if root is not None
+    )
+
+
+@dataclass(frozen=True)
+class HandEdit:
+    """A folder list to save, with what the file's own edits changed in it."""
+
+    roots: tuple[Path, ...]
+    added: tuple[Path, ...] = ()
+    removed: tuple[Path, ...] = ()
+
+
+def with_hand_edit(
+    chosen: Sequence[Path], last_known: Sequence[Path], config: Path | None = None
+) -> HandEdit:
+    """`chosen`, with the changes made to the file by hand kept (LWSM-1637).
+
+    `last_known` is what the file held when this app last read or wrote it, so
+    what differs from it now was changed by somebody else: a folder added there
+    is added here, last, and one taken off there is left off here.
+
+    A file that is gone or cannot be read says nothing of the kind. The save
+    then writes a new one, or refuses over it.
+    """
+    chosen = tuple(chosen)
+    try:
+        text = read_bounded(scan_roots_path(config)).decode("utf-8-sig")
+    except (OSError, RuntimeError, UnicodeDecodeError, RegistryError):
+        return HandEdit(chosen)
+    # As `default_scan_roots` reads it: a file naming nothing means the usual
+    # folder.
+    now = _roots_in(text) or scan_root_fallback()
+    added = tuple(r for r in now if r not in last_known and r not in chosen)
+    removed = tuple(r for r in chosen if r in last_known and r not in now)
+    kept = tuple(r for r in chosen if r not in removed)
+    return HandEdit((*kept, *added), added, removed)
+
+
 def scan_root_fallback() -> tuple[Path, ...]:
     """Where a scan looks when the file names nowhere.
 
@@ -283,14 +330,7 @@ def default_scan_roots(config: Path | None = None) -> tuple[Path, ...]:
         )
         return fallback
 
-    roots = tuple(
-        root
-        for root in (
-            _expanded(line.strip()) for line in text.splitlines() if _is_root_line(line)
-        )
-        if root is not None
-    )
     # An empty or comments-only file means "nothing was configured", not "scan
     # nowhere" — the second is indistinguishable from the first to whoever
     # wrote it, and silently scanning nothing is the failure this exists to fix.
-    return roots or fallback
+    return _roots_in(text) or fallback
