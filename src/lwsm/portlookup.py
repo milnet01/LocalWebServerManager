@@ -164,6 +164,30 @@ class PortLookupDialog(QDialog):
             self._announce()
         return super().eventFilter(watched, event)
 
+    def event(self, event: QEvent) -> bool:
+        handled = super().event(event)
+        # A new answer, larger text and another language all end in a layout
+        # request; a narrower window wraps the answer onto more lines.
+        if event.type() in (
+            QEvent.Type.LayoutRequest,
+            QEvent.Type.Resize,
+            QEvent.Type.Show,
+        ):
+            self._fit_height()
+        return handled
+
+    def _fit_height(self) -> None:
+        """Keep the window tall enough for the whole answer (LWSM-1649).
+
+        Qt gives a word-wrapped label its height for a width only when the
+        window is first shown; after that a longer answer is cut off.
+        """
+        layout = self.layout()
+        if layout is None:
+            return
+        needed = layout.totalHeightForWidth(self.width())
+        self.setMinimumHeight(min(needed, self.screen().availableGeometry().height()))
+
     def showEvent(self, event: QShowEvent) -> None:
         # The window is built once and shown again, and the snapshot moves on
         # every poll, so what a closed window kept may be false by now.

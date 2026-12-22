@@ -189,6 +189,41 @@ def test_the_hint_writes_the_range_in_the_locales_digits(qtbot) -> None:
     assert str(MAX_PORT) not in text, text
 
 
+LONG = (
+    "Port 3000 is in use by /usr/bin/python3.13 (PID 123456), the server of "
+    "Budget Planner, which this app started from its own launcher."
+)
+
+
+def _whole(dialog: PortLookupDialog) -> bool:
+    """Whether the answer has the height its text needs at its width."""
+    label = dialog._result
+    return label.height() >= label.heightForWidth(label.width())
+
+
+@pytest.mark.parametrize("points", [10, 20], ids=["100%", "200%"])
+def test_the_window_grows_to_show_the_whole_answer(qtbot, points: int) -> None:
+    """LWSM-1649. A word-wrapped label asks its window for no more room, so a
+    longer answer, larger text or a narrower window cut its last line off."""
+    dialog = PortLookupDialog(lookup=lambda port: LONG)
+    qtbot.addWidget(dialog)
+    font = dialog.font()
+    font.setPointSize(points)
+    dialog.setFont(font)
+    dialog.show()
+    qtbot.waitExposed(dialog)
+
+    dialog._port.setText("3000")
+    qtbot.waitUntil(lambda: _whole(dialog), timeout=2000)
+
+    font.setPointSize(points + 6)
+    dialog.setFont(font)
+    qtbot.waitUntil(lambda: _whole(dialog), timeout=2000)
+
+    dialog.resize(dialog.minimumSizeHint().width(), 10)
+    qtbot.waitUntil(lambda: _whole(dialog), timeout=2000)
+
+
 def test_the_answer_is_drawn_in_the_language_the_window_is_in(qtbot) -> None:
     """LWSM-1478. A language change draws it again, so it must not be kept drawn."""
     dialog = PortLookupDialog(lookup=lambda port: Message("port %1 is free", port))
