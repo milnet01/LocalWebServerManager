@@ -15,6 +15,7 @@ a hidden window.
 
 from __future__ import annotations
 
+import html
 from collections.abc import Callable
 
 from PySide6.QtCore import QCoreApplication, QEvent, QLocale, QObject
@@ -23,6 +24,12 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
 from lwsm.controller import RUNNING_STATES, ProjectController
 from lwsm.mainwindow import login_missed_text, stopped_text
+
+
+def _body(text: str) -> str:
+    """`text` as a notification's body. Desktops read markup there (Plasma's
+    says so: links and images too), and a project's name is outside text."""
+    return html.escape(text, quote=False)
 
 
 class Tray(QObject):
@@ -111,7 +118,7 @@ class Tray(QObject):
         if isinstance(names, tuple) and names:
             self.icon.showMessage(
                 QCoreApplication.translate("ProjectRow", "Some projects did not start"),
-                login_missed_text(names),
+                _body(login_missed_text(names)),
             )
 
     def say_stopped(self, names: object) -> None:
@@ -123,7 +130,7 @@ class Tray(QObject):
             return
         self.icon.showMessage(
             QCoreApplication.translate("ProjectRow", "A server stopped"),
-            stopped_text(names),
+            _body(stopped_text(names)),
         )
 
     def _sync_actions(self) -> None:
