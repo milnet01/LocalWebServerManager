@@ -1013,3 +1013,41 @@ def test_a_dead_mount_does_not_hold_the_belonging_question(
 
     assert dead_mount.held == [], "the poll's thread asked the dead mount"
     assert belongs is None
+
+
+@pytest.mark.parametrize(
+    ("command", "belongs"),
+    [
+        ("/usr/bin/python3 {project}/tray.py --quiet", True),
+        ("/usr/bin/python3 -u {project}/my app/tray icon.py", True),
+        ("/usr/bin/python3 {elsewhere}/tray.py", True),
+        ("/usr/bin/ide {project}", False),
+        ("/usr/bin/ide {project}/my app --new-window", False),
+        ("/usr/bin/python3 {project} old/tray.py", False),
+        ("/usr/bin/python3 /srv{project}/tray.py", False),
+    ],
+)
+def test_a_command_naming_a_path_with_a_space_anchors_the_unit(
+    tmp_path, command: str, belongs: bool
+) -> None:
+    """ADR-0003's third anchor. systemctl joins the arguments with spaces and
+    quotes nothing, so such a path arrived in pieces and Stop refused the
+    project's own server. The command may name the project's folder where it
+    really is, not through the link the user added."""
+    real, project = tmp_path / "really here", tmp_path / "my site"
+    real.mkdir()
+    project.symlink_to(real)
+    for file in (
+        project / "tray.py",
+        project / "my app" / "tray icon.py",
+        tmp_path / "my site old" / "tray.py",
+    ):
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("", encoding="utf-8")
+    props = {
+        "FragmentPath": "/run/user/1/x.service",
+        "WorkingDirectory": "!/",
+        "ExecStart": _exec_start(command.format(project=project, elsewhere=real)),
+    }
+
+    assert unit_belongs_to("a.service", project, properties=_reader(props)) is belongs

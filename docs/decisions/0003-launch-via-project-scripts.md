@@ -380,6 +380,8 @@ value and ignoring the wrong one are two different properties.
   plus one anchor** (LWSM-1012): an absolute path in its `ExecStart`
   command line naming a file inside the project. A directory does
   not count: an autostarted editor opening the project would pass.
+  `systemctl` prints that line with no quotes, so a path with spaces
+  is looked for on disk, piece by piece (LWSM-1638).
   A file does count, so an autostarted editor opened on a file inside
   the project binds as its unit. That is accepted, as the
   `WorkingDirectory` rule already accepts an editor started in the

@@ -28,7 +28,7 @@ import re
 import shlex
 import stat
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -230,7 +230,28 @@ def _points_inside(props: Mapping[str, str], project: Path) -> bool:
     return any(
         bound_inside(token, candidate) and _is_visible_file(token)
         for token in (raw.strip("'\"") for raw in argv.split())
+    ) or any(
+        bound_inside(path, candidate) and _is_visible_file(path)
+        for folder in {f"{project}/", f"{candidate}/"}
+        for path in _paths_from(argv, folder)
     )
+
+
+def _paths_from(argv: str, folder: str) -> Iterator[str]:
+    """Every path `argv` could name that begins with `folder`, spaces included.
+
+    systemctl joins the arguments with spaces and quotes nothing (measured
+    2026-12-22, systemd 262), so a path holding a space arrives in pieces, and
+    only the disk can say where it ends. A space follows the last one too.
+    """
+    at = argv.find(folder)
+    while at != -1:
+        if at == 0 or argv[at - 1] == " ":
+            end = argv.find(" ", at + len(folder))
+            while end != -1:
+                yield argv[at:end]
+                end = argv.find(" ", end + 1)
+        at = argv.find(folder, at + 1)
 
 
 def _is_visible_file(token: str) -> bool:
