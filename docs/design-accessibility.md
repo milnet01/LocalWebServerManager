@@ -100,6 +100,13 @@ pans it. Everything below follows from that one fact:
   and saved it (LWSM-1637). Every combo box, number box and the like
   comes from `controls.py`, whose versions pass the wheel on to the
   list behind.
+- **The window does not change size under the user.** Through a lens a
+  moved edge or button is a lost place. The smallest size follows only
+  the projects in the list, their names, the language, the text size
+  and the screen, never a project's state. What it adds to the window
+  is taken off again when it can be, and is never saved as the user's
+  size. A maximised or tiled window is left alone, and where the rows
+  do not fit the screen the list scrolls sideways instead (LWSM-1637).
 - **Nothing important is hover-only, so nothing is icon-only.**
   Hover states are easy to miss at magnification and impossible to
   discover by keyboard. Every affordance is visible at rest — which
@@ -285,6 +292,7 @@ LWSM-1032 landed them alongside the four:
 | Elided text keeps its full string | where a cell renders a cut string, assert its tooltip holds the whole one, and that the whole string reaches the accessibility tree — by the row's own accessible name for the name cell, and by the control's own untruncated item text for the browser combo. And that **every** control in the row is named, or for the browser picker described, from the full text rather than the rendered text. The last clause is the one that failed in practice: the controls read the label back, which has been the elided string since LWSM-1174, so a screen reader was given four identically-truncated names whose whole purpose is telling one project's buttons from another's. A short-named fixture cannot see it, because there the two strings are equal |
 | Feedback appears next to its control | assert an error's rect overlaps the row that raised it |
 | The wheel never changes a value | turn the wheel, through the window system, over the browser picker, the custom action form's kind box and each Preferences number box: no value changes, and over the picker the list scrolls. And no module but `controls.py` builds or subclasses a Qt control the wheel changes, read from the source, so a new box cannot arrive without it |
+| The window does not change size under the user | take a project through every state text, at 100 % and 200 % text: the window and its smallest size stay the same, nothing is cut off, and the buttons stay put while the count grows. A project with a long name widens the window, and taking it away gives back the user's size, which is also what is saved; a size the user chose since, a maximised window and a tiled one stay as they are. On a small screen the smallest size stays inside it, and moving to a row shows where the row starts |
 | A message away from the focus is said | assert one announcement holding the text shown, for each way the Custom actions and Start command windows refuse **OK**, each failed update, and an update found at start-up; and that a refusal leaves the focus in the field it is about |
 | Nothing important is hover-only, so nothing is icon-only | assert every clickable widget says what it is at rest — visible text or a non-empty accessible name, with no pointer over it — and that every menu entry has text. Stated as what the check RUNS: it was described here as a hover-free *reachability* assertion until 2026-09-02, which is a different test and would have duplicated T8's keyboard row while deleting the only window-wide naming check. This is also where the accessible-name half of the icon-only floor is met; the tooltip half has no assertion because there is nothing to drive — measured 2026-09-02, the only text-less clickable widget is the filter box, an input rather than a button |
 | Focus is never stolen | drive a poll cycle during editing; assert focus did not move |

@@ -60,6 +60,7 @@ from PySide6.QtGui import (
     QPaintEvent,
     QPalette,
     QPen,
+    QResizeEvent,
     QShowEvent,
 )
 from PySide6.QtGui import Qt as GuiQt
@@ -123,6 +124,7 @@ from lwsm.logpanel import LogPanel
 from lwsm.outline import focus_ring_width, install_outline_style
 from lwsm.placement import Rect, centre_in
 from lwsm.registry import (
+    USUAL_START_RANGE,
     LoadResult,
     MergeResult,
     PortRule,
@@ -617,6 +619,31 @@ def state_text(row: RowView) -> str:
         template,
         QLocale().toString(elapsed),
         "" if usual is None else QLocale().toString(usual),
+    )
+
+
+def widest_state_text(metrics: QFontMetrics) -> int:
+    """The room the state cell needs for any text `state_text` can give it.
+
+    The window's size floor counts it from the start, so a project that starts
+    does not move the edge of the window (LWSM-1637). The counted wordings are
+    measured at the longest usual time the registry keeps.
+
+    The column itself does not keep it: at rest that puts the row's buttons
+    past the one lens view `design-accessibility.md` holds a row to.
+    """
+    longest = USUAL_START_RANGE[1]
+    counted = [
+        _filled(template, QLocale().toString(longest - 1), QLocale().toString(longest))
+        for template in (
+            QCoreApplication.translate("ProjectRow", "starting (slow — %1s)"),
+            QCoreApplication.translate("ProjectRow", "starting (%1s of about %2s)"),
+            QCoreApplication.translate("ProjectRow", "starting (%1s)"),
+        )
+    ]
+    return max(
+        metrics.horizontalAdvance(text)
+        for text in (*map(state_word, ProjectStatus), *counted)
     )
 
 
@@ -1326,10 +1353,11 @@ class PortCell(QLabel):
             metrics.horizontalAdvance(line) for line in self._full.split("\n")
         )
         if self._path_first:
-            first = min(first, self._widest_port_line())
+            first = min(first, self.widest_port_line())
         return max([first, *rest])
 
-    def _widest_port_line(self) -> int:
+    def widest_port_line(self) -> int:
+        """The widest a port line gets, which no socket path may exceed."""
         metrics = self.fontMetrics()
         return max(
             metrics.horizontalAdvance(line)
@@ -1982,6 +2010,22 @@ class ProjectRow(QFrame):
             # fixed height, so it still grows with the text-size control.
             button.setMinimumHeight(MIN_TARGET_PX)
 
+    def _starting_width(self) -> int:
+        """The widest this start's own counted texts get, 0 when not starting.
+
+        Taken for the whole start, so the buttons move once as it begins and
+        once as it ends, and not each time the count gains a digit (LWSM-1637).
+        """
+        row = self._view
+        if row is None or _starting_seconds(row) is None:
+            return 0
+        slow = _slow_after(row)
+        metrics = self.fontMetrics()
+        return max(
+            metrics.horizontalAdvance(state_text(replace(row, starting_for=seconds)))
+            for seconds in (slow - 1, max(slow, 999))
+        )
+
     def _widest_line(self, label: QLabel) -> int:
         """The widest line of `label`'s text, in this row's font."""
         metrics = self.fontMetrics()
@@ -1999,7 +2043,11 @@ class ProjectRow(QFrame):
             # reason below: once `apply_column_widths` has fixed the width, the
             # hint reports that width back and the column could never shrink
             # (LWSM-1600).
-            max(self._state_floor, self._widest_line(self._state)),
+            max(
+                self._state_floor,
+                self._widest_line(self._state),
+                self._starting_width(),
+            ),
             # From the FULL name, never from the label: the label holds the
             # elided string, so reading its size hint back would shrink the
             # column, which would elide harder, which would shrink it again --
@@ -2017,6 +2065,57 @@ class ProjectRow(QFrame):
                 self._port.text_width() + self._port.usage_reserve(),
             ),
         )
+
+    def plain_size(self) -> QSize:
+        """The room this row takes with a plain port cell and nothing under it.
+
+        What the window's size floor is measured from (LWSM-1637). An error, a
+        button or a health answer under the row makes it taller for a while,
+        and a state or a port line can widen its cell, and none of them may
+        move the window. So those two cells count at the widest they get, and
+        at the two lines of a port and where it was found.
+        """
+        outer = self._outer_layout.contentsMargins()
+        margins = self._cells_layout.contentsMargins()
+        # The cells whose text never changes with a poll.
+        fixed = [
+            item.sizeHint()
+            for index in range(self._cells_layout.count())
+            if (item := self._cells_layout.itemAt(index)) is not None
+            and item.widget() not in (None, self._state, self._port)
+        ]
+        widest_port = max(
+            self._port_floor,
+            self._port.widest_port_line() + self._port.usage_reserve(),
+        )
+        frame = 2 * self.frameWidth()
+        # Each of the two has the layout's spacing after it, as the others do
+        # but the last.
+        gaps = (len(fixed) + 1) * self._cells_layout.spacing()
+        return QSize(
+            widest_state_text(self.fontMetrics())
+            + widest_port
+            + sum(size.width() for size in fixed)
+            + gaps
+            + margins.left()
+            + margins.right()
+            + outer.left()
+            + outer.right()
+            + frame,
+            max(
+                2 * self._name.sizeHint().height(),
+                *(size.height() for size in fixed),
+            )
+            + margins.top()
+            + margins.bottom()
+            + outer.top()
+            + outer.bottom()
+            + frame,
+        )
+
+    def shown_name(self) -> str:
+        """The name as it should read, before it is cut to the column."""
+        return self._name_display
 
     def apply_column_widths(self, widths: tuple[int, int, int]) -> None:
         """Adopt the shared column geometry `MainWindow` computed (LWSM-1145).
@@ -2809,6 +2908,30 @@ def _id_of_theme(theme: Theme) -> str:
     return DEFAULT_THEME
 
 
+class _RowScroller(QScrollArea):
+    """The scrolled list. Moving to a row shows where the row starts.
+
+    Where the rows are wider than the window, which only a screen too narrow
+    for the text size makes them, the list scrolls sideways (LWSM-1637). Qt
+    scrolls a row too wide to fit to its far end, past its state and name.
+    """
+
+    def show_row(self, row: QWidget) -> None:
+        self.ensureWidgetVisible(row)
+        self.show_start()
+
+    def show_start(self) -> None:
+        bar = self.horizontalScrollBar()
+        bar.setValue(bar.minimum())
+
+    def focusNextPrevChild(self, following: bool) -> bool:
+        """Tab; Qt has scrolled to what it reached by the time it returns."""
+        moved = super().focusNextPrevChild(following)
+        if isinstance(self.window().focusWidget(), ProjectRow):
+            self.show_start()
+        return moved
+
+
 class _RowList(QWidget):
     """The widget holding the rows. A class of its own so that
     `_accessible_for` can tell assistive technology it is a list."""
@@ -3381,7 +3504,7 @@ class MainWindow(QMainWindow):
         self._rows_layout = QVBoxLayout(self._rows_host)
         self._rows_layout.setContentsMargins(0, 0, 0, 0)
         self._rows_layout.addStretch(1)
-        self._scroll = QScrollArea(central)
+        self._scroll = _RowScroller(central)
         self._scroll.setWidgetResizable(True)
         # No frame: the rows are already framed, and a box round the box is the
         # chrome this item exists to remove.
@@ -3389,7 +3512,6 @@ class MainWindow(QMainWindow):
         # No tab stop either: frameless, it showed no ring, so focus seemed to
         # vanish. Each row is a stop, and Tab scrolls it into view (LWSM-1581).
         self._scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._scroll.setWidget(self._rows_host)
         outer.addWidget(self._scroll, 1)
         # The log panel (LWSM-1015), under the list and hidden until a row
@@ -3454,6 +3576,15 @@ class MainWindow(QMainWindow):
         self._rows: dict[Path, ProjectRow] = {}
         self._load_error: QLabel | None = None
         self._geometry_applied = False
+        # The size the user had, and the size the floor then made of it, side
+        # by side. A side still at the second is one the app made bigger. No
+        # window is -1 wide, so at first neither side matches.
+        self._size_before_growth = QSize(-1, -1)
+        self._size_grown_to = QSize(-1, -1)
+        # What the floor was last measured for: each row's name.
+        self._floor_names: dict[Path, str] = {}
+        # Whether a floor waits for the window to stop being tiled.
+        self._floor_held_back = False
         # Before `_sync_rows`, and the order is load-bearing at both ends. The
         # menu must already exist, because a scale restored from settings.json
         # arrives with no action triggered and has to set its own checkmark.
@@ -5018,7 +5149,7 @@ class MainWindow(QMainWindow):
         A helper rather than two call sites, because both jumps need it and one
         copy of a fix is how this project keeps finding the other half missing.
         """
-        self._scroll.ensureWidgetVisible(row)
+        self._scroll.show_row(row)
 
     def _apply_filter(self) -> None:
         """Hide the rows the filter excludes (LWSM-1040).
@@ -7197,7 +7328,7 @@ class MainWindow(QMainWindow):
         was_hidden = self._log_panel.isHidden()
         self._log_path = path
         self._log_panel.open_for(display_text(self._name_at(path)), source)
-        if was_hidden and not (self.isMaximized() or self.isFullScreen()):
+        if was_hidden and not self._size_is_the_desktops():
             grown = self._bounded_to_screen(
                 QSize(
                     self.width(),
@@ -7802,9 +7933,13 @@ class MainWindow(QMainWindow):
         self._apply_filter()
         self._align_columns()
         self._apply_default_geometry()
-        # A rescan can bring a longer name, or take the longest away
-        # (LWSM-1637).
-        self._schedule_size_floor()
+        # A rescan can bring a longer name, or take the longest away. Nothing
+        # else a poll changes moves the floor: a state's text did, and the
+        # window grew with it and stayed that wide (LWSM-1637).
+        names = {path: row.shown_name() for path, row in self._rows.items()}
+        if names != self._floor_names:
+            self._floor_names = names
+            self._schedule_size_floor()
 
     def _screen_area(self) -> Rect | None:
         """The usable area of the screen this window is on, panels excluded."""
@@ -7985,6 +8120,10 @@ class MainWindow(QMainWindow):
         # Wayland; only placement is refused." Only the KWin call needs the
         # surface to exist, so only the KWin call waits for it.
         self._restore_size_and_state()
+        shown = self.windowHandle()
+        if shown is not None:
+            # The floor is bounded by the screen, and the next may be smaller.
+            shown.screenChanged.connect(self._schedule_size_floor)
         # A maximised window is not placed at all — its position is the
         # screen's, and asking KWin for the stored coordinates would
         # un-maximise it to honour them. With nothing to place there is nothing
@@ -8160,12 +8299,14 @@ class MainWindow(QMainWindow):
             self._update_dialog.close()
         normal = self.normalGeometry()
         offset = self.pos() - self.geometry().topLeft()
+        # The user's own size, not one the floor made bigger (LWSM-1637).
+        size = self._users_size(normal.size())
         remembered = (
             Rect(
                 normal.x() + offset.x(),
                 normal.y() + offset.y(),
-                normal.width(),
-                normal.height(),
+                size.width(),
+                size.height(),
             )
             if normal.isValid()
             else None
@@ -8295,6 +8436,8 @@ class MainWindow(QMainWindow):
 
         self._apply_size_floor()
         self.resize(want)
+        # A size this app chose is the user's once it is on the screen.
+        self._note_growth(self.size() if self._remembered_size is None else want)
 
     def _content_metrics(self, rows: list[ProjectRow]) -> tuple[int, int, int]:
         """The width the list needs, the height everything else takes, one row.
@@ -8302,16 +8445,14 @@ class MainWindow(QMainWindow):
         Split out of `_apply_default_geometry` by LWSM-1200 so the floor can be
         re-measured without the resize beside it running a second time.
         """
-        # Qt passes a cell's new width up one layout at a time, an event for
-        # each, so a zero-timer could still read the list's old width.
-        for row in rows:
-            layout = row.layout()
-            if layout is not None:
-                layout.activate()
-        self._rows_layout.activate()
+        # Every row, those a filter hides too, or a name that changed under one
+        # would leave the floor at nothing.
+        plain = [row.plain_size() for row in rows]
         outer = self._outer
         margins = outer.contentsMargins()
-        row_height = rows[0].sizeHint().height() + max(self._rows_layout.spacing(), 0)
+        row_height = max(size.height() for size in plain) + max(
+            self._rows_layout.spacing(), 0
+        )
         # Everything that is not the list — the menu bar included (LWSM-1146),
         # or the window opens one bar too short and a list that fits scrolls.
         chrome = margins.top() + margins.bottom() + self.menuBar().sizeHint().height()
@@ -8327,7 +8468,7 @@ class MainWindow(QMainWindow):
         # the moment the list is longer than the window, and a width that did
         # not allow for it would take that room out of the last column.
         width = (
-            self._rows_host.sizeHint().width()
+            max(size.width() for size in plain)
             + self._scroll.verticalScrollBar().sizeHint().width()
             + margins.left()
             + margins.right()
@@ -8373,50 +8514,93 @@ class MainWindow(QMainWindow):
         self._outer.setSpacing(gap)
 
     def _apply_size_floor(self) -> None:
-        """The smallest window that does not clip the list.
+        """The smallest window that does not clip the list, within the screen.
 
-        Re-measured whenever the content's own size changes, which is what
-        `_align_columns` is re-run for — a translated or larger cell is a wider
-        column, `apply_column_widths` makes that width FIXED, and an explicit
-        `setMinimumSize` overrides `minimumSizeHint`, so Qt does not correct
-        the floor on our behalf. Measured once, the rows outgrew it and the
-        overflow was unreachable: horizontal scrolling is `ScrollBarAlwaysOff`
-        (LWSM-1200). At 200 % the rows needed 801 px against a 461 px viewport.
+        Re-measured when a project joins, leaves or changes its name, and when
+        the text size or the language does. An explicit `setMinimumSize`
+        overrides `minimumSizeHint`, so Qt does not correct the floor on our
+        behalf. Measured once, the rows outgrew it (LWSM-1200). At 200 % the
+        rows needed 801 px against a 461 px viewport.
 
-        Deliberately NOT guarded by `_geometry_applied`. That guard exists so a
-        second RESIZE cannot fight a window the user has already sized, and a
-        floor is not a size — it is the bound below which the window stops
-        being usable, and it has to follow the content.
-
-        The columns are fixed-width, so there is no narrower window in which
-        they do not collide: the floor is the content itself, and only the
+        Not guarded by `_geometry_applied`: a floor is not a size. The columns
+        are fixed-width, so the content itself is the floor, and only the
         height is negotiable.
 
-        **And the floor is deliberately NOT bounded to the screen** (LWSM-1262).
-        `_bounded_to_screen` caps at the display, so
-        applying it here withdrew the guarantee the paragraph above states
-        exactly when content outgrows the screen — which is the case the
-        guarantee is for. Reachable from ordinary input, because the name
-        column takes the widest cell across ALL rows and one long sibling
-        directory name sets it for every row.
+        **Never bigger than the screen**, whose edge would put the rest of the
+        window out of reach. Where the rows do not fit it, the list scrolls
+        sideways; a floor bounded without that clipped them (LWSM-1262).
 
-        A floor below the content does not make the window usable; it makes
-        the overflow unreachable, since horizontal scrolling is
-        `ScrollBarAlwaysOff` (LWSM-1200). A window wider than the screen is
-        visibly wrong and can be moved. A window that silently clips is not.
-        The content has a ceiling of its own — the name column is capped and
-        elided — so this is bounded in practice by `NAME_COLUMN_CHARS`, not
-        unbounded.
-
-        `_apply_default_geometry` still bounds the size it ASKS for; Qt then
-        honours whichever is larger. Bounding the request is right: that is a
-        remembered size which may have come from a bigger display.
+        **What the floor adds is given back** (LWSM-1637). A window it made
+        bigger returns to the size the user had once the floor allows it, and a
+        size the user chose since is left alone. A maximised or tiled window is
+        never resized: its floor goes no higher than it already is, and the
+        rest of it waits for `resizeEvent`.
         """
         rows = list(self._rows.values())
         if not rows:
             return
         width, chrome, row_height = self._content_metrics(rows)
-        self.setMinimumSize(QSize(width, chrome + MIN_VISIBLE_ROWS * row_height))
+        floor = self._bounded_to_screen(
+            QSize(width, chrome + MIN_VISIBLE_ROWS * row_height)
+        )
+        self._floor_held_back = self._size_is_the_desktops()
+        if self._floor_held_back:
+            self.setMinimumSize(floor.boundedTo(self.size()))
+            return
+        users = self._users_size(self.size())
+        self.setMinimumSize(floor)
+        self.resize(users.expandedTo(floor))
+        self._note_growth(users)
+
+    def _users_size(self, shown: QSize) -> QSize:
+        """`shown` with each side the floor made bigger put back.
+
+        A side that is no longer the size the floor made it is the user's own.
+        """
+        users, grown = self._size_before_growth, self._size_grown_to
+        return QSize(
+            users.width() if shown.width() == grown.width() else shown.width(),
+            users.height() if shown.height() == grown.height() else shown.height(),
+        )
+
+    def _note_growth(self, users: QSize) -> None:
+        """Remember that the window as it is now stands for the user's `users`."""
+        self._size_before_growth = users
+        self._size_grown_to = self.size()
+
+    def _size_is_the_desktops(self) -> bool:
+        """Whether the window is maximised, or as good as certainly tiled.
+
+        Qt says when a window is maximised and never that it is tiled. So it is
+        told by its size: the full height or width of the screen, or half of
+        both. The title bar is not in a Wayland window's own size, so a height
+        may be short by one.
+        """
+        if self.isMaximized() or self.isFullScreen():
+            return True
+        room = self._screen_room()
+        if room is None:
+            return False
+        users = self._users_size(self.size())
+        title_bar = 2 * self.fontMetrics().height()
+
+        def is_all(side: int, whole: int) -> bool:
+            return whole - title_bar <= side <= whole
+
+        return (
+            is_all(users.width(), room.width())
+            or is_all(users.height(), room.height())
+            or (
+                is_all(users.width(), room.width() // 2)
+                and is_all(users.height(), room.height() // 2)
+            )
+        )
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        """Apply the floor that waited, once the window is no longer tiled."""
+        super().resizeEvent(event)
+        if self._floor_held_back and not self._size_is_the_desktops():
+            self._schedule_size_floor()
 
     def _bounded_to_screen(self, size: QSize, *, fraction: float = 1.0) -> QSize:
         """`size`, never bigger than the screen this window is on.
@@ -8442,22 +8626,32 @@ class MainWindow(QMainWindow):
 
         No screen at all is the headless case; there is nothing to bound
         against and the asked-for size stands.
+        """
+        room = self._screen_room()
+        if room is None:
+            return size
+        return size.boundedTo(
+            QSize(int(room.width() * fraction), int(room.height() * fraction))
+        )
+
+    def _screen_room(self) -> QRect | None:
+        """The usable area of the screen this window is on, or will be.
 
         **The screen it will be placed on**, where a remembered position lies on
         one and placement is not refused: the screen it first appears on is
         the compositor's choice, normally the primary, and bounding by that
         shrank a window saved on a bigger second monitor for good (LWSM-1616).
+        Once it has been placed, the one it is on: the user can move it.
         """
         screen = None
-        if self._remembered_pos is not None and self._can_place is not False:
+        if (
+            self._remembered_pos is not None
+            and self._can_place is not False
+            and not self._placement_tick_done
+        ):
             screen = QApplication.screenAt(QPoint(*self._remembered_pos))
         screen = screen or self.screen() or QApplication.primaryScreen()
-        if screen is None:
-            return size
-        room = screen.availableGeometry()
-        return size.boundedTo(
-            QSize(int(room.width() * fraction), int(room.height() * fraction))
-        )
+        return None if screen is None else screen.availableGeometry()
 
     def _align_columns(self) -> None:
         """One width per column across every row, the widest cell winning.

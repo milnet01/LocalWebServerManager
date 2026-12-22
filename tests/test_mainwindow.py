@@ -1774,7 +1774,9 @@ def test_a_translator_can_reorder_the_notice_count(qtbot, built) -> None:
         app.removeTranslator(translator)
 
 
-def test_a_translation_that_widens_a_column_also_widens_the_floor(qtbot, built) -> None:
+def test_a_translation_that_widens_a_column_also_widens_the_floor(
+    qtbot, built, big_screen
+) -> None:
     """The other arm of LWSM-1200, and a mutant proved it unmeasured.
 
     Deleting the re-floor from the `FontChange` branch reddened the suite;
@@ -6159,7 +6161,7 @@ def test_the_window_margin_grows_with_the_text_size(qtbot, built, app_font) -> N
 
 @pytest.mark.parametrize("scale", [150, 200])
 def test_the_window_minimum_keeps_up_with_the_text_size(
-    qtbot, built, app_font, scale
+    qtbot, built, app_font, scale, big_screen
 ) -> None:
     """`_align_columns` re-runs on a font change and the floor did not.
 
@@ -8157,6 +8159,17 @@ def test_the_profile_entries_retranslate(qtbot, built, tmp_path) -> None:
 # file — so what is faked is the compositor, not the mechanism.
 
 
+@pytest.fixture
+def big_screen(monkeypatch) -> QRect:
+    """A screen with room for every row at 200 % text: the suite's own is
+    800 px wide, which bounds the size floor these tests measure."""
+    from PySide6.QtGui import QScreen
+
+    room = QRect(0, 0, 1920, 1080)
+    monkeypatch.setattr(QScreen, "availableGeometry", lambda _screen: room)
+    return room
+
+
 def geometry_window(qtbot, built, records, **kwargs) -> MainWindow:
     """A window built with LWSM-1033's seams and actually shown.
 
@@ -8207,11 +8220,11 @@ def wayland_place(applied: list[Rect]):
 
 # Wider than the list needs, which is as narrow as the window goes, and small
 # enough for the offscreen platform's 800 px screen (LWSM-1556, LWSM-1637).
-REMEMBERED_WIDTH = 680
+REMEMBERED_WIDTH = 900
 
 
 def test_the_window_reopens_at_the_remembered_position_off_wayland(
-    qtbot, built
+    qtbot, built, big_screen
 ) -> None:
     """The behaviour the user named, on the branch where `move()` is honoured.
 
@@ -8236,7 +8249,7 @@ def test_the_window_reopens_at_the_remembered_position_off_wayland(
 
 
 def test_a_placement_that_clamped_the_size_is_applied_to_the_window(
-    qtbot, built
+    qtbot, built, big_screen
 ) -> None:
     """`place_window` hands back the CLAMPED client size and, on X11, only
     moves. The window applies that size itself, so the position computed for the
@@ -8274,7 +8287,9 @@ def test_centre_on_a_maximised_window_says_it_did_not_move(qtbot, built) -> None
     assert "maximised" in message_of(window)
 
 
-def test_the_window_reopens_at_the_remembered_position_on_wayland(qtbot, built) -> None:
+def test_the_window_reopens_at_the_remembered_position_on_wayland(
+    qtbot, built, big_screen
+) -> None:
     """The same behaviour on the branch `move()` cannot serve.
 
     What this proves is that the coordinates KWin is handed are the remembered
@@ -8317,19 +8332,19 @@ def test_a_remembered_size_survives_an_empty_project_list(qtbot, built) -> None:
     assert (window.width(), window.height()) == (700, 500)
 
 
-def test_a_remembered_size_beats_the_measured_default(qtbot, built) -> None:
+def test_a_remembered_size_beats_the_measured_default(qtbot, built, big_screen) -> None:
     """LWSM-1149 sizes a first run from its content; LWSM-1033 must not undo
     the user's own choice on every later run. Pinned against the default in one
     test so neither half can hold on its own — a window that ignored BOTH
     would pass either assertion alone."""
-    chosen = geometry_window(qtbot, built, two_rows(), position=(0, 0), size=(705, 505))
+    chosen = geometry_window(qtbot, built, two_rows(), position=(0, 0), size=(905, 505))
     measured = geometry_window(qtbot, built, two_rows())
 
     # Two rows, so `_apply_default_geometry` actually runs — it is the half of
     # the mechanism this test exists for, and it returns early with none.
     assert len(rows_of(chosen)) == 2
-    assert (chosen.width(), chosen.height()) == (705, 505)
-    assert (measured.width(), measured.height()) != (705, 505)
+    assert (chosen.width(), chosen.height()) == (905, 505)
+    assert (measured.width(), measured.height()) != (905, 505)
 
 
 def oversized() -> tuple[int, int]:
@@ -8589,7 +8604,10 @@ def test_a_deferred_call_dies_with_its_window(
         # 0 ms. Only a ZERO delay outlives its object: PySide6 cancels a
         # non-zero `singleShot` to a deleted object's method and does not
         # cancel a zero one (measured 2026-10-08, PySide6 6.12.0).
-        exposed = types.SimpleNamespace(isExposed=lambda: True)
+        exposed = types.SimpleNamespace(
+            isExposed=lambda: True,
+            screenChanged=types.SimpleNamespace(connect=lambda _slot: None),
+        )
         monkeypatch.setattr(window, "windowHandle", lambda: exposed)
         window.show()
 
@@ -8699,7 +8717,9 @@ def test_rows_arriving_after_show_do_not_shrink_a_remembered_size(
     )
 
 
-def test_a_maximised_window_is_maximised_before_any_tick(qtbot, built) -> None:
+def test_a_maximised_window_is_maximised_before_any_tick(
+    qtbot, built, big_screen
+) -> None:
     """Size and maximised state are applied directly, not on the deferred path.
 
     ADR-0007 divides the work: "Size and maximised state are applied directly
@@ -8804,7 +8824,9 @@ def test_nothing_remembered_leaves_the_window_where_it_was_put(qtbot, built) -> 
     assert not window.isMaximized()
 
 
-def test_closing_remembers_the_frame_corner_and_the_client_size(qtbot, built) -> None:
+def test_closing_remembers_the_frame_corner_and_the_client_size(
+    qtbot, built, big_screen
+) -> None:
     """The round trip, asserted as a round trip: what `closeEvent` stores is
     exactly what `move` and `resize` were given, so a window reopened from it
     lands where it was rather than a decoration's width away."""
@@ -8817,17 +8839,17 @@ def test_closing_remembers_the_frame_corner_and_the_client_size(qtbot, built) ->
             (rect, maximized, known)
         ),
     )
-    window.resize(720, 540)
+    window.resize(920, 540)
     window.move(111, 222)
     qtbot.wait(1)
 
     window.close()
 
-    assert stored == [(Rect(111, 222, 720, 540), False, True)]
+    assert stored == [(Rect(111, 222, 920, 540), False, True)]
 
 
 def test_closing_a_maximised_window_remembers_the_flag_and_the_normal_size(
-    qtbot, built
+    qtbot, built, big_screen
 ) -> None:
     """`normalGeometry`, never `geometry`: storing a maximised window's own
     geometry gives a window that fills the display next run WITHOUT being
@@ -8841,7 +8863,7 @@ def test_closing_a_maximised_window_remembers_the_flag_and_the_normal_size(
             (rect, maximized, known)
         ),
     )
-    window.resize(720, 540)
+    window.resize(920, 540)
     window.move(111, 222)
     qtbot.wait(1)
     window.showMaximized()
@@ -8852,7 +8874,7 @@ def test_closing_a_maximised_window_remembers_the_flag_and_the_normal_size(
     ((rect, maximized, _known),) = stored
     assert maximized
     assert rect is not None
-    assert (rect.width, rect.height) == (720, 540)
+    assert (rect.width, rect.height) == (920, 540)
 
 
 def test_a_window_with_no_saver_closes_without_complaint(qtbot, built) -> None:
@@ -9125,6 +9147,7 @@ def test_a_remembered_size_is_bounded_by_the_screen_it_will_be_placed_on(
 
     window = geometry_window(qtbot, built, two_rows(), position=(2000, 100))
     window._can_place = True
+    window._placement_tick_done = False
     monkeypatch.setattr(
         mainwindow.QApplication,
         "screenAt",
@@ -9132,8 +9155,13 @@ def test_a_remembered_size_is_bounded_by_the_screen_it_will_be_placed_on(
     )
 
     assert window._bounded_to_screen(QSize(3000, 1800)) == QSize(3000, 1800)
-    window._can_place = False
     small = window.screen().availableGeometry()
+    window._placement_tick_done = True
+    assert window._bounded_to_screen(QSize(3000, 1800)) == small.size(), (
+        "once placed, the screen it is on bounds it: the user may have moved it"
+    )
+    window._placement_tick_done = False
+    window._can_place = False
     assert window._bounded_to_screen(QSize(3000, 1800)) == QSize(3000, 1800).boundedTo(
         small.size()
     ), "a window that cannot be placed stays where it is, so its own screen bounds it"
@@ -9281,7 +9309,7 @@ def test_placement_is_told_the_frame_margins(qtbot, built, monkeypatch) -> None:
 
 
 def test_rows_arriving_after_the_restore_do_not_undo_the_remembered_size(
-    qtbot, built
+    qtbot, built, big_screen
 ) -> None:
     """The ordering in which `_apply_default_geometry` runs LAST, which is the
     only one where its preference for the remembered size decides anything.
@@ -9301,7 +9329,7 @@ def test_rows_arriving_after_the_restore_do_not_undo_the_remembered_size(
     """
     controller = build_controller(built, [], FakeProbe(5005))
     window = MainWindow(
-        controller, Theme.default(), [], position=(0, 0), size=(705, 505)
+        controller, Theme.default(), [], position=(0, 0), size=(905, 505)
     )
     qtbot.addWidget(window)
     with qtbot.waitExposed(window):
@@ -9315,7 +9343,7 @@ def test_rows_arriving_after_the_restore_do_not_undo_the_remembered_size(
     qtbot.wait(1)
 
     assert len(rows_of(window)) == 2, "the rows must arrive AFTER the restore"
-    assert (window.width(), window.height()) == (705, 505)
+    assert (window.width(), window.height()) == (905, 505)
 
 
 def test_rows_arriving_after_the_restore_still_bound_an_oversized_size(
@@ -9352,7 +9380,7 @@ def test_rows_arriving_after_the_restore_still_bound_an_oversized_size(
 
 
 def test_a_wayland_session_stores_the_size_and_leaves_the_position_alone(
-    qtbot, built, monkeypatch
+    qtbot, built, monkeypatch, big_screen
 ) -> None:
     """The finding that shaped the whole item, asserted at the seam.
 
@@ -9377,7 +9405,7 @@ def test_a_wayland_session_stores_the_size_and_leaves_the_position_alone(
             (rect, maximized, known)
         ),
     )
-    window.resize(660, 470)
+    window.resize(960, 470)
     qtbot.wait(1)
 
     window.close()
@@ -9385,10 +9413,12 @@ def test_a_wayland_session_stores_the_size_and_leaves_the_position_alone(
     ((rect, _maximized, position_known),) = stored
     assert not position_known, "a Wayland session cannot know where it is"
     assert rect is not None
-    assert (rect.width, rect.height) == (660, 470), "the size is still knowable"
+    assert (rect.width, rect.height) == (960, 470), "the size is still knowable"
 
 
-def test_a_position_in_the_file_is_still_restored_under_wayland(qtbot, built) -> None:
+def test_a_position_in_the_file_is_still_restored_under_wayland(
+    qtbot, built, big_screen
+) -> None:
     """Placement and reading are different problems, and only one of them is
     refused.
 
@@ -9403,7 +9433,7 @@ def test_a_position_in_the_file_is_still_restored_under_wayland(qtbot, built) ->
         built,
         two_rows(),
         position=(100, 200),
-        size=(640, 480),
+        size=(REMEMBERED_WIDTH, 480),
         place=wayland_place(asked),
     )
 
@@ -9411,7 +9441,7 @@ def test_a_position_in_the_file_is_still_restored_under_wayland(qtbot, built) ->
 
 
 def test_a_window_already_exposed_restores_without_waiting_for_an_expose(
-    qtbot, built
+    qtbot, built, big_screen
 ) -> None:
     """The fallback branch in `showEvent`, which no ordinary show reaches.
 
@@ -9432,7 +9462,7 @@ def test_a_window_already_exposed_restores_without_waiting_for_an_expose(
         built,
         two_rows(),
         position=(60, 70),
-        size=(640, 480),
+        size=(REMEMBERED_WIDTH, 480),
         place=wayland_place(asked),
     )
     assert window.windowHandle().isExposed(), "the fixture must leave it exposed"
@@ -15894,7 +15924,7 @@ def test_a_long_socket_path_is_elided_and_widens_no_column(qtbot, built) -> None
     plain = row_named(window, "b")._port
 
     assert cell.text().startswith("…") and cell.text().endswith(".sock"), cell.text()
-    assert cell.text_width() == plain._widest_port_line()
+    assert cell.text_width() == plain.widest_port_line()
     assert cell.fontMetrics().horizontalAdvance(cell.text()) <= cell.width()
     assert SOCKET in cell.toolTip()
 
@@ -16406,7 +16436,9 @@ def test_an_import_being_applied_is_not_given_up_on(
     assert spoken == ["imported"]
 
 
-def test_the_smallest_window_follows_the_rows_a_rescan_brings(qtbot, built) -> None:
+def test_the_smallest_window_follows_the_rows_a_rescan_brings(
+    qtbot, built, big_screen
+) -> None:
     """A long name found by a rescan made the row wider than the window, with
     its buttons cut off and no way to scroll to them."""
     window = geometry_window(qtbot, built, [record("a", 5005)])
@@ -16469,3 +16501,325 @@ def test_stop_all_does_not_say_who_started_what_it_leaves(
 
     assert "did not start" not in asked[0]
     assert "keep running" in asked[0] and "a-service" in asked[0]
+
+
+# --- LWSM-1637: the window keeps the size the user gave it -------------------
+
+
+def show_views(window: MainWindow, monkeypatch, *views) -> None:
+    """Have the window render these rows, as a poll does."""
+    monkeypatch.setattr(window._controller, "rows", lambda: list(views))
+    window._controller.projects_changed.emit()
+
+
+def widen_names(qtbot, window: MainWindow) -> None:
+    """A project joins whose name makes every row wider."""
+    window._controller.set_records(
+        [record("a", 5005), record("customer-dashboard-frontend-v2", 5006)]
+    )
+    qtbot.wait(30)
+
+
+# Every wording a start goes through, and the health answer that follows it.
+STARTING_VIEWS = (
+    {"status": ProjectStatus.STARTING, "starting_for": 1.0},
+    {
+        "status": ProjectStatus.STARTING,
+        "starting_for": 12.0,
+        "usual_start_seconds": 30,
+    },
+    {
+        "status": ProjectStatus.STARTING,
+        "starting_for": 3599.0,
+        "usual_start_seconds": 3600,
+    },
+    {
+        "status": ProjectStatus.STARTING,
+        "starting_for": 120.0,
+        "usual_start_seconds": 30,
+    },
+    {"status": ProjectStatus.RUNNING_WRONG_PORT},
+    {"status": ProjectStatus.RUNNING},
+    {"status": ProjectStatus.RUNNING, "health": controller_module.HealthAnswer(None)},
+    {"status": ProjectStatus.FAILED},
+)
+
+
+@pytest.mark.parametrize("scale", [100, 200])
+@pytest.mark.parametrize("size", [None, (640, 480)], ids=["first run", "remembered"])
+def test_the_window_keeps_its_size_while_a_project_starts(
+    qtbot, built, app_font, monkeypatch, big_screen, scale, size
+) -> None:
+    """The state text grew the column, the column the size floor, and the floor
+    the window, at every poll; it stayed that wide."""
+    window = geometry_window(
+        qtbot,
+        built,
+        [record("a", 5005), record("b", 6006)],
+        text_scale=scale,
+        size=size,
+    )
+    qtbot.wait(30)
+    first, second = window._controller.rows()
+
+    def measured() -> tuple[int, ...]:
+        return (*window.size().toTuple(), *window.minimumSize().toTuple())
+
+    before = measured()
+    for change in STARTING_VIEWS:
+        view = dataclasses.replace(first, **change)
+        show_views(window, monkeypatch, view, second)
+        qtbot.wait(30)
+        assert measured() == before, f"moved at {mainwindow.state_text(view)!r}"
+        assert window._scroll.horizontalScrollBar().maximum() == 0
+
+
+@pytest.mark.parametrize("usual", [None, 30])
+def test_the_buttons_stay_put_as_the_starting_count_grows(
+    qtbot, built, monkeypatch, big_screen, usual
+) -> None:
+    """Each digit the count gained moved every row's buttons, under a pointer
+    on its way to Stop."""
+    window = geometry_window(qtbot, built, [record("a", 5005), record("b", 6006)])
+    first, second = window._controller.rows()
+    places = {}
+    for seconds in (0.0, 9.0, 10.0, 29.0, 31.0, 46.0, 100.0, 999.0):
+        view = dataclasses.replace(
+            first,
+            status=ProjectStatus.STARTING,
+            starting_for=seconds,
+            usual_start_seconds=usual,
+        )
+        show_views(window, monkeypatch, view, second)
+        qtbot.wait(5)
+        row = window._rows[first.path]
+        places[seconds] = row.stop_button.x()
+        shown = row.fontMetrics().horizontalAdvance(row._state.text())
+        assert shown <= row._state.width(), "the state text is cut"
+
+    assert len(set(places.values())) == 1, places
+
+
+def test_a_window_the_app_widened_goes_back_to_the_users_size(
+    qtbot, built, monkeypatch, big_screen
+) -> None:
+    window = geometry_window(qtbot, built, [record("a", 5005)])
+    window.resize(window.minimumWidth() + 10, window.height() + 40)
+    chosen = window.size()
+
+    widen_names(qtbot, window)
+    assert window.width() > chosen.width(), "the new row is cut off"
+    assert window.height() == chosen.height()
+    window._controller.set_records([record("a", 5005)])
+    qtbot.wait(30)
+
+    assert window.size() == chosen
+
+
+def test_a_size_the_user_chose_after_the_app_widened_it_stays(
+    qtbot, built, monkeypatch, big_screen
+) -> None:
+    window = geometry_window(qtbot, built, [record("a", 5005)])
+    widen_names(qtbot, window)
+    window.resize(window.width() + 50, window.height() + 40)
+    chosen = window.size()
+
+    window._controller.set_records([record("a", 5005)])
+    qtbot.wait(30)
+
+    assert window.size() == chosen
+
+
+def test_the_saved_size_is_the_users_and_not_the_one_the_app_widened(
+    qtbot, built, monkeypatch, big_screen
+) -> None:
+    saved: list[Rect] = []
+    window = geometry_window(
+        qtbot,
+        built,
+        [record("a", 5005)],
+        size=(500, 480),
+        save_geometry=lambda rect, *_rest: saved.append(rect),
+    )
+    qtbot.wait(30)
+    assert window.width() > 500, "nothing was widened"
+
+    window.close()
+
+    assert (saved[-1].width, saved[-1].height) == (500, 480)
+
+
+def test_the_log_panel_s_own_room_is_kept_when_the_floor_falls(
+    qtbot, built, monkeypatch, big_screen
+) -> None:
+    """Opening it is the user's request, so the height it added is theirs."""
+    window = geometry_window(qtbot, built, [record("a", 5005)], size=(500, 200))
+    qtbot.wait(30)
+    monkeypatch.setattr(
+        window._controller,
+        "log_source",
+        lambda path: controller_module.LogSource(file=Path("/srv/x.log")),
+    )
+    monkeypatch.setattr("lwsm.logbuffer.LogFeed.start", lambda self: None)
+    before = window.height()
+    assert before > 200, "nothing was made taller"
+    window.show_output(window._controller.rows()[0].path)
+    opened = window.height()
+    assert opened > before
+
+    widen_names(qtbot, window)
+
+    assert window.height() == opened
+
+
+def test_the_smallest_height_is_measured_from_a_plain_row(
+    qtbot, built, monkeypatch, big_screen
+) -> None:
+    """A first row with an error, a button and a health answer under it counted
+    three times over, so the window could not be made short."""
+    window = geometry_window(qtbot, built, [record("a", 5005), record("b", 6006)])
+    qtbot.wait(30)
+    plain = window.minimumHeight()
+    first, second = window._controller.rows()
+    failed = dataclasses.replace(first, status=ProjectStatus.FAILED)
+    show_views(window, monkeypatch, failed, second)
+    row = window._rows[first.path]
+    row.show_error("It stopped as soon as it started. " * 12)
+    qtbot.wait(30)
+    assert row.sizeHint().height() > 2 * window._rows[second.path].sizeHint().height()
+
+    # Another name, so the floor is measured again.
+    show_views(window, monkeypatch, dataclasses.replace(failed, name="c"), second)
+    qtbot.wait(30)
+
+    assert window.minimumHeight() == plain
+
+
+def test_the_floor_never_exceeds_the_screen_and_every_row_can_still_be_read(
+    qtbot, built, app_font, monkeypatch
+) -> None:
+    """Bounded, the rows no longer fit, so the list scrolls sideways; moving to
+    a row still starts at its state and name."""
+    from PySide6.QtGui import QScreen
+
+    small = QRect(0, 0, 700, 420)
+    monkeypatch.setattr(QScreen, "availableGeometry", lambda _screen: small)
+    window = geometry_window(
+        qtbot, built, [record("a", 5005), record("b", 6006)], text_scale=200
+    )
+    qtbot.wait(30)
+    assert window.minimumWidth() <= small.width()
+    assert window.minimumHeight() <= small.height()
+    assert window.width() <= small.width() and window.height() <= small.height()
+
+    bar = window._scroll.horizontalScrollBar()
+    needed = window._rows_host.minimumSizeHint().width()
+    assert bar.maximum() + window._scroll.viewport().width() >= needed
+    first, second = rows_of(window)
+    first.open_button.setEnabled(True)
+    window._scroll.ensureWidgetVisible(first.open_button)
+    assert bar.value() > 0
+
+    window._reveal(second)
+    assert bar.value() == 0
+    first.open_button.setFocus()
+    window._scroll.ensureWidgetVisible(first.open_button)
+    qtbot.keyClick(first.open_button, Qt.Key.Key_Tab)
+    assert window.focusWidget() is second
+    assert bar.value() == 0, "Tab to a row showed only its end"
+
+
+@pytest.mark.parametrize("held", ["maximised", "left half", "bottom half", "quarter"])
+def test_a_maximised_or_tiled_window_is_never_resized(
+    qtbot, built, app_font, monkeypatch, held
+) -> None:
+    from PySide6.QtGui import QScreen
+
+    room = QRect(0, 0, 1000, 900)
+    monkeypatch.setattr(QScreen, "availableGeometry", lambda _screen: room)
+    window = geometry_window(qtbot, built, [record("a", 5005)])
+    qtbot.wait(30)
+    normal = window.size()
+    window.setMinimumSize(0, 0)
+    sizes = {
+        # A tiled window's own height leaves out its title bar.
+        "left half": (500, 875),
+        "bottom half": (1000, 425),
+        "quarter": (500, 425),
+    }
+    if held == "maximised":
+        window.setWindowState(Qt.WindowState.WindowMaximized)
+        qtbot.wait(30)
+    else:
+        window.resize(*sizes[held])
+    qtbot.wait(30)
+    was = window.size()
+    assert held == "maximised" or (was.width(), was.height()) == sizes[held]
+
+    # At 200 % text the floor is wider than each of these.
+    window.set_text_scale(200, remember=False)
+    qtbot.wait(30)
+    assert window.size() == was
+
+    window.set_text_scale(100, remember=False)
+    qtbot.wait(30)
+    assert window.size() == was
+    if held == "maximised":
+        window.setWindowState(Qt.WindowState.WindowNoState)
+    window.resize(normal.width() - 60, normal.height() + 30)
+    qtbot.wait(30)
+    assert window.width() >= normal.width(), "the floor never came back"
+
+
+def test_a_filter_that_hides_every_row_does_not_lose_the_floor(
+    qtbot, built, monkeypatch, big_screen
+) -> None:
+    window = geometry_window(qtbot, built, [record("a", 5005)])
+    qtbot.wait(30)
+    before = window.minimumWidth()
+    window._filter.setText("no such project")
+
+    widen_names(qtbot, window)
+    window._filter.setText("")
+    qtbot.wait(30)
+
+    assert window.minimumWidth() > before
+
+
+def test_a_window_the_text_size_grew_to_the_whole_screen_still_goes_back(
+    qtbot, built, app_font, monkeypatch
+) -> None:
+    """As wide as the screen because the floor made it so, not by tiling."""
+    from PySide6.QtGui import QScreen
+
+    room = QRect(0, 0, 1000, 900)
+    monkeypatch.setattr(QScreen, "availableGeometry", lambda _screen: room)
+    window = geometry_window(qtbot, built, [record("a", 5005)], size=(850, 500))
+    qtbot.wait(30)
+    assert window.size() == QSize(850, 500)
+
+    window.set_text_scale(200, remember=False)
+    qtbot.wait(30)
+    assert window.width() == room.width()
+    window.set_text_scale(100, remember=False)
+    qtbot.wait(30)
+
+    assert window.size() == QSize(850, 500)
+
+
+def test_a_move_to_a_smaller_screen_brings_the_floor_inside_it(
+    qtbot, built, monkeypatch, big_screen
+) -> None:
+    from PySide6.QtGui import QScreen
+
+    window = geometry_window(qtbot, built, [record("a", 5005)])
+    qtbot.wait(30)
+    small = QRect(0, 0, 600, 380)
+    assert window.minimumWidth() > small.width()
+    monkeypatch.setattr(QScreen, "availableGeometry", lambda _screen: small)
+
+    window.windowHandle().screenChanged.emit(window.screen())
+    qtbot.wait(30)
+
+    assert window.minimumWidth() <= small.width()
+    assert window.minimumHeight() <= small.height()
