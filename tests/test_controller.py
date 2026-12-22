@@ -3062,20 +3062,20 @@ def test_stopping_a_logon_started_server_drives_its_unit(
 
 @pytest.mark.parametrize("route", ["unit", "tree"])
 @pytest.mark.parametrize(
-    ("holder_after", "settles"),
-    [(7777, True), (1290, False)],
+    "holder_after",
+    [7777, 1290],
     ids=["another-holder-took-the-port", "the-stopped-holder-still-holds-it"],
 )
 def test_a_port_retaken_after_a_service_stop_does_not_stay_stopping(
-    qtbot, controllers, monkeypatch, holder_after: int, settles: bool, route: str
+    qtbot, controllers, monkeypatch, holder_after: int, route: str
 ) -> None:
     """LWSM-1513: once a systemd stop has succeeded, something outside the
     stopped unit can bind the port again (a terminal `while true` loop). No
     poll then reads `stopped`, so the row said `stopping` for the session.
 
-    ADR-0004 discards an overlay once a poll shows it can never get there: a
-    DIFFERENT holder after the stop finished is that poll. The same holder is
-    not, since a poll taken before the stop finished still names it. Both
+    ADR-0004: the first poll sent after the stop finished ends the overlay,
+    whoever holds the port, the same process included (LWSM-1635). One sent before
+    is `test_a_stop_ends_at_the_first_poll_after_it_whatever_that_shows`'s. Both
     routes: the holder's unit, and a confirmed foreign tree (LWSM-1301)."""
     from lwsm.foreign import Member, Tree, TreeOutcome
 
@@ -3111,10 +3111,7 @@ def test_a_port_retaken_after_a_service_stop_does_not_stay_stopping(
     )
 
     status = controller.rows()[0].status
-    if settles:
-        assert status in controller_module.RUNNING_STATES, status
-    else:
-        assert status is ProjectStatus.STOPPING
+    assert status in controller_module.RUNNING_STATES, status
 
 
 def test_a_foreign_holder_with_no_unit_is_refused_rather_than_signalled(
@@ -8578,3 +8575,381 @@ def test_a_warning_and_docker_s_refusal_are_both_told(compose_world) -> None:
         "site stopped, but one process would not. "
         "Docker is not running. Start it, then try again."
     ]
+
+
+# --- LWSM-1635: an action, and the evidence that is about it --------------------
+
+A_UNIT = "ants-stats.service"
+
+
+class HeldProbe(HoldingProbe):
+    """Reads the table at once and hands it over only when let go, so that an
+    action can come between the reading and its use."""
+
+    def __init__(self, holders: dict[int, int], sockets: Collection[str] = ()) -> None:
+        super().__init__(holders)
+        self.bound = frozenset(sockets)
+        self.error: str | None = None
+        self.read = threading.Event()
+        self.gate = threading.Event()
+        self.gate.set()
+
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
+        found = replace(super().snapshot(), sockets=self.bound & frozenset(sockets))
+        error = self.error
+        self.read.set()
+        assert self.gate.wait(10), "the test never let the reading go"
+        if error is not None:
+            raise ProbeError(error)
+        return found
+
+    def hold(self, qtbot, controller) -> None:
+        """Take a reading now, and keep it."""
+        self.read.clear()
+        self.gate.clear()
+        controller.poll_once()
+        qtbot.waitUntil(self.read.is_set, timeout=5000)
+
+    def deliver(self, qtbot, controller) -> None:
+        self.gate.set()
+        qtbot.waitUntil(lambda: not controller._in_flight, timeout=5000)
+
+
+def one_poll(qtbot, controller) -> None:
+    qtbot.waitUntil(lambda: not controller._in_flight, timeout=5000)
+    controller.poll_once()
+    qtbot.waitUntil(lambda: not controller._in_flight, timeout=5000)
+
+
+class HeldDrive(RecordingDrive):
+    """A `systemctl` that ends only when the test lets it, with `outcomes` in
+    turn: True where the verb worked."""
+
+    def __init__(self, *outcomes: bool) -> None:
+        super().__init__()
+        self.outcomes = list(outcomes)
+        self.release = threading.Event()
+
+    def __call__(self, verb: str, unit: str, **kwargs: object):
+        outcome = super().__call__(verb, unit, **kwargs)
+        assert self.release.wait(10), "the test never let the verb end"
+        ok = self.outcomes.pop(0)
+        return replace(outcome, ok=ok, reason="" if ok else "Job canceled")
+
+
+def told(controller) -> list[str]:
+    messages: list[str] = []
+    controller.action_failed.connect(lambda _path, text: messages.append(text))
+    return messages
+
+
+def test_the_port_lookup_never_calls_a_stranger_the_project_s_server(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """A holder is recorded for every row, a stranger's too: the row reads `port
+    blocked` and the lookup said the stranger was the project's server.
+
+    Dies on naming a project whatever its row reads."""
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, project: False)
+    monkeypatch.setattr(controller_module, "unit_for_pid", lambda pid: None)
+    controller = build(controllers, [record("a")], HoldingProbe({5005: 4242}))
+    one_poll(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.PORT_BLOCKED
+
+    assert "server of" not in controller.port_lookup(5005)
+
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, project: True)
+    one_poll(qtbot, controller)
+    assert controller.port_lookup(5005).endswith("the server of a.")
+
+
+def test_a_unit_restart_reads_starting_until_systemd_has_done_it(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """The old server still holds the port while systemd stops it. A poll then said
+    `running` with every button live, and the restart was never watched, so a
+    unit that failed to come back read `stopped` with nothing said.
+
+    Dies on settling on a snapshot from before the verb ended."""
+    drive = HeldDrive(True)
+    adopted(monkeypatch, drive, A_UNIT)
+    monkeypatch.setattr(controller_module, "unit_state", lambda unit: "failed")
+    probe = HeldProbe({4321: 1290})
+    controller = supervised(
+        controllers, [startable("a", 4321)], probe, FakeSupervisor()
+    )
+    messages = told(controller)
+    one_poll(qtbot, controller)
+
+    controller.restart_project(PROJECT_A)
+    for _ in range(2):
+        one_poll(qtbot, controller)
+        assert controller.rows()[0].status is ProjectStatus.STARTING
+    # Read before the verb ends, and delivered after it.
+    probe.hold(qtbot, controller)
+    with qtbot.waitSignal(controller.action_done, timeout=5000):
+        drive.release.set()
+    probe.deliver(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.STARTING
+
+    probe.holders = {}
+    one_poll(qtbot, controller)
+    qtbot.waitUntil(lambda: bool(messages), timeout=5000)
+    assert messages == ["a did not stay up: its service is failed"]
+
+
+def test_a_unit_restart_settles_on_the_first_poll_after_it(
+    qtbot, controllers, monkeypatch
+) -> None:
+    drive = HeldDrive(True)
+    adopted(monkeypatch, drive, A_UNIT)
+    monkeypatch.setattr(controller_module, "unit_state", lambda unit: "active")
+    controller = supervised(
+        controllers,
+        [startable("a", 4321)],
+        HoldingProbe({4321: 1290}),
+        FakeSupervisor(),
+    )
+    one_poll(qtbot, controller)
+    with qtbot.waitSignal(controller.action_done, timeout=5000):
+        controller.restart_project(PROJECT_A)
+        drive.release.set()
+    assert controller.rows()[0].status is ProjectStatus.STARTING
+    one_poll(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.RUNNING
+
+
+def test_a_reading_from_before_a_start_does_not_settle_it(qtbot, controllers) -> None:
+    """The server a reading saw had gone by the click, or the pre-flight would have
+    refused it. Settling on it said `running (foreign)` of a start in progress.
+
+    Dies on taking any snapshot that arrives after the click."""
+    probe = HeldProbe({5005: 4242})
+    controller = supervised(controllers, [startable()], probe, FakeSupervisor())
+    probe.hold(qtbot, controller)
+    probe.holders = {}
+    controller.start_project(PROJECT_A)
+    probe.deliver(qtbot, controller)
+
+    assert controller._overlays == {PROJECT_A: ProjectStatus.STARTING}
+
+
+def test_a_stop_ends_at_the_first_poll_after_it_whatever_that_shows(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """Something took the port between the stop's own check and the poll, so
+    `stopped` is never read. The row said `stopping` for the session.
+
+    Dies on waiting for `stopped` once the stop has reported."""
+    monkeypatch.setattr(controller_module, "unit_for_pid", lambda pid: None)
+    supervisor = FakeSupervisor()
+    supervisor.child_pids[PROJECT_A] = 1290
+    probe = HeldProbe({5005: 1290})
+    controller = supervised(controllers, [startable()], probe, supervisor)
+    controller.start_project(PROJECT_A)
+    one_poll(qtbot, controller)
+    controller.stop_project(PROJECT_A)
+    # Seen before the stop ended: no evidence of what it left.
+    probe.hold(qtbot, controller)
+    supervisor.futures[0].set_result(StopOutcome(exit_code=0))
+    probe.deliver(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.STOPPING
+
+    probe.holders = {5005: 4242}
+    one_poll(qtbot, controller)
+
+    assert controller.rows()[0].status is ProjectStatus.RUNNING_FOREIGN
+
+
+@pytest.mark.parametrize("worked", [True, False], ids=["done", "failed"])
+def test_a_verb_that_ends_after_the_next_click_says_nothing_about_it(
+    qtbot, controllers, monkeypatch, worked: bool
+) -> None:
+    """`systemctl stop` outlives the port, so Start is offered while it still
+    runs. Its result then ended the new `starting`, or put its failure on the
+    row of the start.
+
+    Dies on applying a verb's result to whatever overlay is there."""
+    drive = HeldDrive(worked, True)
+    adopted(monkeypatch, drive, A_UNIT)
+    monkeypatch.setattr(controller_module, "unit_state", lambda unit: "activating")
+    probe = HeldProbe({4321: 1290})
+    controller = supervised(
+        controllers, [startable("a", 4321)], probe, FakeSupervisor()
+    )
+    messages = told(controller)
+    done: list[str] = []
+    controller.action_done.connect(lambda _path, verb: done.append(verb))
+    one_poll(qtbot, controller)
+    controller.stop_project(PROJECT_A)
+    probe.holders = {}
+    one_poll(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.STOPPED
+
+    controller.start_project(PROJECT_A)
+    drive.release.set()
+    qtbot.waitUntil(lambda: "start" in done, timeout=5000)
+    one_poll(qtbot, controller)
+
+    assert drive.calls == [("stop", A_UNIT), ("start", A_UNIT)]
+    assert done == ["start"]
+    assert messages == []
+    assert controller.rows()[0].status is ProjectStatus.STARTING
+    assert controller._adopted_units == {PROJECT_A: A_UNIT}
+
+
+@pytest.mark.parametrize("route", ["child", "unit"])
+def test_a_finished_stop_does_not_read_stopping_through_an_outage(
+    qtbot, controllers, monkeypatch, route: str
+) -> None:
+    """The stop ended, and the port table became unreadable before a poll could say
+    so. Only an outage that was there first was looked for.
+
+    Dies on ending the overlay only where the outage came first."""
+    adopted(monkeypatch, RecordingDrive(), A_UNIT if route == "unit" else None)
+    supervisor = FakeSupervisor()
+    probe = HeldProbe({5005: 1290})
+    controller = supervised(controllers, [startable()], probe, supervisor)
+    if route == "child":
+        supervisor.child_pids[PROJECT_A] = 1290
+        controller.start_project(PROJECT_A)
+    done: list[str] = []
+    controller.action_done.connect(lambda _path, verb: done.append(verb))
+    one_poll(qtbot, controller)
+    controller.stop_project(PROJECT_A)
+    probe.error = "socket table unavailable"
+    if route == "child":
+        # One failed reading from before the end is no outage yet.
+        probe.hold(qtbot, controller)
+        with qtbot.waitSignal(controller.projects_changed, timeout=5000):
+            supervisor.futures[0].set_result(StopOutcome(exit_code=0))
+        probe.deliver(qtbot, controller)
+        controller._last_error = None
+    else:
+        qtbot.waitUntil(lambda: done == ["stop"], timeout=5000)
+    assert controller.rows()[0].status is ProjectStatus.STOPPING
+
+    one_poll(qtbot, controller)
+
+    assert controller._overlays == {}
+
+
+def test_a_restart_whose_start_is_refused_in_an_outage_ends(qtbot, controllers) -> None:
+    """The start returned before the rule for an unreadable table was reached.
+
+    Dies on returning whether or not the start began."""
+    supervisor = FakeSupervisor()
+    probe = HeldProbe({})
+    controller = supervised(controllers, [startable()], probe, supervisor)
+    controller.start_project(PROJECT_A)
+    probe.error = "socket table unavailable"
+    one_poll(qtbot, controller)
+    controller.restart_project(PROJECT_A)
+    supervisor.refusal = PortAlreadyBound(5005)
+    messages = told(controller)
+    supervisor.futures[0].set_result(StopOutcome(exit_code=0))
+    qtbot.waitUntil(lambda: bool(messages), timeout=5000)
+
+    assert controller._overlays == {}
+
+
+def test_an_exit_is_judged_by_a_reading_from_after_it(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """The upkeep runs while a reading is out. That one still showed the dead
+    server's port, and used up the news of its end: the row went to `stopped`
+    and nobody was told.
+
+    Dies on judging an exit by a snapshot sent before it was known."""
+    adopted(monkeypatch, RecordingDrive(), None)
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, project: False)
+    supervisor = FakeSupervisor()
+    supervisor.child_pids[PROJECT_A] = 1290
+    probe = HeldProbe({5005: 1290})
+    controller = supervised(controllers, [startable()], probe, supervisor)
+    gone: list[object] = []
+    controller.stopped_on_its_own.connect(gone.append)
+    controller.start_project(PROJECT_A)
+    one_poll(qtbot, controller)
+
+    probe.hold(qtbot, controller)
+    probe.holders = {}
+    supervisor._running.clear()
+    supervisor.child_pids.clear()
+    controller._on_upkeep(
+        controller_module._Upkeep(reaped=frozenset({PROJECT_A})), False
+    )
+    probe.deliver(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.RUNNING
+    assert gone == []
+
+    one_poll(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.FAILED
+    assert gone == [("a",)]
+
+
+def test_a_reading_asked_before_a_socket_was_set_says_nothing_of_it(
+    qtbot, controllers
+) -> None:
+    """The reading did not look at the socket, and `not looked at` read as `nobody
+    listens`: `stopped`, with Start offered, for a server that runs.
+
+    Dies on classifying a record by a snapshot sent before its endpoint."""
+    probe = HeldProbe({}, sockets=["/run/a.sock"])
+    controller = supervised(controllers, [startable()], probe, FakeSupervisor())
+    probe.hold(qtbot, controller)
+    controller.set_records([replace(startable(), socket_path="/run/a.sock")])
+    probe.deliver(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.UNKNOWN
+
+    one_poll(qtbot, controller)
+    assert controller.rows()[0].status is not ProjectStatus.UNKNOWN
+
+
+@pytest.mark.parametrize("verb", ["start", "stop"])
+def test_a_finished_docker_command_does_not_wait_out_an_outage(
+    compose_world, verb: str
+) -> None:
+    """The same outage, second, where Docker's reading waits for a poll.
+
+    Dies on ending the overlay only where the outage came first."""
+    world = compose_world()
+    if verb == "stop":
+        world.has(WEB, held={8080})
+        world.settle()
+    else:
+        world.start()
+
+    def unreadable(sockets: Collection[str] = ()) -> PortSnapshot:
+        raise ProbeError("socket table unavailable")
+
+    world.probe.snapshot = unreadable
+    if verb == "stop":
+        world.controller.stop_project(world.folder)
+    else:
+        world.supervisor.ups.pop(world.folder)(ComposeOutcome(0))
+    assert world.controller._overlays
+
+    world.wait(lambda: not world.controller._overlays)
+
+
+def test_a_docker_restart_whose_start_is_refused_in_an_outage_ends(
+    compose_world,
+) -> None:
+    world = compose_world()
+    world.has(WEB, held={8080})
+    world.settle()
+    world.supervisor.refusal = PortAlreadyBound(8080)
+    world.controller.restart_project(world.folder)
+
+    def unreadable(sockets: Collection[str] = ()) -> PortSnapshot:
+        raise ProbeError("socket table unavailable")
+
+    world.probe.snapshot = unreadable
+    world.controller._on_probe_error(ProbeError("socket table unavailable"))
+    assert world.status is ProjectStatus.STOPPING
+    world.said.clear()
+
+    world.wait(lambda: bool(world.said))
+
+    assert world.controller._overlays == {}

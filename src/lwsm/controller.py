@@ -336,6 +336,10 @@ RUNNING_STATES = frozenset(
 # finished binding reads as stopped — so a slow start would flicker straight back
 # to `stopped` and the overlay would protect nothing.
 #
+# The number of a snapshot that will never be sent: no evidence until it is known
+# from when there is some.
+_NO_SNAPSHOT_YET = sys.maxsize
+
 # A start settles on any derived state that says it has ended, one way or
 # another: a server answering (ours, on the wrong port, or someone else's), a
 # blocked port, or a failure. A stop settles once the port is ours no longer.
@@ -1188,9 +1192,10 @@ class _ServiceSignals(QObject):
     """A `systemctl` verb, or a foreign tree stop, finishing on a worker thread,
     delivered to the GUI."""
 
-    # path, UnitOutcome. Also carries a foreign tree stop (`_TreeStopTask`),
-    # which has no unit: its `UnitOutcome.unit` is "".
-    done = Signal(object, object)
+    # path, UnitOutcome, the action it was for (`_ServiceTask.action`). Also
+    # carries a foreign tree stop (`_TreeStopTask`), which has no unit: its
+    # `UnitOutcome.unit` is "".
+    done = Signal(object, object, object)
     state = Signal(object, object)  # path, ActiveState or None
 
 
@@ -1213,6 +1218,7 @@ class _ServiceTask(QRunnable):
         signals: _ServiceSignals,
         port: int | None = None,
         bind_to: Path | None = None,
+        action: int | None = None,
     ) -> None:
         super().__init__()
         self._path = path
@@ -1221,6 +1227,8 @@ class _ServiceTask(QRunnable):
         self._signals = signals
         self._port = port
         self._bind_to = bind_to
+        # Reported back, so that a result can be told from a later click's.
+        self._action = action
         self._bound = False
 
     def _drive(self) -> UnitOutcome:
@@ -1319,7 +1327,7 @@ class _ServiceTask(QRunnable):
             )
         if self._bound:
             outcome = replace(outcome, bound=True)
-        self._signals.done.emit(self._path, outcome)
+        self._signals.done.emit(self._path, outcome, self._action)
 
 
 class _UnitStateTask(QRunnable):
@@ -1361,11 +1369,18 @@ class _TreeStopTask(QRunnable):
     whole for `_ServiceTask`'s reason.
     """
 
-    def __init__(self, path: Path, tree: Tree, signals: _ServiceSignals) -> None:
+    def __init__(
+        self,
+        path: Path,
+        tree: Tree,
+        signals: _ServiceSignals,
+        action: int | None = None,
+    ) -> None:
         super().__init__()
         self._path = path
         self._tree = tree
         self._signals = signals
+        self._action = action
 
     def run(self) -> None:
         _emit_or_log(
@@ -1380,7 +1395,7 @@ class _TreeStopTask(QRunnable):
         except BaseException as exc:
             log.warning("a foreign stop raised", exc_info=True)
             outcome = UnitOutcome(ok=False, verb="stop", unit="", reason=str(exc))
-        self._signals.done.emit(self._path, outcome)
+        self._signals.done.emit(self._path, outcome, self._action)
 
 
 def _tree_outcome(done: TreeOutcome) -> UnitOutcome:
@@ -1619,6 +1634,20 @@ class ProjectController(QObject):
         # replaced the first's `starting`, and a start through a unit has no
         # child of ours to derive it back (LWSM-1590).
         self._overlays: dict[Path, ProjectStatus] = {}
+        # An action, and the snapshots that are evidence about it (design.md
+        # § State management). Snapshots are counted as they are sent, and actions
+        # as an overlay is set. `_evidence_from` is the first snapshot that can end
+        # a project's overlay by what it shows; and `_over_from` the first one sent
+        # after its command was over, which ends it whatever it shows
+        # (`_command_is_over`).
+        self._snapshots_sent = 0
+        self._actions_begun = 0
+        self._latest_action: dict[Path, int] = {}
+        self._evidence_from: dict[Path, int] = {}
+        self._over_from: dict[Path, int] = {}
+        # Each project's port or socket as the last snapshot was sent. One set
+        # since was not looked for.
+        self._asked_about: dict[Path, int | str | None] = {}
         # Projects whose `starting` is driven through a unit.
         self._service_starts: set[Path] = set()
         # The upkeep passes dispatched so far, and the count when each overlay
@@ -1631,6 +1660,9 @@ class ProjectController(QObject):
         # supervisor's entry, after which `exited()` answers False, so this is
         # the only place the settle can still learn the child died (L6-H1).
         self._reaped: set[Path] = set()
+        # Those reaped while a snapshot was out, which may still show the child
+        # alive: `_reaped` from when the next one is sent.
+        self._reaped_since: set[Path] = set()
         self._action_signals = _ActionSignals(self)
         # Queued, never auto: a future that is already done runs its callback
         # INLINE on the GUI thread, and an auto connection then called
@@ -1678,12 +1710,6 @@ class ProjectController(QObject):
         # the server already stopped falls back to the project's own launcher,
         # which is the honest limit of adopting from a live process.
         self._adopted_units: dict[Path, str] = {}
-        # A service or foreign-tree stop: the port's holder when Stop was
-        # clicked, and whether the stop has since reported success. Together
-        # they let `_settle_overlay` see a port re-taken by someone else
-        # (LWSM-1513). Reset by `_set_overlay`.
-        self._stop_holders: dict[Path, int] = {}
-        self._stops_done: set[Path] = set()
         # A unit read off the holder whose verb, and so ADR-0003's binding
         # check, is still on the worker. Driven and stopped like an adopted
         # one, but not the project's own to the classifier until the check
@@ -2163,7 +2189,14 @@ class ProjectController(QObject):
         holder = self._snapshot.holder(port)
         answer = f"Port {port} is in use by {_holder_phrase(holder)}"
         for record in self._records:
-            if holder is not None and self._holders.get(record.path) == holder:
+            # A holder is recorded for every row. Only one of these states says it
+            # is the project's own server (ADR-0004).
+            if (
+                holder is not None
+                and self._holders.get(record.path) == holder
+                and self._statuses.get(record.path)
+                in (ProjectStatus.RUNNING, ProjectStatus.RUNNING_FOREIGN)
+            ):
                 return f"{answer}, the server of {display_text(record.name)}."
         return f"{answer}."
 
@@ -2432,8 +2465,11 @@ class ProjectController(QObject):
         if self.holder_changed(path, disclosed_holder):
             return
         self._set_overlay(path, ProjectStatus.STOPPING)
-        self._remember_stopped_holder(path)
-        self._service_pool.start(_TreeStopTask(path, tree, self._service_signals))
+        self._service_pool.start(
+            _TreeStopTask(
+                path, tree, self._service_signals, self._latest_action.get(path)
+            )
+        )
 
     def restart_project(
         self, path: Path, *, disclosed_holder: HolderIdentity | None = None
@@ -2461,9 +2497,11 @@ class ProjectController(QObject):
             # two itself — which is the thing the managed path has to hand-roll
             # because a spawn before the port is released would be refused.
             self._pending_units[path] = unit
-            # Not timed (LWSM-1403 § 4.3): systemd stops the old server itself,
-            # so a poll can still see it on the port and settle at once.
+            # Not timed (LWSM-1403 § 4.3): the time would hold the stop too.
             self._set_overlay(path, ProjectStatus.STARTING, service=True)
+            # systemd stops the old server itself, so until the verb has ended no
+            # snapshot can tell it from the new one.
+            self._evidence_from[path] = _NO_SNAPSHOT_YET
             self._run_service_verb(path, "restart", unit, adopted=True)
             return
         self.start_project(path)
@@ -2877,13 +2915,7 @@ class ProjectController(QObject):
         # binding check passes (LWSM-1453).
         self._pending_units[path] = unit
         self._set_overlay(path, ProjectStatus.STOPPING)
-        self._remember_stopped_holder(path)
         self._run_service_verb(path, "stop", unit, adopted=True)
-
-    def _remember_stopped_holder(self, path: Path) -> None:
-        holder = self._holders.get(path)
-        if holder is not None:
-            self._stop_holders[path] = holder
 
     def _run_service_verb(
         self, path: Path, verb: str, unit: str, *, adopted: bool = False
@@ -2901,10 +2933,13 @@ class ProjectController(QObject):
                 self._service_signals,
                 port,
                 bind_to=path if adopted else None,
+                action=self._latest_action.get(path),
             )
         )
 
-    def _on_service_done(self, path: Path, outcome: object) -> None:
+    def _on_service_done(
+        self, path: Path, outcome: object, action: int | None = None
+    ) -> None:
         """Report a failure; let the next poll decide what the row now says.
 
         Takes a `systemctl` verb's outcome and a foreign tree stop's alike; the
@@ -2917,12 +2952,19 @@ class ProjectController(QObject):
         The emit is unconditional and in a `finally` for `_on_stopped`'s reason:
         the overlay this cleared is not something `_maybe_emit` can see, so
         without it the row keeps a transition that has already finished.
+
+        `action` is the click the outcome answers. After a later one it says
+        nothing the row should show, and only what it proved of the unit is kept.
         """
         if self._stopped:
             return
+        superseded = action is not None and action != self._latest_action.get(path)
         try:
-            self._restarting.discard(path)
-            pending = self._pending_units.pop(path, None)
+            # The later click may be driving that unit, its own check still out.
+            pending = self._pending_units.get(path)
+            if not superseded:
+                self._restarting.discard(path)
+                self._pending_units.pop(path, None)
             if (
                 pending is not None
                 and isinstance(outcome, UnitOutcome)
@@ -2933,7 +2975,15 @@ class ProjectController(QObject):
                 # is the project's own from here (LWSM-1453). A check that
                 # raised proves nothing and adopts nothing (LWSM-1606).
                 self._adopted_units[path] = pending
-            if isinstance(outcome, UnitOutcome) and not outcome.ok:
+            if superseded:
+                if isinstance(outcome, UnitOutcome) and not outcome.ok:
+                    log.warning(
+                        "an earlier %s of %s failed: %s",
+                        outcome.verb,
+                        path,
+                        display_text(outcome.reason),
+                    )
+            elif isinstance(outcome, UnitOutcome) and not outcome.ok:
                 if outcome.unbound and self._adopted_units.get(path) == outcome.unit:
                     # Forgotten, or the next Start drives the refused unit.
                     del self._adopted_units[path]
@@ -2948,19 +2998,13 @@ class ProjectController(QObject):
                 # success and a failure on screen together, since the user would
                 # believe whichever arrived last.
                 self.action_done.emit(path, outcome.verb)
+                pending_status = self._overlays.get(path)
                 if outcome.verb == "stop":
-                    self._stops_done.add(path)
-                if outcome.verb == "stop" and self._last_error is not None:
-                    # `_apply_stop_outcome`'s LWSM-1372 rule, for a systemd or
-                    # foreign stop: no poll can observe `stopped`, so the
-                    # overlay would stand for ever (review-code 2026-10-08
-                    # L02-L1).
-                    self._clear_overlay(path)
-                if (
-                    outcome.verb in ("start", "restart")
-                    and self._overlays.get(path) is ProjectStatus.STARTING
-                ):
+                    self._command_is_over(path, ProjectStatus.STOPPING)
+                elif pending_status is ProjectStatus.STARTING:
                     self._watched_units[path] = outcome.unit
+                    if outcome.verb == "restart":
+                        self._evidence_from[path] = self._snapshots_sent + 1
         finally:
             self.projects_changed.emit()
 
@@ -3005,6 +3049,22 @@ class ProjectController(QObject):
         finally:
             self.projects_changed.emit()
 
+    def _command_is_over(self, path: Path, pending: ProjectStatus) -> None:
+        """A stop has reported, so the next snapshot ends its `stopping`.
+
+        Whatever it shows: something else may have taken the port already, and then
+        no poll reads `stopped`. Where the table cannot be read there is no next
+        snapshot, and the row falls back to its held status, which says nothing
+        was observed (LWSM-1372). A Compose command waits for its reading
+        instead (`_compose_overlay_ends`), a start's as well, and only the rule
+        for an unreadable table is for it.
+        """
+        if self._overlays.get(path) is not pending:
+            return
+        self._over_from[path] = self._snapshots_sent + 1
+        if self._last_error is not None:
+            self._clear_overlay(path)
+
     def _apply_stop_outcome(self, path: Path, outcome: object) -> None:
         pending_restart = path in self._restarting
         self._restarting.discard(path)
@@ -3032,19 +3092,13 @@ class ProjectController(QObject):
                 # port's state is unknown rather than held, so nothing terminal
                 # has been observed and the ordinary settle must still apply.
                 self._clear_overlay(path)
-        if pending_restart:
-            # Straight into the start, which re-runs the pre-flight check.
-            self.start_project(path)
+        # Straight into the start, which re-runs the pre-flight check. A refused
+        # one leaves a stop like any other.
+        if pending_restart and self.start_project(path):
             return
-        if self._last_error is not None:
-            # No poll can read the port table, so `stopped` can never be
-            # observed and the overlay would stand for ever (LWSM-1372). The
-            # stop itself finished; the row falls back to its held status,
-            # which says nothing was observed.
-            self._clear_overlay(path)
-            return
-        # The overlay is NOT cleared here: the process is gone, but the port is
-        # what the row reports, and only a poll can say it has been released.
+        # Not cleared at once: the process is gone, but the port is what the row
+        # reports, and only a poll can say it has been released.
+        self._command_is_over(path, ProjectStatus.STOPPING)
 
     def _record(self, path: Path) -> ProjectRecord | None:
         return next((record for record in self._records if record.path == path), None)
@@ -3064,8 +3118,11 @@ class ProjectController(QObject):
         # A reap before this is about the previous child, not the one this
         # action is about to spawn.
         self._reaped.discard(path)
-        self._stop_holders.pop(path, None)
-        self._stops_done.discard(path)
+        self._reaped_since.discard(path)
+        self._actions_begun += 1
+        self._latest_action[path] = self._actions_begun
+        self._evidence_from[path] = self._snapshots_sent + 1
+        self._over_from.pop(path, None)
         self._overlays[path] = status
         self._overlay_upkeep[path] = self._upkeep_count
         if service:
@@ -3091,6 +3148,8 @@ class ProjectController(QObject):
         self._service_starts.discard(path)
         self._compose_overlays.discard(path)
         self._overlay_upkeep.pop(path, None)
+        self._evidence_from.pop(path, None)
+        self._over_from.pop(path, None)
 
     def _track_starting(self, *, timed: Path | None = None) -> dict[Path, float]:
         """Start the clock for a row that now reads `starting`, and drop it for
@@ -3420,6 +3479,7 @@ class ProjectController(QObject):
     def _start_snapshot(self) -> None:
         """Take one snapshot on the pool, resolving its holders there too."""
         self._in_flight = True
+        self._snapshot_is_sent()
         if self._compose_answer is not None:
             self._compose_ready, self._compose_answer = self._compose_answer, None
         resolve = partial(
@@ -3437,6 +3497,12 @@ class ProjectController(QObject):
             if record.socket_path is not None
         )
         self._pool.start(_SnapshotTask(self._probe, self._signals, resolve, sockets))
+
+    def _snapshot_is_sent(self) -> None:
+        self._snapshots_sent += 1
+        self._reaped |= self._reaped_since
+        self._reaped_since.clear()
+        self._asked_about = {one.path: one.endpoint for one in self._records}
 
     def _adopted_logs(self) -> tuple[tuple[Path, str], ...]:
         """The rows the last poll saw running, for rotation by path.
@@ -3472,7 +3538,7 @@ class ProjectController(QObject):
             # this is the only place the settle can still learn the child
             # died (L6-H1).
             # Not for an overlay set while this pass was out (LWSM-1590).
-            self._reaped.update(
+            self._reaped_since.update(
                 path
                 for path in upkeep.reaped
                 if self._overlay_upkeep.get(path) != self._upkeep_count
@@ -3495,7 +3561,9 @@ class ProjectController(QObject):
             return
         for path, pending in list(self._overlays.items()):
             if pending is ProjectStatus.STARTING and (
-                path in self._reaped or self._child_gone(path)
+                path in self._reaped
+                or path in self._reaped_since
+                or self._child_gone(path)
             ):
                 self._clear_overlay(path)
 
@@ -3571,6 +3639,7 @@ class ProjectController(QObject):
         if resolved is None:
             # Only a direct caller — a test handing in a snapshot. The poll's
             # own snapshot arrives resolved on the pool thread (LWSM-1401).
+            self._snapshot_is_sent()
             resolved = self._resolve_here(snapshot)
         self._units = resolved.units
         self._looks = resolved.looks
@@ -3594,6 +3663,14 @@ class ProjectController(QObject):
         statuses: dict[Path, ProjectStatus] = {}
         open_ports: dict[Path, int] = {}
         for index, record in enumerate(records):
+            if record.endpoint != self._asked_about.get(record.path):
+                # Added, or given another port or socket, since it was sent.
+                statuses[record.path] = ProjectStatus.UNKNOWN
+                continue
+            if record.path in self._reaped_since:
+                # Its child ended after it was sent: the next one judges that.
+                statuses[record.path] = previous.get(record.path, ProjectStatus.UNKNOWN)
+                continue
             path_in_docker = record.path in in_docker
             ours = self._our_ports(record.path, snapshot)
             if path_in_docker:
@@ -3786,23 +3863,12 @@ class ProjectController(QObject):
             # terminal evidence rather than a timer, so ADR-0004 § Slowness is
             # not failure is untouched: a slow start still has a live child.
             return True
-        if self._statuses[path] in _OVERLAY_SETTLES_ON[pending]:
+        if self._snapshots_sent >= self._over_from.get(path, _NO_SNAPSHOT_YET):
             return True
-        stopped_holder = self._stop_holders.get(path)
-        holder = self._holders.get(path)
-        if (
-            pending is ProjectStatus.STOPPING
-            and path in self._stops_done
-            and self._statuses[path] in RUNNING_STATES
-            and None not in (stopped_holder, holder)
-            and holder != stopped_holder
-        ):
-            # A service or foreign stop succeeded and a different process now
-            # holds the port (LWSM-1513): `stopped` can never be observed, so
-            # the overlay would stand for the session. The same holder is not
-            # this evidence: a poll taken before the stop finished names it.
-            return True
-        return False
+        return (
+            self._snapshots_sent >= self._evidence_from.get(path, 0)
+            and self._statuses[path] in _OVERLAY_SETTLES_ON[pending]
+        )
 
     # -- Docker Compose projects (LWSM-1628) -------------------------------
 
@@ -3941,9 +4007,7 @@ class ProjectController(QObject):
         self._compose_ending.add(path)
         if isinstance(outcome, ComposeOutcome) and outcome.exit_code != 0:
             self._compose_failed.add(path)
-        if self._last_error is not None:
-            # No poll can settle it (`_apply_stop_outcome`'s LWSM-1372 rule).
-            self._clear_overlay(path)
+        self._command_is_over(path, ProjectStatus.STARTING)
         self.projects_changed.emit()
         self._ask_docker()
 
@@ -3971,10 +4035,8 @@ class ProjectController(QObject):
             if why is not None:
                 self._clear_overlay(path)
                 self._say_docker_problem(path, why, warning)
-            elif restarting:
-                self.start_project(path)
-            elif self._last_error is not None:
-                self._clear_overlay(path)
+            elif not (restarting and self.start_project(path)):
+                self._command_is_over(path, ProjectStatus.STOPPING)
         finally:
             self._ask_docker()
             self.projects_changed.emit()
@@ -4303,6 +4365,9 @@ class ProjectController(QObject):
         # it cannot see this change and the buttons would keep the enablement
         # the last good poll gave them.
         self._snapshot = None
+        for path, since in list(self._over_from.items()):
+            if self._snapshots_sent >= since:
+                self._clear_overlay(path)  # `_command_is_over`, the outage second
         if self._managed or self._holders:
             self._managed = set()
             self._holders = {}

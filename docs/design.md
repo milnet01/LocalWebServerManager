@@ -870,8 +870,20 @@ There is no timeout on it: a slow start keeps the overlay until a
 poll reports it running, because nothing here may time out into a
 wrong state (ADR-0004 § Slowness is not failure).
 
+**A poll is evidence only about what was done before it was sent.** One
+already out when the user clicks shows the project as it was, so it ends
+nothing. The rule has three uses:
+
+- A systemd Restart is one command that stops the old server first, so a
+  poll counts only from when that command has ended.
+- A stop that has reported is over. The next poll ends `stopping`
+  whatever it shows: something else may have taken the port already.
+- A command that ends after a later click on the same project changes
+  nothing on the row. If it failed, the log says so.
+
 Other things end it, and each is an observation rather than a
-timer: the project leaving the list, which a rescan can do; a
+timer: a stop that is over while the port table cannot be read; the
+project leaving the list, which a rescan can do; a
 project with no port, which has nothing to wait for and whose
 honest answer `unknown` is already available; and, for a start
 only, the supervisor reporting that the child exited, or a
@@ -879,7 +891,9 @@ systemd unit reporting `failed` or `inactive` after systemd
 accepted the start — each is ADR-0004's `failed`. A reap the poll
 found is evidence only about the child that was there when that
 poll's process work began, so it does not end a Start clicked
-after that.
+after that. One found while a poll was out is judged by the next poll,
+since that one may still show the child's port. A port or socket set
+while a poll was out reads `unknown` until the next.
 
 Runtime state is **derived, never remembered across restarts.**
 Closing and reopening the app re-derives every status from the

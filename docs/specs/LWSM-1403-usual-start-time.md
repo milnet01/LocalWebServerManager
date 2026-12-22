@@ -113,8 +113,7 @@ A row leaving `starting` for any other status changes nothing. Only an entry
 set while the row carried this app's own `starting` overlay is measured: a
 Start, through our child or the project's unit, or a Restart through our child,
 which stops and then starts. A Restart through the unit is not measured: systemd
-stops the old server itself, so a poll can still see it holding the port and
-settle the overlay at once. A server
+stops the old server itself, so the time would hold that stop too. A server
 `supervisor.adopt()` took back at launch can read `starting` on the first poll,
 and its entry then dates from that poll, not from its start.
 

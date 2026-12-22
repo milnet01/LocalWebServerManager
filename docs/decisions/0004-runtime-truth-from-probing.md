@@ -320,8 +320,9 @@ open a unix socket.
   overlay** so buttons feel immediate: pressing Start shows
   `starting` at once rather than waiting for the next poll. The
   overlay is a labelled layer over the derived state, discarded
-  when a poll reports the state it was heading for or shows it
-  can never get there, and never on a timer —
+  when a poll sent after the action reports the state it was
+  heading for, or shows it can never get there, and never on a
+  timer —
   its rules are in `docs/design.md § State management`, and it
   never becomes a second store.
 - Two projects deliberately sharing a port cannot be told apart

@@ -156,7 +156,12 @@ Added at P02 (LWSM-1005), contract in
   running, `stopping` on stopped — never on any derived state:
   `design.md § State management` contains both readings, and only
   this one makes "a slow start keeps the overlay" true, since a
-  server that has not finished binding reads as *stopped*. Polls every
+  server that has not finished binding reads as *stopped*. **Snapshots and
+  actions are counted** (LWSM-1635): `_evidence_from` is the first snapshot
+  whose state can end a project's overlay, `_over_from` the first sent after
+  its stop reported, which ends it whatever it shows. A new action sets both
+  through `_set_overlay`, and a new kind of command that ends on a worker
+  reports through `_command_is_over`. Polls every
   1000 ms **on a `QThreadPool` worker** (design.md § State
   management requires it). **`QRunnable` is not a `QObject`**, so
   the task holds a composed `_SnapshotSignals(QObject)` — a
