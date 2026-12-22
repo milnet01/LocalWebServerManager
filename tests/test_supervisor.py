@@ -36,6 +36,7 @@ from lwsm import openlink
 from lwsm import stores as stores_module
 from lwsm import supervisor as supervisor_module
 from lwsm.configfile import ConfigFileNotDurable, quoted
+from lwsm.foreign import looks_like
 from lwsm.ports import PortProbe, PortSnapshot
 from lwsm.stores import StartedEntry, StartedStore, TrustStore
 from lwsm.supervisor import (
@@ -4771,3 +4772,156 @@ def test_a_second_command_for_one_project_is_refused(
             timeout=60,
             on_done=_Done(),
         )
+
+
+# --------------------------------------------------------------------------
+# LWSM-1629 — a port the user chose, passed to a server that ignores PORT
+# --------------------------------------------------------------------------
+
+# Each command, the file the trust gate reads for it, and what a chosen port of
+# 8001 adds.
+PORT_TAKERS = [
+    (("python3", "manage.py", "runserver"), "manage.py", ("8001",)),
+    (("php", "artisan", "serve"), "artisan", ("--port=8001",)),
+    (("hugo", "server"), "hugo.toml", ("--port", "8001")),
+    (("bundle", "exec", "jekyll", "serve"), "Gemfile", ("--port", "8001")),
+    (
+        ("dotnet", "run", "--project", "site.csproj"),
+        "site.csproj",
+        ("--", "--urls", "http://localhost:8001"),
+    ),
+    (("npm", "run", "dev"), "package.json", ("--", "--port", "8001")),
+]
+
+
+@pytest.fixture
+def recorded(project: Path, tmp_path: Path, monkeypatch):
+    """Put a stand-in for every framework command on a private `PATH`, and
+    return a function that starts one and reads back the command and `PORT` it
+    was given. The stand-in then stays up, as a server does."""
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    for name in ("python3", "php", "hugo", "bundle", "dotnet", "npm"):
+        program = fake_bin / name
+        program.write_text(
+            "#!/bin/sh\n"
+            f'printf \'%s\\n\' "PORT=$PORT" {name} "$@" > ran.part\n'
+            "mv ran.part ran\n"
+            "exec sleep 30\n",
+            encoding="utf-8",
+        )
+        program.chmod(0o700)
+    monkeypatch.setenv("PATH", f"{fake_bin}{os.pathsep}{os.environ['PATH']}")
+
+    def start(sup: Supervisor, argv: tuple[str, ...], port: int | None, chosen: bool):
+        ran = project / "ran"
+        ran.unlink(missing_ok=True)
+        managed = sup.start(
+            project, name="demo", argv=argv, port=port, port_chosen=chosen
+        )
+        assert wait_until(ran.exists), "the stand-in never ran"
+        variable, *command = ran.read_text("utf-8").splitlines()
+        return managed, variable, tuple(command)
+
+    return start
+
+
+def write_shape_file(project: Path, named: str) -> None:
+    script = json.dumps({"scripts": {"dev": "vite"}})
+    (project / named).write_text(
+        script if named == "package.json" else "", encoding="utf-8"
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("argv", "named", "added"), PORT_TAKERS, ids=[case[0][0] for case in PORT_TAKERS]
+)
+def test_a_chosen_port_reaches_a_server_that_ignores_PORT(
+    supervisor, project: Path, recorded, caplog, argv, named, added
+) -> None:
+    """LWSM-1629. One confirmation, made for the command without a port, covers
+    every start: the argument is outside the fingerprint. The app log shows the
+    command that ran."""
+    write_shape_file(project, named)
+    supervisor.trust.confirm(project, launcher_fingerprint(project, argv))
+
+    with caplog.at_level("INFO", logger="lwsm.supervisor"):
+        _, variable, command = recorded(supervisor, argv, 8001, True)
+    assert (variable, command) == ("PORT=8001", (*argv, *added))
+    assert repr((*argv, *added)) in caplog.text
+    supervisor.stop(project, grace=0.5)
+
+    _, variable, command = recorded(supervisor, argv, 8002, True)
+    moved = tuple(part.replace("8001", "8002") for part in added)
+    assert (variable, command) == ("PORT=8002", (*argv, *moved))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("port", "chosen", "variable"),
+    [(8001, False, "PORT=8001"), (80, True, "PORT="), (None, True, "PORT=")],
+    ids=["not chosen", "below 1024", "no port"],
+)
+@pytest.mark.parametrize(
+    ("argv", "named", "added"), PORT_TAKERS, ids=[case[0][0] for case in PORT_TAKERS]
+)
+def test_no_argument_is_added_for_a_port_the_user_did_not_choose_or_PORT_refuses(
+    supervisor, project: Path, recorded, argv, named, added, port, chosen, variable
+) -> None:
+    """LWSM-1629. A detected port may be a wrong guess, and the argument keeps
+    `PORT`'s range (LWSM-1627)."""
+    write_shape_file(project, named)
+    supervisor.trust.confirm(project, launcher_fingerprint(project, argv))
+
+    assert recorded(supervisor, argv, port, chosen)[1:] == (variable, argv)
+
+
+@pytest.mark.integration
+def test_the_script_judged_is_the_one_the_confirmation_read(
+    supervisor, project: Path, recorded, monkeypatch
+) -> None:
+    """LWSM-1629: a second read of `package.json` could judge a script the user
+    never confirmed, so the text comes from the fingerprint's own reading."""
+    argv = ("npm", "run", "dev")
+    write_shape_file(project, "package.json")
+    supervisor.trust.confirm(project, launcher_fingerprint(project, argv))
+    real = supervisor_module.launcher_confirmation
+
+    def then_rewritten(*args):
+        answer = real(*args)
+        (project / "package.json").write_text(
+            json.dumps({"scripts": {"dev": "node other.js"}}), encoding="utf-8"
+        )
+        return answer
+
+    monkeypatch.setattr(supervisor_module, "launcher_confirmation", then_rewritten)
+
+    command = recorded(supervisor, argv, 8001, True)[2]
+
+    assert command == (*argv, "--", "--port", "8001")
+
+
+@pytest.mark.integration
+def test_a_server_started_with_the_port_argument_is_taken_back(
+    tmp_path: Path, project: Path, recorded
+) -> None:
+    """LWSM-1629: a relaunch adopts by process, not by command, and a stranger's
+    look at the process still finds the project. A conformance test."""
+    argv = ("hugo", "server")
+    write_shape_file(project, "hugo.toml")
+    record = tmp_path / "started.json"
+    first = started_session(tmp_path, record)
+    first.trust.confirm(project, launcher_fingerprint(project, argv))
+    managed, _, command = recorded(first, argv, 8001, True)
+    first.close()
+    second = started_session(tmp_path, record)
+    try:
+        assert command == (*argv, "--port", "8001")
+        assert second.adopt() == {project.resolve()}
+        assert second.owns_pid(project, managed.pid)
+        assert looks_like(managed.pid, project)
+    finally:
+        second.stop(project, grace=0.5)
+        second.close()
+        _reap(managed.popen)

@@ -15,9 +15,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import stat
 from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 # A launcher is somebody else's file, so reading it to fingerprint it is a
 # bounded read like every other. Larger than `scanner.py`'s cap because this is
@@ -113,22 +115,134 @@ def hugo_config(project: Path) -> str | None:
     return None
 
 
+class _PortArguments(NamedTuple):
+    """How a server that ignores `PORT` is told its port (ADR-0002)."""
+
+    # Appended to the command, with `{port}` replaced.
+    template: tuple[str, ...]
+    # The only arguments of the user's own the template may follow. One ending
+    # in `=` stands for that option with any value attached.
+    after: frozenset[str]
+
+
 # A known command prefix, and where its file is: argv[i], a fixed name, or a
 # function of the project. Further arguments may follow the prefix; they are
 # part of the fingerprinted argv like every other argument. `go run .` and
 # `bundle exec` build from many files, so each is bound to one fixed name whose
 # change can alter what runs. It is not the only one: a `go.work` or a
 # `.bundle/config` can redirect them too (LWSM-1023 § 4.1).
+#
+# Third, how the command takes a port, or None where only `PORT` is passed.
+# ADR-0002's amendment names the source for each.
 _SHAPES: tuple[
-    tuple[tuple[str, ...], int | str | Callable[[Path], str | None]], ...
+    tuple[
+        tuple[str, ...],
+        int | str | Callable[[Path], str | None],
+        _PortArguments | None,
+    ],
+    ...,
 ] = (
-    (("python3", "manage.py", "runserver"), 1),
-    (("php", "artisan", "serve"), 1),
-    (("bundle", "exec", "jekyll", "serve"), "Gemfile"),
-    (("go", "run", "."), "go.mod"),
-    (("dotnet", "run", "--project"), 3),
-    (("hugo", "server"), hugo_config),
+    (
+        ("python3", "manage.py", "runserver"),
+        1,
+        _PortArguments(
+            ("{port}",),
+            frozenset(
+                {
+                    "--noreload",
+                    "--nothreading",
+                    "--insecure",
+                    "--ipv6",
+                    "-6",
+                    "--settings=",
+                    "--pythonpath=",
+                }
+            ),
+        ),
+    ),
+    (
+        ("php", "artisan", "serve"),
+        1,
+        _PortArguments(("--port={port}",), frozenset({"--no-reload", "--tries="})),
+    ),
+    (
+        ("bundle", "exec", "jekyll", "serve"),
+        "Gemfile",
+        _PortArguments(
+            ("--port", "{port}"),
+            frozenset(
+                {
+                    "--livereload",
+                    "-l",
+                    "--drafts",
+                    "-D",
+                    "--future",
+                    "--unpublished",
+                    "--incremental",
+                    "-I",
+                    "--force_polling",
+                    "--open-url",
+                    "-o",
+                    "--config=",
+                }
+            ),
+        ),
+    ),
+    (("go", "run", "."), "go.mod", None),
+    (
+        ("dotnet", "run", "--project"),
+        3,
+        # `--urls` is read by the app, not by `dotnet run`, and outranks the
+        # address `dotnet run` takes from `launchSettings.json`.
+        _PortArguments(
+            ("--", "--urls", "http://localhost:{port}"),
+            frozenset({"--no-build", "--no-restore"}),
+        ),
+    ),
+    (
+        ("hugo", "server"),
+        hugo_config,
+        _PortArguments(
+            ("--port", "{port}"),
+            frozenset(
+                {
+                    "--buildDrafts",
+                    "-D",
+                    "--buildFuture",
+                    "-F",
+                    "--buildExpired",
+                    "-E",
+                    "--disableFastRender",
+                    "--navigateToChanged",
+                    "-N",
+                    "--noHTTPCache",
+                    "--openBrowser",
+                    "-O",
+                    "--environment=",
+                }
+            ),
+        ),
+    ),
 )
+
+# The `package.json` scripts that are one server whose command takes a port:
+# the words a script must begin with, and the only options that may follow.
+# `astro` alone prints its help, so it needs `dev`.
+_VITE_OPTIONS = frozenset(
+    {"--host", "--open", "--cors", "--strictPort", "--force", "--mode=", "--config="}
+)
+_NPM_SCRIPTS: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
+    (("astro", "dev"), frozenset({"--host", "--open", "--mode=", "--config="})),
+    (("vite", "dev"), _VITE_OPTIONS),
+    (("vite", "serve"), _VITE_OPTIONS),
+    (("vite",), _VITE_OPTIONS),
+)
+# npm appends what follows `--` to the script's own command line.
+_NPM_PORT_TEMPLATE = ("--", "--port", "{port}")
+
+# A script in only these characters is one command to any shell: no operator,
+# quote, variable, glob, comment or line break.
+_PLAIN_SCRIPT = re.compile(r"[A-Za-z0-9 ./@:=_-]+")
 
 # Commands whose first argument is a subcommand and not a file, but for
 # `_is_dotnet_app`. Named explicitly because a two-element `npm run` or
@@ -146,7 +260,7 @@ def _is_dotnet_app(argv: tuple[str, ...]) -> bool:
 
 def _shape_file(project: Path, argv: tuple[str, ...]) -> str | None:
     """The file the `_SHAPES` entry matching `argv` names, as written."""
-    for prefix, where in _SHAPES:
+    for prefix, where, _ in _SHAPES:
         if argv[: len(prefix)] != prefix:
             continue
         if isinstance(where, str):
@@ -155,6 +269,59 @@ def _shape_file(project: Path, argv: tuple[str, ...]) -> str | None:
             return argv[where] if len(argv) > where else None
         return where(project)
     return None
+
+
+def port_arguments(
+    argv: tuple[str, ...], script: str | None, port: int
+) -> tuple[str, ...]:
+    """What to append to `argv` so its server listens on `port`, or `()`.
+
+    For the servers that ignore `PORT` (ADR-0002, LWSM-1629). `script` is the
+    text of the script an `npm run` argv names, from the reading the trust gate
+    fingerprinted; None for any other argv.
+
+    **The result sits outside the confirmation's fingerprint**, so changing a
+    port does not ask again. That is safe only while it is a fixed template
+    plus one integer the caller has range-checked: `argv` and `script` decide
+    whether a template applies and never reach what is returned. Keep this
+    pure, reading no file and no environment.
+
+    `()` wherever it is not certain: a command that already names a port or an
+    address is the user's own, and an argument this table does not know may
+    change what a further one means.
+    """
+    template: tuple[str, ...] = ()
+    if is_npm_run(argv):
+        if script is None or not _PLAIN_SCRIPT.fullmatch(script):
+            return ()
+        words = tuple(script.split())
+        if any(
+            words[: len(start)] == start and _all_known(words[len(start) :], options)
+            for start, options in _NPM_SCRIPTS
+        ):
+            template = _NPM_PORT_TEMPLATE
+    else:
+        for prefix, where, takes in _SHAPES:
+            if takes is None or argv[: len(prefix)] != prefix:
+                continue
+            given = argv[len(prefix) :]
+            # The file the shape names may come after the prefix.
+            if where == len(prefix):
+                given = given[1:]
+            if _all_known(given, takes.after):
+                template = takes.template
+    return tuple(part.format(port=int(port)) for part in template)
+
+
+def _all_known(given: tuple[str, ...], options: frozenset[str]) -> bool:
+    """Whether every argument is one of `options`, as `_PortArguments` reads
+    them."""
+    return all(
+        argument.partition("=")[0] + "=" in options
+        if "=" in argument
+        else argument in options
+        for argument in given
+    )
 
 
 def launcher_path(project: Path, argv: tuple[str, ...]) -> Path | None:

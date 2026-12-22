@@ -1508,6 +1508,7 @@ class FakeSupervisor:
         self.started: list[tuple[Path, tuple[str, ...], int | None]] = []
         # The `BROWSER` value each start was handed, in order (LWSM-1586).
         self.browsers: list[str | None] = []
+        self.ports_chosen: list[bool] = []
         self.stopped: list[Path] = []
         self._running: dict[Path, object] = {}
         self.futures: list[Future] = []
@@ -1528,11 +1529,12 @@ class FakeSupervisor:
         # Custom commands run (LWSM-1029): (project, label, argv, on_done).
         self.commands: list[tuple[Path, str, tuple[str, ...], object]] = []
 
-    def start(self, project, name, argv, port, browser=None):
+    def start(self, project, name, argv, port, browser=None, *, port_chosen=False):
         if self.refusal is not None:
             raise self.refusal
         self.started.append((project, tuple(argv), port))
         self.browsers.append(browser)
+        self.ports_chosen.append(port_chosen)
         self._running[project] = object()
         return self._running[project]
 
@@ -6296,6 +6298,29 @@ def test_a_users_command_starts_a_project_with_no_detected_launcher(
 
     assert controller.start_project(Path("/srv/a"))
     assert supervisor.started[0][1] == ("./go.sh",)
+
+
+@pytest.mark.parametrize(
+    ("record_with", "chosen"),
+    [({}, False), ({"confirmed_port": 5006}, False), ({"port_override": 5999}, True)],
+    ids=["detected", "observed", "override"],
+)
+def test_only_an_override_is_started_as_a_port_the_user_chose(
+    qtbot, controllers, record_with, chosen
+) -> None:
+    """LWSM-1629: a detected or observed port may be a wrong guess, and passed
+    as an argument it would move a server that works. A restart goes the same
+    way as a start."""
+    supervisor = FakeSupervisor()
+    record = replace(startable(), **record_with)
+    controller = supervised(controllers, [record], FakeProbe(), supervisor)
+
+    assert controller.start_project(record.path)
+    controller.restart_project(record.path)
+    supervisor.futures[-1].set_result(StopOutcome(exit_code=0))
+    qtbot.waitUntil(lambda: len(supervisor.started) == 2)
+
+    assert supervisor.ports_chosen == [chosen, chosen]
 
 
 def test_the_login_check_vets_the_users_command(qtbot, controllers) -> None:

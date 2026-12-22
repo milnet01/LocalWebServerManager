@@ -59,6 +59,7 @@ from lwsm.trust import (
     is_npm_run,
     launcher_confirmation,
     launcher_path,
+    port_arguments,
     validate_launcher,
 )
 
@@ -206,6 +207,19 @@ def absolute_path_entries(path: str) -> str:
 PORT_RANGE = (1024, 65535)
 
 
+def port_to_pass(port: int | None) -> int | None:
+    """`port`, or None where it is not one a child may be given.
+
+    The one rule for `PORT` and for the port argument alike. A port below 1024
+    is not passed: ADR-0002 bounds `PORT` to 1024-65535 and an adopted
+    launcher exits on anything else, while a project may declare 80 or 443.
+    Unset, the launcher keeps its own behaviour, ADR-0002 rule 3 (LWSM-1627).
+    """
+    if port is None or not PORT_RANGE[0] <= port <= PORT_RANGE[1]:
+        return None
+    return port
+
+
 def build_child_env(
     port: int | None,
     base: Mapping[str, str] | None = None,
@@ -232,10 +246,7 @@ def build_child_env(
     `LWSM_OPEN_URL_FILE` names the file a token-guarded app keeps a fresh
     link in for Open, where `openlink.prepare` made one (LWSM-1587, ADR-0006).
 
-    A port below 1024 is not passed either: ADR-0002 bounds `PORT` to
-    1024-65535 and an adopted launcher exits on anything else, while a
-    project may declare 80 or 443. Unset, the launcher keeps its own
-    behaviour, ADR-0002 rule 3 (LWSM-1627).
+    Which ports are passed at all is `port_to_pass`'s rule.
     """
     source = os.environ if base is None else base
     env = {
@@ -253,8 +264,8 @@ def build_child_env(
     # inside the project that the trust gate never read (review-code
     # 2026-10-01).
     env["PATH"] = absolute_path_entries(env.get("PATH", ""))
-    if port is not None and PORT_RANGE[0] <= port <= PORT_RANGE[1]:
-        env["PORT"] = str(port)
+    if (passed := port_to_pass(port)) is not None:
+        env["PORT"] = str(passed)
     if browser is not None:
         env["BROWSER"] = browser
     if open_url_file is not None:
@@ -716,11 +727,18 @@ class Supervisor:
         argv: list[str] | tuple[str, ...],
         port: int | None,
         browser: str | None = None,
+        *,
+        port_chosen: bool = False,
     ) -> ManagedProcess:
         """Spawn `argv` in its own session, with the port pre-flight first.
 
         `browser` is the child's `BROWSER` value, or `None` for none
         (`build_child_env`).
+
+        `port_chosen` says the user set `port`, rather than the app having
+        detected or observed it. Only then is it also passed as an argument to
+        a server that ignores `PORT` (`trust.port_arguments`): a guess may be
+        wrong, and passing one would move a server that works.
 
         Raises `PortAlreadyBound`, `LauncherRefused`, `LauncherUntrusted`,
         `AlreadyRunning`, or `OSError` if the log cannot be opened or the
@@ -777,7 +795,11 @@ class Supervisor:
                 if snapshot.is_bound(port):
                     raise PortAlreadyBound(port, snapshot.holder(port))
 
-            self.check_launcher(resolved_project, argv)
+            script = self.check_launcher(resolved_project, argv)
+            # Added after the gate, which vets and fingerprints `argv` alone.
+            passed = port_to_pass(port) if port_chosen else None
+            if passed is not None:
+                argv += port_arguments(argv, script, passed)
 
             log_path = self.log_path_for(resolved_project, name)
             fd = self._open_log(log_path)
@@ -818,9 +840,12 @@ class Supervisor:
         )
         return managed
 
-    def check_launcher(self, resolved_project: Path, argv: tuple[str, ...]) -> None:
+    def check_launcher(
+        self, resolved_project: Path, argv: tuple[str, ...]
+    ) -> str | None:
         """Every launcher check `start` makes, and nothing else: no port
-        pre-flight, no reservation, no spawn.
+        pre-flight, no reservation, no spawn. Returns the text of the script
+        an `npm run` argv names, as fingerprinted, and None for any other.
 
         Raises `LauncherRefused` for a launcher this manager will never run,
         and `LauncherUntrusted` for one the user has not confirmed, or whose
@@ -877,6 +902,10 @@ class Supervisor:
             )
         if not self.trust.is_confirmed(resolved_project, fingerprint):
             raise LauncherUntrusted(launcher, argv, fingerprint, npm_shown)
+        if launcher is not None:
+            return None
+        # The first of that name: the `.npmrc` lines come after the scripts.
+        return next(text for label, text in npm_shown if label == argv[2])
 
     def _spawn(
         self,

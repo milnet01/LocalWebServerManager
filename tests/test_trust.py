@@ -1,7 +1,9 @@
-"""LWSM-1023 — which argv shapes the trust gate can check.
+"""LWSM-1023 — which argv shapes the trust gate can check, and LWSM-1629 — which
+of them take their port as an argument.
 
-Contract: `docs/specs/LWSM-1023-more-server-kinds.md` § 4.6. The rest of the gate
-is tested through the supervisor, in `tests/test_supervisor.py`.
+Contracts: `docs/specs/LWSM-1023-more-server-kinds.md` § 4.6 and ADR-0002's
+amendment. The rest of the gate is tested through the supervisor, in
+`tests/test_supervisor.py`.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from lwsm.trust import (
     hugo_config,
     launcher_fingerprint,
     launcher_path,
+    port_arguments,
 )
 
 
@@ -173,3 +176,150 @@ def test_the_hugo_configuration_is_the_first_name_hugo_reads(project: Path) -> N
     ):
         (project / name).write_text("", encoding="utf-8")
         assert hugo_config(project) == name
+
+
+DJANGO = ("python3", "manage.py", "runserver")
+LARAVEL = ("php", "artisan", "serve")
+HUGO = ("hugo", "server")
+JEKYLL = ("bundle", "exec", "jekyll", "serve")
+DOTNET = ("dotnet", "run", "--project", "site.csproj")
+NPM = ("npm", "run", "dev")
+
+
+@pytest.mark.parametrize(
+    ("argv", "added"),
+    [
+        (DJANGO, ("8001",)),
+        ((*DJANGO, "--noreload"), ("8001",)),
+        ((*DJANGO, "--settings=site.dev"), ("8001",)),
+        (LARAVEL, ("--port=8001",)),
+        ((*LARAVEL, "--no-reload"), ("--port=8001",)),
+        (HUGO, ("--port", "8001")),
+        ((*HUGO, "-D", "--environment=staging"), ("--port", "8001")),
+        (JEKYLL, ("--port", "8001")),
+        ((*JEKYLL, "--livereload"), ("--port", "8001")),
+        (DOTNET, ("--", "--urls", "http://localhost:8001")),
+        ((*DOTNET, "--no-build"), ("--", "--urls", "http://localhost:8001")),
+    ],
+    ids=lambda value: " ".join(value),
+)
+def test_each_framework_takes_the_port_its_own_way(
+    argv: tuple[str, ...], added: tuple[str, ...]
+) -> None:
+    """LWSM-1629: the servers that ignore `PORT`, bare and after options that
+    leave the port's place alone."""
+    assert port_arguments(argv, None, 8001) == added
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        (*DJANGO, "9000"),
+        (*DJANGO, "0.0.0.0:9000"),
+        (*LARAVEL, "--port=9000"),
+        (*LARAVEL, "--port", "9000"),
+        (*LARAVEL, "--host=0.0.0.0:9000"),
+        (*HUGO, "--port", "9000"),
+        (*HUGO, "--port=9000"),
+        (*HUGO, "-p", "9000"),
+        (*HUGO, "-p9000"),
+        (*HUGO, "-Dp", "9000"),
+        (*HUGO, "--bind=0.0.0.0"),
+        (*JEKYLL, "-P", "9000"),
+        (*JEKYLL, "--port=9000"),
+        # Ruby's option parser accepts a shortened name.
+        (*JEKYLL, "--por", "9000"),
+        (*DOTNET, "--", "--urls", "http://localhost:9000"),
+        (*DOTNET, "--urls=http://localhost:9000"),
+        # Unknown here, so what a further argument would mean is not certain.
+        (*DJANGO, "--settings", "site.dev"),
+        (*DJANGO, "--settings"),
+        (*DOTNET, "--", "seed"),
+    ],
+    ids=" ".join,
+)
+def test_a_command_with_its_own_port_or_an_unknown_argument_is_left_alone(
+    argv: tuple[str, ...],
+) -> None:
+    assert port_arguments(argv, None, 8001) == ()
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("./bin/rails", "server"),
+        ("go", "run", "."),
+        ("./start.sh",),
+        ("python3", "serve.py"),
+        ("node", "serve.mjs"),
+        ("dotnet", "out/App.dll"),
+    ],
+    ids=" ".join,
+)
+def test_a_launcher_that_reads_PORT_or_may_not_know_a_port_gets_none(
+    argv: tuple[str, ...],
+) -> None:
+    assert port_arguments(argv, None, 8001) == ()
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        "astro dev",
+        "astro dev --host",
+        "vite",
+        "vite dev",
+        "vite serve",
+        "vite --host --mode=staging",
+    ],
+)
+def test_an_npm_script_that_is_one_server_takes_the_port(script: str) -> None:
+    assert port_arguments(NPM, script, 8001) == ("--", "--port", "8001")
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        None,
+        "",
+        # Not the dev server, or prints help.
+        "astro",
+        "astro build",
+        "vite build",
+        "vite preview",
+        # Another program.
+        "next dev",
+        "node server.js",
+        "vitest",
+        "./node_modules/.bin/vite",
+        # A wrapper.
+        "concurrently vite",
+        "cross-env MODE=dev vite",
+        "npx vite",
+        "MODE=dev vite",
+        # More than one command, or text a shell changes.
+        "vite && echo done",
+        "tsc; vite",
+        "vite;",
+        "vite | tee log",
+        "vite &",
+        "vite > log",
+        "vite\nvite build",
+        "vite --mode=$MODE",
+        "vite --mode=`id`",
+        "vite '--host'",
+        'vite "--host"',
+        "vite \\",
+        "vite # dev",
+        "vite --config=*.ts",
+        # Its own port or address, or a word whose meaning is not certain.
+        "vite --port 3000",
+        "vite --port=3000",
+        "vite --host 0.0.0.0",
+        "astro dev --port 3000",
+        "vite docs",
+        "vite --",
+    ],
+)
+def test_any_other_npm_script_is_left_alone(script: str | None) -> None:
+    assert port_arguments(NPM, script, 8001) == ()

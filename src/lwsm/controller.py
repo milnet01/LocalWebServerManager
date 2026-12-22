@@ -352,9 +352,13 @@ class SupportsSupervision(Protocol):
         argv: list[str] | tuple[str, ...],
         port: int | None,
         browser: str | None = None,
+        *,
+        port_chosen: bool = False,
     ) -> ManagedProcess: ...
 
-    def check_launcher(self, resolved_project: Path, argv: tuple[str, ...]) -> None: ...
+    def check_launcher(
+        self, resolved_project: Path, argv: tuple[str, ...]
+    ) -> str | None: ...
 
     def stop_async(self, project: Path) -> Future[StopOutcome]: ...
 
@@ -1802,6 +1806,7 @@ class ProjectController(QObject):
                 argv,
                 record.effective_port,
                 browser=None if chosen is None else browsers.browser_variable(chosen),
+                port_chosen=record.port_override is not None,
             )
         except LauncherUntrusted as refusal:
             if unattended:

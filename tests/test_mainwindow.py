@@ -11832,7 +11832,9 @@ def test_the_window_saves_a_confirmed_port_once(
 class StartingSupervisor(ManagingSupervisor):
     """`ManagingSupervisor` that can also start a project, as its own child."""
 
-    def start(self, project, name, argv, port, browser=None) -> object:
+    def start(
+        self, project, name, argv, port, browser=None, *, port_chosen=False
+    ) -> object:
         self._running[Path(project)] = object()
         return self._running[Path(project)]
 

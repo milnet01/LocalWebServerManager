@@ -32,7 +32,7 @@ Added during Phase B (2026-08-03).
 | Term | Definition |
 |------|------------|
 | **Declared port** | The port a project's own source or launcher hard-codes — what it uses when nothing overrides it. Detected by the Scanner; refreshed on every rescan. |
-| **Effective port** | The port the manager will actually use: the user's **port override** if one is set, otherwise the declared port. This is the value pre-flighted and passed as `PORT`; per [ADR-0005](decisions/0005-registry-and-rescan.md). |
+| **Effective port** | The port the manager will actually use: the user's **port override** if one is set, otherwise the declared port. This is the value pre-flighted and passed as `PORT`, and an override also as an argument to a framework that ignores `PORT` ([ADR-0002](decisions/0002-port-contract.md)); per [ADR-0005](decisions/0005-registry-and-rescan.md). |
 | **Foreign server** | A server the manager can see listening but did not itself start — typically launched from a terminal. Shown as running and labelled; stoppable only after a confirmation; per [ADR-0004](decisions/0004-runtime-truth-from-probing.md). |
 | **Launcher** | The script or command a sibling project already uses to start its own server (`./start.sh`, `python3 serve.py`, `npm run dev`). The manager runs it; it never rewrites it. |
 | **Port contract** | The agreement that a launcher reads the `PORT` environment variable and binds it, falling back to its own default when `PORT` is absent. Defined in [ADR-0002](decisions/0002-port-contract.md); adopted per sibling project. |

@@ -91,8 +91,9 @@ disagreement is reported.**
   port — the port a poll last saw the project running on
   (LWSM-1038) — else the declared port (amended 2026-11-05,
   LWSM-1435). This is the value the pre-flight check tests and the value
-  passed as `PORT` (ADR-0002). **An override is validated at
-  entry** against the same 1024–65535 range ADR-0002 requires,
+  passed as `PORT` (ADR-0002, whose amendment also passes an
+  override as an argument to servers that ignore `PORT`). **An
+  override is validated at entry** against the same 1024–65535 range ADR-0002 requires,
   and rejected in the UI with that reason. Otherwise an override
   of 80 would be accepted here and turn into an unexplained
   launcher crash later, which is precisely the silent-failure

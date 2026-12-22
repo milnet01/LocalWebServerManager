@@ -471,8 +471,10 @@ built under § Review cadence's build-first default:
 - **`src/lwsm/supervisor.py`** — core, no Qt at all, like
   `ports.py`; stop needs a worker thread and a plain
   `ThreadPoolExecutor` is enough for one. `Supervisor`,
-  `ManagedProcess`, `StopOutcome`, `build_child_env`, `scope_prefix` (each server in its own
-  systemd scope, ADR-0003), and the refusals `PortAlreadyBound` /
+  `ManagedProcess`, `StopOutcome`, `build_child_env`, `port_to_pass` (the
+  one range rule for `PORT` and the port argument, which `start()` adds after
+  the trust gate and only for `port_chosen`, LWSM-1629), `scope_prefix`
+  (each server in its own systemd scope, ADR-0003), and the refusals `PortAlreadyBound` /
   `AlreadyRunning`; the trust gate it calls is `trust.py`. **Stop signals the process
   *group*, not the descendants** — a launcher that double-forks
   leaves a server reparented to init, which `Process.children()`
@@ -515,7 +517,10 @@ built under § Review cadence's build-first default:
   dialog's text, from one read; `launcher_fingerprint` is its first half),
   `launcher_path` (which file an argv names; `_SHAPES` is the table of
   framework commands and their files, and `hugo_config` names Hugo's for
-  `scanner` too, LWSM-1023),
+  `scanner` too, LWSM-1023), `port_arguments` (what to add to a command
+  whose server ignores `PORT`, from `_SHAPES` and `_NPM_SCRIPTS`; its result
+  is outside the fingerprint, so it stays pure and builds only from a fixed
+  template and the port, LWSM-1629),
   `bounded_regular_bytes` (the one capped read of a launcher, `package.json`
   or `.npmrc`), and the refusals `LauncherRefused` / `LauncherUntrusted`.
   Their root, `SupervisorError`, is defined here so `supervisor.py` can import

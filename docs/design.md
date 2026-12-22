@@ -692,7 +692,10 @@ correctness one, and the poll skips a tick rather than queueing.
    ADR-0006). These are the
    whole of what this app adds to the environment — ADR-0003's
    allowlist governs the rest. A `systemd` project gets no
-   `BROWSER`.
+   `BROWSER`. Where the user set the port and the command is a
+   framework's that ignores `PORT`, the port is also added to the
+   command as that framework's own argument (ADR-0002's amendment,
+   LWSM-1629).
    A chosen command is split as a shell splits a line and run
    without a shell. A new one is asked about once, as a changed
    launcher is (ADR-0003), and one that cannot be split refuses the
@@ -716,8 +719,9 @@ correctness one, and the poll skips a tick rather than queueing.
    ~45 seconds (ADR-0004 § Slowness is not failure). Binding the
    requested port makes it `running (managed)`; binding a
    *different* port makes it `running (wrong port)` — the project
-   ignored `PORT`, and the UI says so rather than pretending. So does
-   binding only an address `localhost` does not reach (LWSM-1500).
+   ignored the port it was given, and the UI says so rather than
+   pretending. So does binding only an address `localhost` does not
+   reach (LWSM-1500).
    **Exiting without ever binding makes it `failed`**, with the
    tail of its log as the explanation — a launcher that exits 0
    having bound nothing is failed, because silence is not success.
@@ -759,9 +763,9 @@ that was not verified — the two shapes this app must get right
 are:
 
 - **A port reassignment a project ignored.** The manager sets
-  `PORT`, but a launcher that hard-codes its port will bind the
-  old one anyway. The poll detects the mismatch and the project
-  enters `running (wrong port)` — ADR-0004's state name, used
+  `PORT`, and a port argument where a framework needs one, but a
+  launcher that hard-codes its port will bind the old one anyway. The
+  poll detects the mismatch and the project enters `running (wrong port)` — ADR-0004's state name, used
   everywhere; "not honouring the port contract" is what the UI
   explains it as, never a second state. The row carries the port
   it actually bound, and is never shown as running on the

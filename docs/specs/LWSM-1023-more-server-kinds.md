@@ -55,12 +55,10 @@ carries one of the new markers (§ 4.2) or Astro evidence (§ 4.3), and
 - **Framework rules match before `package.json`** (user, 2026-12-07). A framework's own entry file is stronger evidence of the server
   than a `dev` script, which in a mixed project usually runs the asset
   watcher.
-- **This item passes no port on the command line** (user, 2026-12-07);
-  passing it the way each framework expects is LWSM-1629, in 0.8.0. Until
-  then the app delivers the port through `PORT` alone (ADR-0002). Six of
-  the new kinds ignore `PORT`, so a port override on one shows *running
-  (wrong port)*, ADR-0002's existing honest state; a typed Start command
-  carrying the port moves one, except Astro's (§ 6).
+- **Passing the port on the command line is not this item's** (user,
+  2026-12-07). Laravel, Django, Hugo, Jekyll, ASP.NET Core and Astro ignore
+  `PORT`; LWSM-1629 passes each a port override as its own argument, by
+  ADR-0002's amendment.
 - **Commands are run from the `PATH`**, as launcher rule 3 runs `python3`
   today (drafting): no project virtualenv or version manager is chosen.
 - **New `LauncherKind` values, no new `PortRule` member, no schema bump**
@@ -281,6 +279,9 @@ _SHAPES: tuple[
 )
 ```
 
+Each entry in the code holds a third value, how the command takes a port
+(LWSM-1629, ADR-0002's amendment).
+
 `trust.hugo_config(project)` returns the first name of `HUGO_CONFIG_FILES`
 present at the project root (`os.path.lexists`, so a symlink counts),
 under § 4.1's `archetypes` condition, else `None`. Rule 8 calls it too, so
@@ -483,10 +484,13 @@ this item must keep at its new shapes; INV-11 states `_open_source`'s.
   such as a version manager's `GEM_HOME`, a custom `GOPATH` or
   `DOTNET_ROOT`: the server fails to start and its log says why (§ 9).
 - **The server ignores `PORT`** (Laravel, Django, Hugo, Jekyll, ASP.NET
-  Core, Astro): an override shows *running (wrong port)*. The user types a
+  Core, Astro): a port override is passed as an argument too (ADR-0002's
+  amendment). Where that adds nothing, because the command holds an
+  argument the table does not know or the npm script is not one plain
+  command, an override shows *running (wrong port)*. The user types a
   Start command carrying the port, such as `python3 manage.py runserver
-  8001`, which INV-4's prefix rule accepts. Astro is the exception: the
-  gate accepts `npm run <script>` with no further argument
+  8001`, which INV-4's prefix rule accepts. An npm script is the exception:
+  the gate accepts `npm run <script>` with no further argument
   (`trust.is_npm_run`), so a typed command cannot carry its port.
 - **The framework moves to the next free port when its own is busy**
   (Laravel's `--tries`, Astro): the pre-flight refuses Start while the
@@ -547,9 +551,9 @@ docstrings say so.
   cited by number in `design.md`, LWSM-1006 and code comments; ids stay.
 - **New rules after `package.json`.** Keeps every 0.7.0 detection, but
   detects every Laravel skeleton as `npm run dev`, which serves no page.
-- **Passing the port as an argument to kinds that ignore `PORT`.** Makes
-  overrides work for six kinds, but the fingerprinted argv would change
-  with the port, re-arming the gate on each override; LWSM-1629 (§ 9).
+- **Putting the port into the detected argv** for kinds that ignore
+  `PORT`. The fingerprinted argv would change with the port, re-arming the
+  gate on each override. LWSM-1629 adds it after the gate instead (§ 9).
 - **New `PortRule` members per framework.** 0.7.0 refuses an unknown rule
   name in `port_from` (`registry._finding_or_reason`), losing the
   provenance on every downgrade, for a distinction `source` already carries.
@@ -563,8 +567,8 @@ docstrings say so.
 
 - Docker Compose services — LWSM-1628.
 - The plain PHP built-in server — LWSM-1628.
-- Passing the port as an argument to servers that ignore `PORT` — LWSM-1629,
-  in 0.8.0.
+- Passing the port as an argument to servers that ignore `PORT` —
+  LWSM-1629, whose contract is ADR-0002's amendment.
 - Choosing a project's virtualenv or version manager, and the environment
   variables those need — deferred; not yet queued.
 - Reading Astro's `astro.config.mjs` `server.port` and Rails'

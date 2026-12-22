@@ -36,8 +36,9 @@ Three ways out were considered:
 
 The variable name was chosen between `PORT`, `LWSM_PORT`, and
 both-with-precedence. `PORT` won: it is the near-universal
-convention (Flask, Vite, Node hosting platforms all read it), so
-some siblings need a one-line change or none at all. The cost is
+convention (Rails and Node hosting platforms read it; Flask and Vite
+do not, see the [amendment](#amendment-2026-12-22-lwsm-1629--the-port-as-an-argument)),
+so some siblings need a one-line change or none at all. The cost is
 a small chance of collision with an unrelated `PORT` in the
 environment — acceptable, because the manager always sets it
 explicitly per child process rather than relying on an inherited
@@ -255,3 +256,49 @@ fixture is exactly where this kind of behaviour rots unnoticed.
 - The contract says nothing about the bind address; projects keep
   whatever they use today (`127.0.0.1` or `0.0.0.0`). Network
   exposure is out of scope for this project.
+
+## Amendment (2026-12-22, LWSM-1629) — the port as an argument
+
+**Several frameworks' own servers never read `PORT`**, so a port the
+user set reached them and changed nothing. For those the manager also
+passes the port as an argument, in the framework's own form. `PORT` is
+still set, exactly as above.
+
+| Command | Added for port 8001 | Source |
+|---|---|---|
+| `python3 manage.py runserver` | `8001` | [Django](https://docs.djangoproject.com/en/stable/ref/django-admin/#runserver) |
+| `php artisan serve` | `--port=8001` | [Laravel's `ServeCommand`](https://github.com/laravel/framework/blob/12.x/src/Illuminate/Foundation/Console/ServeCommand.php) |
+| `hugo server` | `--port 8001` | [Hugo](https://gohugo.io/commands/hugo_server/) |
+| `bundle exec jekyll serve` | `--port 8001` | [Jekyll](https://jekyllrb.com/docs/configuration/options/) |
+| `dotnet run --project <name>.csproj` | `-- --urls http://localhost:8001` | [Kestrel endpoints](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel/endpoints), [configuration order](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/) |
+| `npm run <script>`, the script being `astro dev` or `vite` | `-- --port 8001` | [Astro](https://docs.astro.build/en/reference/cli-reference/), [Vite](https://vite.dev/guide/cli.html), [npm](https://docs.npmjs.com/cli/commands/npm-run) |
+
+The rules, held by `trust.port_arguments` and `Supervisor.start`:
+
+- **Only for a port override.** A detected or observed port may be a
+  wrong guess, and passing one would move a server that works.
+- **Only where `PORT` is passed**, so the same 1024–65535 range.
+- **Only where it is certainly right.** A command that names a port or an
+  address keeps it, and one holding an argument the manager does not know
+  gets nothing. An npm script counts only when it is a single plain
+  command; anything a shell would interpret, or a wrapper such as
+  `concurrently`, gets nothing.
+- **Nothing for anything else**: Rails reads `PORT`, a Go program does
+  what its author wrote, and a script, a systemd unit or a custom command
+  is not the manager's to extend.
+- **Outside the trust confirmation** (ADR-0003 § Trust). What the user
+  confirms, and what is fingerprinted, is the command without the
+  addition, so changing a port does not ask again. The addition is a fixed
+  template plus one range-checked integer, and nothing the project
+  controls reaches it. The app log shows the command as run.
+
+Where nothing is added, or the project fixes its address in its own code,
+`running (wrong port)` still tells the truth. An ASP.NET Core app fixes it
+with a `Kestrel:Endpoints` setting, or by not handing its arguments to
+the builder.
+
+**One cost, for ASP.NET Core only:** `dotnet run` drops a launch profile's
+`commandLineArgs` when it is given
+[application arguments](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-run),
+so a project that relies on them loses them while an override is set. The
+environment name is unaffected.
