@@ -35,7 +35,10 @@ from `CLAUDE.md` § Module map on 2026-10-15.)
   blocking `app.exec()`, so anything inside it is unreachable from
   an in-process test. `QApplication` is imported and constructed
   *inside* `main`, after `argparse`, so `--version` needs no
-  display.
+  display. `build_window` reads the settings before anything else and puts the
+  app in their language through the `Translations` that `main` gives it
+  (LWSM-1554), because a damaged project list asks a question before there is a
+  window. A test that gives none stays in English.
   Since LWSM-1065 `main` also claims **`claim_single_instance`**'s socket in
   `$XDG_RUNTIME_DIR`, before logging: a second launch wakes the running copy
   and exits 0 without ever opening `app.log`. It sends its xdg-activation
@@ -124,7 +127,18 @@ Added at P02 (LWSM-1005), contract in
   translates it when it is drawn. Its docstring lists what loses the
   translation. A core module whose sentences reach the window imports
   `QT_TRANSLATE_NOOP` from `QtCore` to mark them, and that is all most of
-  them use Qt for.
+  them use Qt for. `counted` marks one whose wording follows a number, and the
+  `Message` keeps the number, so `shown()` can take a plural form (LWSM-1554).
+- **`src/lwsm/language.py`** — core, `QtCore` only (LWSM-1554). Which languages
+  the app can show and which one it does: `available` lists the `.qm` files in
+  `TRANSLATIONS_DIR`, `best_match` answers for the system's languages, and
+  `Translations.apply` installs the app's translation and Qt's own and sets the
+  default `QLocale`, which every number shown follows. It always sends
+  `LanguageChange`, because Qt sends none when only the number format changed,
+  and that event is what every open window redraws itself on. The entry point's
+  `_speak` calls it, and sets the layout direction, which needs `QtGui`.
+  `scripts/translations.sh` refreshes the `.ts` files and builds the `.qm` ones;
+  none is committed, and with none the app is in English.
 - **`src/lwsm/health.py`** — core, no Qt at all (LWSM-1034). `ask` and
   `ask_socket` (LWSM-1020), the one place the app makes a request to a
   project: an HTTP `GET` to `localhost:<port>` or to a unix socket,
@@ -651,9 +665,11 @@ Added at P04 (LWSM-1018). **No spec** — build-first, per § Review cadence:
   added a fourth: a check box that turns `/` and the number keys off, applied
   through `MainWindow.set_single_key_shortcuts`. LWSM-1036 added a fifth,
   the log panel's error markers, applied through
-  `MainWindow.set_error_markers`; `accept` refuses a list
-  `settings.error_marker_problem` names a problem in, so nothing saved is
-  thrown out at the next start. `_add_root` likewise refuses, with the folder
+  `MainWindow.set_error_markers`. LWSM-1554 added the language, shown only while
+  there is one beside English to choose; a stored one this build does not have
+  gets an entry of its own, so OK does not replace it. For the markers, `accept`
+  refuses a list `settings.error_marker_problem` names a problem in, so nothing
+  saved is thrown out at the next start. `_add_root` likewise refuses, with the folder
   named, a root `scanroots.scan_root_problem` says the file cannot store
   (LWSM-1598).
   **The dialog owns no I/O** — it is handed values and returns values, and
@@ -946,7 +962,11 @@ copy fell behind and read as complete (LWSM-1303). Most files are
 explain: `test_layering.py` (the source invariants — `§ O1`'s layering, the
 colour allowlist, no `str.format` on translated text), `test_docs.py` (prose
 invariants, fired by the shape of a past defect), `test_translatable.py` (every
-translated string is one `lupdate` can see), `test_local_release.py`,
+translated string is one `lupdate` can see), `test_translated.py` (the app in
+the made-up language `pseudo_translation.py` builds, for a sentence no
+translator can reach and a control too small for a longer one),
+`test_translations_script.py` (`scripts/translations.sh`),
+`test_local_release.py`,
 `test_desktop_entry.py` and `test_derive_state_tokens.py` (the scripts of those
 names), `theme_samples.py` (theme files for the LWSM-1630 tests, named so
 pytest imports rather than collects it),

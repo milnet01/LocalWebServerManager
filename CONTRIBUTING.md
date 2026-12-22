@@ -42,6 +42,19 @@ explicit about the user story ("a person who … wants to … so
 that …"). Features that fit the existing roadmap are easier to
 land than features that require a design refresh.
 
+## Translating the app
+
+1. Run `uv sync --extra dev`, then `./scripts/translations.sh update de`, with
+   your language's code in place of `de`. It makes
+   `src/lwsm/translations/lwsm_de.ts`.
+2. Translate it in Qt Linguist or a text editor. Keep each `%1` and `%2`; they
+   may change places. An `&` goes before the letter that Alt presses, and no two
+   in one window may be the same. Some sentences ask for one wording per plural
+   form.
+3. Run `./scripts/translations.sh build`, start the app with `uv run lwsm`, and
+   choose the language in Preferences.
+4. Commit the `.ts` file. The `.qm` files are built, never committed.
+
 ## Submitting a pull request
 
 Before opening a PR:

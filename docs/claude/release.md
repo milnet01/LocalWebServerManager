@@ -38,6 +38,9 @@ mechanical pre-flight and does not replace this.
 
 ## Before releasing
 
+**Run `./scripts/translations.sh update`** and commit what it changes, so that
+translators have this release's sentences (LWSM-1554).
+
 **Run `./scripts/local-release.sh [X.Y.Z]`** (LWSM-1151). It is
 `cut-release`'s Phase 0 made runnable. It changes nothing git tracks; its
 AppImage step builds into `dist/` and tags a local container image.

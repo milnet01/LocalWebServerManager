@@ -64,14 +64,17 @@ profile as projects only.
     "log_max_mib": 5,
     "single_key_shortcuts": true,
     "error_markers": ["Traceback", "ERROR"],
-    "update_check": true
+    "update_check": true,
+    "language": "pt_BR"
   },
   "scan_roots": ["/home/user/Projects", "/srv/sites"]
 }
 ```
 
 - `preferences`: exactly the keys in `PORTABLE_KEYS` (§ 4.2), with the names,
-  types and ranges `settings.json` uses. Export writes all of them.
+  types and ranges `settings.json` uses. Export writes all of them. A
+  `language` of `null` follows the system, and import leaves the current
+  choice, as it does for an absent key.
 - `scan_roots`: absolute directory paths as strings, in the order
   `MainWindow.scan_roots()` returns them.
 - `imported_theme`, not shown above: the theme `preferences` names, when that
@@ -93,6 +96,7 @@ PORTABLE_KEYS: tuple[str, ...] = (
     "single_key_shortcuts",
     "error_markers",
     "update_check",
+    "language",
 )
 
 

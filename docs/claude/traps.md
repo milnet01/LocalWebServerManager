@@ -185,15 +185,17 @@ failure is a timeout, which reads as "the code never emitted" rather than
 "the test looked too late". Put the triggering call INSIDE the `with`. Cost a
 cycle on 2026-08-31 (LWSM-1191), where the emit being tested was the fix.
 
-**Trap: `QCoreApplication.installTranslator` only broadcasts once the event
-loop is running**, because it is gated on `is_app_running`. With no `exec()`,
-no `LanguageChange` is posted anywhere and a translator test sees nothing
-happen. Worse, and unexplained after four probes on 2026-08-07: with the loop
-running and the window the only registered top-level widget, `installTranslator`
-returned `True` and Qt still did **not** post the event to `MainWindow`, while a
-bare `QMainWindow` in the same shape did receive it. So a language test must
-send `QEvent.Type.LanguageChange` by hand and say what it therefore does not
-prove — see `test_a_translator_installed_later_reaches_an_existing_row`.
+**Trap: Qt posts `LanguageChange`, and only when a translator is installed or
+removed.** So a window redraws at the next `processEvents()`, not on the line
+after `installTranslator`, and a change of number format alone sends nothing.
+`language.Translations.apply` sends one itself, and it reaches `MainWindow` and
+its dialogs with or without a running `exec()` (measured on PySide6 6.12.1; an
+earlier version did not deliver it, so some tests still send it by hand).
+Install through it, and put English back afterwards.
+
+**Trap: more than one `pyside6-lupdate` may be on `PATH`.** Another version can
+write a `.ts` file with no plural forms and report no error (LWSM-1554).
+`scripts/translations.sh` uses the project's own, or an activated environment's.
 
 **Trap: `pathlib` metadata calls raise on a directory you cannot enter.**
 `Path.exists()`, `is_symlink()`, `is_file()` and `is_dir()` swallow only

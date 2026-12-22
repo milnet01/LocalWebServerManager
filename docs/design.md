@@ -948,9 +948,11 @@ deliberately not JSON:
   `Traceback`, `ERROR`, `CRITICAL`, `Exception`; an empty list leaves
   only the exit rule), `update_check` and `update_skip` (LWSM-1548),
   `update_window_width` / `update_window_height`, the Update
-  window's size once the user resizes it (LWSM-1582), and
+  window's size once the user resizes it (LWSM-1582),
   `tray_notice_shown`, whether the one-time "still running in the
-  tray" notice has been shown (LWSM-1017). A file without
+  tray" notice has been shown (LWSM-1017), and `language`, a code
+  such as `de` or `pt_BR`, or `null` to follow the system
+  (LWSM-1554). A file without
   the key gets the default.
   It carries its own
   `schema_version` on the same terms.
@@ -980,8 +982,8 @@ deliberately not JSON:
   user names — a `projects.json` (`schema_version` 1) with three
   optional top-level keys (LWSM-1558): `preferences`, the portable
   `settings.json` keys `theme`, `text_scale`, `poll_interval_ms`,
-  `log_max_mib`, `single_key_shortcuts`, `error_markers` and
-  `update_check` (never the geometry, `update_skip`, the Update
+  `log_max_mib`, `single_key_shortcuts`, `error_markers`,
+  `update_check` and `language` (never the geometry, `update_skip`, the Update
   window's size or `tray_notice_shown`); `scan_roots`, a capped
   list of absolute folders (`profile.MAX_PROFILE_SCAN_ROOTS`); and
   `imported_theme`, the theme in use when the user imported it
