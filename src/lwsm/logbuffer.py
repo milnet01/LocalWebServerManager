@@ -21,11 +21,14 @@ on the follower's thread touches a widget (`§ O2`). LWSM-1015.
 from __future__ import annotations
 
 import codecs
+import contextlib
 import errno
 import os
 import re
+import signal
 import subprocess
 import threading
+import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -70,6 +73,7 @@ _REFUSALS = frozenset({errno.ELOOP, errno.EINVAL, errno.EMLINK, errno.EPERM})
 
 # How long a stopped journal reader gets after SIGTERM before SIGKILL.
 STOP_WAIT_SECONDS = 2.0
+_END_POLL_SECONDS = 0.01
 
 # CSI (colours, cursor moves), OSC (window titles, ended by BEL or ST), the
 # other string sequences (DCS, SOS, PM and APC, ended by ST, their payload
@@ -317,6 +321,9 @@ class LogSource:
     # A Compose project's name, from its containers' label: Docker keeps their
     # output (LWSM-1628 § 4.7). Set, it wins over `file`.
     compose_project: str | None = None
+    # Which run of that project this is, counted by the app: containers whose
+    # output ended and that run again have a new one.
+    run: int = 0
 
     @property
     def readable(self) -> bool:
@@ -580,24 +587,47 @@ class CommandFollower(_Follower):
             if not chunk:
                 break
             self._on_text(chunk)
-        code = process.wait()
+        _ended(process, None)
+        with self._lock:
+            code = process.wait()
         if not self._stopping.is_set():
             self._on_error(self._ended_reason, str(code))
 
     def stop(self) -> None:
+        """End the command's whole group: `docker compose` is `docker` and a
+        plugin it started, which a kill of the first alone leaves running."""
         with self._lock:
             self._stopping.set()
             process = self._process
-        if process is not None and process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(STOP_WAIT_SECONDS)
-            except subprocess.TimeoutExpired:
-                process.kill()
+            # Reaped only under this lock. Until then the leader's number, which
+            # is the group's, cannot name anything else (ADR-0003).
+            if process is not None and process.returncode is None:
+                with contextlib.suppress(OSError):
+                    os.killpg(process.pid, signal.SIGTERM)
+                    _ended(process, STOP_WAIT_SECONDS)
+                    os.killpg(process.pid, signal.SIGKILL)
                 process.wait()
         self._join()
         if process is not None and process.stdout is not None:
             process.stdout.close()
+
+
+def _ended(process: subprocess.Popen[bytes], seconds: float | None) -> bool:
+    """Wait for `process` to end, for at most `seconds`, without reaping it.
+    Whether it has."""
+    flags = os.WEXITED | os.WNOWAIT
+    deadline = None if seconds is None else time.monotonic() + seconds
+    try:
+        if deadline is None:
+            os.waitid(os.P_PID, process.pid, flags)
+            return True
+        while os.waitid(os.P_PID, process.pid, flags | os.WNOHANG) is None:
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(_END_POLL_SECONDS)
+    except ChildProcessError:
+        pass  # reaped by the other thread
+    return True
 
 
 class JournalFollower(CommandFollower):

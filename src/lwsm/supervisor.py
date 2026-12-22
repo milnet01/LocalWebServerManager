@@ -58,6 +58,7 @@ from lwsm.trust import (
     bounded_regular_bytes,
     checked_compose_files,
     command_on_port,
+    compose_fingerprint,
     is_npm_run,
     launcher_confirmation,
     launcher_path,
@@ -296,7 +297,10 @@ def build_child_env(
 # Which Docker the user's own `docker` asks. Beyond the allowlist, and only for
 # a docker command: a different answer here would show another Docker's
 # containers (LWSM-1628 § 4.7).
-DOCKER_VARIABLES = ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG")
+DOCKER_VARIABLES = ("DOCKER_HOST", "DOCKER_CONTEXT")
+# Docker's settings folder, which its plugins are run from. Passed only as an
+# absolute path: a relative one would be looked for in the project's folder.
+DOCKER_FOLDER = "DOCKER_CONFIG"
 
 
 def docker_env(port: int | None = None) -> dict[str, str]:
@@ -305,6 +309,9 @@ def docker_env(port: int | None = None) -> dict[str, str]:
     env.update(
         {name: os.environ[name] for name in DOCKER_VARIABLES if name in os.environ}
     )
+    folder = os.environ.get(DOCKER_FOLDER, "")
+    if os.path.isabs(folder):
+        env[DOCKER_FOLDER] = folder
     return env
 
 
@@ -947,7 +954,7 @@ class Supervisor:
         login itself never has to (LWSM-1027).
         """
         if compose.is_compose_up(argv):
-            self._check_compose(resolved_project, argv)
+            self._checked_compose_command(resolved_project, argv)
             return None
         launcher = launcher_path(resolved_project, argv)
         if launcher is not None:
@@ -1008,18 +1015,25 @@ class Supervisor:
             raise LauncherUntrusted(launcher, argv, fingerprint, npm_shown, named)
         return script
 
-    def _check_compose(self, project: Path, argv: tuple[str, ...]) -> None:
-        """`check_launcher` for a Compose project: every file Compose is given,
-        and the command as it is run (LWSM-1628 § 4.4)."""
+    def _checked_compose_command(
+        self, project: Path, argv: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        """`check_launcher` for a Compose project: every file Compose is given.
+        Returns the command the confirmation covers, which is the one to run
+        (LWSM-1628 § 4.4)."""
         names = checked_compose_files(project)
-        fingerprint, _ = launcher_confirmation(project, argv)
+        command = compose.command_on(
+            tuple(name for name in names if name != compose.ENV_FILE), argv
+        )
+        fingerprint = compose_fingerprint(project, command)
         if not self.trust.is_confirmed(project, fingerprint):
             raise LauncherUntrusted(
                 (project / names[0]).resolve(),
-                compose.command(project, argv),
+                command,
                 fingerprint,
                 compose_files=names,
             )
+        return command
 
     def _spawn(
         self,
@@ -1129,8 +1143,7 @@ class Supervisor:
             raise SupervisorError("not a Compose project's command")
         if self.compose_up_running(resolved):
             raise AlreadyRunning(f"{name} is already being started")
-        self.check_launcher(resolved, argv)
-        command = compose.command(resolved, argv)
+        command = self._checked_compose_command(resolved, argv)
         log_path = self.log_path_for(resolved, name)
         fd = self._open_log(log_path)
         try:

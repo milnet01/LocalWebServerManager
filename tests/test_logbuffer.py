@@ -15,6 +15,7 @@ import threading
 import time
 from pathlib import Path
 
+import psutil
 import pytest
 
 from lwsm.compose import log_command
@@ -434,6 +435,37 @@ def test_the_compose_follower_reads_its_containers_from_the_root(monkeypatch) ->
     assert "LWSM_TEST_SECRET" not in popen.kwargs["env"]
     assert popen.kwargs["start_new_session"] is True
     assert collected.errors == []
+
+
+@pytest.mark.integration
+def test_stopping_a_follower_ends_the_plugin_docker_started(tmp_path) -> None:
+    """LWSM-1628 § 4.7: `docker compose` is two processes, and the second is not
+    ours by its number, only by its group. Neither end of the first, by our signal
+    or before it, may leave the second reading Docker for ever."""
+    plugin = (
+        "import os, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        f"open({str(tmp_path / 'pid')!r}, 'w').write(str(os.getpid())); "
+        "print('up', flush=True); time.sleep(60)"
+    )
+    for leader_stays in (True, False):
+        popen = fake_journal(
+            "import subprocess, sys, time; "
+            f"subprocess.Popen([sys.executable, '-c', {plugin!r}]); "
+            f"time.sleep({60 if leader_stays else 0})"
+        )
+        collected = Collected()
+        follower = ComposeFollower(
+            "site", collected.on_text, collected.on_error, popen=popen
+        )
+        follower.start()
+        try:
+            wait_for(lambda seen=collected: "up\n" in seen.joined())
+        finally:
+            follower.stop()
+        pid = int((tmp_path / "pid").read_text(encoding="utf-8"))
+        wait_for(lambda pid=pid: not psutil.pid_exists(pid))
+        assert not follower.is_alive()
+        assert collected.errors == []
 
 
 def test_a_compose_name_docker_would_not_give_is_never_run() -> None:

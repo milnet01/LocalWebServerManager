@@ -2230,11 +2230,12 @@ class ProjectRow(QFrame):
         # stopped, but nothing of ours would start in its place (ADR-0004).
         foreign_only = status is ProjectStatus.RUNNING_FOREIGN and not row.supervised
         can_restart = (running and not foreign_only) or failed_ours
-        # Our own child, on a unix socket nobody can look at (LWSM-1020).
+        # Our own child, on a unix socket nobody can look at (LWSM-1020), or
+        # containers that publish nothing to find a server by (LWSM-1628).
         ours_unseen = (
             status is ProjectStatus.UNKNOWN
             and row.supervised
-            and row.socket_path is not None
+            and (row.socket_path is not None or row.in_docker)
         )
         # A start of our own child can be stopped before it binds: that needs
         # no socket table, so it is the way out when none can be read, and it
@@ -6993,15 +6994,16 @@ class MainWindow(QMainWindow):
         """Keep the panel's "not available here" true as the row's state moves.
 
         And follow a Compose project from its start's own output to its
-        containers' and back: the one it no longer writes to would stand still
-        and look like a server saying nothing (LWSM-1628 § 4.7).
+        containers' and back, and again when they next run: the one it no longer
+        writes to would stand still and look like a server saying nothing
+        (LWSM-1628 § 4.7).
         """
         if self._log_path is None or self._log_panel.isHidden():
             return
         source = self._controller.log_source(self._log_path)
         if source is None:
             return
-        if not self._log_panel.shows_compose_project(source.compose_project):
+        if not self._log_panel.follows(source):
             name = display_text(self._name_at(self._log_path))
             self._log_panel.open_for(name, source)
             return

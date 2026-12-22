@@ -153,6 +153,38 @@ def test_the_panel_follows_a_compose_project_from_its_start_to_its_containers(
     )
 
 
+def test_the_panel_reconnects_when_ended_containers_run_again(
+    qtbot, windows, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1628 § 4.7: Docker's output ends with the containers. Their next run
+    is shown; while it has not ended, or for the same run, nothing is reopened."""
+    window, controller, _ = log_window(qtbot, windows, tmp_path, {5005: OUR_PID})
+    source = LogSource(compose_project="site", run=1)
+    monkeypatch.setattr(controller, "log_source", lambda path: source)
+    monkeypatch.setattr("lwsm.logbuffer.docker_env", lambda: {"PATH": "/nowhere"})
+    monkeypatch.setattr("lwsm.logbuffer.LogFeed.start", lambda self: None)
+    window.show_output(Path("/srv/web"))
+    panel = window._log_panel
+    opened: list[LogSource] = []
+    real = panel.open_for
+    monkeypatch.setattr(
+        panel, "open_for", lambda name, to: (opened.append(to), real(name, to))
+    )
+
+    source = LogSource(compose_project="site", run=2)
+    window._refresh_log_notice()
+    assert opened == [], "still being read"
+
+    panel.feed.failed.emit("compose-ended", "0")
+    window._refresh_log_notice()
+    window._refresh_log_notice()
+    assert opened == [source]
+
+    panel.feed.failed.emit("compose-ended", "0")
+    window._refresh_log_notice()
+    assert opened == [source], "the same run"
+
+
 def test_the_view_follows_new_output_unless_the_user_has_scrolled_up(
     qtbot, windows, tmp_path
 ) -> None:

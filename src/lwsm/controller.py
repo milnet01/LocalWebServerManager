@@ -59,6 +59,7 @@ from lwsm.settings import DEFAULT_POLL_INTERVAL_MS
 from lwsm.supervisor import (
     ActionOutcome,
     ActionRun,
+    AlreadyRunning,
     ComposeOutcome,
     ManagedProcess,
     PortAlreadyBound,
@@ -137,6 +138,9 @@ HEALTH_THREADS = 4
 # How many Compose projects may start or stop at once (LWSM-1628). Starting all
 # at login or stopping all queues the rest.
 COMPOSE_THREADS = 4
+# How long a login start waits for Docker to say who holds a project's port. A
+# reading may time out and be asked again a few times within it.
+LOGIN_HOLD_SECONDS = 30
 # Where a free-port search begins for a project with no port of its own: the
 # usual range for a local web server, clear of the floor's registered services.
 _SUGGEST_FROM = 8000
@@ -625,6 +629,9 @@ class RowView:
     # The unix socket path that decides this project's state in place of a
     # port, or None for a TCP project (LWSM-1020).
     socket_path: str | None = None
+    # Whether Docker runs it: `supervised` is then about its containers, which
+    # Stop reaches whatever the port says (LWSM-1628).
+    in_docker: bool = False
 
 
 def _stoppable(row: RowView) -> bool:
@@ -1270,7 +1277,7 @@ class _ComposeSignals(QObject):
     (LWSM-1628). `int` is the reading's number, or the Start's or Stop's that
     `ProjectController._compose_actions` holds while it is the latest."""
 
-    # What `_read_compose` returned, or the exception it raised.
+    # What `compose.read_own` returned, or the exception it raised.
     read = Signal(int, object)
     # path, number, why `up` did not begin or None
     checked = Signal(object, int, object)
@@ -1302,14 +1309,6 @@ class _ComposeTask(QRunnable):
         except Exception as exc:
             result = exc
         self._emit(result)
-
-
-def _read_compose(
-    run: compose.Run, paths: tuple[Path, ...]
-) -> dict[Path, tuple[compose.Container, ...]]:
-    """One reading, as each project's own containers. Runs on a worker."""
-    found = compose.read(run)
-    return {path: compose.own(found, compose.resolved_project(path)) for path in paths}
 
 
 def _compose_start(
@@ -1609,8 +1608,17 @@ class ProjectController(QObject):
         self._compose_stopping: set[Path] = set()
         # Projects whose last `up` failed: their log file says why.
         self._compose_failed: set[Path] = set()
-        # Starts that ended with no server up, until the rows have been drawn.
+        # Starts whose `up` has ended and whose outcome no reading has shown yet;
+        # those that came to nothing, until the rows have been drawn; and the
+        # projects whose containers have since ended without a Stop.
+        self._compose_ending: set[Path] = set()
         self._compose_down: list[Path] = []
+        self._compose_gone: set[Path] = set()
+        # How often each project was seen to begin running (`LogSource.run`).
+        self._compose_runs: dict[Path, int] = {}
+        # Login starts waiting for Docker to say who holds a port, and until when.
+        self._login_held: set[Path] = set()
+        self._login_held_until = 0.0
         # Login starts whose checks are still out, and the names that failed
         # them: one notice names them all.
         self._compose_logins: dict[Path, int] = {}
@@ -1707,6 +1715,7 @@ class ProjectController(QObject):
             actions=record.actions,
             action_running=record.path in self._action_running,
             socket_path=record.socket_path,
+            in_docker=record.path in self._compose.paths(),
         )
 
     def _usage_of(self, path: Path, status: ProjectStatus) -> Usage | None:
@@ -2038,9 +2047,13 @@ class ProjectController(QObject):
             self._ask_about_launcher(record, refusal, unattended=unattended)
             return False
         except PortAlreadyBound as refusal:
-            self.action_failed.emit(
-                path, _port_conflict(display_text(record.name), refusal)
-            )
+            said = _port_conflict(display_text(record.name), refusal)
+            if in_docker and self._compose_error is not None:
+                # The holder may be the project's own server, which Docker did not
+                # say. So no `port_taken`: another port would start a second one.
+                self.action_failed.emit(path, f"{self._compose_error} {said}")
+                return False
+            self.action_failed.emit(path, said)
             self.port_taken.emit(path)
             return False
         except SocketAlreadyBound as refusal:
@@ -2242,22 +2255,60 @@ class ProjectController(QObject):
         What was tried leaves the restore offer, started or not: a login start
         that failed has its reason on its row, and asking again would put a
         second question over it.
+
+        A Compose project whose port is held is held back until Docker has said
+        by whom: `_start_held_logins`.
         """
+        self._login_held = {
+            record.path
+            for record in self._records
+            if record.start_at_login and self._compose.undecided(record.path)
+        }
+        self._login_held_until = self._clock() + LOGIN_HOLD_SECONDS
         tried = [
             record
             for record in self._records
             if record.start_at_login
             and statuses.get(record.path) is ProjectStatus.STOPPED
+            and record.path not in self._login_held
         ]
-        missed = tuple(
+        self._say_login_missed(
             record.name
             for record in tried
             if not self.start_project(record.path, unattended=True)
         )
-        if missed:
-            self.login_missed = missed
-            self.login_start_missed.emit(missed)
         return tuple(record.path for record in tried)
+
+    def _start_held_logins(self, statuses: dict[Path, ProjectStatus]) -> None:
+        """Start each held login start its state is now known for, and give up on
+        the rest at the limit (LWSM-1628 § 4.9). One the user has since started or
+        stopped is let go of."""
+        late = self._clock() >= self._login_held_until
+        missed: list[str] = []
+        for record in list(self._records):
+            path = record.path
+            if path not in self._login_held:
+                continue
+            undecided = self._compose.undecided(path)
+            if undecided and not late:
+                continue
+            self._login_held.discard(path)
+            if path in self._compose_actions or not record.start_at_login:
+                continue
+            if undecided or (
+                statuses.get(path) is ProjectStatus.STOPPED
+                and not self.start_project(path, unattended=True)
+            ):
+                missed.append(record.name)
+        self._login_held &= {record.path for record in self._records}
+        self._say_login_missed(missed)
+
+    def _say_login_missed(self, names: Iterable[str]) -> None:
+        """With those already named: the new notice replaces that one."""
+        missed = tuple(names)
+        if missed:
+            self.login_missed += missed
+            self.login_start_missed.emit(self.login_missed)
 
     def launcher_check(self, path: Path) -> LauncherUntrusted | str | None:
         """What must be settled before a login start of `path` can run unasked.
@@ -2455,7 +2506,10 @@ class ProjectController(QObject):
             containers = self._compose.containers(path)
             starting = supervisor.compose_up_running(path)
             if containers and not starting and path not in self._compose_failed:
-                return LogSource(compose_project=containers[0].project)
+                return LogSource(
+                    compose_project=containers[0].project,
+                    run=self._compose_runs.get(path, 0),
+                )
         foreign = not ours and self._status_of(path) is ProjectStatus.RUNNING_FOREIGN
         return LogSource(file=file, output_unavailable=foreign)
 
@@ -3284,15 +3338,25 @@ class ProjectController(QObject):
         statuses: dict[Path, ProjectStatus] = {}
         open_ports: dict[Path, int] = {}
         for index, record in enumerate(records):
+            path_in_docker = record.path in in_docker
             ours = (
                 self._container_ports(record.path, snapshot)
-                if record.path in in_docker
+                if path_in_docker
                 else self._our_ports(record.path, snapshot)
             )
             # LWSM-1038 § 4.3 step 1, BEFORE classifying: a project with no
             # port of its own gets one here, and so reads `running (managed)`
             # in the same poll rather than `unknown`.
-            seen = _port_seen_by_our_group(record, ours)
+            # Never from a Compose row on its way down, or not read since a port
+            # changed hands: what it still holds says nothing of the project.
+            teaches = not (
+                path_in_docker
+                and (
+                    self._compose.undecided(record.path)
+                    or record.path in self._compose_stopping
+                )
+            )
+            seen = _port_seen_by_our_group(record, ours) if teaches else None
             if (
                 seen is not None
                 and seen != record.confirmed_port
@@ -3301,7 +3365,7 @@ class ProjectController(QObject):
                 record = records[index] = replace(record, confirmed_port=seen)
             status = (
                 self._classify_compose(record, snapshot, ours)
-                if record.path in in_docker
+                if path_in_docker
                 else self._classify(record, snapshot, record.path in spawning, ours)
             )
             if status is ProjectStatus.RUNNING_WRONG_PORT:
@@ -3314,6 +3378,7 @@ class ProjectController(QObject):
             # unix socket was seen on that and teaches no port (LWSM-1020).
             if (
                 not ours
+                and teaches
                 and record.socket_path is None
                 and status in (ProjectStatus.RUNNING, ProjectStatus.RUNNING_FOREIGN)
             ):
@@ -3353,16 +3418,22 @@ class ProjectController(QObject):
             self._holders.pop(path, None)
         self._managed = self._managed_paths(self._holders) | contained
         self._snapshot = snapshot
+        self._count_compose_runs(in_docker, previous)
+        self._judge_compose_starts()
         settled = self._settle_overlay()
         learned = self._learn_start_times(self._track_starting(), statuses)
         # After the classification and the settle, which both read `_reaped`.
         stopped = tuple(
             record.name
             for record in self._records
-            if record.path in self._reaped
-            and statuses.get(record.path) is ProjectStatus.FAILED
+            if record.path in self._compose_gone
+            or (
+                record.path in self._reaped
+                and statuses.get(record.path) is ProjectStatus.FAILED
+            )
         )
         self._reaped.clear()
+        self._compose_gone.clear()
         if stopped:
             self.stopped_on_its_own.emit(stopped)
         if confirmed or learned:
@@ -3372,6 +3443,8 @@ class ProjectController(QObject):
             # Like the restore offer below, answered once by the first poll.
             self._login_pending = False
             starting = self._start_at_login(statuses)
+        elif self._login_held:
+            self._start_held_logins(statuses)
         if self._restore_pending:
             # The first poll answers the offer, whatever it finds.
             restorable = self._restorable(statuses, starting)
@@ -3385,6 +3458,7 @@ class ProjectController(QObject):
             self._say_compose_down()
             return
         self._maybe_emit(previous, previous_usage != self._usage)
+        self._say_compose_down()
 
     def _settle_overlay(self) -> bool:
         """Discard the overlay once a poll reports the state it was heading for.
@@ -3402,16 +3476,6 @@ class ProjectController(QObject):
         settled = False
         for path, pending in list(self._overlays.items()):
             if self._overlay_ends(path, pending):
-                if (
-                    pending is ProjectStatus.STARTING
-                    and self._compose.seen_since_ended(path)
-                    and path in self._compose_overlays
-                    and (
-                        path in self._compose_failed
-                        or self._statuses.get(path) not in _CONTAINED_STATES
-                    )
-                ):
-                    self._compose_down.append(path)
                 self._drop_overlay(path)
                 settled = True
         return settled
@@ -3517,6 +3581,7 @@ class ProjectController(QObject):
     def _next_compose_action(self, path: Path) -> tuple[int, threading.Lock]:
         self._compose_count += 1
         self._compose_actions[path] = self._compose_count
+        self._compose_ending.discard(path)
         self._compose.began(path)
         lock = self._compose_locks.setdefault(path, threading.Lock())
         return self._compose_count, lock
@@ -3529,9 +3594,13 @@ class ProjectController(QObject):
         supervisor = self._supervisor
         if supervisor is None:
             return
-        supervisor.preflight(record.effective_port, record.socket_path)
-        supervisor.check_launcher(record.path.resolve(), argv)
         path = record.path
+        pending = self._overlays.get(path) is ProjectStatus.STARTING
+        if pending or supervisor.compose_up_running(path):
+            # A second would take the first one's place, and its result.
+            raise AlreadyRunning("it is already being started")
+        supervisor.preflight(record.effective_port, record.socket_path)
+        supervisor.check_launcher(path.resolve(), argv)
         number, lock = self._next_compose_action(path)
         self._compose_failed.discard(path)
         if unattended:
@@ -3592,28 +3661,22 @@ class ProjectController(QObject):
                 self._ask_about_launcher(record, why, unattended=at_login)
             else:
                 self._say_docker_problem(path, why)
-        if self._compose_login_missed and not self._compose_logins:
-            # With any the first poll named: the new notice replaces that one.
-            self.login_missed += tuple(self._compose_login_missed)
-            self._compose_login_missed.clear()
-            self.login_start_missed.emit(self.login_missed)
+        if not self._compose_logins:
+            missed, self._compose_login_missed = self._compose_login_missed, []
+            self._say_login_missed(missed)
 
     def _on_compose_up_ended(self, path: Path, number: int, outcome: object) -> None:
         """`up` has ended. What came of it is for a reading taken from now on."""
         if self._stopped or self._compose_actions.get(path) != number:
             return
         self._compose.ended(path, start=True)
-        failed = isinstance(outcome, ComposeOutcome) and outcome.exit_code != 0
-        if failed:
+        self._compose_ending.add(path)
+        if isinstance(outcome, ComposeOutcome) and outcome.exit_code != 0:
             self._compose_failed.add(path)
         if self._last_error is not None:
             # No poll can settle it (`_apply_stop_outcome`'s LWSM-1372 rule).
             self._clear_overlay(path)
         self.projects_changed.emit()
-        if failed and self._overlays.get(path) is not ProjectStatus.STARTING:
-            # The row already reads what it came to, so nothing will settle.
-            self._compose_down.append(path)
-            self._say_compose_down()
         self._ask_docker()
 
     def _on_compose_stopped(self, path: Path, number: int, why: object) -> None:
@@ -3641,6 +3704,37 @@ class ProjectController(QObject):
             # That one is a whole sentence; any other names no project.
             said = f"{display_text(path.name)}: {said}"
         self.action_failed.emit(path, said)
+
+    def _judge_compose_starts(self) -> None:
+        """Note each Start that came to nothing, once a reading taken after its
+        `up` ended is in. Containers that are up are no failure, whatever they
+        publish."""
+        for path in list(self._compose_ending):
+            if not self._compose.seen_since_ended(path) or self._compose.undecided(
+                path
+            ):
+                continue
+            self._compose_ending.discard(path)
+            if (
+                path in self._compose_failed
+                or not self._compose.up(path)
+                or self._statuses.get(path) is ProjectStatus.FAILED
+            ):
+                self._compose_down.append(path)
+
+    def _count_compose_runs(
+        self, in_docker: Collection[Path], previous: Mapping[Path, ProjectStatus]
+    ) -> None:
+        """Count each project that began to run at this poll. A failed Start's own
+        log then no longer says what the project does."""
+        for path in in_docker:
+            if (
+                self._statuses.get(path) in _CONTAINED_STATES
+                and previous.get(path) not in _CONTAINED_STATES
+            ):
+                self._compose_runs[path] = self._compose_runs.get(path, 0) + 1
+                if path not in self._compose_ending:
+                    self._compose_failed.discard(path)
 
     def _say_compose_down(self) -> None:
         """Name each Start that ended with no server up, once its row shows what
@@ -3680,7 +3774,7 @@ class ProjectController(QObject):
         signals = self._compose_signals
         self._docker_pool.start(
             _ComposeTask(
-                partial(_read_compose, self._docker, tuple(self._compose.paths())),
+                partial(compose.read_own, self._docker, tuple(self._compose.paths())),
                 lambda result: signals.read.emit(number, result),
             )
         )
@@ -3708,9 +3802,17 @@ class ProjectController(QObject):
             return
         (number, result), self._compose_ready = self._compose_ready, None
         if not isinstance(result, dict):
-            # Any failure but a timeout: no containers are known (§ 4.5).
-            result = dict.fromkeys(self._compose.paths(), ())
-        self._compose.answer(number, result)
+            # Any failure but a timeout: no containers are known (§ 4.5), which is
+            # not that they ended.
+            self._compose.answer(number, dict.fromkeys(self._compose.paths(), ()))
+            return
+        for path in self._compose.answer(number, result):
+            if (
+                self._compose.started(path)
+                and self._compose.seen_since_ended(path)
+                and path not in self._compose_ending
+            ):
+                self._compose_gone.add(path)
 
     def _container_ports(self, path: Path, snapshot: PortSnapshot) -> frozenset[int]:
         """`_our_ports` for a Compose project: what its containers publish for a
@@ -3724,7 +3826,21 @@ class ProjectController(QObject):
     def _classify_compose(
         self, record: ProjectRecord, snapshot: PortSnapshot, ours: frozenset[int]
     ) -> ProjectStatus:
-        """LWSM-1628 § 4.6's table, the own containers standing for the child."""
+        """LWSM-1628 § 4.6: `_state_in_docker`, except that a project whose `up`
+        still works is starting for as long as it does not run."""
+        state = self._state_in_docker(record, snapshot, ours)
+        if (
+            state not in _CONTAINED_STATES
+            and self._supervisor is not None
+            and self._supervisor.compose_up_running(record.path)
+        ):
+            return ProjectStatus.STARTING
+        return state
+
+    def _state_in_docker(
+        self, record: ProjectRecord, snapshot: PortSnapshot, ours: frozenset[int]
+    ) -> ProjectStatus:
+        """§ 4.6's table, the own containers standing for the child."""
         path = record.path
         if self._compose.undecided(path):
             return self._statuses.get(path, ProjectStatus.UNKNOWN)
@@ -3743,6 +3859,9 @@ class ProjectController(QObject):
             return ProjectStatus.RUNNING_WRONG_PORT
         if compose.failing(containers, started=self._compose.started(path)):
             return ProjectStatus.FAILED
+        if self._compose.started(path) and self._compose.up(path):
+            # Up since our Start, and nothing published to find a server by.
+            return ProjectStatus.UNKNOWN
         return self._classify(record, snapshot)
 
     def _compose_overlay_ends(self, path: Path, pending: ProjectStatus) -> bool:

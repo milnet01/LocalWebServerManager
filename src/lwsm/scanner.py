@@ -2343,6 +2343,17 @@ def _match_compose(
                 "map, which this app does not read, and no other service in it "
                 "is a web server"
             )
+        elif web.profiled:
+            note(
+                f"{quoted}: the web server in {names[0]} has a profiles key, so "
+                "docker compose up alone does not start it"
+            )
+        elif web.on_host_network:
+            note(
+                f"{quoted}: {names[0]} puts a service on this computer's own "
+                "network (network_mode: host), so Docker does not say which port "
+                "it uses"
+            )
         return None
     port = None
     if web.port is not None:

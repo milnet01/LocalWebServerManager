@@ -522,6 +522,7 @@ def test_a_compose_refusal_shows_what_runs_and_what_was_checked(
     assert refusal.resolved == composed / "compose.yaml"
     assert refusal.argv == (
         *("docker", "compose", "--file", "compose.yaml", "up", "--detach"),
+        "--remove-orphans=false",
     )
     assert refusal.compose_files == ("compose.yaml", ".env")
     supervisor.trust.confirm(composed, refusal.fingerprint)

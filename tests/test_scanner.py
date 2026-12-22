@@ -4739,6 +4739,11 @@ def test_a_compose_port_says_which_file_it_came_from(tmp_path: Path) -> None:
     ("body", "reason"),
     [
         ("include:\n  - other.yaml\n", "compose.yaml uses extends, include"),
+        (
+            "services:\n  web:\n    profiles: [dev]\n    ports:\n      - 8080:80\n",
+            "compose.yaml has a profiles key",
+        ),
+        ("services:\n  web:\n    network_mode: host\n", "(network_mode: host)"),
         ("services:\n  db:\n    image: postgres\n", "no launcher matched"),
     ],
 )

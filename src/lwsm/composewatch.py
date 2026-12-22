@@ -102,14 +102,23 @@ class ComposeWatch:
         self._out = True
         return self._sent
 
-    def answer(self, number: int, own: Mapping[Path, tuple[Container, ...]]) -> None:
-        """Reading `number`: the own containers of each project it was sent for."""
+    def answer(
+        self, number: int, own: Mapping[Path, tuple[Container, ...]]
+    ) -> frozenset[Path]:
+        """Reading `number`: the own containers of each project it was sent for.
+        Returns the projects that had one up in the last reading and have none now."""
         self._out = self._timed_out = False
+        gone: set[Path] = set()
         for path, containers in own.items():
             one = self._projects.get(path)
-            if one is not None:
-                one.containers = containers
-                one.applied = number
+            if one is None:
+                continue
+            was_up = one.up
+            one.containers = containers
+            one.applied = number
+            if was_up and not one.up:
+                gone.add(path)
+        return frozenset(gone)
 
     def timed_out(self) -> None:
         """The reading out proves nothing: what is known, and waited for, stands."""

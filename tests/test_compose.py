@@ -6,6 +6,8 @@ here runs docker: `fake_docker.FakeDocker` answers for it.
 
 from __future__ import annotations
 
+import json
+import logging
 import subprocess
 import sys
 import time
@@ -53,17 +55,23 @@ def test_the_first_name_of_each_kind_is_the_one_compose_reads(tmp_path: Path) ->
 
 def test_the_command_names_its_files(project: Path) -> None:
     """INV-5 of LWSM-1628: a `COMPOSE_FILE` line in `.env` cannot choose another
-    file, because the command names them, and there is none without a main file."""
-    (project / ".env").write_text("COMPOSE_FILE=other.yaml\n", encoding="utf-8")
+    file, because the command names them, and there is none without a main file.
+    Nor can a `COMPOSE_REMOVE_ORPHANS` line make it remove a container: Compose
+    lets the option win over it."""
+    (project / ".env").write_text(
+        "COMPOSE_FILE=other.yaml\nCOMPOSE_REMOVE_ORPHANS=true\n", encoding="utf-8"
+    )
     typed = ("docker", "compose", "up")
 
     assert compose.command(project, typed) == (
         *("docker", "compose", "--file", "compose.yaml", "up", "--detach"),
+        "--remove-orphans=false",
     )
     (project / "compose.override.yml").touch()
     assert compose.command(project, (*typed, "-d", "--build")) == (
         *("docker", "compose", "--file", "compose.yaml"),
-        *("--file", "compose.override.yml", "up", "--detach", "--build"),
+        *("--file", "compose.override.yml", "up", "--detach"),
+        *("--remove-orphans=false", "--build"),
     )
     (project / "compose.yaml").unlink()
     with pytest.raises(compose.NoComposeFile):
@@ -98,6 +106,11 @@ def test_only_a_plain_up_is_a_compose_project(words: str, accepted: bool) -> Non
         ("docker.io/bitnami/postgresql:16", 6000, True),
         ("registry.example.com:5000/x/Redis@sha256:00", 1234, True),
         ("mcr.microsoft.com/mssql/server:2022-latest", 9999, True),
+        ("eclipse-mosquitto:2", 9001, True),
+        ("quay.io/minio/minio", 9001, True),
+        ("localstack/localstack", 4566, True),
+        ("mcr.microsoft.com/azure-storage/azurite", 10000, True),
+        ("crate", 4200, True),
         ("acme/store", 5432, True),
         (None, 3306, True),
         ("acme/server", 8080, False),
@@ -162,7 +175,6 @@ def test_a_web_service_and_its_port(text: str, port: int | None) -> None:
             "        protocol: udp\n",
             False,
         ),
-        ("  web:\n    profiles: [debug]\n    ports:\n      - 8080:80\n", False),
         ("  web:\n    image: &db postgres\n    ports:\n      - 6000:6000\n", False),
         ("  web:\n    extends: base\n    ports:\n      - 8080:80\n", True),
         ("  web:\n    <<: *base\n    ports:\n      - 8080:80\n", True),
@@ -179,6 +191,23 @@ def test_what_makes_no_web_service(text: str, unclear: bool) -> None:
     assert services(text) == compose.WebProject(False, None, unclear)
 
 
+def test_what_keeps_a_web_service_out_is_named() -> None:
+    """§ 4.3, for the skip's reason: a plain `up` does not start a service with a
+    profile, and Docker names no port of one on the computer's own network. A
+    database is no web service either way."""
+    left_out = compose.WebProject(False, None, False)
+    web = "  web:\n    build: .\n"
+    ports = "    ports:\n      - 8080:80\n"
+    profile, host = "    profiles: [debug]\n", '    network_mode: "host"\n'
+    database = "  db:\n    image: postgres\n"
+
+    assert services(web + profile + ports) == left_out._replace(profiled=True)
+    assert services(web + host) == left_out._replace(on_host_network=True)
+    assert services(web + "    network_mode: bridge\n") == left_out
+    assert services(database + host) == left_out
+    assert services(database + profile + "    ports:\n      - 5432:5432\n") == left_out
+
+
 def test_the_override_file_adds_to_a_service() -> None:
     """§ 4.3: a service's image and ports are the union over both files."""
     main = "services:\n  web:\n    build: .\n  db:\n    image: postgres\n".splitlines()
@@ -188,25 +217,30 @@ def test_the_override_file_adds_to_a_service() -> None:
     ).splitlines()
 
     assert compose.web_project([main]).found is False
-    assert compose.web_project([main, override]) == (True, 8080, False)
+    assert compose.web_project([main, override])[:3] == (True, 8080, False)
 
 
 def test_a_hostile_compose_file_is_read_in_linear_time() -> None:
     """The scanner caps a line at 4096 characters and a file at 256 KB; the lines
-    here fill both. Far under a second is linear, minutes is not."""
-    filler = [
-        "    ports: [" + "${" * 2000 + "\n",
+    here fill both, in each place a value is read. Far under a second is linear,
+    minutes is not. The last item is found, so the list was open all along."""
+    listed = [
         "      - " + "'" * 4000 + "\n",
         "      - " + "8:" * 2000 + "\n",
-        "    " + "a: " * 1300 + "\n",
+        "      - " + "${" * 2000 + "\n",
+        "      - target: " + "${" * 2000 + "\n",
+        "        published: " + "${a}" * 1000 + "\n",
         " " * 4000 + "x\n",
     ]
-    lines = ["services:\n", "  web:\n", "    ports:\n", *filler * 13]
+    closing = ["    ports: [" + "${" * 2000 + "\n", "    " + "a: " * 1300 + "\n"]
+    web = ["services:\n", "  web:\n", "    ports:\n"]
 
     began = time.process_time()
-    compose.web_project([lines])
+    found = compose.web_project([[*web, *listed * 10, "      - 8080:80\n"]])
+    compose.web_project([[*web, *closing * 32]])
 
     assert time.process_time() - began < 2
+    assert found.port == 8080
 
 
 # --- § 4.5: what Docker says --------------------------------------------------
@@ -241,12 +275,44 @@ def test_a_project_reached_through_a_link_is_found(project: Path) -> None:
     assert compose.own(found, compose.resolved_project(project)) == found
 
 
-def test_a_wide_port_range_costs_little(project: Path) -> None:
+def test_a_wide_port_range_is_cut(project: Path) -> None:
     wide = ", ".join(["0.0.0.0:1-65535->1-65535/tcp"] * 3000)
 
     found = compose.read(FakeDocker(container(project, ports=wide)))
 
     assert len(found[0].ports) == compose.MAX_PORTS
+
+
+def test_a_line_ends_only_at_a_newline(project: Path) -> None:
+    """Docker's JSON leaves U+0085 and U+2028 as they are, and either may stand
+    in a folder's name."""
+    odd = project.with_name(f"a{chr(0x85)}b{chr(0x2028)}c")
+    line = json.dumps(container(odd), ensure_ascii=False)
+
+    found = compose.read(lambda *_a, **_k: Completed(0, line + "\n", ""))
+
+    assert found[0].folder == str(odd)
+
+
+def test_dead_folders_share_one_time_limit(project: Path, monkeypatch) -> None:
+    """A folder on a dead share costs its wait once for a whole reading, and the
+    projects read after it are still found."""
+    waited: list[float] = []
+
+    def resolve(folder: str, seconds: float = 2.0) -> None:
+        waited.append(seconds)
+        time.sleep(seconds)
+
+    monkeypatch.setattr(compose.boundedpath, "RESOLVE_SECONDS", 0.05)
+    monkeypatch.setattr(compose.boundedpath, "resolve", resolve)
+    dead = [container(f"/dead/{at}", at) for at in range(1, 6)]
+    docker = FakeDocker(*dead, container(project, 9))
+
+    found = compose.read_own(docker, (project, project.parent / "other"))
+
+    assert sum(waited) < 0.1
+    assert [one.id[-1] for one in found[project]] == ["9"]
+    assert found[project.parent / "other"] == ()
 
 
 @pytest.mark.parametrize(
@@ -304,7 +370,19 @@ def test_a_shared_project_name_refuses_start(project: Path) -> None:
         container(other, 2, project="shop"),
     ]
     start(docker, project)
-    assert "up" not in {word for argv in docker.asked for word in argv}
+
+
+def test_start_reads_the_containers_last(project: Path) -> None:
+    """§ 4.7: `config` may take 30 seconds, and another folder's container made
+    meanwhile is one `up` would replace."""
+    docker = FakeDocker()
+
+    start(docker, project)
+
+    assert [compose.READ_COMMAND, "config" in docker.asked[-2]] == [
+        docker.asked[-1],
+        True,
+    ]
 
 
 @pytest.mark.parametrize(
@@ -378,16 +456,20 @@ def test_podman_is_named_only_where_docker_is_missing(project: Path) -> None:
         start(docker, project, podman=True)
 
 
-def test_what_config_says_is_never_repeated(project: Path) -> None:
-    """Its answer and its error hold values from `.env`."""
-    docker = FakeDocker()
-    docker.fails["config"] = 'invalid value "hunter2" for ports'
+def test_what_config_says_is_never_repeated(project: Path, caplog) -> None:
+    """Its answer and its error hold values from `.env`: in no message, and in no
+    line of the log."""
+    fails, answers = FakeDocker(), FakeDocker()
+    fails.fails["config"] = 'invalid value "hunter2" for ports'
+    answers.project_name = "hunter2 is no project name"
 
-    with pytest.raises(DockerError) as refused:
-        start(docker, project)
-
-    assert "hunter2" not in str(refused.value)
-    assert "docker compose config" in str(refused.value)
+    for docker in (fails, answers):
+        with (
+            caplog.at_level(logging.DEBUG),
+            pytest.raises(DockerError, match="docker compose config") as refused,
+        ):
+            start(docker, project)
+        assert "hunter2" not in str(refused.value) + caplog.text
 
 
 def test_a_stop_that_takes_too_long_is_still_stopping(project: Path) -> None:

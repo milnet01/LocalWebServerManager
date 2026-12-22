@@ -665,7 +665,8 @@ Added later, both core with no Qt at all:
   Everything that knows Docker Compose: `compose_files`, the one statement of
   which files count, for the scanner and the gate; `web_project`, a line reader
   that answers "unclear" where it cannot follow the YAML; `command`, the argv
-  that is run; `read`, `own`, `start_checks` and `stop`, which take an injected
+  that is run (`Supervisor.compose_up` runs the one its gate hashed); `read`,
+  `read_own`, `own`, `start_checks` and `stop`, which take an injected
   `Run`. **The only commands here that change anything are `up` and `docker
   stop` on ids from a fresh reading, matched by folder and never by name.**
   `docker compose config`'s output and errors are never shown or logged: they
@@ -675,7 +676,9 @@ Added later, both core with no Qt at all:
 - **`src/lwsm/composewatch.py`** — core, no Qt. `ComposeWatch`: when Docker is
   asked, and what it last said. Readings are numbered, so one sent before a
   command ended cannot settle the row. The controller applies an answer
-  together with a snapshot taken after it (`_compose_ready`), never before.
+  together with a snapshot taken after it (`_compose_ready`), never before. A
+  Start whose `up` has ended waits in `_compose_ending` until such a reading
+  says what came of it (`_judge_compose_starts`).
 - **`src/lwsm/boundedpath.py`** — core, no Qt (LWSM-1589). `resolve`:
   `os.path.realpath` on its own thread with a time limit, so a path on a
   dead network mount cannot hang the poll or the window. A path whose last
@@ -720,7 +723,10 @@ Added for LWSM-1015, the live log panel. **No spec** — build-first, per
   `journalctl --user --unit=<unit>` in its own session and stops it on
   `stop()`. **`--unit=` glued, not `-u -- <unit>`**: `-u` takes `--` as its
   value and the unit becomes a journal match, which journalctl refuses
-  (measured, systemd 261). A fragment with no newline is flushed after two
+  (measured, systemd 261). **`stop()` ends the command's group, and the leader
+  is reaped only under the follower's lock**: `docker compose` runs as a second
+  process, and a reaped leader's number may name a stranger's group. A fragment
+  with no newline is flushed after two
   quiet ticks, so a server's last words show even when it died mid-line. It
   stays the last line: more of it replaces it, through `last_line_replaced`,
   so a slow progress line is one line (LWSM-1608). **A truncate or replace of

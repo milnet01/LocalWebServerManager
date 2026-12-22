@@ -254,10 +254,13 @@ class LogPanel(QFrame):
             self._source = replace(self._source, output_unavailable=unavailable)
             self._show_status()
 
-    def shows_compose_project(self, name: str | None) -> bool:
-        """Whether the output shown is that Compose project's containers', or,
-        for None, not a container's at all."""
-        return self._source.compose_project == name
+    def follows(self, source: LogSource) -> bool:
+        """Whether what is shown is still `source`'s output: the same Compose
+        project's containers, or none's. Docker's output that has ended is not,
+        once the containers run again."""
+        shown = self._source
+        ended = bool(self._failure) and source.run != shown.run
+        return shown.compose_project == source.compose_project and not ended
 
     def set_error_markers(self, markers: tuple[str, ...]) -> None:
         """The lines that count as errors, from Preferences (LWSM-1036)."""

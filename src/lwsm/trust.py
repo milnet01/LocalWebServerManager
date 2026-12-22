@@ -688,13 +688,13 @@ def checked_compose_files(project: Path) -> tuple[str, ...]:
     return names
 
 
-def _compose_fingerprint(project: Path, argv: tuple[str, ...]) -> str:
-    """The fingerprint of a Compose project: the command as it is run, then the
-    main file, the override file and `.env`, each marked where it is absent, so
-    that adding one asks again (LWSM-1628 § 4.4)."""
-    names = compose.compose_files(project)
+def compose_fingerprint(project: Path, command: tuple[str, ...]) -> str:
+    """The fingerprint of a Compose project: `command` as it is run, then the main
+    file and the override file it names and `.env`, each marked where it is
+    absent, so that adding one asks again (LWSM-1628 § 4.4)."""
+    names = [command[at + 1] for at, word in enumerate(command) if word == "--file"]
     digest = hashlib.sha256()
-    for argument in compose.command(project, argv):
+    for argument in command:
         digest.update(argument.encode())
         digest.update(b"\0")
     digest.update(b"\0compose\0")
@@ -741,7 +741,7 @@ def launcher_confirmation(
     as *Changed*.
     """
     if compose.is_compose_up(argv) and compose.compose_files(project):
-        return _compose_fingerprint(project, argv), ()
+        return compose_fingerprint(project, compose.command(project, argv)), ()
     digest = hashlib.sha256()
     for argument in argv:
         digest.update(argument.encode("utf-8", "surrogateescape"))

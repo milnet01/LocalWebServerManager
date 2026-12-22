@@ -52,6 +52,12 @@ OVERRIDE_FILES = (
 # Compose reads it too: its values are put in the files above.
 ENV_FILE = ".env"
 
+# Given to every `up`: a `COMPOSE_REMOVE_ORPHANS=true` line in `.env` would make it
+# remove containers that another Compose file in the folder made, and the option
+# wins over the line. No other variable makes `up` remove or replace more. Source,
+# 2026-12-22: https://github.com/docker/compose/blob/v5.8.1/cmd/compose/compose.go
+_KEEP_ORPHANS = "--remove-orphans=false"
+
 # What a scan records, and the start of every command this app takes as Compose.
 UP = ("docker", "compose", "up", "--detach")
 _UP_PREFIX = UP[:3]
@@ -91,17 +97,27 @@ def command(project: Path, argv: tuple[str, ...]) -> tuple[str, ...]:
     trust gate never saw, and a missing file makes it search the parent folders.
     Raises `NoComposeFile`.
     """
+    return command_on(_files_or_raise(project), argv)
+
+
+def command_on(files: tuple[str, ...], argv: tuple[str, ...]) -> tuple[str, ...]:
+    """`command` for files already looked up, so that a caller which checks them
+    runs the ones it checked."""
     build = (_BUILD,) if _BUILD in argv[3:] else ()
-    return (*_with_files(project), "up", "--detach", *build)
+    return (*_with_files(files), "up", "--detach", _KEEP_ORPHANS, *build)
 
 
-def _with_files(project: Path) -> tuple[str, ...]:
+def _files_or_raise(project: Path) -> tuple[str, ...]:
     names = compose_files(project)
     if not names:
         raise NoComposeFile(
             f"{project} holds no Compose file ({', '.join(COMPOSE_FILES)})"
         )
-    named = (word for name in names for word in ("--file", name))
+    return names
+
+
+def _with_files(files: tuple[str, ...]) -> tuple[str, ...]:
+    named = (word for name in files for word in ("--file", name))
     return ("docker", "compose", *named)
 
 
@@ -110,24 +126,29 @@ def _with_files(project: Path) -> tuple[str, ...]:
 # --------------------------------------------------------------------------
 
 # Images that serve other programs and not a browser: databases, caches, queues,
-# search engines, mail catchers and database admin pages. The image's last path
-# part, so `bitnami/postgresql` and `ghcr.io/x/redis` are found too.
+# search engines, storage and cloud stand-ins, log collectors, mail catchers and
+# database admin pages. The image's last path part, so `bitnami/postgresql` and
+# `ghcr.io/x/redis` are found too. Checked against Docker Hub's official images,
+# 2026-12-22: https://github.com/docker-library/official-images/tree/master/library
 BACKING_IMAGES = frozenset(
     """
     postgres postgresql postgresql-repmgr postgis pgvector timescaledb
     timescaledb-ha pgbouncer pgpool cockroach yugabyte
     mysql mysql-server mariadb mariadb-galera percona percona-server proxysql
     mssql oracle-xe oracle-free
-    mongo mongodb mongodb-community-server couchdb couchbase cassandra scylla
-    neo4j arangodb rethinkdb dynamodb-local firebird
+    mongo mongodb mongodb-community-server mongodb-atlas-local couchdb couchbase
+    cassandra scylla neo4j arangodb orientdb rethinkdb dynamodb-local firebird
+    crate cratedb aerospike aerospike-server
     influxdb clickhouse clickhouse-server questdb victoria-metrics
     redis redis-stack redis-stack-server redis-cluster redis-sentinel valkey
     keydb dragonfly memcached etcd consul zookeeper cp-zookeeper
     rabbitmq kafka cp-kafka cp-server cp-schema-registry redpanda nats activemq
-    activemq-artemis activemq-classic mosquitto emqx pulsar beanstalkd
+    activemq-artemis activemq-classic mosquitto eclipse-mosquitto emqx pulsar beanstalkd
     gearmand elasticmq
     elasticsearch opensearch solr meilisearch typesense qdrant weaviate chroma
     milvus sonic manticore
+    minio azurite localstack localstack-pro
+    logstash fluentd fluent-bit telegraf kapacitor
     mailhog mailpit maildev mailcatcher inbucket smtp4dev greenmail
     adminer phpmyadmin pgadmin4 pgadmin mongo-express redis-commander redisinsight
     phpredisadmin dbgate cloudbeaver kafka-ui akhq kafdrop
@@ -202,6 +223,7 @@ class _Service:
     # (host port or None, container port or 0), in file order.
     ports: list[tuple[int | None, int]] = field(default_factory=list)
     has_profiles: bool = False
+    on_host_network: bool = False
     # Holds something the reader does not follow, so nothing is said of it.
     unclear: bool = False
 
@@ -212,8 +234,12 @@ class WebProject(NamedTuple):
     found: bool
     # The first fixed host port of the web services.
     port: int | None
-    # Why it may have missed a web service, where it may.
+    # Why it may have missed a web service, where it may: text it does not follow,
+    # a service with `profiles`, or one that publishes nothing because it is on
+    # the computer's own network.
     unclear: bool
+    profiled: bool = False
+    on_host_network: bool = False
 
 
 def web_project(files: Iterable[Sequence[str]]) -> WebProject:
@@ -226,19 +252,25 @@ def web_project(files: Iterable[Sequence[str]]) -> WebProject:
     unclear = False
     for lines in files:
         unclear = _read_services(lines, services) or unclear
-    found = False
+    found = profiled = on_host_network = False
     port: int | None = None
     for service in services.values():
         unclear = unclear or service.unclear
-        if service.unclear or service.has_profiles:
+        if service.unclear:
             continue
-        for host, container in service.ports:
-            if is_backing(service.image, container):
-                continue
+        web = [
+            host
+            for host, container in service.ports
+            if not is_backing(service.image, container)
+        ]
+        if service.has_profiles:
+            profiled = profiled or bool(web)
+        elif web:
             found = True
-            if port is None:
-                port = host
-    return WebProject(found, port, unclear)
+            port = next((host for host in [port, *web] if host is not None), None)
+        elif service.on_host_network and not is_backing_image(service.image):
+            on_host_network = True
+    return WebProject(found, port, unclear, profiled, on_host_network)
 
 
 def _read_services(lines: Sequence[str], services: dict[str, _Service]) -> bool:
@@ -302,6 +334,8 @@ def _read_property(service: _Service, body: str) -> _PortList | None:
         service.image = _unquoted(_without_anchor(value))
     elif key == "profiles":
         service.has_profiles = True
+    elif key == "network_mode":
+        service.on_host_network = _unquoted(_without_anchor(value)) == "host"
     elif key == "ports":
         if _opens(value):
             return _PortList(service)
@@ -593,7 +627,8 @@ class Container:
     image: str
     ports: tuple[tuple[int, int], ...]  # (host, container), TCP only
     project: str
-    # The folder Compose was run in, resolved; None when it could not be.
+    # The folder Compose was run in, resolved where it could be in time; None for
+    # text that is no path.
     folder: str | None
     oneoff: bool  # `docker compose run`: a task, not the server
 
@@ -610,12 +645,45 @@ class DockerError(Exception):
         self.timed_out = timed_out
 
 
+class _Folders:
+    """Resolves the folders of one reading, within one time limit for them all.
+
+    A folder on a dead network share answers only at its limit. One not resolved
+    in time stands as it is written, which still finds a project whose folder was
+    typed without a link.
+    """
+
+    def __init__(self) -> None:
+        self._left = boundedpath.RESOLVE_SECONDS
+        self._known: dict[str, str] = {}
+
+    def __call__(self, folder: str) -> str:
+        if folder not in self._known:
+            began = time.monotonic()
+            found = boundedpath.resolve(folder, self._left) if self._left > 0 else None
+            self._left -= time.monotonic() - began
+            self._known[folder] = found or folder
+        return self._known[folder]
+
+
 def read(run: Run) -> tuple[Container, ...]:
     """Every container of every Compose project, from one command."""
+    return _read(run, _Folders())
+
+
+def read_own(run: Run, projects: Iterable[Path]) -> dict[Path, tuple[Container, ...]]:
+    """One reading, as each project's own containers."""
+    folders = _Folders()
+    found = _read(run, folders)
+    return {path: own(found, folders(str(path))) for path in projects}
+
+
+def _read(run: Run, folders: _Folders) -> tuple[Container, ...]:
     done = _asked(run, READ_COMMAND, COMPOSE_READ_TIMEOUT)
-    folders: dict[str, str | None] = {}
     try:
-        rows = [json.loads(line) for line in done.stdout.splitlines() if line.strip()]
+        # Not `splitlines`: it also ends a line at characters JSON leaves as they
+        # are inside a string.
+        rows = [json.loads(line) for line in done.stdout.split("\n") if line.strip()]
     except (ValueError, RecursionError):
         rows = [None]
     containers: list[Container] = []
@@ -629,8 +697,7 @@ def read(run: Run) -> tuple[Container, ...]:
         identifier, state, image, ports, project, folder, oneoff = row
         if _ID.fullmatch(identifier) is None:
             continue
-        if folder not in folders:
-            folders[folder] = _resolved(folder)
+        can_be_path = folder.startswith("/") and len(folder) <= _MAX_PATH_CHARS
         containers.append(
             Container(
                 identifier,
@@ -638,17 +705,11 @@ def read(run: Run) -> tuple[Container, ...]:
                 image,
                 _published(ports),
                 project,
-                folders[folder],
+                folders(folder) if can_be_path else None,
                 oneoff == "True",
             )
         )
     return tuple(containers)
-
-
-def _resolved(folder: str) -> str | None:
-    if not folder.startswith("/") or len(folder) > _MAX_PATH_CHARS:
-        return None
-    return boundedpath.resolve(folder)
 
 
 def _published(text: str) -> tuple[tuple[int, int], ...]:
@@ -730,17 +791,22 @@ def _asked(run: Run, argv: tuple[str, ...], timeout: float) -> Completed:
     """`run`'s answer; `DockerError` with § 4.8's sentence when it gave none."""
     try:
         done = run(argv, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        raise DockerError(
-            f"Docker did not answer within {timeout:g} seconds", timed_out=True
-        ) from None
-    except FileNotFoundError:
-        raise DockerError("Docker did not answer: it is not installed") from None
-    except (OSError, ValueError) as exc:
-        raise DockerError(f"Docker did not answer: {display_text(str(exc))}") from exc
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        raise _no_answer(exc) from None
     if done.returncode != 0:
         raise DockerError(_sentence(done.stderr))
     return done
+
+
+def _no_answer(exc: Exception) -> DockerError:
+    """What a docker command that could not run to its end is told as."""
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return DockerError(
+            f"Docker did not answer within {exc.timeout:g} seconds", timed_out=True
+        )
+    if isinstance(exc, FileNotFoundError):
+        return DockerError("Docker did not answer: it is not installed")
+    return DockerError(f"Docker did not answer: {display_text(str(exc))}")
 
 
 def _sentence(error: str) -> str:
@@ -779,19 +845,18 @@ def start_checks(
             "and its Compose plugin, then press Start again."
             + (" This version cannot use Podman instead." if podman else "")
         ) from None
-    except (subprocess.TimeoutExpired, OSError, ValueError):
-        # The reading below says it better, in the order § 4.8 gives.
-        plugin = None
-    if plugin is not None and plugin.returncode != 0:
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        raise _no_answer(exc) from None
+    if plugin.returncode != 0:
         raise DockerError(
             "Docker is installed, but its Compose plugin is not. Install the "
             "plugin; most systems call it docker-compose-plugin, "
             "docker-compose-v2 or docker-compose."
         )
-    containers = read(run)
     shared = _project_name(run, project, name, port)
     ours = resolved_project(project)
-    for one in containers:
+    # Read last, since `config` may take long: what is made after this is missed.
+    for one in read(run):
         if one.project == shared and one.folder != ours:
             where = "another folder" if one.folder is None else display_text(one.folder)
             raise DockerError(
@@ -809,7 +874,7 @@ def _project_name(run: Run, project: Path, name: str, port: int | None) -> str:
     """
     try:
         done = run(
-            (*_with_files(project), "config", "--format", "json"),
+            (*_with_files(_files_or_raise(project)), "config", "--format", "json"),
             timeout=COMPOSE_CONFIG_TIMEOUT,
             cwd=project,
             port=port,
@@ -822,7 +887,7 @@ def _project_name(run: Run, project: Path, name: str, port: int | None) -> str:
             f"{COMPOSE_CONFIG_TIMEOUT} seconds"
         ) from None
     except (OSError, ValueError) as exc:
-        raise DockerError(f"Docker did not answer: {display_text(str(exc))}") from exc
+        raise _no_answer(exc) from None
     try:
         answer = json.loads(done.stdout) if done.returncode == 0 else None
     except (ValueError, RecursionError):

@@ -140,8 +140,8 @@ over both files. It is a **web service** when:
 3. `compose.is_backing(image: str | None, container_port: int) -> bool` is false.
 
 `is_backing` is true when the image's last path part, without tag or digest, is in
-`BACKING_IMAGES` (databases, caches, queues, search engines, mail catchers and
-database admin pages: `postgres`, `mysql`, `mariadb`, `mongo`, `redis`, `rabbitmq`,
+`BACKING_IMAGES` (databases, caches, queues, search engines, storage and cloud
+stand-ins, log collectors, mail catchers and database admin pages: `postgres`, `mysql`, `mariadb`, `mongo`, `redis`, `rabbitmq`,
 `elasticsearch`, `mailpit`, `adminer` and their like), **or** the container port is in
 `BACKING_PORTS` (their standard ports: 5432, 3306, 27017, 6379 and their like).
 The builder completes both lists.
@@ -151,8 +151,9 @@ The builder completes both lists.
 
 - **Text the reader cannot follow** (`extends`, `<<`, a one-line `{...}` map, an
   alias or a tag as a service's image or ports, a top-level `include`) makes no web
-  service. With none, the folder is not listed,
-  and the reason says why.
+  service. With none, the folder is not listed, and the reason says why. It does so
+  too where the only web service has `profiles`, or publishes nothing because it is
+  on the computer's own network (`network_mode: host`).
 - **An unknown image on an unknown port counts as web.** A rare database can slip
   through; its row can be hidden, and nothing runs until the user confirms it.
   The other choice would hide real projects.
@@ -171,12 +172,18 @@ A record is **a Compose project** when it has no bound or adopted unit and its
 gate, to what is run:
 
 ```text
-docker compose --file compose.yaml [--file compose.override.yaml] up --detach [--build]
+docker compose --file compose.yaml [--file compose.override.yaml] up --detach --remove-orphans=false [--build]
 ```
 
 Naming the files matters: without `--file`, a `COMPOSE_FILE` line in `.env` makes
 Compose read files the gate never saw, and a missing file makes it search the
 parent folders (both measured 2026-12-22, as above).
+
+`--remove-orphans=false` matters too: a `COMPOSE_REMOVE_ORPHANS=true` line in `.env`
+would make `up` remove the containers of another Compose file in the folder, and the
+option wins over the line. No other `COMPOSE_*` variable makes `up` remove or replace
+more; `COMPOSE_PROJECT_NAME` renames the project, which § 4.7's step 2 sees
+(https://github.com/docker/compose/blob/v5.8.1/cmd/compose/compose.go, 2026-12-22).
 
 - **The file named** by `trust.launcher_path` is the main file.
 - **Refused:** a folder with no main file, so Compose never searches its parents;
@@ -184,7 +191,8 @@ parent folders (both measured 2026-12-22, as above).
   cannot be read.
 - **Fingerprint:** the rewritten argv, a new marker `\0compose\0`, then main,
   override and `.env` in that order, each length-framed or marked absent as
-  `trust._npm_material` does. Adding, removing or changing one asks again.
+  `trust._npm_material` does. Adding, removing or changing one asks again. The gate
+  gives back the command it hashed, and that one is run.
 - **The dialog** shows the resolved main file, the rewritten argv, the names of the
   other files checked (never the contents of `.env`, which may hold passwords), and:
 
@@ -221,12 +229,15 @@ port free, no docker command runs. That is not only cost: where systemd starts
 Docker on demand, asking would start it. One reading took 40 ms, 27 ms of it
 processor time (`time`, 2026-12-22). It has its own one-thread pool, is skipped
 rather than queued, and is given up after `COMPOSE_READ_TIMEOUT = 5` seconds.
+Resolving its folders has one more limit for them all,
+`boundedpath.RESOLVE_SECONDS`; one on a dead network share is then taken as written.
 
 **A failed reading.** A timeout proves nothing: the last reading stands, what waited
 for this one still waits, and Docker is asked again after `COMPOSE_READ_SECONDS`. Any other
 failure means no containers are known, so a row whose port is free reads `stopped`
 and one whose port is held reads `port blocked`, as for any unnamed holder. The
-cause is logged once per change, and told to the user at Start or Stop (§ 4.8).
+cause is logged once per change, and told to the user at Start or Stop (§ 4.8), also
+where Start is refused for the held port: the cause comes first, then the port.
 
 ### 4.6 The state of a Compose row
 
@@ -239,10 +250,20 @@ is true for; *ours* is those of them the snapshot's `answers_localhost` is true 
 | the effective port is in *ours* | `running` |
 | *published* is not empty: other ports, one `localhost` does not reach, or no port is known | `running (wrong port)` |
 | an own container whose image is not in `BACKING_IMAGES` is `restarting`; or one is `exited` or `dead` while another own container is up, and the app's last action on the project since it opened was a Start | `failed`, for as long as that is so |
+| an own container is up, and the app's last action on the project was a Start | `unknown`: whether a server answers cannot be told |
 | otherwise | the existing rows, as with no child |
 
+- **While our `up` runs**, a row that would be in neither running state reads
+  `starting`, so Stop stays offered and a second Start is refused.
+- **On an `unknown` row Stop is offered**, and Start is not, while an own container
+  is up.
 - `_port_seen_by_our_group` is given *ours*, so `confirmed_port` is learned as today:
-  a server on one other port, with no override set, reads `running` there.
+  a server on one other port, with no override set, reads `running` there. None is
+  learned while a Stop is at work or a reading waited for is not back: a port still
+  held then is not the project's for being the last to go.
+- **Containers that end after a Start here** and without a Stop here, down to the last
+  one up, are named once, as a process of ours that exits is (`stopped_on_its_own`).
+  A reading that failed ends nothing.
 - **While a reading waited for is not back**, and one of its ports is held or the last
   reading showed a container up, the row keeps its previous state, or `unknown` if it
   has none. A container that just took its port would otherwise show `port blocked`,
@@ -262,25 +283,27 @@ is true for; *ours* is those of them the snapshot's `answers_localhost` is true 
 
 **Start**, after `_claim_refusal`, the port pre-flight and the gate, on a worker:
 
-1. § 4.8's checks, ending in a fresh reading.
-2. `docker compose --file … config --format json`, whose `name` is the Compose project
-   name. **If a container of that name has another `working_dir`, Start is refused**,
-   naming that folder: two folders called `site` share a name, and `up` would replace
-   the other one's containers. It has 30 seconds. If it fails, the user is told so
-   without Compose's own words, which can quote `.env`.
+1. § 4.8's first two checks, then `docker compose --file … config --format json`,
+   whose `name` is the Compose project name. It has 30 seconds, and needs no Docker
+   running (measured 2026-12-22). If it fails, the user is told so without Compose's
+   own words, which can quote `.env`.
+2. A fresh reading, last because step 1 may take so long. **If a container of that
+   name has another `working_dir`, Start is refused**, naming that folder: two folders
+   called `site` share a name, and `up` would replace the other one's containers.
 3. § 4.4's command, as one child of ours in the project folder, its output in the
    project's log file, with `Supervisor._spawn`'s session and scope. It has no time
    limit, since a first run may download for minutes, and is in neither
    `_Registry.processes` nor `started.json`.
 
 The row shows `starting` until it reads `running` or `running (wrong port)`, or until a
-reading taken after the command ended is applied. If the command failed, or the
-row is then in neither state, the user is told the project did not stay up and to
-read its log. These starts teach no usual start time (LWSM-1403).
+reading taken after the command ended is applied. If the command failed, no own
+container is up by then, or the row reads `failed`, the user is told the project did
+not stay up and to read its log. These starts teach no usual start time (LWSM-1403).
 
 **Environment:** `build_child_env`'s allowlist plus `DOCKER_HOST`, `DOCKER_CONTEXT` and
 `DOCKER_CONFIG` where set, the same for every docker command, so all ask the same
-Docker. **`PORT` is passed only for a port override.** It reaches a file that uses
+Docker. `DOCKER_CONFIG` only as an absolute path: Docker runs plugins from that folder,
+and would look for a relative one in the project's. **`PORT` is passed only for a port override.** It reaches a file that uses
 `${PORT}`, where it beats `.env` (measured 2026-12-22), so passing a merely detected
 port could change what the user gets by hand. A file with a fixed port ignores it
 and reads `running (wrong port)`.
@@ -306,7 +329,10 @@ and https://docs.docker.com/reference/cli/docker/compose/down/.
 project has no containers. Otherwise a new `LogSource` field follows
 `docker compose --project-name <label> logs --follow --tail <MAX_LINES>`, run from `/`
 so that no project file is read (it needs none: measured 2026-12-22). Folders sharing a name share this output.
-An open log panel moves from one source to the other by itself.
+An open log panel moves from one source to the other by itself. It connects again
+when the row next begins to run: after its containers' output has ended, or after a
+failed start that was put right elsewhere. Closing it ends the reader's whole process
+group, since Compose is a second process that a kill of `docker` alone leaves behind.
 
 ### 4.8 What the user is told when Docker is not ready
 
@@ -334,7 +360,7 @@ Plain PHP behaves as every process-managed project. For Compose:
 | Quit, or the app crashes | containers keep running; an unfinished `up` carries on in its own scope |
 | Relaunch | the first due reading finds the containers by label: the row reads `running` and Stop works; § 6 has the exception. Nothing is adopted or remembered |
 | Reboot, or Docker restarts | the file's restart policy decides: `always` comes back even after a Stop, `unless-stopped` only if it was not stopped, no policy stays stopped |
-| Start at login | works, since a free port reads `stopped` with no reading. If Docker is not up yet, § 4.8's message shows and the row counts as a missed login start |
+| Start at login | works, since a free port reads `stopped` with no reading. Where a port is held, the start waits up to `LOGIN_HOLD_SECONDS = 30` for Docker to say by whom, and is then a missed one. If Docker is not up yet, § 4.8's message shows and the row counts as a missed login start |
 | Restore offer (LWSM-1035) | not made, as it reads `started.json` |
 
 Policies: https://docs.docker.com/engine/containers/start-containers-automatically/
@@ -376,7 +402,8 @@ labels; anyone who can forge a label already controls Docker.
   *Breaks when:* containers are chosen by project name.
 - **INV-8** — Start never replaces another folder's containers.
   *Test:* `tests/test_compose.py::test_a_shared_project_name_refuses_start`: a stopped
-  `site` container of another folder; no `up` runs.
+  `site` container of another folder. No `up` runs then:
+  `tests/test_controller.py::test_another_folder_s_containers_of_the_same_name_begin_no_up`.
   *Breaks when:* the reading leaves out stopped containers.
 - **INV-9** — No docker command runs while no reading is due.
   *Test:* `tests/test_controller.py::test_idle_compose_projects_ask_docker_nothing`:
@@ -425,6 +452,18 @@ labels; anyone who can forge a label already controls Docker.
   here.
 - **Quitting while a Stop works:** the app waits two seconds, then leaves it. The
   desktop may end it there, and a container not yet stopped keeps running.
+- **A deployment folder that is a link moved from one release to the next:** the
+  containers carry the folder the link led to at their start, so after the move they
+  read as another folder's: Stop does not reach them, and a port they hold reads
+  `port blocked`.
+- **Volumes left by another folder's project of the same name:** Start uses them, as
+  `docker compose up` typed there does. The check of § 4.7 sees containers only.
+- **A service with `profiles` that a `COMPOSE_PROFILES` line in `.env` enables:** `up`
+  starts it, but the scan does not read `.env` for that, so a project with no other
+  web service is not listed. The reason names `profiles`; the command can be typed.
+- **A web service with `network_mode: host`:** Docker names no port for it. The scan
+  does not list a project with no other, and says so; typed, its row never reads
+  `running`, only `unknown` after a Start here.
 - **Docker on another computer, or a Compose file run from another folder:** the
   row never reads `running`; a held port reads `port blocked`. Not supported.
 
@@ -433,8 +472,8 @@ labels; anyone who can forge a label already controls Docker.
 § 5 names each test: INV-1 to INV-4 and INV-15 in `tests/test_scanner.py` and
 `tests/scanner_fixtures.py`'s `CORPUS`, holding no downloaded file; INV-5, INV-7, INV-8
 and INV-12 in a new `tests/test_compose.py`; INV-6 and INV-14 in `tests/test_trust.py`;
-INV-13 and INV-16 in `tests/test_supervisor.py`; INV-9, INV-10 and INV-11 in
-`tests/test_controller.py`. A test that passes before the build is seen red
+INV-13 and INV-16 in `tests/test_supervisor.py`; INV-9, INV-10, INV-11 and INV-8's
+second test in `tests/test_controller.py`. A test that passes before the build is seen red
 under its *Breaks when* instead.
 
 **By hand, once, before release**, with Docker and a sample web server and

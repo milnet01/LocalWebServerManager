@@ -5205,7 +5205,8 @@ def test_compose_up_outlives_the_app(composed: Path, tmp_path: Path) -> None:
     confirmed(sup, composed)
     done = _Done()
     sup.compose_up(composed, "demo", UP, None, done)
-    child = sup._ups[composed.resolve()].popen
+    run = sup._ups[composed.resolve()]
+    child = run.popen
     try:
         (pid,) = _pids(composed)
         assert sup.compose_up_running(composed)
@@ -5215,10 +5216,12 @@ def test_compose_up_outlives_the_app(composed: Path, tmp_path: Path) -> None:
         sup.close()
 
         assert not _gone(pid), "close ended the start"
-        assert not done.event.is_set()
     finally:
         (composed / "finish").touch()
         child.wait(30)
+    run.watcher.join(30)
+    assert not run.watcher.is_alive()
+    assert not done.event.is_set(), "its end was reported to an app that closed"
 
 
 @pytest.mark.integration
@@ -5240,7 +5243,7 @@ def test_compose_up_runs_the_named_files_and_reports_its_end(
     assert done.outcome == supervisor_module.ComposeOutcome(7)
     assert not supervisor.compose_up_running(composed)
     text = supervisor.log_path_for(composed, "demo").read_text(encoding="utf-8")
-    assert "args compose --file compose.yaml up --detach" in text
+    assert "args compose --file compose.yaml up --detach --remove-orphans=false" in text
     assert "PORT=8123 HOST=unix:///x.sock KEY=\n" in text
     assert "docker compose up: finished (exit 7)" in text
 
@@ -5249,15 +5252,23 @@ def test_compose_up_runs_the_named_files_and_reports_its_end(
 def test_a_stop_ends_compose_up_as_a_group(
     supervisor: Supervisor, composed: Path
 ) -> None:
-    """LWSM-1628 § 4.7: ended and gone before Docker is asked to stop anything."""
+    """LWSM-1628 § 4.7: ended and gone before Docker is asked to stop anything. The
+    second process stands for the Compose plugin, which does the work."""
+    docker = shutil.which("docker")
+    assert docker is not None and str(composed.parent) in docker
+    Path(docker).write_text(
+        "#!/bin/sh\nsleep 60 &\necho $$ $! > pids.new; mv pids.new pids\nwait\n",
+        encoding="utf-8",
+    )
     confirmed(supervisor, composed)
     done = _Done()
     supervisor.compose_up(composed, "demo", UP, None, done)
-    (pid,) = _pids(composed)
+    leader, plugin = _pids(composed)
 
     supervisor.stop_compose_up(composed)
 
-    assert _gone(pid)
+    assert _gone(leader)
+    assert wait_until(lambda: _gone(plugin))
     assert done.event.wait(30)
     assert done.outcome.stopped
     # With none at work it does nothing.
@@ -5275,6 +5286,41 @@ def test_compose_up_asks_the_gate_itself(
         supervisor.compose_up(composed, "demo", UP, None, _Done())
     assert not supervisor.compose_up_running(composed)
     assert not (composed / "pids").exists()
+
+
+@pytest.mark.integration
+def test_the_compose_command_run_is_the_one_the_gate_checked(
+    supervisor: Supervisor, composed: Path, monkeypatch
+) -> None:
+    """LWSM-1628 § 4.4: a file that appears after the gate said yes is not one
+    the user confirmed, so it is not named."""
+    confirmed(supervisor, composed)
+    real = supervisor.trust.is_confirmed
+
+    def then_a_file_appears(*asked) -> bool:
+        answer = real(*asked)
+        (composed / "compose.override.yaml").write_text("services: {}\n")
+        return answer
+
+    monkeypatch.setattr(supervisor.trust, "is_confirmed", then_a_file_appears)
+    done = _Done()
+
+    supervisor.compose_up(composed, "demo", UP, None, done)
+    (composed / "finish").touch()
+
+    assert done.event.wait(30)
+    text = supervisor.log_path_for(composed, "demo").read_text(encoding="utf-8")
+    assert "args compose --file compose.yaml up" in text
+
+
+def test_docker_s_own_settings_folder_must_be_absolute(monkeypatch) -> None:
+    """LWSM-1628 § 4.7: docker runs its plugins from that folder, and a relative
+    one would be looked for in the project's."""
+    monkeypatch.setenv("DOCKER_CONTEXT", "remote")
+    for folder, passed in ((".docker", None), ("/etc/docker", "/etc/docker")):
+        monkeypatch.setenv("DOCKER_CONFIG", folder)
+        env = supervisor_module.docker_env()
+        assert (env.get("DOCKER_CONFIG"), env["DOCKER_CONTEXT"]) == (passed, "remote")
 
 
 def test_a_compose_command_is_never_run_as_typed(

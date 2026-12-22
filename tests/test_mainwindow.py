@@ -15562,6 +15562,16 @@ def test_our_own_server_can_be_stopped_while_its_socket_cannot_be_read(qtbot) ->
 # --- LWSM-1628: a Docker Compose project's row --------------------------------
 
 
+def test_stop_reaches_containers_whose_port_nobody_knows(qtbot) -> None:
+    """LWSM-1628 § 4.6: they are up, so Stop is offered and Start is not."""
+    row = _row_with((), status=ProjectStatus.UNKNOWN, supervised=True, in_docker=True)
+    qtbot.addWidget(row)
+    assert row.stop_button.isEnabled() and not row.start_button.isEnabled()
+
+    row.update_from(dataclasses.replace(row._view, supervised=False))
+    assert row.start_button.isEnabled() and not row.stop_button.isEnabled()
+
+
 class _NoChildSupervisor(ManagingSupervisor):
     def compose_up_running(self, project: Path) -> bool:
         return False
