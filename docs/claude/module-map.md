@@ -714,6 +714,8 @@ Added for LWSM-1041. **No spec** — build-first, per § Review cadence:
   answer**, so the wording is tested in `test_controller.py` without a display.
   The controller answers from the poll's last snapshot and drops it when a
   probe fails, so the lookup never answers from a table it has lost.
+  `_fit_height` makes the window's minimum height follow the answer, because Qt
+  sizes a word-wrapped label for its width only at first show (LWSM-1649).
   `mainwindow` imports it inside `_open_port_lookup`, because it imports
   `mainwindow` for `MIN_TARGET_PX`.
 

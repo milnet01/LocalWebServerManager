@@ -26,6 +26,14 @@ signaling per
 - **The messages the app writes can now be translated.** (LWSM-1478)
   Warnings, refusals and notices used to be fixed English that a translation could not reach. Nothing looks different yet: the app still speaks only English until a translation is added. Log files stay in English.
 
+### Fixed
+
+- **Stopping a project no longer flashes "port blocked".** (LWSM-1648)
+  The row stays on "stopping" until the port is free, so the wider warning no longer makes the buttons jump sideways. If another program does hold the port, the row says so once the stop has finished.
+
+- **"What's using a port" shows its whole answer.** (LWSM-1649)
+  The window now grows to fit a long answer, large text or a narrow window. Before, the last line could be cut in half.
+
 ## [0.8.0] - 2026-12-22
 
 **Theme:** Runs without being watched
