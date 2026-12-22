@@ -1334,7 +1334,7 @@ def test_read_fields_reads_only_the_keys_it_is_given() -> None:
 
 
 def test_portable_payload_is_the_written_payload_restricted() -> None:
-    chosen = replace(Settings(), theme="graphite", maximized=True)
+    chosen = replace(Settings(), theme="graphite", maximized=True, language="de")
 
     assert settings.portable_payload(chosen) == {
         key: settings._payload(chosen)[key] for key in settings.PORTABLE_KEYS

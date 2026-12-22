@@ -3969,7 +3969,7 @@ def test_every_portable_key_survives_an_import_and_the_next_export(
     assert set(PROFILE_VALUES) == set(PORTABLE_KEYS)
     written = portable_payload(replace(Settings(), **PROFILE_VALUES))
     defaults = portable_payload(Settings())
-    assert all(written[key] != defaults[key] for key in PORTABLE_KEYS)
+    assert all(written[key] != defaults.get(key) for key in PORTABLE_KEYS)
     extras = read_extras((("preferences", json.dumps(written)),))
     assert extras.reasons == ()
     assert extras.preferences == PROFILE_VALUES

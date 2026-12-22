@@ -805,9 +805,15 @@ def _payload(settings: Settings) -> dict[str, object]:
 
 
 def portable_payload(settings: Settings) -> dict[str, object]:
-    """`_payload` restricted to PORTABLE_KEYS, in its order (LWSM-1558)."""
+    """`_payload` restricted to PORTABLE_KEYS, in its order (LWSM-1558).
+
+    Without `language` when none was chosen: 0.8.0 does not know the key, and
+    refuses every preference of a profile that holds it.
+    """
     payload = _payload(settings)
-    return {key: payload[key] for key in PORTABLE_KEYS}
+    if settings.language is None:
+        del payload["language"]
+    return {key: payload[key] for key in PORTABLE_KEYS if key in payload}
 
 
 def save(path: Path, settings: Settings) -> None:

@@ -983,7 +983,7 @@ deliberately not JSON:
   optional top-level keys (LWSM-1558): `preferences`, the portable
   `settings.json` keys `theme`, `text_scale`, `poll_interval_ms`,
   `log_max_mib`, `single_key_shortcuts`, `error_markers`,
-  `update_check` and `language` (never the geometry, `update_skip`, the Update
+  `update_check` and, once one is chosen, `language` (never the geometry, `update_skip`, the Update
   window's size or `tray_notice_shown`); `scan_roots`, a capped
   list of absolute folders (`profile.MAX_PROFILE_SCAN_ROOTS`); and
   `imported_theme`, the theme in use when the user imported it

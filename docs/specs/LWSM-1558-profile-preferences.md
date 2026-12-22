@@ -72,9 +72,10 @@ profile as projects only.
 ```
 
 - `preferences`: exactly the keys in `PORTABLE_KEYS` (§ 4.2), with the names,
-  types and ranges `settings.json` uses. Export writes all of them. A
-  `language` of `null` follows the system, and import leaves the current
-  choice, as it does for an absent key.
+  types and ranges `settings.json` uses. Export writes all of them,
+  but leaves `language` out while the app follows the system: 0.8.0 refuses
+  `preferences` that hold a key it does not know. Import then leaves the current
+  choice.
 - `scan_roots`: absolute directory paths as strings, in the order
   `MainWindow.scan_roots()` returns them.
 - `imported_theme`, not shown above: the theme `preferences` names, when that
@@ -113,7 +114,8 @@ def read_fields(
 
 
 def portable_payload(settings: Settings) -> dict[str, object]:
-    """`_payload` restricted to PORTABLE_KEYS, in its order."""
+    """`_payload` restricted to PORTABLE_KEYS, in its order, without `language`
+    when none was chosen."""
 ```
 
 `load` calls `read_fields` with every known key, so `settings.json` keeps
@@ -242,8 +244,8 @@ scan folders"* with the skipped ones named, when any were new.
 
 ## 5. Invariants
 
-- **INV-1** — Export writes `preferences` with exactly `PORTABLE_KEYS` and
-  `scan_roots` with the session's folders, and never a geometry, `maximized`,
+- **INV-1** — Export writes `preferences` with exactly `PORTABLE_KEYS`, less
+  an unchosen `language`, and `scan_roots` with the session's folders, and never a geometry, `maximized`,
   `update_skip`, Update-window or `tray_notice_shown` key.
   *Test:* `tests/test_profile.py`, export a session whose settings hold every
   key, read the file back as JSON.

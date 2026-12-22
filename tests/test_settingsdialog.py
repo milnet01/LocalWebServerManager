@@ -784,6 +784,7 @@ def test_a_screen_reader_is_told_what_the_language_box_is(qtbot) -> None:
     from PySide6.QtGui import QAccessible
 
     dialog = build(qtbot, languages=("en", "de"))
+    assert dialog._language is not None
     told = QAccessible.queryAccessibleInterface(dialog._language)
 
     # On Linux a combo box's name is its current entry, and its label is a relation.

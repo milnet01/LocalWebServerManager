@@ -92,6 +92,18 @@ def test_export_writes_exactly_the_portable_preferences_and_the_folders(
     assert document["schema_version"] == 1
 
 
+def test_a_language_is_exported_only_when_one_was_chosen() -> None:
+    """LWSM-1554. 0.8.0 refuses all the preferences of a profile that holds a key
+    it does not know, so one from a user who chose no language must not hold it."""
+
+    def exported(chosen: Settings) -> dict:
+        return json.loads(dict(profile.extras_payload(chosen, ()))["preferences"])
+
+    rest = [key for key in settings.PORTABLE_KEYS if key != "language"]
+    assert list(exported(Settings())) == rest
+    assert exported(replace(Settings(), language="de"))["language"] == "de"
+
+
 def test_the_portable_keys_are_every_written_key_but_the_machine_ones() -> None:
     """A key added to `settings.json` must be sorted into one side or the
     other, or it is silently never carried."""
