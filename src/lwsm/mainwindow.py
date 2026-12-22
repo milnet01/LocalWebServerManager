@@ -4405,9 +4405,9 @@ class MainWindow(QMainWindow):
 
     def _ask_dialog(self, question: Question) -> bool:
         """The real dialog. Injected past in every test."""
-        from lwsm.themedialog import ThemeDialog
+        from lwsm.themedialog import QuestionDialog
 
-        return _answered(ThemeDialog(question, self)) == QDialog.DialogCode.Accepted
+        return _answered(QuestionDialog(question, self)) == QDialog.DialogCode.Accepted
 
     def _guarded(
         self, run: Callable[[], None], failed: Callable[[str], Question]

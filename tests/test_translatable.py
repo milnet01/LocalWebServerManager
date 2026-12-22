@@ -89,7 +89,7 @@ def test_each_module_uses_exactly_one_context(extracted) -> None:
         "UpdateDialog",
         "ActionsDialog",
         "StartCommandDialog",
-        "ThemeDialog",
+        "QuestionDialog",
     }, sorted(extracted)
 
 

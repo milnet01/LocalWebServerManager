@@ -327,10 +327,10 @@ Added at P02 (LWSM-1005), contract in
   `Theme` needs an entry in `FALLBACKS`**, or every file made before it is
   refused.
 - **`src/lwsm/themedialog.py`** — UI layer (LWSM-1630). The words of each
-  theme question, and `ThemeDialog`, which shows them. `mainwindow` imports it
+  theme question, and `QuestionDialog`, which shows them. `mainwindow` imports it
   inside its methods, because it imports `mainwindow`. **Every theme question is
   asked inside `MainWindow._in_readable_theme`**, which paints the app in
-  Midnight when one of the user's own themes is in use. `ThemeDialog` also
+  Midnight when one of the user's own themes is in use. `QuestionDialog` also
   asks before a launcher or a command runs (`MainWindow._ask_before_running`),
   since its text scrolls. A theme action that
   fails is said the same way, never in the banner. `discards_changes` asks

@@ -31,7 +31,7 @@ from lwsm.settings import (
     MIN_POLL_INTERVAL_MS,
 )
 from lwsm.settingsdialog import SettingsDialog, keyboard_focus_order
-from lwsm.themedialog import ThemeDialog
+from lwsm.themedialog import QuestionDialog
 
 pytestmark = pytest.mark.gui
 
@@ -41,7 +41,7 @@ def _leaving_never_waits_for_an_answer(monkeypatch) -> None:
     """pytest-qt closes each window it was given, and one with changes in it
     would then ask, with nobody to answer."""
     monkeypatch.setattr(
-        ThemeDialog, "exec", lambda self: ThemeDialog.DialogCode.Accepted
+        QuestionDialog, "exec", lambda self: QuestionDialog.DialogCode.Accepted
     )
 
 
@@ -573,13 +573,13 @@ def test_the_wheel_changes_no_number(qtbot, turn_wheel) -> None:
 
 def test_leaving_asks_once_more_than_one_setting_changed(qtbot, monkeypatch) -> None:
     """LWSM-1637: Escape threw away every change with no way back."""
-    asked: list[ThemeDialog] = []
+    asked: list[QuestionDialog] = []
 
-    def keep(question: ThemeDialog) -> int:
+    def keep(question: QuestionDialog) -> int:
         asked.append(question)
-        return ThemeDialog.DialogCode.Rejected
+        return QuestionDialog.DialogCode.Rejected
 
-    monkeypatch.setattr(ThemeDialog, "exec", keep)
+    monkeypatch.setattr(QuestionDialog, "exec", keep)
     dialog = SettingsDialog(roots=[], poll_interval_ms=1000, log_max_mib=5)
     qtbot.addWidget(dialog)
     dialog.show()
@@ -605,7 +605,7 @@ from lwsm.settingsdialog import SettingsDialog
 app = controls.Application(["lwsm"])
 app.setQuitOnLastWindowClosed(False)
 asked = []
-themedialog.ThemeDialog.exec = lambda question: asked.append(question) or 0
+themedialog.QuestionDialog.exec = lambda question: asked.append(question) or 0
 window = QWidget()
 window.show()
 dialog = SettingsDialog(roots=[], poll_interval_ms=1000, log_max_mib=5, parent=window)
@@ -642,13 +642,13 @@ def test_the_end_of_the_session_asks_nothing() -> None:
 @pytest.mark.parametrize("which", ["folders", "markers"])
 def test_leaving_always_asks_where_a_list_changed(qtbot, monkeypatch, which) -> None:
     """A list counts as one setting, and its several edits went unasked."""
-    asked: list[ThemeDialog] = []
+    asked: list[QuestionDialog] = []
 
-    def keep(question: ThemeDialog) -> int:
+    def keep(question: QuestionDialog) -> int:
         asked.append(question)
-        return ThemeDialog.DialogCode.Rejected
+        return QuestionDialog.DialogCode.Rejected
 
-    monkeypatch.setattr(ThemeDialog, "exec", keep)
+    monkeypatch.setattr(QuestionDialog, "exec", keep)
     dialog = build(qtbot, roots=[Path("/srv/one"), Path("/srv/two")])
     dialog.show()
     if which == "folders":

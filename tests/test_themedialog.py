@@ -15,7 +15,7 @@ from lwsm.contrast import Shortfall, shortfalls
 from lwsm.mainwindow import MIN_TARGET_PX
 from lwsm.themedialog import (
     Question,
-    ThemeDialog,
+    QuestionDialog,
     builtin_name_reason,
     import_question,
     refusal,
@@ -29,8 +29,8 @@ from theme_samples import fog, harbour, theme_of
 pytestmark = pytest.mark.gui
 
 
-def shown(qtbot, question: Question) -> ThemeDialog:
-    dialog = ThemeDialog(question)
+def shown(qtbot, question: Question) -> QuestionDialog:
+    dialog = QuestionDialog(question)
     qtbot.addWidget(dialog)
     dialog.show()
     with qtbot.waitActive(dialog):
@@ -176,16 +176,16 @@ def test_looking_for_more_never_asks_itself(qtbot, monkeypatch) -> None:
     """LWSM-1636. Lines are laid out as they come into view, which changes the
     scroll bar's range, which asked again from inside the question."""
     depth = deepest = calls = 0
-    look = ThemeDialog._say_whether_there_is_more
+    look = QuestionDialog._say_whether_there_is_more
 
-    def watched(dialog: ThemeDialog) -> None:
+    def watched(dialog: QuestionDialog) -> None:
         nonlocal depth, deepest, calls
         depth, calls = depth + 1, calls + 1
         deepest = max(deepest, depth)
         look(dialog)
         depth -= 1
 
-    monkeypatch.setattr(ThemeDialog, "_say_whether_there_is_more", watched)
+    monkeypatch.setattr(QuestionDialog, "_say_whether_there_is_more", watched)
     lines = ("word " * 120,) * 300
     dialog = shown(qtbot, Question("t", "h", lines, None, "&Close"))
     bar = dialog.view.verticalScrollBar()

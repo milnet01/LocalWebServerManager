@@ -187,7 +187,7 @@ import refuses.
    No): *"This profile also holds preferences: theme, text size, refresh
    interval, log size, error words, shortcuts and update checks. Use them
    instead of yours?"* The answer is held for step 5. When the profile brings a
-   theme of its own, the same question is asked in `ThemeDialog`, which names
+   theme of its own, the same question is asked in `QuestionDialog`, which names
    the theme and warns about it (LWSM-1630 § 4.13).
 4. The project merge, unchanged (`_ImportTask`, `merge_imported`). The same
    worker looks at the scan folders, current and new

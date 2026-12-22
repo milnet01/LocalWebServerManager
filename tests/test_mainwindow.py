@@ -6939,7 +6939,7 @@ def test_a_confirmation_lands_over_the_list_and_blocks_the_whole_app(
     in the document.** "Modal to the window" is Qt's `WindowModal`, which
     blocks `MainWindow` alone and leaves the tray's per-project start/stop menu
     live while a trust prompt waits. Asserted as `ApplicationModal` — which
-    `ThemeDialog` sets, so Stop and Start in the tray wait too.
+    `QuestionDialog` sets, so Stop and Start in the tray wait too.
 
     **The rect half is deliberately weaker than it looks**, and the doc says so
     too: it is an assertion about Qt's own centring, taken headless. Under
@@ -7005,11 +7005,11 @@ def asked_dialog(monkeypatch, ask: Callable[[], bool], look=lambda _dialog: None
     `look` has been given it: it goes at the next turn of the event loop."""
     from PySide6.QtWidgets import QDialog
 
-    from lwsm.themedialog import ThemeDialog
+    from lwsm.themedialog import QuestionDialog
 
-    seen: list[ThemeDialog] = []
+    seen: list[QuestionDialog] = []
 
-    def capture(dialog: ThemeDialog) -> int:
+    def capture(dialog: QuestionDialog) -> int:
         seen.append(dialog)
         look(dialog)
         return QDialog.DialogCode.Rejected

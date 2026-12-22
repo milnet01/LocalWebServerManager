@@ -350,7 +350,7 @@ the built-in themes. **Follow system** never picks an imported theme.
 
 ### 4.9 The dialog, and being able to read it
 
-`ThemeDialog`, in a new UI module `src/lwsm/themedialog.py`, is modal: a heading, a
+`QuestionDialog`, in a new UI module `src/lwsm/themedialog.py`, is modal: a heading, a
 read-only `QPlainTextEdit` that Tab leaves and the arrow keys scroll, and the buttons.
 All text is plain text. **Cancel** is the default button and Escape. The import
 question holds, in this order, each only when it applies:

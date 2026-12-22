@@ -50,6 +50,8 @@ signaling per
 
 ### Fixed
 
+- **The window keeps its size and your place, and nothing changes by accident.** (LWSM-1637)
+  The mouse wheel no longer changes a drop-down or number box. The window no longer grows when a project starts or shows an error, and closing the output panel gives its room back. Closing Preferences or Custom actions with unsaved changes asks first. Holding Enter acts once. Refused entries say why and take you to the box to fix. The smallest window is a little wider than before.
 - **Start, Stop and Restart now show what really happened.** (LWSM-1635)
   A slow Restart no longer reads "stopped", and one that fails is reported. Stop all also stops projects that are still starting, and leaves alone those that read "stopped". Closing the app finishes the stops you asked for. A project opened through a linked folder can be stopped again.
 - **A damaged file, a sleeping network folder or odd output no longer freezes the app or stops it opening.** (LWSM-1638)

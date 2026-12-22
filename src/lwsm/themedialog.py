@@ -1,17 +1,17 @@
 """The questions about an imported theme, and the dialog that asks them (LWSM-1630).
 
-`ThemeDialog` also asks `MainWindow`'s questions before a launcher or a command
+`QuestionDialog` also asks `MainWindow`'s questions before a launcher or a command
 runs (LWSM-1636), whose text can be as long as the project's own files.
 
 UI layer — imports QtWidgets, so no core module may import it back
 (`docs/standards/coding-overrides.md § O1`, enforced by `tests/test_layering.py`).
 
-The functions turn facts into words; `ThemeDialog` shows them; `MainWindow`
+The functions turn facts into words; `QuestionDialog` shows them; `MainWindow`
 decides when to ask and acts on the answer. The dialog never sets a colour: a
 dialog cannot be themed apart from the app here (`docs/claude/traps.md`), so
 `MainWindow._in_readable_theme` paints the whole app first.
 
-Every string goes through the one context "ThemeDialog", repeated as a literal
+Every string goes through the one context "QuestionDialog", repeated as a literal
 because `pyside6-lupdate` skips a call whose context is not one.
 """
 
@@ -61,7 +61,7 @@ SCREEN_SHARE = 0.9
 
 @dataclass(frozen=True)
 class Question:
-    """What `ThemeDialog` shows. The texts are plain text, never markup."""
+    """What `QuestionDialog` shows. The texts are plain text, never markup."""
 
     title: str
     heading: str
@@ -75,25 +75,25 @@ def token_words(token: str) -> str:
     for status, name in TOKEN_BY_STATE.items():
         if name == token:
             return _filled(
-                QCoreApplication.translate("ThemeDialog", "the word “%1”"),
+                QCoreApplication.translate("QuestionDialog", "the word “%1”"),
                 state_word(status),
             )
     return {
-        "window": QCoreApplication.translate("ThemeDialog", "the window background"),
+        "window": QCoreApplication.translate("QuestionDialog", "the window background"),
         "base": QCoreApplication.translate(
-            "ThemeDialog", "the background of menus, lists and text boxes"
+            "QuestionDialog", "the background of menus, lists and text boxes"
         ),
         "alt_base": QCoreApplication.translate(
-            "ThemeDialog", "the striped-row background"
+            "QuestionDialog", "the striped-row background"
         ),
-        "text": QCoreApplication.translate("ThemeDialog", "ordinary text"),
-        "muted_text": QCoreApplication.translate("ThemeDialog", "quiet text"),
-        "accent": QCoreApplication.translate("ThemeDialog", "the highlight colour"),
+        "text": QCoreApplication.translate("QuestionDialog", "ordinary text"),
+        "muted_text": QCoreApplication.translate("QuestionDialog", "quiet text"),
+        "accent": QCoreApplication.translate("QuestionDialog", "the highlight colour"),
         "accent_soft": QCoreApplication.translate(
-            "ThemeDialog", "the soft highlight colour"
+            "QuestionDialog", "the soft highlight colour"
         ),
-        "attention": QCoreApplication.translate("ThemeDialog", "attention text"),
-        "border": QCoreApplication.translate("ThemeDialog", "the outline colour"),
+        "attention": QCoreApplication.translate("QuestionDialog", "attention text"),
+        "border": QCoreApplication.translate("QuestionDialog", "the outline colour"),
     }[token]
 
 
@@ -101,19 +101,21 @@ def shortfall_line(shortfall: Shortfall) -> str:
     """One hard-to-read pair, as a sentence."""
     if shortfall.kind == "alike":
         line = _filled(
-            QCoreApplication.translate("ThemeDialog", "%1 and %2 look too alike"),
+            QCoreApplication.translate("QuestionDialog", "%1 and %2 look too alike"),
             token_words(shortfall.first),
             token_words(shortfall.second),
         )
         return _sentence_case(line)
     first = {
         "text": token_words(shortfall.first),
-        "selected": QCoreApplication.translate("ThemeDialog", "selected text"),
-        "focus": QCoreApplication.translate("ThemeDialog", "the focus outline"),
+        "selected": QCoreApplication.translate("QuestionDialog", "selected text"),
+        "focus": QCoreApplication.translate("QuestionDialog", "the focus outline"),
         "outline": token_words(shortfall.first),
     }[shortfall.kind]
     line = _filled(
-        QCoreApplication.translate("ThemeDialog", "%1 on %2: %3 to 1, needs %4 to 1"),
+        QCoreApplication.translate(
+            "QuestionDialog", "%1 on %2: %3 to 1, needs %4 to 1"
+        ),
         first,
         token_words(shortfall.second),
         # Rounded down, so a near miss never reads as a pass.
@@ -134,11 +136,11 @@ def _warnings(problems: Sequence[Shortfall], replaces: Replaced | None) -> list[
         lines.append(
             _filled(
                 QCoreApplication.translate(
-                    "ThemeDialog", "It replaces the theme “%1” you already have."
+                    "QuestionDialog", "It replaces the theme “%1” you already have."
                 )
                 if replaces.is_theme
                 else QCoreApplication.translate(
-                    "ThemeDialog",
+                    "QuestionDialog",
                     "It replaces the file “%1” in the app's themes folder. That "
                     "file cannot be used as it is, and may be your only copy.",
                 ),
@@ -150,14 +152,14 @@ def _warnings(problems: Sequence[Shortfall], replaces: Replaced | None) -> list[
             lines.append("")
         lines.append(
             QCoreApplication.translate(
-                "ThemeDialog", "Some of its colours are hard to read together:"
+                "QuestionDialog", "Some of its colours are hard to read together:"
             )
         )
         lines.extend(shortfall_line(problem) for problem in problems)
         lines.append("")
         lines.append(
             QCoreApplication.translate(
-                "ThemeDialog",
+                "QuestionDialog",
                 "If you cannot read the window afterwards, press Ctrl+Shift+T. "
                 "It brings Midnight back.",
             )
@@ -170,14 +172,14 @@ def import_question(
 ) -> Question:
     """Before importing a theme that replaces one, or is hard to read."""
     return Question(
-        title=QCoreApplication.translate("ThemeDialog", "Import a theme"),
+        title=QCoreApplication.translate("QuestionDialog", "Import a theme"),
         heading=_filled(
-            QCoreApplication.translate("ThemeDialog", "Import the theme “%1”?"),
+            QCoreApplication.translate("QuestionDialog", "Import the theme “%1”?"),
             display_text(theme.name),
         ),
         lines=tuple(_warnings(problems, replaces)),
-        accept=QCoreApplication.translate("ThemeDialog", "&Import"),
-        reject=QCoreApplication.translate("ThemeDialog", "&Cancel"),
+        accept=QCoreApplication.translate("QuestionDialog", "&Import"),
+        reject=QCoreApplication.translate("QuestionDialog", "&Cancel"),
     )
 
 
@@ -192,7 +194,7 @@ def profile_question(
     `theme` with them (§ 4.13)."""
     brings = _filled(
         QCoreApplication.translate(
-            "ThemeDialog", "They bring a theme of their own, “%1”."
+            "QuestionDialog", "They bring a theme of their own, “%1”."
         ),
         display_text(theme.name),
     )
@@ -200,8 +202,8 @@ def profile_question(
         title=title,
         heading=text,
         lines=(brings, *_warnings(problems, replaces)),
-        accept=QCoreApplication.translate("ThemeDialog", "&Yes"),
-        reject=QCoreApplication.translate("ThemeDialog", "&No"),
+        accept=QCoreApplication.translate("QuestionDialog", "&Yes"),
+        reject=QCoreApplication.translate("QuestionDialog", "&No"),
     )
 
 
@@ -212,16 +214,16 @@ def _notice(title: str, heading: str, lines: Sequence[str]) -> Question:
         heading=heading,
         lines=tuple(lines),
         accept=None,
-        reject=QCoreApplication.translate("ThemeDialog", "&Close"),
+        reject=QCoreApplication.translate("QuestionDialog", "&Close"),
     )
 
 
 def refusal(reasons: Sequence[str]) -> Question:
     """A theme file that cannot be used, one problem to a line."""
     return _notice(
-        QCoreApplication.translate("ThemeDialog", "Theme not imported"),
+        QCoreApplication.translate("QuestionDialog", "Theme not imported"),
         QCoreApplication.translate(
-            "ThemeDialog",
+            "QuestionDialog",
             "This file cannot be used as a theme. Nothing has changed.",
         ),
         reasons,
@@ -231,9 +233,9 @@ def refusal(reasons: Sequence[str]) -> Question:
 def not_imported(reason: str) -> Question:
     """A theme that could not be kept."""
     return _notice(
-        QCoreApplication.translate("ThemeDialog", "Theme not imported"),
+        QCoreApplication.translate("QuestionDialog", "Theme not imported"),
         QCoreApplication.translate(
-            "ThemeDialog", "The theme was not imported. Nothing has changed."
+            "QuestionDialog", "The theme was not imported. Nothing has changed."
         ),
         (reason,),
     )
@@ -242,8 +244,10 @@ def not_imported(reason: str) -> Question:
 def not_saved(reason: str) -> Question:
     """A theme that could not be written to the user's file."""
     return _notice(
-        QCoreApplication.translate("ThemeDialog", "Theme not saved"),
-        QCoreApplication.translate("ThemeDialog", "The theme was not saved to a file."),
+        QCoreApplication.translate("QuestionDialog", "Theme not saved"),
+        QCoreApplication.translate(
+            "QuestionDialog", "The theme was not saved to a file."
+        ),
         (reason,),
     )
 
@@ -251,8 +255,8 @@ def not_saved(reason: str) -> Question:
 def not_removed(reason: str) -> Question:
     """A file that is still in the themes folder."""
     return _notice(
-        QCoreApplication.translate("ThemeDialog", "Theme not removed"),
-        QCoreApplication.translate("ThemeDialog", "Nothing was removed."),
+        QCoreApplication.translate("QuestionDialog", "Theme not removed"),
+        QCoreApplication.translate("QuestionDialog", "Nothing was removed."),
         (reason,),
     )
 
@@ -260,9 +264,9 @@ def not_removed(reason: str) -> Question:
 def guide_not_opened(address: str) -> Question:
     """The guide, where no browser would open it. The address can be copied."""
     return _notice(
-        QCoreApplication.translate("ThemeDialog", "How to make a theme"),
+        QCoreApplication.translate("QuestionDialog", "How to make a theme"),
         QCoreApplication.translate(
-            "ThemeDialog", "No browser opened. The guide is at this address:"
+            "QuestionDialog", "No browser opened. The guide is at this address:"
         ),
         (address,),
     )
@@ -271,7 +275,7 @@ def guide_not_opened(address: str) -> Question:
 def builtin_name_reason(name: str) -> str:
     return _filled(
         QCoreApplication.translate(
-            "ThemeDialog",
+            "QuestionDialog",
             "“%1” is the name of a theme that comes with the app. Give yours "
             "another name.",
         ),
@@ -292,31 +296,31 @@ def remove_question(
     if in_use:
         lines.append(
             QCoreApplication.translate(
-                "ThemeDialog", "You are using it now. Midnight will be used instead."
+                "QuestionDialog", "You are using it now. Midnight will be used instead."
             )
         )
     lines.append(
         QCoreApplication.translate(
-            "ThemeDialog",
+            "QuestionDialog",
             "This file may be your only copy, so it goes to the desktop's bin, "
             "where you can get it back.",
         )
         if only_copy
         else QCoreApplication.translate(
-            "ThemeDialog",
+            "QuestionDialog",
             "This deletes the app's own copy. A file you imported it from stays "
             "where it is.",
         )
     )
     return Question(
-        title=QCoreApplication.translate("ThemeDialog", "Remove a theme"),
+        title=QCoreApplication.translate("QuestionDialog", "Remove a theme"),
         heading=_filled(
-            QCoreApplication.translate("ThemeDialog", "Remove “%1”?"),
+            QCoreApplication.translate("QuestionDialog", "Remove “%1”?"),
             display_text(shown),
         ),
         lines=tuple(lines),
-        accept=QCoreApplication.translate("ThemeDialog", "&Remove"),
-        reject=QCoreApplication.translate("ThemeDialog", "&Cancel"),
+        accept=QCoreApplication.translate("QuestionDialog", "&Remove"),
+        reject=QCoreApplication.translate("QuestionDialog", "&Cancel"),
     )
 
 
@@ -334,7 +338,7 @@ def _has_a_huge_word(text: str) -> bool:
     return False
 
 
-class ThemeDialog(QDialog):
+class QuestionDialog(QDialog):
     """A heading, text that scrolls, and the buttons. Modal.
 
     Enter, from where the dialog opens, and Escape both choose the button that
@@ -367,14 +371,14 @@ class ThemeDialog(QDialog):
         # Wrapped, never scrolled sideways, as the log panel's text is.
         self.view.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.view.setAccessibleName(
-            QCoreApplication.translate("ThemeDialog", "Details")
+            QCoreApplication.translate("QuestionDialog", "Details")
         )
 
         # The buttons are always in view, so unread text must be said in words.
         # Its room is kept when it goes, or the text would grow and bring it back.
         self.more_label = QLabel(
             QCoreApplication.translate(
-                "ThemeDialog", "There is more below. Scroll down to read it."
+                "QuestionDialog", "There is more below. Scroll down to read it."
             ),
             self,
         )
@@ -463,17 +467,19 @@ def discards_changes(parent: QWidget) -> bool:
     app = QApplication.instance()
     if isinstance(app, Application) and app.ending:
         return True
-    dialog = ThemeDialog(
+    dialog = QuestionDialog(
         Question(
-            title=QCoreApplication.translate("ThemeDialog", "Unsaved changes"),
-            heading=QCoreApplication.translate("ThemeDialog", "Leave without saving?"),
+            title=QCoreApplication.translate("QuestionDialog", "Unsaved changes"),
+            heading=QCoreApplication.translate(
+                "QuestionDialog", "Leave without saving?"
+            ),
             lines=(
                 QCoreApplication.translate(
-                    "ThemeDialog", "What you changed in this window will be lost."
+                    "QuestionDialog", "What you changed in this window will be lost."
                 ),
             ),
-            accept=QCoreApplication.translate("ThemeDialog", "Discard changes"),
-            reject=QCoreApplication.translate("ThemeDialog", "Keep editing"),
+            accept=QCoreApplication.translate("QuestionDialog", "Discard changes"),
+            reject=QCoreApplication.translate("QuestionDialog", "Keep editing"),
         ),
         parent,
     )

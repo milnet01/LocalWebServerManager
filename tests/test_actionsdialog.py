@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 from lwsm.actions import MAX_ACTIONS, Broken, OpenFile, OpenUrl, RunCommand, parse
 from lwsm.actionsdialog import ActionForm, ActionsDialog
 from lwsm.mainwindow import MIN_TARGET_PX
-from lwsm.themedialog import ThemeDialog
+from lwsm.themedialog import QuestionDialog
 
 pytestmark = pytest.mark.gui
 
@@ -34,7 +34,7 @@ def _leaving_never_waits_for_an_answer(monkeypatch) -> None:
     """pytest-qt closes each window it was given, and one with changes in it
     would then ask, with nobody to answer."""
     monkeypatch.setattr(
-        ThemeDialog, "exec", lambda self: ThemeDialog.DialogCode.Accepted
+        QuestionDialog, "exec", lambda self: QuestionDialog.DialogCode.Accepted
     )
 
 
@@ -429,16 +429,16 @@ def test_the_wheel_does_not_change_what_an_action_does(qtbot, turn_wheel) -> Non
 # --- LWSM-1637: leaving with unsaved changes, and a held Enter ---------------
 
 
-def _answer(monkeypatch, *, discard: bool) -> list[ThemeDialog]:
+def _answer(monkeypatch, *, discard: bool) -> list[QuestionDialog]:
     """Answer the question without showing it; what was asked is returned."""
-    asked: list[ThemeDialog] = []
+    asked: list[QuestionDialog] = []
 
-    def answer(dialog: ThemeDialog) -> int:
+    def answer(dialog: QuestionDialog) -> int:
         asked.append(dialog)
-        code = ThemeDialog.DialogCode
+        code = QuestionDialog.DialogCode
         return code.Accepted if discard else code.Rejected
 
-    monkeypatch.setattr(ThemeDialog, "exec", answer)
+    monkeypatch.setattr(QuestionDialog, "exec", answer)
     return asked
 
 

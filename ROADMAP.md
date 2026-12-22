@@ -17696,13 +17696,17 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: security.
   Source: review-code-2026-12-22.
 
-- 🚧 [LWSM-1637] **Window and dialogs: wheel, Enter, labels, focus and announcements.**
+- ✅ [LWSM-1637] **Window and dialogs: wheel, Enter, labels, focus and announcements.**
   Release review of 2026-12-22. The wheel over a row's browser box changes
   the browser; the Actions form's fields have no visible label; Enter on an
   action also closes the window; refusals are not announced; the rescan
   watchdog fires while the first-run list is open. Finding ids: 11.1, 11.2,
   12.1, 14.1 to 14.3, 16.1, 16.2, 17.1, 17.3, 18.1 to 18.3, 19.1 to 19.5,
   19.7 to 19.11.
+  2026-12-22: all findings fixed, then the points of two cold reviews.
+  Tested offscreen only: no real KWin window, magnifier, screen reader or
+  logout. Known: a row's buttons still move once at each end of a start
+  (LWSM-1643); a size changed by a window manager counts as the user's.
   **Layman:** The window no longer changes things by accident, and its forms say what each box is for.
   Kind: review-fix.
   Source: review-code-2026-12-22.
