@@ -911,3 +911,98 @@ def test_a_feed_hears_its_file_follower_restart(qtbot, tmp_path) -> None:
                 out.truncate(0)
     finally:
         feed.stop()
+
+
+# --- LWSM-1638: output that is hostile, or only unlucky ---------------------
+
+
+def _python_steps(call) -> int:
+    """How many lines of Python `call` runs, on any machine at any speed."""
+    steps = 0
+
+    def count(_frame, event, _arg):
+        nonlocal steps
+        steps += event == "line"
+        return count
+
+    before = sys.gettrace()
+    sys.settrace(count)
+    try:
+        call()
+    finally:
+        sys.settrace(before)
+    return steps
+
+
+def test_a_carriage_return_in_every_escape_costs_time_in_proportion() -> None:
+    """Twice the text is twice the work. Each CR was looked for in every escape
+    before it, so 80,000 characters froze the window for eleven seconds."""
+
+    def steps(count: int) -> int:
+        ring = LogBuffer()
+        return _python_steps(lambda: ring.feed("\x1b]\r\x07" * count))
+
+    assert steps(1000) < 2.5 * steps(500)
+
+
+def test_the_last_redraw_outside_an_escape_is_the_one_kept() -> None:
+    """The cut must be the same one, found another way."""
+    ring = LogBuffer()
+    ring.feed("10%\r50%\x1b]8;;a\rb\x0790%\r\r\x1b]8;;c\rd\x07done\r")
+    assert ring.flush() == ["done"]
+    ring = LogBuffer()
+    ring.feed("50%\x1b]8;;a\rb\x07 done")
+    assert ring.flush() == ["50% done"]
+    ring = LogBuffer()
+    ring.feed("50%\x1b]8;;a\rb\x07 \x1b[1mdone")
+    assert ring.flush() == ["50% done"]
+
+
+@pytest.mark.parametrize("opening", ["\x1b]", "\x1bP", "\x1bX", "\x1b^", "\x1b_"])
+def test_a_stray_string_opener_does_not_hide_what_follows_it(opening: str) -> None:
+    """Binary bytes on stdout can hold one, and a plain log never ends it. The
+    panel stayed empty for good. Once the source is quiet nothing is ending the
+    string, so what it had taken is shown."""
+    ring = LogBuffer()
+    assert ring.feed(f"up{opening}\x01junk\nListening\nError: no database\n") == ["up"]
+    assert ring.flush() == ["Listening", "Error: no database"]
+    assert ring.feed("next\n") == ["next"], "the string was still open"
+    assert ring.lines() == ["up", "Listening", "Error: no database", "next"]
+
+
+def test_a_source_that_is_never_quiet_shows_its_lines_too() -> None:
+    ring = LogBuffer()
+    lines = [f"line {n}" for n in range(105)]
+    assert ring.feed("\n".join(["\x1b]", *lines, ""])) == ["", *lines]
+
+
+def test_a_last_word_with_no_newline_shows_after_a_stray_opener() -> None:
+    ring = LogBuffer()
+    ring.feed("\x1b]\nTraceback\nKeyErr")
+    assert ring.flush(final=True) == ["Traceback", "KeyErr"]
+
+
+@pytest.mark.parametrize("abort", ["\x18", "\x1a"], ids=["CAN", "SUB"])
+def test_can_and_sub_end_a_string_as_on_a_terminal(abort: str) -> None:
+    ring = LogBuffer()
+    # The plain line after each shows that the string did not run on into it.
+    assert ring.feed(f"\x1b]0;ti{abort}a\nplain\n") == ["a", "plain"]
+    assert ring.feed(f"\x1bPq{abort}b\nplain\n") == ["b", "plain"]
+    assert ring.feed(f"\x1b]52;c;abc\ndef{abort}ok\n") == ["", "ok"]
+    assert ring.feed(f"\x1bPq\ndef{abort}ok\n") == ["", "ok"]
+
+
+def test_what_an_ended_string_took_is_never_shown() -> None:
+    """Not even when another opens on the line that ended it."""
+    ring = LogBuffer()
+    ring.feed("\x1b]52;c;\npayload\n\x07\x1b]\nListening\n")
+    assert ring.flush() == ["Listening"]
+
+
+def test_a_string_ended_in_an_unfinished_line_is_ended() -> None:
+    """The line's last redraw is kept and the text before it cut, the string's
+    end with it, so the rest read as payload."""
+    ring = LogBuffer()
+    ring.feed("\x1b]52;c;abc\n")
+    ring.feed("def\x07ok\r50%")
+    assert ring.feed("\nnext\n") == ["50%", "next"]

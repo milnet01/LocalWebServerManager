@@ -77,23 +77,24 @@ _END_POLL_SECONDS = 0.01
 
 # CSI (colours, cursor moves), OSC (window titles, ended by BEL or ST), the
 # other string sequences (DCS, SOS, PM and APC, ended by ST, their payload
-# going with them), and any other escape: intermediates then a final, as in
+# going with them; CAN and SUB abort any string, as on a terminal), and any
+# other escape: intermediates then a final, as in
 # `ESC ( B`, or a lone final, as in `ESC 7`, `ESC c` and `ESC =`. Then every C0
 # control but tab, and DEL.
 _ESCAPES = re.compile(
     r"\x1b\[[0-?]*[ -/]*[@-~]"
-    r"|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?"
-    r"|\x1b[PX^_][^\x1b]*(?:\x1b\\)?"
+    r"|\x1b\][^\x07\x18\x1a\x1b]*(?:[\x07\x18\x1a]|\x1b\\)?"
+    r"|\x1b[PX^_][^\x18\x1a\x1b]*(?:[\x18\x1a]|\x1b\\)?"
     r"|\x1b[ -/]*[0-~]?"
 )
 _CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 # An OSC string, or a DCS, SOS, PM or APC string, still open at the end of a
 # line: its payload runs on into the next (LWSM-1608). Each `_ESCAPES` stops
 # where these do.
-_OPEN_OSC = re.compile(r"\x1b\][^\x07\x1b]*\Z")
-_OPEN_DCS = re.compile(r"\x1b[PX^_][^\x1b]*\Z")
-_OSC_END = re.compile(r"[\x07\x1b]")
-_DCS_END = re.compile(r"\x1b")
+_OPEN_OSC = re.compile(r"\x1b\][^\x07\x18\x1a\x1b]*\Z")
+_OPEN_DCS = re.compile(r"\x1b[PX^_][^\x18\x1a\x1b]*\Z")
+_OSC_END = re.compile(r"[\x07\x18\x1a\x1b]")
+_DCS_END = re.compile(r"[\x18\x1a\x1b]")
 # What is left of `configfile`'s display set once those are gone, tab aside:
 # C1, the line separators and the direction controls. Shown as U+FFFD, as a
 # name is: a line ending in U+202E reversed the panel's own "Last error: %1"
@@ -106,6 +107,11 @@ _SHOWN_CONTROLS = re.compile(rf"(?!\t){DISPLAY_CONTROL_CLASS}")
 # line redrawn with CR and never LF grew without limit, and every read
 # re-copied it on the GUI thread (LWSM-1515).
 MAX_PARTIAL_CHARS = 4 * MAX_LINE_CHARS
+
+# How many lines a string left open may take before it is judged a stray
+# `ESC ]`, from binary bytes say, and what it took is shown after all. A real
+# payload with newlines in it, an image, is rarely longer.
+MAX_HELD_LINES = 100
 
 # Bytes a follower may have sent that the GUI thread has not yet taken. Past
 # it the reader waits, so a server in a tight loop cannot outpace the window
@@ -189,6 +195,11 @@ class LogBuffer:
     one, so a progress line redrawn once a second does not fill the ring
     (LWSM-1608). `replaced_last` says whether the last call's first line
     did so.
+
+    Lines inside an escape string an earlier line left open are its payload and
+    are held back, then dropped once it ends. If the source goes quiet first, or
+    `MAX_HELD_LINES` are held, nothing was ending it and they are shown: a stray
+    `ESC ]` must not hide a server's output.
     """
 
     def __init__(self, max_lines: int = MAX_LINES) -> None:
@@ -202,6 +213,8 @@ class LogBuffer:
         self._partial_grew = False
         # Where an escape string left open at the end of a line ends.
         self._string_end: re.Pattern[str] | None = None
+        # What that string has taken so far, cleaned.
+        self._held: list[str] = []
         self.replaced_last = False
 
     def feed_bytes(self, data: bytes) -> list[str]:
@@ -210,11 +223,17 @@ class LogBuffer:
     def feed(self, text: str) -> list[str]:
         """Add `text`; return the lines it completed, cleaned, in order."""
         pieces = (self._partial + text).split("\n")
-        self._partial = _bounded_partial(pieces.pop())
+        rest = pieces.pop()
+        shown = [self._completed(piece) for piece in pieces]
+        # After the lines before it, which say whether a string is open here.
+        outside = self._after_carried(rest)
+        if outside is not None:
+            self._close_string()
+            rest = outside
+        self._partial = _bounded_partial(rest)
         self._partial_grew = self._partial_grew or bool(text)
-        shown = [self._outside_open_string(piece) for piece in pieces]
-        replacing = self._shown_partial and bool(shown) and shown[0] is not None
-        added = [_clean(line) for line in shown if line is not None]
+        replacing = self._shown_partial and bool(shown) and bool(shown[0])
+        added = [line for lines in shown for line in lines]
         if pieces:
             self._shown_partial = self._partial_grew = False
         return self._keep(added, replacing)
@@ -226,7 +245,7 @@ class LogBuffer:
         written with no newline, and holding them for one would hide them for
         ever. The line stays open, so more of it replaces it (LWSM-1608).
         `final` ends it, for a source that restarted or failed: what follows
-        is a new text.
+        is a new text. Lines a string still open has held come out first.
         """
         if final:
             # Bytes held back for a character cut in half become U+FFFD here.
@@ -237,14 +256,13 @@ class LogBuffer:
             cut = "\N{REPLACEMENT CHARACTER}" if self._decoder.getstate()[0] else ""
             text = self._partial + cut
         replacing = self._shown_partial
-        released: list[str] = []
+        released = self._close_string()
         if text and (self._partial_grew or not self._shown_partial):
-            released = [_clean(self._after_carried(text) or "")]
+            released.append(_clean(text))
             self._shown_partial, self._partial_grew = True, False
         if final:
             self._partial = ""
             self._shown_partial = self._partial_grew = False
-            self._string_end = None
         return self._keep(released, replacing)
 
     def _keep(self, lines: list[str], replacing: bool) -> list[str]:
@@ -264,23 +282,27 @@ class LogBuffer:
         found = self._string_end.search(line)
         if found is None:
             return None
-        # BEL ends the string; ESC is the first byte of ST or of the next
-        # escape, which `_ESCAPES` then removes.
-        return line[found.end() if found.group() == "\x07" else found.start() :]
+        # BEL, CAN and SUB end the string; ESC is the first byte of ST or of the
+        # next escape, which `_ESCAPES` then removes.
+        return line[found.start() if found.group() == "\x1b" else found.end() :]
 
-    def _outside_open_string(self, line: str) -> str | None:
-        """`_after_carried`, noting a string `line` itself leaves open."""
-        carried = self._after_carried(line)
-        if carried is None:
-            return None
-        line = carried
-        if _OPEN_OSC.search(line):
+    def _completed(self, line: str) -> list[str]:
+        """The lines to show, cleaned, now that `line` has its newline."""
+        outside = self._after_carried(line)
+        if outside is None:
+            self._held.append(_clean(line))
+            return self._close_string() if len(self._held) >= MAX_HELD_LINES else []
+        self._close_string()
+        if _OPEN_OSC.search(outside):
             self._string_end = _OSC_END
-        elif _OPEN_DCS.search(line):
+        elif _OPEN_DCS.search(outside):
             self._string_end = _DCS_END
-        else:
-            self._string_end = None
-        return line
+        return [_clean(outside)]
+
+    def _close_string(self) -> list[str]:
+        """Close the open string, if any, and return what it had taken."""
+        held, self._held, self._string_end = self._held, [], None
+        return held
 
     def lines(self) -> list[str]:
         return list(self._lines)
@@ -295,12 +317,13 @@ def _bounded_partial(partial: str) -> str:
     (LWSM-1608).
     """
     body = partial.rstrip("\r")
-    inside = [found.span() for found in _ESCAPES.finditer(body)]
-    cut = 0
-    for index in range(len(body) - 1, -1, -1):
-        if body[index] == "\r" and not any(a <= index < b for a, b in inside):
-            cut = index + 1
-            break
+    # The text between two escapes, one stretch at a time, so the work grows
+    # with the length alone: this runs on the GUI thread, on any project's output.
+    cut = outside = 0
+    for found in _ESCAPES.finditer(body):
+        cut = max(cut, body.rfind("\r", outside, found.start()) + 1)
+        outside = found.end()
+    cut = max(cut, body.rfind("\r", outside) + 1)
     return (body[cut:] + partial[len(body) :])[:MAX_PARTIAL_CHARS]
 
 

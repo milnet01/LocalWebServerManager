@@ -753,7 +753,9 @@ Added for LWSM-1015, the live log panel. **No spec** — build-first, per
   with no newline is flushed after two
   quiet ticks, so a server's last words show even when it died mid-line. It
   stays the last line: more of it replaces it, through `last_line_replaced`,
-  so a slow progress line is one line (LWSM-1608). **A truncate or replace of
+  so a slow progress line is one line (LWSM-1608). Lines inside an escape string
+  an earlier line left open are held as its payload, and shown after all when
+  the source goes quiet or `MAX_HELD_LINES` are held (LWSM-1638). **A truncate or replace of
   the file ends the held fragment** (the follower's
   `on_restart`, carried to the GUI thread on `LogFeed._relay`, a parentless
   `_FeedRelay` a reader outliving its feed can still emit on), so the old
