@@ -243,7 +243,8 @@ over the exact argv plus two kinds of file, each with its length:
   to `app.py`. An absent one counts as absent, so adding it
   asks again. The whole `package.json` counts, so a new dependency asks once
   more; a launcher's confirmation covers its script alone.
-  For `node`, an argument may leave the ending out, as in LWSM-1023 § 4.6.
+  For `node`, an argument may leave the ending out, and a `..` after a link is
+  refused, both as in LWSM-1023 § 4.6.
 
 **Left out**, so that a change to it does not ask, and the question says that
 the app cannot know every file: LWSM-1023 § 4.6's list; a file named inside an

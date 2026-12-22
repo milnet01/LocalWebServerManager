@@ -34,6 +34,7 @@ from lwsm.trust import (
     bounded_regular_bytes,
     deciding_files,
     framed,
+    refuse_two_readings,
     validate_launcher,
 )
 
@@ -338,6 +339,7 @@ def command_fingerprint(project: Path, argv: tuple[str, ...]) -> str:
     for argument in argv:
         digest.update(argument.encode("utf-8", "surrogateescape"))
         digest.update(b"\0")
+    refuse_two_readings(project, argv)
     program = Path(argv[0]).name
     for index, argument in enumerate(argv):
         named = _own_file(project, as_node_finds(project, program, argument))

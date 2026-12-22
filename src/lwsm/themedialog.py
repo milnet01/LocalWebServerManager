@@ -375,8 +375,11 @@ class ThemeDialog(QDialog):
         policy.setRetainSizeWhenHidden(True)
         self.more_label.setSizePolicy(policy)
         bar = self.view.verticalScrollBar()
-        bar.rangeChanged.connect(self._say_whether_there_is_more)
-        bar.valueChanged.connect(self._say_whether_there_is_more)
+        # Queued: asking where the text ends lays lines out, which can change the
+        # range and ask again from inside the question.
+        queued = Qt.ConnectionType.QueuedConnection
+        bar.rangeChanged.connect(self._say_whether_there_is_more, queued)
+        bar.valueChanged.connect(self._say_whether_there_is_more, queued)
         self._say_whether_there_is_more()
 
         # In the order they are seen, which is the order Tab takes.

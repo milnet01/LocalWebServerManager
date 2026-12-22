@@ -63,6 +63,7 @@ from lwsm.trust import (
     is_there,
     launcher_confirmation,
     launcher_path,
+    refuse_two_readings,
     settings_files,
     unknown_shape,
     validate_launcher,
@@ -1013,6 +1014,7 @@ class Supervisor:
                     f"{path} is unreadable, so a change to it could not "
                     "re-arm the trust gate"
                 )
+        refuse_two_readings(resolved_project, argv)
         launcher = launcher_path(resolved_project, argv)
         if launcher is not None:
             launcher = validate_launcher(resolved_project, launcher)

@@ -172,6 +172,31 @@ def test_a_short_text_does_not_say_there_is_more(qtbot) -> None:
     assert not dialog.more_label.isVisible()
 
 
+def test_looking_for_more_never_asks_itself(qtbot, monkeypatch) -> None:
+    """LWSM-1636. Lines are laid out as they come into view, which changes the
+    scroll bar's range, which asked again from inside the question."""
+    depth = deepest = calls = 0
+    look = ThemeDialog._say_whether_there_is_more
+
+    def watched(dialog: ThemeDialog) -> None:
+        nonlocal depth, deepest, calls
+        depth, calls = depth + 1, calls + 1
+        deepest = max(deepest, depth)
+        look(dialog)
+        depth -= 1
+
+    monkeypatch.setattr(ThemeDialog, "_say_whether_there_is_more", watched)
+    lines = ("word " * 120,) * 300
+    dialog = shown(qtbot, Question("t", "h", lines, None, "&Close"))
+    bar = dialog.view.verticalScrollBar()
+    for _ in range(20):
+        bar.setValue(bar.value() + 1)
+        QApplication.processEvents()
+
+    assert calls > 20
+    assert deepest == 1
+
+
 def test_every_colour_has_words() -> None:
     words = [token_words(token) for token in TOKENS]
 

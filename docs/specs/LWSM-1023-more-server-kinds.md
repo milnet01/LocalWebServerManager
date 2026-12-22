@@ -333,16 +333,19 @@ refuses a named symlink that leaves the project.
   target or a script's name: `yarn dev`, `flask run` and `cargo run` would each
   be bound to a project file called `dev` or `run`, which is not what runs. Such
   a command names no file and is refused.
-  Three programs run a word as a file by its ending (`trust._RUNS_BY_ENDING`),
-  and only then: `dotnet` for `.dll`, in any case, and `bun` and `deno` for a
-  JavaScript or TypeScript file, `bun` also for `.html`.
-- **Any other program** may run a word that shows it is a file: it has an ending
-  or a folder in it, and names a file of the project, as `nodemon server.js` and
-  `rackup config.ru` do. Refused all the same for a program known to take a
-  package, a script or a target there (`trust._NEVER_A_FILE`,
-  `trust._FIXED_FILES`): `npx serve.js` fetches a package of that name.
+  A few more are known to run a word as a file (`trust._RUNS_BY_ENDING`), some only
+  by its ending: `dotnet` for `.dll`, in any case, `java` for `.java`, and `bun` and
+  `deno` for a JavaScript or TypeScript file, `bun` also for `.html`. `nodemon`,
+  `json-server` and `rackup` take any file. A word with a `:` in it, which may be an
+  address to fetch, names none for these.
+  **Every other program is refused**, and the refusal offers `./start.sh`: a list of
+  the programs that take something else there is never complete.
 - **`node app`** is bound to `app`, else `app.js`, `app.json` or `app.node`, as
-  Node looks for them (https://nodejs.org/api/modules.html, "File modules").
+  Node looks for them (https://nodejs.org/api/modules.html, "File modules"); a last
+  `/` changes nothing. A folder is refused for every program.
+- **A `..` after a link** is refused for the programs that take `x/..` out of the
+  text of a path (`trust._GOES_UP_BY_TEXT`), where that names another file than the
+  one the system opens: `node x/../app.js` runs `app.js` wherever `x` leads.
 - **A refusal says what to do**: which forms take no options, and `./start.sh`
   for the rest; for a file or folder another account may change, the `chmod`
   that mends it.
@@ -353,9 +356,13 @@ refuses a named symlink that leaves the project.
   a tool other than `npm` also `package.json`'s `packageManager` and
   `devEngines`. An `.env` file and the `.pnp` files Yarn writes are bound and
   named, and what they hold is not shown. `.pnp.cjs` may be larger than other
-  files (`trust.MAX_PNP_BYTES`), since it lists every package. `bun app.ts` is
-  bound to Bun's settings files too, but not to `package.json`, which does not
-  choose what it runs. Each file
+  files (`trust.MAX_PNP_BYTES`), since it lists every package. A settings file that
+  is a link to an `.env` file is not shown either. Of a long one the question shows
+  the first lines (`trust.MAX_SETTINGS_LINES`) and says how many it leaves out.
+  `bun app.ts` is bound to Bun's settings files too, but not to `package.json`,
+  which does not choose what it runs. `nodemon` is bound to `nodemon.json` and
+  `package.json`, and `json-server` to `json-server.json`: each can name a program or
+  a script to run. Each file
   meets `validate_launcher`'s refusals. The short `yarn dev` is refused,
   because a command of Yarn's own called `dev` would run instead of the script.
 - **`make`** is bound to the first of `GNUmakefile`, `makefile` and `Makefile`
@@ -369,8 +376,8 @@ refuses a named symlink that leaves the project.
     makefile starts, an `include`, a `yarnPath`, a `preload` in `bunfig.toml`;
   - a file whose name a setting or the environment chooses, and one in a parent
     folder;
-  - a tool's own search beyond the files named here: the folder `node server`
-    may name, `.pnpmfile.cjs`, `Makefile.sh`;
+  - a tool's own search beyond the files named here: `.pnpmfile.cjs`,
+    `Makefile.sh`;
   - fields of `package.json` other than those above;
   - installed packages. `pnpm run` installs first when they are out of date,
     unless `verifyDepsBeforeRun` says otherwise
@@ -664,9 +671,11 @@ docstrings say so.
 | INV-3 | `tests/test_trust.py::test_existing_shapes_keep_their_fingerprints` |
 | INV-4 | `tests/test_trust.py::test_a_near_shape_is_still_refused`, `::test_a_word_that_is_no_file_is_never_taken_for_one` |
 | § 4.6 `run <script>` of each tool | `tests/test_trust.py::test_a_package_script_is_shown_and_bound_whichever_tool_runs_it`, `::test_the_tool_a_package_json_names_is_part_of_the_yes` |
-| § 4.6 any other program | `tests/test_trust.py::test_any_program_may_run_a_file_whose_name_shows_it_is_one` |
+| § 4.6 a program known to run its first word, and any other | `tests/test_trust.py::test_a_program_known_to_run_its_first_word_is_bound_to_that_file`, `::test_a_program_not_known_to_run_its_word_is_refused` |
 | § 4.6 `node app` | `tests/test_trust.py::test_node_is_bound_to_the_file_whose_ending_it_adds` |
 | § 4.6 files a tool loads first | `tests/test_trust.py::test_a_file_the_tool_loads_first_is_part_of_the_yes`, `::test_yarn_s_package_list_may_be_large_and_a_folder_is_no_env_file` |
+| § 4.6 a `..` after a link | `tests/test_trust.py::test_a_path_that_programs_read_in_two_ways_is_refused` |
+| § 4.6 what the question leaves out | `tests/test_trust.py::test_a_settings_file_that_leads_to_an_env_file_is_not_shown`, `::test_a_long_settings_file_is_cut_and_the_question_says_so` |
 | § 4.6 a refusal says what to do | `tests/test_trust.py::test_a_refused_command_is_told_what_to_do`, `::test_a_writable_file_s_refusal_says_the_command_that_mends_it` |
 | § 4.6 `make` | `tests/test_trust.py::test_make_is_bound_to_the_makefile_it_reads` |
 | INV-5 | `tests/test_supervisor.py::test_a_new_shape_with_a_file_outside_the_project_is_refused` |

@@ -147,6 +147,12 @@ _FIXED_FILES: dict[str, tuple[str, ...]] = {
     "hugo": HUGO_CONFIG_FILES,
     # https://flask.palletsprojects.com/en/stable/cli/
     "flask": ("app.py", "wsgi.py", "app/__init__.py", ".env", ".flaskenv"),
+    # An `exec` in either file chooses the program that is run:
+    # https://github.com/remy/nodemon#config-files
+    "nodemon": ("nodemon.json", "package.json"),
+    # Its `middlewares` are run, up to version 0.17:
+    # https://github.com/typicode/json-server/tree/v0.17.4#cli-usage
+    "json-server": ("json-server.json",),
     "docker compose": _COMPOSE,
     "docker-compose": _COMPOSE,
 }
@@ -191,9 +197,11 @@ def deciding_files(project: Path, argv: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def settings_files(argv: tuple[str, ...]) -> tuple[str, ...]:
-    """The files beside `package.json` that change how a script runner runs a
-    script or, for `bun`, a file."""
-    return _FIXED_FILES[argv[0]][1:] if argv[0] in _SCRIPT_RUNNERS else ()
+    """The files of a fixed name that change how a script runner runs a script or,
+    for `bun` and the programs of `_RUNS_BY_ENDING`, a file."""
+    if argv[0] in _SCRIPT_RUNNERS:
+        return _FIXED_FILES[argv[0]][1:]
+    return _FIXED_FILES.get(argv[0], ()) if argv[0] in _RUNS_BY_ENDING else ()
 
 
 def is_there(path: Path) -> bool:
@@ -438,8 +446,9 @@ _INTERPRETER = re.compile(
     r"|Rscript|julia|pwsh|sh|bash|dash|ash|ksh|mksh|zsh|fish)[0-9.]*"
 )
 
-# The programs that run a first word as a file only by its ending, and take any
-# other for a command of their own or for a script's name.
+# The other programs whose first word is certainly a file, and the endings it must
+# have. A list of these and not of the others, for the same reason. `("",)` is any
+# name: these take no command of their own.
 _JS_ENDINGS = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx")
 _RUNS_BY_ENDING: dict[str, tuple[str, ...]] = {
     # `dotnet` ignores the case of its ending.
@@ -447,45 +456,81 @@ _RUNS_BY_ENDING: dict[str, tuple[str, ...]] = {
     # https://bun.sh/docs/runtime § Resolution order
     "bun": (*_JS_ENDINGS, ".html"),
     "deno": _JS_ENDINGS,
+    # Any other word is the name of a class: https://openjdk.org/jeps/330
+    "java": (".java",),
+    # https://github.com/remy/nodemon#usage
+    "nodemon": ("",),
+    # https://github.com/typicode/json-server#usage
+    "json-server": ("",),
+    # https://github.com/rack/rackup, `Rackup::Server`
+    "rackup": ("",),
 }
 
-# The programs whose first word names a package to fetch or a target of their own,
-# even where it looks like a file: `npx serve.js` runs a package of that name.
-_NEVER_A_FILE = frozenset(
-    {"npx", "pnpx", "bunx", "uvx", "pipx", "just", "task", "rake", "gmake", "ninja"}
-)
-
 _NODE = re.compile(r"node(?:js)?[0-9.]*")
+_NODE_ENDINGS = (".js", ".json", ".node")
 
 
 def _runs_its_word(project: Path, program: str, word: str) -> bool:
     """Whether `<program> <word>` runs the file `word` names. An option is never
-    that file, though one may bear its name (LWSM-1628)."""
-    if word.startswith("-"):
+    that file, though one may bear its name (LWSM-1628), and neither is a folder,
+    in which a program makes a search of its own."""
+    if word.startswith("-") or os.path.basename(word) in ("", "."):
+        return False
+    if os.path.isdir(project / word):
         return False
     if _INTERPRETER.fullmatch(program):
         return True
-    if program in _RUNS_BY_ENDING:
-        name = word.lower() if program == "dotnet" else word
-        return name.endswith(_RUNS_BY_ENDING[program])
-    if program in _NEVER_A_FILE or program in _FIXED_FILES or program == "docker":
+    # `deno https://host/x.ts` fetches it, whatever a folder `https:` holds.
+    if program not in _RUNS_BY_ENDING or ":" in word:
         return False
-    # Any other program: `nodemon server.js`, `rackup config.ru`. A bare word
-    # (`dev`, `run`) is a command far more often than a file; one with an ending
-    # or a folder, that is a file here, is not (LWSM-1636).
-    looks_like_a_file = "/" in word or Path(word).suffix != ""
-    return looks_like_a_file and os.path.isfile(project / word)
+    name = word.lower() if program == "dotnet" else word
+    return name.endswith(_RUNS_BY_ENDING[program])
 
 
 def as_node_finds(project: Path, program: str, word: str) -> str:
-    """`word`, or for `node` the file it loads for it: with no file of that exact
-    name it tries three endings. Its search of a folder is not followed.
-    https://nodejs.org/api/modules.html, "File modules"."""
-    if _NODE.fullmatch(program) and not os.path.isfile(project / word):
-        for ending in (".js", ".json", ".node"):
+    """`word`, or for `node` the file it loads for it: it drops a last `/`, and
+    with no file of that exact name tries three endings. Its search of a folder is
+    not followed. https://nodejs.org/api/modules.html, "File modules"."""
+    if not _NODE.fullmatch(program):
+        return word
+    word = os.path.normpath(word)
+    if not os.path.isfile(project / word):
+        for ending in _NODE_ENDINGS:
             if os.path.isfile(project / (word + ending)):
                 return word + ending
     return word
+
+
+# The programs that remove `x/..` from a path's text, where the system goes up from
+# where `x` leads: those of JavaScript, `rackup`, and some builds of `php`.
+_GOES_UP_BY_TEXT = re.compile(
+    r"(?:node|nodejs|ts-node|tsx|php)[0-9.]*|bun|deno|nodemon|json-server|rackup"
+)
+
+
+def refuse_two_readings(project: Path, argv: tuple[str, ...]) -> None:
+    """Raise `LauncherRefused` where an argument with a `..` names one file to
+    `argv`'s program and another, or none, to the system: the gate would check the
+    one while the other runs (LWSM-1636)."""
+    if not _GOES_UP_BY_TEXT.fullmatch(Path(argv[0]).name):
+        return
+    root = os.path.realpath(project)
+    for word in argv[1:]:
+        if ".." not in Path(word).parts:
+            continue
+        followed = os.path.join(root, word)
+        as_text = os.path.normpath(followed)
+        # With Node's endings for each: a doubt more is only a refusal.
+        for ending in ("", *_NODE_ENDINGS):
+            one, other = followed + ending, as_text + ending
+            is_file = os.path.isfile(one)
+            if is_file != os.path.isfile(other) or (
+                is_file and not os.path.samefile(one, other)
+            ):
+                raise LauncherRefused(
+                    f"`{word}` can mean two different files, because this program "
+                    "may ignore a link before `..`. Write the path without `..`"
+                )
 
 
 def _shape_file(project: Path, argv: tuple[str, ...]) -> str | None:
@@ -607,8 +652,10 @@ def launcher_path(project: Path, argv: tuple[str, ...]) -> Path | None:
         return _as_written(project, named)
     # The interpreter form: one PATH-resolved command, one file it opens.
     # `_npm_material` below is what covers `npm run`'s content.
-    if len(argv) == 2 and _runs_its_word(project, *argv):
-        return _as_written(project, as_node_finds(project, *argv))
+    if len(argv) == 2:
+        word = as_node_finds(project, *argv)
+        if _runs_its_word(project, argv[0], word):
+            return _as_written(project, word)
     return None
 
 
@@ -620,9 +667,9 @@ def unknown_shape(argv: tuple[str, ...]) -> str:
         command = command[:57] + "..."
     return (
         f"the app cannot check what `{command}` runs. It can check a file of the "
-        "project (./serve.sh, with any options), a program and one file with "
-        "no options (python3 app.py), `npm run` and a script name (or pnpm, "
-        "yarn, bun), `make` and a target with no options, and some "
+        "project (./serve.sh, with any options), one file with no options after "
+        "a program known to run it (python3 app.py), `npm run` and a script name "
+        "(or pnpm, yarn, bun), `make` and a target with no options, and some "
         "frameworks' own commands. For anything else, put the command in a "
         "file called start.sh and use ./start.sh"
     )
@@ -842,7 +889,7 @@ def checked_compose_files(project: Path) -> tuple[str, ...]:
         raise LauncherRefused(
             f"{project} holds no Compose file ({', '.join(compose.COMPOSE_FILES)})"
         )
-    if os.path.lexists(project / compose.ENV_FILE):
+    if is_there(project / compose.ENV_FILE):
         names += (compose.ENV_FILE,)
     for name in names:
         if bounded_regular_bytes(validate_launcher(project, project / name)) is None:
@@ -864,7 +911,7 @@ def compose_fingerprint(project: Path, command: tuple[str, ...]) -> str:
         digest.update(b"\0")
     digest.update(b"\0compose\0")
     for name in (names[0], names[1] if len(names) > 1 else None, compose.ENV_FILE):
-        if name is None or not os.path.lexists(project / name):
+        if name is None or not is_there(project / name):
             digest.update(framed(b"absent", b""))
             continue
         content = _resolved_bytes(project / name)
@@ -943,42 +990,76 @@ def launcher_confirmation(
     return digest.hexdigest(), ()
 
 
-# Each settings file's name and bytes: None where there is none, or where it
-# cannot be read, which `check_launcher` refuses.
-_Settings = tuple[tuple[str, bytes | None], ...]
+class _Setting(NamedTuple):
+    """One settings file, as read."""
+
+    name: str
+    # None where there is none, or where it cannot be read, which
+    # `check_launcher` refuses.
+    content: bytes | None
+    # Named in the question, and what it holds is not shown.
+    hidden: bool
+
+
+_Settings = tuple[_Setting, ...]
+
+# The most lines of one settings file the question shows: Qt takes seconds over
+# half a million (LWSM-1636).
+MAX_SETTINGS_LINES = 200
 
 
 def _settings(project: Path, argv: tuple[str, ...]) -> _Settings:
     return tuple(
-        (name, _resolved_bytes(project / name) if is_there(project / name) else None)
+        _Setting(
+            name,
+            _resolved_bytes(project / name) if is_there(project / name) else None,
+            _is_hidden(project / name),
+        )
         for name in settings_files(argv)
     )
 
 
+def _is_hidden(path: Path) -> bool:
+    """Whether `path` is an `.env` file, which may hold passwords, or one Yarn
+    writes, which is long; or a link that leads to or through one."""
+    for _ in range(_MAX_SYMLINK_HOPS):
+        if path.name.startswith((".env", ".pnp")) or path.name.endswith(".env"):
+            return True
+        if not path.is_symlink():
+            return False
+        path = path.parent / os.readlink(path)
+    return True
+
+
 def _settings_material(settings: _Settings) -> bytes:
     material = b""
-    for name, config in settings:
+    for name, content, _ in settings:
         marker = name.removeprefix(".").encode()
-        if config is None:
+        if content is None:
             material += framed(b"no-" + marker, b"")
         else:
-            material += framed(marker, config)
+            material += framed(marker, content)
     return material
 
 
 def _settings_shown(settings: _Settings) -> tuple[tuple[str, str], ...]:
-    """Each line of each settings file, as (label, text) pairs. An `.env` file is
-    named only, for it may hold passwords, and so are the files Yarn writes,
-    for their length."""
+    """The lines of each settings file, as (label, text) pairs, and how many are
+    left out. A hidden file is named only."""
     shown: list[tuple[str, str]] = []
-    for name, config in settings:
-        if config is None:
+    for name, content, hidden in settings:
+        if content is None:
             continue
-        if name.startswith((".env", ".pnp")):
+        if hidden:
             shown.append((name, "(this file is used; what it holds is not shown)"))
             continue
-        text = config.decode("utf-8", "replace")
-        shown += [(name, line) for line in text.splitlines() if line.strip()]
+        text = content.decode("utf-8", "replace")
+        lines = [line for line in text.splitlines() if line.strip()]
+        shown += [(name, line) for line in lines[:MAX_SETTINGS_LINES]]
+        left_out = len(lines) - MAX_SETTINGS_LINES
+        if left_out > 0:
+            shown.append(
+                (name, f"(this file is used; {left_out} more lines not shown)")
+            )
     return tuple(shown)
 
 
@@ -1078,7 +1159,7 @@ def _npm_parts(project: Path, argv: tuple[str, ...]) -> _NpmParts | None:
                 value = json.dumps(value)
             found.append((key, value))
     settings = _settings(project, argv)
-    if any(config is None and is_there(project / name) for name, config in settings):
+    if any(one.content is None and is_there(project / one.name) for one in settings):
         return None
     return tuple(found), settings
 

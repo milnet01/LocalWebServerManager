@@ -202,7 +202,8 @@ more; `COMPOSE_PROJECT_NAME` renames the project, which § 4.7's step 2 sees
   cannot be read.
 - **Fingerprint:** the rewritten argv, a new marker `\0compose\0`, then main,
   override and `.env` in that order, each length-framed or marked absent as
-  `trust._npm_material` does. Adding, removing or changing one asks again. The gate
+  `trust._npm_material` does. A folder called `.env` counts as absent, as it does
+  for Compose. Adding, removing or changing one asks again. The gate
   gives back the command it hashed, and that one is run.
 - **The dialog** shows the resolved main file, the rewritten argv, the names of the
   other files checked (never the contents of `.env`, which may hold passwords), and:

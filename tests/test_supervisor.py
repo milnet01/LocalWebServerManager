@@ -5340,6 +5340,21 @@ def test_the_question_knows_a_changed_project_from_a_new_one(
         supervisor.trust.revoke(folder)
 
 
+def test_a_python_environment_called_env_does_not_stop_a_compose_project(
+    supervisor: Supervisor, composed: Path
+) -> None:
+    """LWSM-1636. Compose skips a folder called `.env`; the gate refused it at
+    every start. The yes given without it still stands, and a file asks again."""
+    confirmed(supervisor, composed)
+    (composed / ".env").mkdir()
+    supervisor.check_launcher(composed, UP)
+
+    (composed / ".env").rmdir()
+    (composed / ".env").write_text("A=1\n", encoding="utf-8")
+    with pytest.raises(LauncherUntrusted):
+        supervisor.check_launcher(composed, UP)
+
+
 def test_compose_up_asks_the_gate_itself(
     supervisor: Supervisor, composed: Path
 ) -> None:

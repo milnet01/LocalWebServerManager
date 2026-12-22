@@ -449,3 +449,29 @@ def test_needs_server_holds_for_a_with_port_page() -> None:
     assert actions.needs_server(OpenUrl("x", "http://localhost/", with_port=True))
     assert not actions.needs_server(OpenUrl("x", "http://localhost/"))
     assert actions.needs_server(OpenFile("x", "a", needs_server=True))
+
+
+def test_a_path_that_programs_read_in_two_ways_is_refused(project: Path) -> None:
+    """LWSM-1636. Node goes up from `x`, the system from where `x` leads. A path
+    to no file, or to one file both ways, is an argument like any other."""
+    (project / "far" / "sub").mkdir(parents=True)
+    (project / "x").symlink_to("far/sub")
+    (project / "app.js").write_text("", encoding="utf-8")
+    with pytest.raises(LauncherRefused, match="two different files"):
+        command_fingerprint(project, ("node", "x/../app.js", "--all"))
+
+    for word in ("far/../app.js", "../dist", "--out=a/../dist"):
+        command_fingerprint(project, ("node", "app.js", word))
+
+
+def test_a_folder_given_to_node_is_no_file(project: Path) -> None:
+    """LWSM-1636. `node app/` was bound to `app/.js`, and Node runs `app.js`."""
+    argv = ("node", "app/", "--all")
+    (project / "app").mkdir()
+    (project / "app" / ".js").write_text("one\n", encoding="utf-8")
+    before = command_fingerprint(project, argv)
+    (project / "app" / ".js").write_text("two\n", encoding="utf-8")
+    assert command_fingerprint(project, argv) == before
+
+    (project / "app.js").write_text("one\n", encoding="utf-8")
+    assert command_fingerprint(project, argv) != before

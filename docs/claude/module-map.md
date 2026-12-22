@@ -567,8 +567,9 @@ built under § Review cadence's build-first default:
   lift), `launcher_confirmation` (the fingerprint and, for `npm run`, the
   dialog's text, from one read; `launcher_fingerprint` is its first half),
   `launcher_path` (which file an argv names; the two-word form is for the
-  programs in `_INTERPRETER` and `_RUNS_BY_ENDING`, and for any other only where
-  the word looks like a file and is one; `_FIXED_FILES` is the one table of the
+  programs in `_INTERPRETER` and `_RUNS_BY_ENDING` and refused for any other;
+  `refuse_two_readings` refuses a `..` that Node and others read otherwise than
+  the system does; `_FIXED_FILES` is the one table of the
   files a program reads by a fixed name, for launchers and custom commands;
   `_SHAPES` is the table of
   framework commands and their files, and `hugo_config` names Hugo's for

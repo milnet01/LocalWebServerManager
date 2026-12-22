@@ -20,10 +20,12 @@ import pytest
 from lwsm.ports import PortSnapshot
 from lwsm.supervisor import Supervisor
 from lwsm.trust import (
+    MAX_SETTINGS_LINES,
     LauncherRefused,
     LauncherUntrusted,
     command_on_port,
     hugo_config,
+    launcher_confirmation,
     launcher_fingerprint,
     launcher_path,
     port_arguments,
@@ -653,16 +655,14 @@ def test_an_interpreter_s_script_is_what_a_yes_is_bound_to(
         "json-server db.json",
         "rackup config.ru",
         "java Server.java",
-        "watcher bin/serve",
     ],
 )
-def test_any_program_may_run_a_file_whose_name_shows_it_is_one(
+def test_a_program_known_to_run_its_first_word_is_bound_to_that_file(
     project: Path, supervisor: Supervisor, words: str
 ) -> None:
-    """LWSM-1023 § 4.6. The program is in no list, so the word must look like a
-    file and be one: without the file it is refused, never guessed at."""
+    """LWSM-1023 § 4.6. Without the file it is refused, never guessed at."""
     argv = tuple(words.split())
-    with pytest.raises(LauncherRefused, match="cannot check"):
+    with pytest.raises(LauncherRefused):
         supervisor.check_launcher(project, argv)
 
     (project / argv[1]).parent.mkdir(exist_ok=True)
@@ -678,15 +678,75 @@ def test_any_program_may_run_a_file_whose_name_shows_it_is_one(
         supervisor.check_launcher(project, argv)
 
 
+@pytest.mark.parametrize(
+    "words",
+    [
+        "yarnpkg bin/tool.js",
+        "gulp bin/tool.js",
+        "grunt bin/tool.js",
+        "pdm bin/tool.js",
+        "watcher bin/tool.js",
+        "java Server",
+        "deno https://host/x.ts",
+        "json-server http://host/x.ts",
+        "node pages",
+        "node pages/",
+        "nodemon bin/tool.js/",
+        "python3 pages",
+    ],
+)
+def test_a_program_not_known_to_run_its_word_is_refused(
+    project: Path, supervisor: Supervisor, words: str
+) -> None:
+    """LWSM-1023 § 4.6. Each may run something else than the file, or the folder,
+    of that name that is there."""
+    argv = tuple(words.split())
+    for name in ("bin/tool.js", "Server", "https:/host/x.ts", "http:/host/x.ts"):
+        (project / name).parent.mkdir(parents=True, exist_ok=True)
+        (project / name).write_text("", encoding="utf-8")
+    (project / "pages").mkdir()
+    # Node runs `index.js`; the app took `.js` for the file.
+    (project / "pages" / ".js").write_text("", encoding="utf-8")
+    (project / "pages" / "index.js").write_text("", encoding="utf-8")
+
+    with pytest.raises(LauncherRefused, match="cannot check"):
+        supervisor.check_launcher(project, argv)
+
+
+@pytest.mark.parametrize(
+    "words", ["node x/../app.js", "node x/../app", "rackup x/../b"]
+)
+def test_a_path_that_programs_read_in_two_ways_is_refused(
+    project: Path, supervisor: Supervisor, words: str
+) -> None:
+    """Node 26 runs `app.js`, where the system finds `far/app.js` (measured).
+    Where both find one file, the path is accepted."""
+    argv = tuple(words.split())
+    (project / "far" / "sub").mkdir(parents=True)
+    (project / "x").symlink_to("far/sub")
+    for folder in (project, project / "far"):
+        (folder / "app.js").write_text("", encoding="utf-8")
+    (project / "b").write_text("", encoding="utf-8")  # one reading finds nothing
+    with pytest.raises(LauncherRefused, match="two different files"):
+        supervisor.check_launcher(project, argv)
+
+    with pytest.raises(LauncherUntrusted) as asked:
+        supervisor.check_launcher(project, ("node", "far/../app.js"))
+    assert asked.value.resolved == project / "app.js"
+
+
 def test_node_is_bound_to_the_file_whose_ending_it_adds(project: Path) -> None:
     """`node app` runs `app.js` where there is no `app`, a folder of that name
     or not (Node's "File modules", and measured on Node 26)."""
     argv = ("node", "app")
     (project / "app").mkdir()
+    (project / "app" / ".js").write_text("", encoding="utf-8")
     (project / "app.js").write_text("one\n", encoding="utf-8")
-    assert launcher_path(project, argv) == project / "app.js"
-    assert launcher_path(project, ("python3", "app")) == project / "app"
+    for word in ("app", "app/", "app/."):
+        assert launcher_path(project, ("node", word)) == project / "app.js"
+    assert launcher_path(project, ("python3", "app")) is None
 
+    (project / "app" / ".js").unlink()
     (project / "app").rmdir()
     (project / "app").write_text("two\n", encoding="utf-8")
     assert launcher_path(project, argv) == project / "app"
@@ -701,6 +761,9 @@ def test_node_is_bound_to_the_file_whose_ending_it_adds(project: Path) -> None:
         ("yarn run dev", ".env.yarn"),
         ("yarn run dev", ".pnp.cjs"),
         ("yarn run dev", ".pnp.loader.mjs"),
+        ("nodemon app.ts", "nodemon.json"),
+        ("nodemon app.ts", "package.json"),
+        ("json-server app.ts", "json-server.json"),
     ],
 )
 def test_a_file_the_tool_loads_first_is_part_of_the_yes(
@@ -708,7 +771,8 @@ def test_a_file_the_tool_loads_first_is_part_of_the_yes(
 ) -> None:
     """It is named in the question. What an `.env` holds never is."""
     argv = tuple(words.split())
-    _scripts(project, dev="vite")
+    if name != "package.json":
+        _scripts(project, dev="vite")
     (project / "app.ts").write_text("", encoding="utf-8")
 
     def ask() -> LauncherUntrusted:
@@ -721,7 +785,7 @@ def test_a_file_the_tool_loads_first_is_part_of_the_yes(
     ask()
     (project / name).write_text("one-secret\n", encoding="utf-8")
     shown = dict(ask().npm_shown)
-    assert (shown[name] == "one-secret") is (name == "bunfig.toml")
+    assert (shown[name] == "one-secret") is not name.startswith((".env", ".pnp"))
     (project / name).write_text("two-secret\n", encoding="utf-8")
     ask()
 
@@ -741,6 +805,41 @@ def test_yarn_s_package_list_may_be_large_and_a_folder_is_no_env_file(
     for argv in (("yarn", "run", "dev"), ("bun", "run", "dev")):
         with pytest.raises(LauncherUntrusted):
             supervisor.check_launcher(project, argv)
+
+
+@pytest.mark.parametrize("names", [(".env",), ("prod.env",), (".env", "secrets")])
+def test_a_settings_file_that_leads_to_an_env_file_is_not_shown(
+    project: Path, names: tuple[str, ...]
+) -> None:
+    """`bunfig.toml` -> `.env` put the passwords in the question."""
+    (project / "app.ts").write_text("", encoding="utf-8")
+    link = project / "bunfig.toml"
+    for name in names:
+        link.symlink_to(name)
+        link = project / name
+    link.write_text("PASSWORD=hunter2\n", encoding="utf-8")
+
+    shown = launcher_confirmation(project, ("bun", "app.ts"))[1]
+
+    assert "bunfig.toml" in dict(shown)
+    assert "hunter2" not in str(shown)
+
+
+def test_a_long_settings_file_is_cut_and_the_question_says_so(project: Path) -> None:
+    """The start of the file and the script are shown, and the yes covers it all."""
+    _scripts(project, dev="vite")
+    argv = ("npm", "run", "dev")
+    lines = [f"a{n}=1" for n in range(MAX_SETTINGS_LINES + 7)]
+    (project / ".npmrc").write_text("\n".join(lines), encoding="utf-8")
+    before, shown = launcher_confirmation(project, argv)
+
+    assert shown[0] == ("dev", "vite")
+    assert shown[1:-1] == tuple((".npmrc", line) for line in lines[:-7])
+    assert "7 more lines not shown" in shown[-1][1]
+
+    lines[-1] = "script-shell=./x"
+    (project / ".npmrc").write_text("\n".join(lines), encoding="utf-8")
+    assert launcher_confirmation(project, argv)[0] != before
 
 
 @pytest.mark.parametrize("words", ["flask run", "make -j4 serve", "python3 a.py -d"])
