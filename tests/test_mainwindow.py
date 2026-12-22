@@ -16203,6 +16203,31 @@ def test_a_text_size_between_the_steps_leaves_no_step_ticked(
     assert ticked == []
 
 
+def test_a_failure_on_a_row_off_the_list_is_said_in_the_strip(
+    qtbot, built, spoken
+) -> None:
+    """The message went onto a row the filter had hidden: nobody saw it."""
+    window, _ = keyboard_window(qtbot, built, ["alpha", "beta"], show=True)
+    window._filter.setText("alpha")
+    beta = window._rows[Path("/srv/beta")]
+    assert beta.isHidden()
+
+    window._report_failure(Path("/srv/beta"), "the port table cannot be read")
+    assert message_of(window) == "beta: the port table cannot be read"
+    assert spoken == [message_of(window)], "said twice, or not at all"
+
+    window._report_failure(Path("/srv/beta"), "could not stop beta: refused")
+    assert message_of(window) == "could not stop beta: refused"
+
+    window._filter.setText("")
+    assert beta._error is not None
+    assert beta._error.text() == "could not stop beta: refused"
+
+    window.set_status_message("")
+    window._report_failure(Path("/srv/alpha"), "cannot start alpha")
+    assert message_of(window) == "", "a row on screen says it itself"
+
+
 def test_a_start_up_offer_is_said_once(qtbot, built, release_key, spoken) -> None:
     """Shown in the strip alone, it was never heard. A check the user asked for
     opens the update window, which says it."""

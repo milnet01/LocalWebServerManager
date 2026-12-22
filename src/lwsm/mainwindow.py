@@ -1729,7 +1729,7 @@ class ProjectRow(QFrame):
         # `FontChange` — run after every widget exists (LWSM-1280).
         self._fit_buttons()
 
-    def show_error(self, message: str) -> None:
+    def show_error(self, message: str, *, say: bool = True) -> None:
         """Put a failure under this row's controls, and announce it.
 
         Not a separate focusable control: it is not interactive, and a
@@ -1753,7 +1753,8 @@ class ProjectRow(QFrame):
             self._outer_layout.addWidget(self._error)
         self._error.setText(message)
         self._error.show()
-        QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, message))
+        if say:
+            QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, message))
 
     def clear_error(self) -> None:
         """Destroy the label rather than blanking it — see `__init__` on why an
@@ -5246,7 +5247,7 @@ class MainWindow(QMainWindow):
 
     def _report_failure(self, path: Path, message: str) -> None:
         """A failure goes to the row it is about, and to the message banner
-        if there is no such row (LWSM-1032).
+        if there is no such row on screen (LWSM-1032).
 
         `design.md § Accessibility`: feedback surfaces next to the row or
         control that caused it, because a message in a far-off status bar is
@@ -5254,13 +5255,22 @@ class MainWindow(QMainWindow):
 
         The fallback is not politeness — a path can name a project that has
         since been removed, and a failure nobody sees is the one failure mode
-        worse than a badly placed one.
+        worse than a badly placed one. A row the filter or the user has hidden
+        is as unseen (LWSM-1637): the banner says it, naming the project since
+        no row does, and the row keeps it for when it is back.
         """
         row = self._rows.get(path)
         if row is None:
             self.set_status_message(message)
             return
-        row.show_error(message)
+        # `isHidden`, not `isVisible`: with the window in the tray every row
+        # is invisible, and the row is where the user will look.
+        hidden = row.isHidden()
+        row.show_error(message, say=not hidden)
+        if hidden:
+            name = self._name_at(path)
+            named = re.search(rf"(?<!\w){re.escape(name)}(?!\w)", message)
+            self.set_status_message(message if named else f"{name}: {message}")
 
     def _offer_port_change(self, path: Path) -> None:
         """Offer "Change port…" under the conflict warning `_report_failure` just
