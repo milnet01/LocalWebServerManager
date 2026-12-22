@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1646 -->
+<!-- ants-roadmap-id-high-water: LWSM=1647 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17929,6 +17929,21 @@ on it.
   Kind: chore.
   Source: 0.8.0 release pre-flight, 2026-12-22.
   Lanes: ci.
+
+- 📋 [LWSM-1647] **The README's pictures and the script that takes them are out of date.**
+  docs/screenshots/ dates from 2026-09-25: no Stop all, no notifications
+  area, no CPU and memory figures. scripts/take-screenshots.sh cannot take
+  true ones as it stands: its sample servers run outside their projects'
+  folders, so 0.8.0 shows those rows as "port blocked" (seen 2026-12-22).
+
+  New pictures of 0.8.0 went to the website session that day. The working
+  recipe, where the app itself starts the sample servers, is kept in
+  docs/private/evidence/site-shots-0.8.0/. Take the README's set after the
+  right-to-left and language work, so it is done once for 0.9.0.
+  **Layman:** The project page's pictures show an old version of the window; take new ones that match the app.
+  Kind: doc.
+  Source: website-session request, 2026-12-22.
+  Lanes: docs, scripts.
 
 ## 1.0.0 — In your language
 
