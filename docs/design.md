@@ -688,7 +688,9 @@ composing two independent sources:
    does our own child hold?
 
 A Docker Compose project adds a third, `docker ps`, asked on a worker and
-only while there is something to ask about (LWSM-1628 § 4.5).
+only while there is something to ask about (LWSM-1628 § 4.5). So does a
+project whose start script runs Docker Compose, while the holder of its
+port cannot be named (§ 4.10 there).
 
 The composition rules, the seven resulting states, and why
 probing outranks memory are in **ADR-0004**, which is canonical
@@ -774,7 +776,9 @@ asks for confirmation naming every process that will be
 signalled, because the app did not create it (user decision,
 2026-08-03; mechanics in ADR-0004). A `systemd` project stops with
 `systemctl --user stop <unit>`, and a Docker Compose one with
-`docker stop` on its own containers, which removes nothing.
+`docker stop` on its own containers, which removes nothing. A start
+script that ran Docker Compose gets both: the signal, then `docker stop`
+on what is still up (LWSM-1628 § 4.10).
 
 **Restarting.** Stop, then Start — the same two flows in
 sequence, so a restart has no state of its own and no new failure

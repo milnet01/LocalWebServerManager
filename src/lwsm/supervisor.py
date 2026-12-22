@@ -1548,8 +1548,13 @@ class Supervisor:
         project: Path,
         grace: float = GRACE_SECONDS,
         _on_wait: Callable[[], None] | None = None,
+        *,
+        check_port: bool = True,
     ) -> StopOutcome:
         """SIGTERM the group, wait `grace`, SIGKILL what is left, then reap.
+
+        `check_port` False leaves the port out of the outcome, for a caller that
+        has yet to stop the containers which may hold it (LWSM-1633).
 
         Every signal goes through a `psutil.Process` handle, never
         `os.killpg(pid, ...)`: psutil's `_send_signal` calls
@@ -1609,7 +1614,9 @@ class Supervisor:
                 with self._registry.lock:
                     self._registry.processes[key] = managed
                 raise
-            return self._stop_sequence(key, managed, members, grace, _on_wait)
+            return self._stop_sequence(
+                key, managed, members, grace, _on_wait, check_port
+            )
         finally:
             with self._registry.lock:
                 self._registry.stopping.discard(key)
@@ -1621,6 +1628,7 @@ class Supervisor:
         members: list[psutil.Process],
         grace: float,
         _on_wait: Callable[[], None] | None,
+        check_port: bool,
     ) -> StopOutcome:
         """The signal, wait, escalate and reap half, with the key reserved.
 
@@ -1669,7 +1677,7 @@ class Supervisor:
             raise
 
         exit_code = self._reap(managed)
-        bound, warning = self._port_after_stop(managed)
+        bound, warning = self._port_after_stop(managed) if check_port else (False, None)
         shown = display_text(managed.name)
         if unsignalled:
             refused = ", ".join(str(pid) for pid in sorted(set(unsignalled)))

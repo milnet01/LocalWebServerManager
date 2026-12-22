@@ -1541,6 +1541,9 @@ class FakeSupervisor:
         self.ups: dict[Path, object] = {}
         self.up_ports: list[int | None] = []
         self.ups_stopped: list[Path] = []
+        # Blocking stops, each with its grace, and what they warn of (LWSM-1633).
+        self.stopped_with: list[tuple[Path, float]] = []
+        self.stop_warning: str | None = None
 
     def start(
         self,
@@ -1587,6 +1590,14 @@ class FakeSupervisor:
         self.vetted_ports.append(chosen_port)
         if self.launcher_refusal is not None:
             raise self.launcher_refusal
+
+    def stop(self, project, grace, *, check_port=True):
+        assert not check_port, "its containers may still hold the port"
+        if self.stop_refusal is not None:
+            raise self.stop_refusal
+        self.stopped_with.append((project, grace))
+        self._running.pop(project, None)
+        return StopOutcome(exit_code=0, warning=self.stop_warning)
 
     def stop_async(self, project):
         if self.stop_refusal is not None:
@@ -7083,6 +7094,8 @@ class DockerHeldProbe(FakeProbe):
         super().__init__()
         # Held, but not where `localhost` reaches.
         self.lan_only: set[int] = set()
+        # Held by a process that can be named.
+        self.named: dict[int, int] = {}
         self.sockets: set[str] = set()
 
     def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
@@ -7090,7 +7103,7 @@ class DockerHeldProbe(FakeProbe):
         return replace(
             found,
             listening=found.listening | self.lan_only,
-            holders={},
+            holders=self.named,
             local=found.listening,
             sockets=frozenset(self.sockets) & frozenset(sockets),
         )
@@ -7163,14 +7176,16 @@ class ComposeWorld:
 
 @pytest.fixture
 def compose_world(qtbot, controllers, tmp_path):
-    def build_one(port: int | None = 8080, **more) -> ComposeWorld:
+    def build_one(
+        port: int | None = 8080, argv: tuple[str, ...] = UP, **more
+    ) -> ComposeWorld:
         folder = tmp_path / "site"
         folder.mkdir()
         (folder / "compose.yaml").write_text("services: {}\n", encoding="utf-8")
         now = [100.0]
         docker, supervisor, probe = FakeDocker(), FakeSupervisor(), DockerHeldProbe()
         controller = ProjectController(
-            [ProjectRecord(path=folder, name="site", port=port, argv=UP, **more)],
+            [ProjectRecord(path=folder, name="site", port=port, argv=argv, **more)],
             probe,
             supervisor,
             clock=lambda: now[0],
@@ -7927,3 +7942,341 @@ def test_quitting_with_docker_at_work_neither_waits_nor_reports(
     assert changed == [] and world.said == []
     assert world.supervisor.ups_stopped == []
     assert world.supervisor.up_ports == ([None] if busy == "an up" else [])
+
+
+SCRIPT = ("./start.sh",)
+PORT_BLOCKED = ProjectStatus.PORT_BLOCKED
+FAILED = ProjectStatus.FAILED
+
+
+def run_script(world: ComposeWorld) -> None:
+    """Press Start on a script project whose script then runs."""
+    world.settle()
+    world.controller.start_project(world.folder)
+    world.settle()
+    assert world.status is ProjectStatus.STARTING
+
+
+def end_script(world: ComposeWorld) -> None:
+    """The script ends by itself, and the next poll's upkeep reaps it."""
+    del world.supervisor._running[world.folder]
+    ended = [{world.folder: 0}]
+    world.supervisor.reap_exited = lambda: ended.pop() if ended else {}
+
+
+@pytest.mark.parametrize("installed", [True, False], ids=["docker", "no docker"])
+@pytest.mark.parametrize(
+    ("argv", "live", "compose_file", "named", "held", "expected"),
+    [
+        pytest.param(SCRIPT, True, False, {}, True, FAILED, id="no Compose file"),
+        pytest.param(SCRIPT, False, False, {}, True, PORT_BLOCKED, id="and ended"),
+        pytest.param(
+            SCRIPT, True, True, {}, False, ProjectStatus.STARTING, id="port free"
+        ),
+        pytest.param(SCRIPT, True, True, {8080: 7}, True, RUNNING, id="its own server"),
+        pytest.param(
+            SCRIPT, False, True, {8080: 4}, True, PORT_BLOCKED, id="a named stranger"
+        ),
+        pytest.param(
+            ("npm", "run", "dev"), False, True, {}, True, PORT_BLOCKED, id="no script"
+        ),
+        pytest.param(
+            (".venv/bin/python", "app.py"), True, True, {}, True, FAILED, id="Python"
+        ),
+    ],
+)
+def test_an_ordinary_project_asks_docker_nothing(
+    compose_world,
+    monkeypatch,
+    installed,
+    argv,
+    live,
+    compose_file,
+    named,
+    held,
+    expected,
+) -> None:
+    """INV-17 of LWSM-1628: no docker command for a script project without a
+    Compose file, or whose port is free or held by a process that can be named, nor
+    for any other kind. Its row reads what it always did."""
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, project: False)
+    monkeypatch.setattr(controller_module, "unit_for_pid", lambda pid: None)
+    world = compose_world(argv=argv)
+    if not installed:
+        world.docker.fails["ps"] = FileNotFoundError("docker")
+    if not compose_file:
+        (world.folder / "compose.yaml").unlink()
+    if live:
+        run_script(world)
+        world.supervisor.child_pids[world.folder] = 7
+    world.probe.named = named
+    world.probe.listening = {8080} if held else set()
+    for _ in range(3):
+        world.later()
+
+    assert world.docker.asked == []
+    assert world.status is expected
+    assert world.said == []
+
+
+@pytest.mark.parametrize("more", [{"unit": "site.service"}, {"socket_path": "/x.sock"}])
+def test_a_script_run_by_systemd_or_on_a_socket_asks_docker_nothing(
+    compose_world, more
+) -> None:
+    """INV-17 of LWSM-1628: systemd stops the first, and Docker names no container
+    for the second."""
+    world = compose_world(argv=SCRIPT, **more)
+    world.has(WEB, held={8080})
+    world.later()
+    assert world.docker.asked == []
+
+
+@pytest.mark.parametrize("ends", [False, True], ids=["foreground", "detached"])
+def test_a_start_script_s_containers_are_its_server(compose_world, ends) -> None:
+    """INV-18 of LWSM-1628: the port is Docker's, and the label names the folder. The
+    row goes from `starting` to `running`, ours, whether the script waits for its
+    containers or leaves them."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    stopped: list[object] = []
+    world.controller.stopped_on_its_own.connect(stopped.append)
+    seen: list[ProjectStatus] = []
+    world.controller.projects_changed.connect(lambda: seen.append(world.status))
+
+    world.has(WEB, DATABASE, held={8080, 5432})
+    if ends:
+        end_script(world)
+    world.settle()
+
+    row = world.controller.rows()[0]
+    assert row.status is RUNNING
+    assert row.managed and row.supervised
+    assert set(seen) <= {ProjectStatus.STARTING, RUNNING}
+    assert (stopped, world.said) == ([], [])
+
+    # They end by themselves, or somebody stops them.
+    world.supervisor._running.clear()
+    world.has({"state": "exited", "ports": ""})
+    world.later()
+    assert world.status is ProjectStatus.STOPPED
+    asked = len(world.docker.asked)
+    world.later()
+    assert len(world.docker.asked) == asked, "asked about a project with none up"
+
+
+def test_a_start_script_s_containers_are_found_on_relaunch(compose_world) -> None:
+    """LWSM-1628 § 4.10: nothing is remembered; the label is enough."""
+    world = compose_world(argv=("bash", "up.sh"))
+    world.has(WEB, held={8080})
+    world.settle()
+    assert world.status is RUNNING
+    assert world.controller.rows()[0].managed
+
+
+def test_a_start_script_s_containers_off_the_chosen_port(compose_world) -> None:
+    """The user set 8123; the file has a fixed 8080, which was the detected port."""
+    world = compose_world(argv=SCRIPT, port_override=8123)
+    run_script(world)
+    world.has(WEB, held={8080})
+    world.settle()
+    row = world.controller.rows()[0]
+    assert (row.status, row.open_port) == (WRONG_PORT, 8080)
+
+
+@pytest.mark.parametrize("live", [True, False], ids=["running", "ended"])
+@pytest.mark.parametrize(
+    "containers",
+    [
+        pytest.param([], id="none"),
+        pytest.param([DATABASE], id="only a database"),
+        pytest.param([{"ports": "0.0.0.0:9999->80/tcp"}], id="another port"),
+        pytest.param([{"oneoff": True}], id="a one-off task"),
+        pytest.param([{"state": "exited", "ports": ""}], id="stopped"),
+    ],
+)
+def test_a_held_port_that_is_not_the_script_s_reads_as_before(
+    compose_world, live, containers
+) -> None:
+    """INV-18 of LWSM-1628: asked, and none of its containers serves on the port.
+    A database it started gives the row no Stop it did not have."""
+    world = compose_world(argv=SCRIPT)
+    if live:
+        run_script(world)
+    world.has(*containers, held={8080})
+    world.settle()
+
+    assert len(world.asked("ps")) == 1
+    row = world.controller.rows()[0]
+    assert row.status is (FAILED if live else PORT_BLOCKED)
+    assert not row.managed
+    assert row.supervised is live
+
+    world.controller.stop_project(world.folder)
+    assert world.supervisor.stopped == ([world.folder] if live else [])
+    assert world.asked("stop") == []
+
+
+def test_another_folder_s_containers_are_not_the_script_s(compose_world) -> None:
+    """LWSM-1628 § 4.10: Compose run in a subfolder labels its containers so."""
+    world = compose_world(argv=SCRIPT)
+    world.has(held={8080})
+    world.docker.containers = [container(world.folder / "docker")]
+    world.settle()
+    assert world.status is PORT_BLOCKED
+
+
+def test_a_script_that_ends_waits_for_docker_to_say_whose_port_it_is(
+    compose_world,
+) -> None:
+    """The script's end is remembered until the reading is in, so a port that is a
+    stranger's after all still reads `failed` once, and is told."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    stopped: list[object] = []
+    world.controller.stopped_on_its_own.connect(stopped.append)
+    seen: list[ProjectStatus] = []
+    world.controller.projects_changed.connect(lambda: seen.append(world.status))
+    world.has(held={8080})
+    world.docker.gate.clear()
+    end_script(world)
+    for _ in range(2):
+        world.controller.poll_once()
+        world.wait(lambda: not world.controller._in_flight)
+        assert world.status is ProjectStatus.STARTING
+    world.docker.gate.set()
+    world.wait(world.idle)
+    world.settle()
+
+    assert FAILED in seen
+    assert stopped == [("site",)]
+    assert world.status is PORT_BLOCKED
+
+
+@pytest.mark.parametrize("ends", [False, True], ids=["foreground", "detached"])
+def test_stopping_a_script_stops_its_own_containers(compose_world, ends) -> None:
+    """INV-19 of LWSM-1628: the script first, with `docker stop`'s time and not the
+    usual five seconds; then what is still up of its own, by id."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.has(WEB, DATABASE, held={8080, 5432})
+    others = container("/srv/other/site", 9)
+    world.docker.containers.append(others)
+    if ends:
+        end_script(world)
+    world.settle()
+
+    world.controller.stop_project(world.folder)
+    assert world.status is ProjectStatus.STOPPING
+    world.wait(lambda: not world.controller._compose_stopping)
+    world.wait(world.idle)
+    world.settle()
+
+    assert world.supervisor.stopped_with == [(world.folder, 60)]
+    ids = [one[0] for one in world.docker.containers]
+    assert world.asked("stop") == [("docker", "stop", *ids[:2])]
+    assert others[1] == "running"
+    assert world.status is ProjectStatus.STOPPED
+    assert world.said == []
+
+
+def test_a_script_is_stopped_with_its_containers_before_docker_has_answered(
+    compose_world,
+) -> None:
+    """INV-19 of LWSM-1628: the port is held and nobody has said by whom."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.has(WEB, held={8080})
+    world.docker.gate.clear()
+    world.controller.poll_once()
+    world.wait(lambda: bool(world.asked("ps")))
+    world.controller.stop_project(world.folder)
+    world.docker.gate.set()
+    world.wait(lambda: not world.controller._compose_stopping)
+    world.wait(world.idle)
+    world.settle()
+    assert len(world.asked("stop")) == 1
+    assert world.status is ProjectStatus.STOPPED
+
+
+def test_restarting_a_script_stops_its_containers_first(compose_world) -> None:
+    """And the new start reads `starting`, though the last reading, from before the
+    stop, still shows the old containers up."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.has(WEB, held={8080})
+    end_script(world)
+    world.settle()
+
+    def let_go() -> None:
+        world.probe.listening.clear()
+        world.docker.gate.clear()
+
+    world.docker.on_stop = let_go
+    world.controller.restart_project(world.folder)
+    world.wait(lambda: len(world.supervisor.started) == 2)
+    assert len(world.asked("stop")) == 1
+    world.wait(lambda: not world.controller._in_flight)
+    world.controller.poll_once()
+    world.wait(lambda: not world.controller._in_flight)
+    assert world.status is ProjectStatus.STARTING
+
+    world.docker.gate.set()
+    world.wait(world.idle)
+    assert world.status is ProjectStatus.STARTING
+
+
+def test_a_script_s_row_reads_stopping_until_docker_is_done(compose_world) -> None:
+    """Its server lets go of the port first, while a database still stops."""
+    world = compose_world(argv=SCRIPT)
+    world.has(WEB, DATABASE, held={8080, 5432})
+    world.settle()
+    done = threading.Event()
+
+    def web_only() -> None:
+        world.probe.listening.clear()
+        assert done.wait(30)
+
+    world.docker.on_stop = web_only
+    world.controller.stop_project(world.folder)
+    try:
+        world.wait(lambda: not world.probe.listening)
+        for _ in range(3):
+            world.later()
+            assert world.status is ProjectStatus.STOPPING
+    finally:
+        done.set()
+    world.wait(lambda: not world.controller._compose_stopping)
+    world.wait(world.idle)
+    world.settle()
+    assert world.status is ProjectStatus.STOPPED
+
+
+def test_what_a_script_s_stop_could_not_do_is_told(compose_world) -> None:
+    """A process that would not end is a warning, and Docker's refusal a failure."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.has(WEB, held={8080})
+    world.settle()
+    world.supervisor.stop_warning = "site stopped, but one process would not"
+    world.controller.stop_project(world.folder)
+    world.wait(lambda: not world.controller._compose_stopping)
+    assert world.said == ["site stopped, but one process would not"]
+    world.wait(world.idle)
+
+    world.said.clear()
+    world.has(WEB, held={8080})
+    world.later()
+    world.docker.fails["stop"] = NO_DAEMON
+    world.controller.stop_project(world.folder)
+    world.wait(lambda: not world.controller._compose_stopping)
+    assert world.said == ["Docker is not running. Start it, then try again."]
+
+
+def test_docker_not_installed_leaves_a_script_s_row_as_it_was(compose_world) -> None:
+    """A Compose file beside the script, a port nobody can be named for, no docker."""
+    world = compose_world(argv=SCRIPT)
+    world.docker.fails["ps"] = FileNotFoundError("docker")
+    world.has(WEB, held={8080})
+    world.settle()
+    assert world.status is PORT_BLOCKED
+    assert world.said == []

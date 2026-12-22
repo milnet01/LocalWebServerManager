@@ -354,7 +354,8 @@ runs its server as a descendant in the launcher's group:
   killed by the `SIGKILL` fallback leaves it (§ 6).
 
 No kind of this item needs a stop command of its own. Docker Compose does,
-and has one (LWSM-1628 § 4.7).
+and has one (LWSM-1628 § 4.7), as has a start script that runs it
+(LWSM-1628 § 4.10).
 
 ### 4.8 `LauncherKind`, `PortRule` and the profile
 

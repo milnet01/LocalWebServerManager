@@ -366,6 +366,55 @@ Plain PHP behaves as every process-managed project. For Compose:
 Policies: https://docs.docker.com/engine/containers/start-containers-automatically/
 (2026-12-22).
 
+### 4.10 A start script that runs Docker Compose
+
+A project whose `start.sh` runs `docker compose up` is a script project (launcher
+rule 1): the app runs the script as its child, and § 2's first two faults reach it.
+Its containers are its own by § 4.5's test, and the app asks and stops them as it
+does a Compose project's (LWSM-1633).
+
+**When Docker is asked.** Only while all of these hold, checked in this order:
+
+1. the start command runs a file whose name ends in `.sh`, and neither a unit nor a
+   socket path is set;
+2. its effective port, or else its declared one, answers `localhost`, and no process
+   can be named as the holder; and
+3. its folder holds one of `COMPOSE_FILES`.
+
+Then § 4.5's pace applies, and goes on while a container that serves the project is
+up or a Stop of ours works. A script that serves by itself is a holder that can be
+named, so it is never asked about.
+
+**Which containers count.** The project's own, where one that is up and is not a
+backing service publishes the effective or the declared port. Otherwise none of them
+do: a script may start only a database beside a server of its own, and its row and its
+Stop are then as if Docker had not been asked.
+
+**The state.** `running` when they publish the effective port, `running (wrong port)`
+when they publish only the declared one, else ADR-0004's table as for any script.
+Until a reading waited for is back the row keeps its state, and the script's own end
+is remembered: a script that ends with `up --detach` never reads `failed` for it.
+`managed` and `supervised` are § 4.6's.
+
+**Stop**, on a worker, while they count or a reading is waited for:
+
+1. End the script's process group as always, but with `COMPOSE_STOP_TIMEOUT` and not
+   five seconds before `SIGKILL`: a `docker compose up` in the foreground stops its
+   containers when it is told to end.
+2. `docker stop` on the project's own containers still up, as in § 4.7's Stop.
+
+**Restart** is Stop then Start. **The log** stays the project's log file, which holds
+the script's output.
+
+**Not claimed**, so such a row reads as it did before:
+
+- containers of a Compose file in a subfolder. Their label names that subfolder
+  (https://docs.docker.com/reference/cli/docker/compose/, 2026-12-22), and nothing
+  sure ties it to the script. A file of another name in the project's folder does
+  carry the folder, and is claimed where condition 3 holds too;
+- containers a script starts with `docker run`, which carry no such label;
+- a server published on neither port, or on an address `localhost` does not reach.
+
 ## 5. Invariants
 
 `compose.py` takes an injected `run`, as `service.py` does, so no test needs Docker. The
@@ -438,6 +487,22 @@ labels; anyone who can forge a label already controls Docker.
   `php -S localhost:8123 -t public` under the confirmation given for 8080.
   *Breaks when:* the port is appended, or replaced before the gate.
 
+- **INV-17** — No docker command runs for a script project unless § 4.10's three
+  conditions hold, nor for any other kind that is not a Compose project.
+  *Test:* `tests/test_controller.py::test_an_ordinary_project_asks_docker_nothing`,
+  with Docker installed and not, and
+  `::test_a_script_run_by_systemd_or_on_a_socket_asks_docker_nothing`.
+  *Breaks when:* any one of the conditions is dropped.
+- **INV-18** — A start script's containers are its server only where they publish its
+  port. *Test:* `tests/test_controller.py::test_a_start_script_s_containers_are_its_server`
+  and `::test_a_held_port_that_is_not_the_script_s_reads_as_before`; with real
+  processes, `tests/test_compose_scripts.py::test_a_script_that_runs_compose_is_followed_and_stopped`.
+  *Breaks when:* any own container that is up counts.
+- **INV-19** — Stop on such a script leaves none of its own containers up, and touches
+  no other's. *Test:*
+  `tests/test_controller.py::test_stopping_a_script_stops_its_own_containers` and
+  INV-18's last test. *Breaks when:* only the process group is stopped.
+
 ## 6. Failure modes
 
 - **A second published port is taken:** `up` fails and the log names it. The
@@ -464,6 +529,12 @@ labels; anyone who can forge a label already controls Docker.
 - **A web service with `network_mode: host`:** Docker names no port for it. The scan
   does not list a project with no other, and says so; typed, its row never reads
   `running`, only `unknown` after a Start here.
+- **A start script whose containers are held by a process that can be named**, as
+  rootless Docker's or Docker Desktop's may be: Docker is not asked, and the row reads
+  `port blocked` or `failed`. Not measured.
+- **A Stop on a start script before its containers hold the port:** nothing shows
+  Docker is in use, so the script gets the usual five seconds. If containers stay up,
+  the row then reads `running` and a second Stop reaches them.
 - **Docker on another computer, or a Compose file run from another folder:** the
   row never reads `running`; a held port reads `port blocked`. Not supported.
 
@@ -472,7 +543,7 @@ labels; anyone who can forge a label already controls Docker.
 § 5 names each test: INV-1 to INV-4 and INV-15 in `tests/test_scanner.py` and
 `tests/scanner_fixtures.py`'s `CORPUS`, holding no downloaded file; INV-5, INV-7, INV-8
 and INV-12 in a new `tests/test_compose.py`; INV-6 and INV-14 in `tests/test_trust.py`;
-INV-13 and INV-16 in `tests/test_supervisor.py`; INV-9, INV-10, INV-11 and INV-8's
+INV-13 and INV-16 in `tests/test_supervisor.py`; INV-9 to INV-11, INV-17 to INV-19 and INV-8's
 second test in `tests/test_controller.py`. A test that passes before the build is seen red
 under its *Breaks when* instead.
 
@@ -503,14 +574,15 @@ the database's data survives a Stop and a Start.
   6.2.1, with no containers).
 - **Other Compose file names, profiles and single services** — deferred; not yet
   queued.
-- **A `start.sh` that runs `docker compose up`** stays a script project, with § 2's
-  faults — deferred; not yet queued.
+- **For a `start.sh` that runs `docker compose up`** (§ 4.10): its containers' own
+  output in the log panel, and naming them when they end by themselves — deferred; not
+  yet queued.
 
 ## 10. What checks this
 
 | Rule | What catches a breach |
 |------|----------------------|
-| INV-1 to INV-16 | the test or corpus fixture each names in § 5 |
+| INV-1 to INV-19 | the test or corpus fixture each names in § 5 |
 | § 4.4 the dialog says what is not checked | `tests/test_mainwindow.py`: the text shows for a Compose project and no other |
 | § 4.5 Docker's labels and columns; § 4.7 a Stop keeps the data | **nothing** automatic — § 7's hand check |
 | § 4.3 the lists cover the common backing services | **nothing** — judgement; a gap is one added name |
