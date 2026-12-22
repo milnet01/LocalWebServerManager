@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1645 -->
+<!-- ants-roadmap-id-high-water: LWSM=1646 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17912,6 +17912,16 @@ on it.
   **Layman:** The code for the main window has grown into one very large file. Splitting it makes later changes safer; nothing changes on screen.
   Kind: refactor.
   Source: pre-release refactoring pass, 2026-12-22.
+
+- 📋 [LWSM-1646] **Bump the uv pin: the release pre-flight reports 0.14.0 out, 0.13.12 pinned.**
+  local-release.sh 0.8.0 warned about it on 2026-12-22. uv is a machine-wide
+  tool other projects share: ask the user and the other sessions before
+  swapping it, as LWSM-1622 did.
+  Priority: 4.
+  **Layman:** Keep the project's build tool up to date.
+  Kind: chore.
+  Source: 0.8.0 release pre-flight, 2026-12-22.
+  Lanes: ci.
 
 ## 1.0.0 — In your language
 
