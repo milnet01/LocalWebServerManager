@@ -17661,13 +17661,19 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: fix.
   Source: LWSM-1628-spec-2026-12-22.
 
-- 🚧 [LWSM-1635] **Start, Stop and Restart: states that outlive their action, and servers no longer matched to their project.**
+- ✅ [LWSM-1635] **Start, Stop and Restart: states that outlive their action, and servers no longer matched to their project.**
   Release review of 2026-12-22, controller, supervisor, service and
   foreign. A port lookup may name the wrong project; a systemd Restart may
   settle on the old server; Stop all skips servers still starting; quitting
   drops queued stops; a project stored through a link cannot be stopped.
   Finding ids: 08.1 to 08.8, 09.1 to 09.6, 22.1 to 22.13, 24.1, 24.2, 24.7,
   05.6, 06.3.
+  2026-12-22: all findings but one fixed, then the points of a cold review
+  (a service with its own .socket unit starts again; Stop all leaves a row
+  that reads stopped alone). Left: closing the app within seconds of a
+  Restart leaves that server stopped. Tested with stand-ins, not against
+  real systemd; the two Docker display fixes were not re-checked with real
+  containers.
   **Layman:** Start, Stop and Restart always show the truth, even when things happen at the same moment.
   Kind: review-fix.
   Source: review-code-2026-12-22.

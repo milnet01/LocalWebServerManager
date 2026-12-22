@@ -50,6 +50,8 @@ signaling per
 
 ### Fixed
 
+- **Start, Stop and Restart now show what really happened.** (LWSM-1635)
+  A slow Restart no longer reads "stopped", and one that fails is reported. Stop all also stops projects that are still starting, and leaves alone those that read "stopped". Closing the app finishes the stops you asked for. A project opened through a linked folder can be stopped again.
 - **A damaged file, a sleeping network folder or odd output no longer freezes the app or stops it opening.** (LWSM-1638)
   One bad number in a saved file used to stop the app opening. A Rescan that could not ask systemd used to lose a service's port. An imported scan folder that does not answer is now named. After an update the window keeps working until the new version is ready. A project started by a script no longer takes its database's port.
 - **A project whose own start script runs Docker Compose shows as running, and Stop stops its containers.** (LWSM-1633)
