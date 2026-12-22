@@ -117,7 +117,7 @@ from lwsm.controller import (
     RowView,
     abandon_pool,
 )
-from lwsm.controls import MIN_TARGET_PX, WheelProofComboBox
+from lwsm.controls import MIN_TARGET_PX, WheelProofComboBox, announce
 from lwsm.foreign import HolderIdentity, Tree, TreeRefused, enumerate_tree
 from lwsm.logpanel import LogPanel
 from lwsm.outline import focus_ring_width, install_outline_style
@@ -5338,6 +5338,10 @@ class MainWindow(QMainWindow):
         self._show_update_offer()
         if manual:
             self.open_update_window()
+        else:
+            # Said here and not where it is shown, which a language change
+            # repeats. A manual check's window says it instead (LWSM-1637).
+            announce(self, self._update_banner_text.text())
 
     def on_update_check_failed(self, why: str, manual: bool) -> None:
         from lwsm.update_fetch import CHECK_UNREADABLE

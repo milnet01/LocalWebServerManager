@@ -214,7 +214,8 @@ manual check also opens the window. A manual check calls `offer` with
 
 **The banner** is the offer's own row in the notice strip (LWSM-1579), beside
 `MainWindow._banner`'s, so a status message never replaces the offer: "Version {offered} is available." and a
-**What's new** button. It hides when the offer is skipped or installed.
+**What's new** button. An offer found at start-up is also announced once to a screen
+reader. It hides when the offer is skipped or installed.
 
 **The window**, `updatedialog.UpdateDialog(QDialog)`, parented to the main
 window and opened with `show()`, never `exec()`. A visible parentless dialog

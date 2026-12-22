@@ -184,13 +184,16 @@ def test_update_now_starts_one_install_and_shows_cancel(
     ],
 )
 def test_a_failure_is_said_and_the_buttons_return(
-    dialog: UpdateDialog, qtbot, made, kind, detail, words
+    dialog: UpdateDialog, qtbot, made, spoken, kind, detail, words
 ) -> None:
     qtbot.mouseClick(dialog._update, Qt.MouseButton.LeftButton)
     made[0].failed.emit(kind, detail)
 
     assert words in dialog._message.text()
     assert dialog._message.isVisible()
+    # Focus goes to a button, so the label alone told a screen reader nothing
+    # (LWSM-1637).
+    assert spoken == [dialog._message.text()]
     assert dialog._update.isVisible()
     assert not dialog._cancel.isVisible()
 

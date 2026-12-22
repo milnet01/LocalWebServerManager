@@ -231,7 +231,10 @@ row's elapsed time: the cell shows `starting (12s)` and is spoken as
 `starting` (`starting, usually about 40 seconds` once its usual time is
 learned, LWSM-1403), then `starting (slow)` once past the threshold. A state
 change announces itself once, not on every poll, and a counter
-changing every second would not.
+changing every second would not. A message that appears away from the
+focus is also said: why a window refused **OK**, a failed update
+download, a new version found at start-up. A refused **OK** puts the
+focus in the field to correct (LWSM-1637).
 
 **Respects the desktop, not our preferences.** System font family
 and size, honouring the desktop's font scaling and high-DPI
@@ -282,6 +285,7 @@ LWSM-1032 landed them alongside the four:
 | Elided text keeps its full string | where a cell renders a cut string, assert its tooltip holds the whole one, and that the whole string reaches the accessibility tree — by the row's own accessible name for the name cell, and by the control's own untruncated item text for the browser combo. And that **every** control in the row is named, or for the browser picker described, from the full text rather than the rendered text. The last clause is the one that failed in practice: the controls read the label back, which has been the elided string since LWSM-1174, so a screen reader was given four identically-truncated names whose whole purpose is telling one project's buttons from another's. A short-named fixture cannot see it, because there the two strings are equal |
 | Feedback appears next to its control | assert an error's rect overlaps the row that raised it |
 | The wheel never changes a value | turn the wheel, through the window system, over the browser picker, the custom action form's kind box and each Preferences number box: no value changes, and over the picker the list scrolls. And no module but `controls.py` builds or subclasses a Qt control the wheel changes, read from the source, so a new box cannot arrive without it |
+| A message away from the focus is said | assert one announcement holding the text shown, for each way the Custom actions and Start command windows refuse **OK**, each failed update, and an update found at start-up; and that a refusal leaves the focus in the field it is about |
 | Nothing important is hover-only, so nothing is icon-only | assert every clickable widget says what it is at rest — visible text or a non-empty accessible name, with no pointer over it — and that every menu entry has text. Stated as what the check RUNS: it was described here as a hover-free *reachability* assertion until 2026-09-02, which is a different test and would have duplicated T8's keyboard row while deleting the only window-wide naming check. This is also where the accessible-name half of the icon-only floor is met; the tooltip half has no assertion because there is nothing to drive — measured 2026-09-02, the only text-less clickable widget is the filter box, an input rather than a button |
 | Focus is never stolen | drive a poll cycle during editing; assert focus did not move |
 | System font and scaling honoured | assert no widget pins a font family or pixel size, **and that a change to the application font reaches a row's labels and buttons** — measured by `fontMetrics()`, the metric the widget paints with, never by a width the row derives from its own font. Not-pinning is not sufficient: QStyleSheetStyle resolves a font onto every descendant, so with a style sheet installed an application font change reaches the window and stops there (`design-look-and-feel.md` § Look and feel). **And that the text-size control multiplies the desktop's size rather than replacing it**: under two different desktop font sizes, 200 % is twice each one. One size is not enough, because a control that set a fixed size per step matches it by coincidence (LWSM-1291) |

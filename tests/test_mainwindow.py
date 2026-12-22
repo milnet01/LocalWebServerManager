@@ -16161,6 +16161,18 @@ def test_a_cell_is_described_in_words_and_never_in_markup(
     assert _described(window._ordered_rows()[1]._name) == ""
 
 
+def test_a_start_up_offer_is_said_once(qtbot, built, release_key, spoken) -> None:
+    """Shown in the strip alone, it was never heard. A check the user asked for
+    opens the update window, which says it."""
+    window = _update_window(qtbot, built)
+
+    _offer(window, (0, 6, 0))
+    assert spoken == ["Version 0.6.0 is available."]
+
+    window._show_update_offer()  # a language change
+    assert len(spoken) == 1
+
+
 @pytest.mark.parametrize(
     "ask",
     [

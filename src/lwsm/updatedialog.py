@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from lwsm import update_fetch
+from lwsm.controls import announce
 from lwsm.update import Release, Version, format_version
 from lwsm.update_fetch import UpdateInstaller
 
@@ -263,6 +264,8 @@ class UpdateDialog(QDialog):
         self._failure = (kind, detail)
         self._message.setText(self._failure_text(kind, detail))
         self._message.show()
+        # Focus is on a button, which says nothing of why (LWSM-1637).
+        announce(self, self._message.text())
 
     @staticmethod
     def _failure_text(kind: str, detail: str) -> str:
