@@ -20,9 +20,16 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import Future
+from contextlib import suppress
+from itertools import batched
 
 RESOLVE_SECONDS = 2.0
 MAX_STUCK = 64
+# How many `ask_all` has open together, and for how many time limits it goes on.
+# So one caller can leave 24 stuck at most, well short of `MAX_STUCK`, which is
+# shared: past it nobody's question is asked.
+ASKED_TOGETHER = 8
+LIMITS_IN_ALL = 3
 
 _lock = threading.Lock()
 # The thread still working on each question that timed out.
@@ -82,20 +89,25 @@ def ask[T](about: str, work: Callable[[], T], seconds: float | None = None) -> T
 def ask_all[T](
     questions: Mapping[str, Callable[[], T]], seconds: float | None = None
 ) -> dict[str, T]:
-    """The answers, by question, that came within ONE time limit for them all.
+    """The answers, by question; one that did not answer in time is left out.
 
-    Asked side by side, so a dead folder costs its neighbours nothing. A question
-    that timed out, or raised an `OSError` or `ValueError`, has no answer here.
+    Asked `ASKED_TOGETHER` at a time, each group within one time limit, so a dead
+    folder costs its neighbours nothing. After `LIMITS_IN_ALL` limits the rest
+    are left out unasked. What a `work` raises comes through, but for
+    `TimeoutError`, which a share can give by itself and is no answer.
     """
-    ends = time.monotonic() + (RESOLVE_SECONDS if seconds is None else seconds)
-    asked = {about: _start(about, work) for about, work in questions.items()}
+    limit = RESOLVE_SECONDS if seconds is None else seconds
+    gives_up = time.monotonic() + LIMITS_IN_ALL * limit
     answers: dict[str, T] = {}
-    for about, (answer, worker) in asked.items():
-        try:
+    for group in batched(questions.items(), ASKED_TOGETHER, strict=False):
+        ends = min(time.monotonic() + limit, gives_up)
+        if ends <= time.monotonic():
+            break
+        asked = [(about, *_start(about, work)) for about, work in group]
+        for about, answer, worker in asked:
             left = max(0.0, ends - time.monotonic())
-            answers[about] = _wait(about, answer, worker, left)
-        except (OSError, ValueError):
-            continue
+            with suppress(TimeoutError):
+                answers[about] = _wait(about, answer, worker, left)
     return answers
 
 

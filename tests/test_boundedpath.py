@@ -90,3 +90,25 @@ def test_a_dead_folder_costs_its_neighbours_nothing(dead_mount, tmp_path) -> Non
     assert found == {str(tmp_path): os.path.realpath(tmp_path)}
     assert time.monotonic() - started < 20 * boundedpath.RESOLVE_SECONDS
     assert dead_mount.held == []
+
+
+def test_one_caller_cannot_use_up_the_whole_limit(dead_mount) -> None:
+    """A profile may name 64 folders. Asked all at once, a dead share left
+    `MAX_STUCK` threads, and from then on nobody's question was asked."""
+    paths = [f"{dead_mount.path}/{n}" for n in range(boundedpath.MAX_STUCK + 20)]
+
+    found = boundedpath.ask_all({p: lambda p=p: os.path.realpath(p) for p in paths})
+
+    assert found == {}
+    assert len(boundedpath._stuck) < boundedpath.MAX_STUCK / 2
+    assert boundedpath.ask("another caller", lambda: "answered") == "answered"
+    assert dead_mount.held == []
+
+
+def test_a_group_that_answers_costs_no_time(tmp_path) -> None:
+    """The bound is on the waiting, not on how many are asked."""
+    paths = [str(tmp_path / str(n)) for n in range(100)]
+
+    found = boundedpath.ask_all({p: lambda p=p: os.path.realpath(p) for p in paths})
+
+    assert list(found) == paths

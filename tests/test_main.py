@@ -27,6 +27,7 @@ from lwsm import __main__ as entry
 from lwsm import __version__, applog, configfile, scanroots
 from lwsm.__main__ import build_window, main
 from lwsm.configfile import ConfigFileError
+from lwsm.profile import folders_on_disk
 from lwsm.settings import DEFAULT_ERROR_MARKERS
 from theme_samples import harbour, theme_of, write_json
 
@@ -3734,8 +3735,9 @@ def test_a_profiles_preferences_apply_only_on_yes(qtbot, tmp_path, monkeypatch) 
     qtbot.addWidget(window)
     try:
         extras = _profile_extras_for(new_root, PROFILE_VALUES)
+        on_disk = folders_on_disk((current, new_root))
 
-        said = window._apply_profile_extras(extras, False)
+        said = window._apply_profile_extras(extras, False, on_disk)
 
         assert "Preferences not changed." in said
         assert "Added 1 scan folder." in said
@@ -3746,7 +3748,7 @@ def test_a_profiles_preferences_apply_only_on_yes(qtbot, tmp_path, monkeypatch) 
         assert window.theme_id() != "graphite"
         assert window.single_key_shortcuts() is True
 
-        said = window._apply_profile_extras(extras, True)
+        said = window._apply_profile_extras(extras, True, on_disk)
 
         assert "Preferences loaded." in said
         # Already there, so nothing is added a second time.
@@ -3763,6 +3765,28 @@ def test_a_profiles_preferences_apply_only_on_yes(qtbot, tmp_path, monkeypatch) 
         assert window.error_markers() == ("panic:",)
     finally:
         controller.stop()
+
+
+@pytest.mark.gui
+def test_a_folder_that_did_not_answer_is_said_apart_from_a_missing_one(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1638: it may be healthy, on a disk that is asleep."""
+    from lwsm.profile import ProfileExtras
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    asleep, gone = tmp_path / "asleep", tmp_path / "gone"
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        said = window._apply_profile_extras(
+            ProfileExtras(None, (asleep, gone), ()), False, folders_on_disk((gone,))
+        )
+    finally:
+        controller.stop()
+
+    assert f"Not added, did not answer in time: '{asleep}'." in said
+    assert f"Not added, missing here or unusable: '{gone}'." in said
 
 
 @pytest.mark.gui
@@ -3793,7 +3817,9 @@ def test_applying_a_profile_never_trusts_or_starts_anything(
     qtbot.addWidget(window)
     try:
         said = window._apply_profile_extras(
-            _profile_extras_for(new_root, PROFILE_VALUES), True
+            _profile_extras_for(new_root, PROFILE_VALUES),
+            True,
+            folders_on_disk((new_root,)),
         )
     finally:
         controller.stop()
@@ -3842,7 +3868,9 @@ def _applied_and_stored(qtbot, tmp_path, monkeypatch, preferences, **build):
     window, controller = build_window(tmp_path / "projects.json", **build)
     qtbot.addWidget(window)
     try:
-        said = window._apply_profile_extras(ProfileExtras(preferences, None, ()), True)
+        said = window._apply_profile_extras(
+            ProfileExtras(preferences, None, ()), True, {}
+        )
         exported = json.loads(dict(window._profile_extras())["preferences"])
     finally:
         controller.stop()
@@ -3887,6 +3915,7 @@ def test_a_text_size_the_desktop_refuses_is_not_saved(
         said = window._apply_profile_extras(
             ProfileExtras({"text_scale": 150, "poll_interval_ms": 3000}, None, ()),
             True,
+            {},
         )
     finally:
         controller.stop()

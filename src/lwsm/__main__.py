@@ -510,11 +510,16 @@ def build_window(
             )
         return " ".join(parts)
 
-    def apply_profile_extras(extras: ProfileExtras, use_preferences: bool) -> str:
+    def apply_profile_extras(
+        extras: ProfileExtras,
+        use_preferences: bool,
+        on_disk: Mapping[str, tuple[str, bool]],
+    ) -> str:
         """What an import does with a profile's preferences and folders,
         once its projects are in (LWSM-1558 § 4.5); the text for the status
         line. The preferences only on a yes; new folders always, added after
-        the current ones. Nothing is trusted, started or rescanned."""
+        the current ones, by `on_disk`, what the import's worker found of them.
+        Nothing is trusted, started or rescanned."""
         values = extras.preferences if use_preferences else None
         if values is not None and appimage is None:
             # Preferences offers the update switch to an AppImage only
@@ -535,7 +540,9 @@ def build_window(
                     "Its theme could not be stored, so yours was not changed: %1",
                 ).replace("%1", str(exc))
                 values = {key: value for key, value in values.items() if key != "theme"}
-        merged = merged_scan_roots(window.scan_roots(), extras.scan_roots or ())
+        merged = merged_scan_roots(
+            window.scan_roots(), extras.scan_roots or (), on_disk
+        )
         failed = apply_preferences(values, merged.roots if merged.added else None)
         parts: list[str] = []
         if extras.preferences is not None:
@@ -553,6 +560,12 @@ def build_window(
             parts.append(
                 "Not added, missing here or unusable: "
                 + ", ".join(quoted(str(root)) for root in merged.skipped)
+                + "."
+            )
+        if merged.unanswered:
+            parts.append(
+                "Not added, did not answer in time: "
+                + ", ".join(quoted(str(root)) for root in merged.unanswered)
                 + "."
             )
         if merged.over_limit:

@@ -21,7 +21,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from PySide6.QtCore import (
     QCoreApplication,
@@ -1122,7 +1122,7 @@ class _MergeTask(QRunnable):
         super().__init__()
         self.signals = signals
 
-    def _merge(self) -> MergeResult:
+    def _merge(self) -> MergeResult | _Imported:
         raise NotImplementedError
 
     def run(self) -> None:
@@ -1191,8 +1191,17 @@ class _RescanTask(_MergeTask):
         return replace(merged, skipped=tuple(result.skipped))
 
 
+class _Imported(NamedTuple):
+    """What an import's worker hands the window."""
+
+    merged: MergeResult
+    # `profile.folders_on_disk`, of the current folders and the profile's.
+    folders: Mapping[str, tuple[str, bool]]
+
+
 class _ImportTask(_MergeTask):
-    """Fold a loaded profile into the stored records (LWSM-1517)."""
+    """Fold a loaded profile into the stored records (LWSM-1517), and look at
+    its scan folders, which a sleeping disk can hold up as long."""
 
     what = "import"
 
@@ -1200,14 +1209,17 @@ class _ImportTask(_MergeTask):
         self,
         stored: list[ProjectRecord],
         imported: list[ProjectRecord],
+        folders: tuple[Path, ...],
         signals: _RescanSignals,
     ) -> None:
         super().__init__(signals)
         self._stored = stored
         self._imported = imported
+        self._folders = folders
 
-    def _merge(self) -> MergeResult:
-        return registry.merge_imported(self._stored, self._imported)
+    def _merge(self) -> _Imported:
+        merged = registry.merge_imported(self._stored, self._imported)
+        return _Imported(merged, profile.folders_on_disk(self._folders))
 
 
 class BrowserPicker(QComboBox):
@@ -2909,7 +2921,9 @@ class MainWindow(QMainWindow):
         choose_profile_to_save: Callable[[], str | None] | None = None,
         choose_profile_to_open: Callable[[], str | None] | None = None,
         profile_extras: Callable[[], tuple[tuple[str, str], ...]] | None = None,
-        apply_profile_extras: Callable[[profile.ProfileExtras, bool], str]
+        apply_profile_extras: Callable[
+            [profile.ProfileExtras, bool, Mapping[str, tuple[str, bool]]], str
+        ]
         | None = None,
         confirm_profile_preferences: Callable[[profile.ProfileExtras], bool]
         | None = None,
@@ -4660,11 +4674,14 @@ class MainWindow(QMainWindow):
         self._set_registry_writers_enabled(False)
         self._merge_base = self._controller.records()
         self._watch_merge("import")
+        # The current folders too: the profile may spell one of them its own way.
+        new = extras.scan_roots
+        folders = (*self.scan_roots(), *new) if new else ()
         self._rescan_pool.start(
-            _ImportTask(self._merge_base, loaded.records, self._import_signals)
+            _ImportTask(self._merge_base, loaded.records, folders, self._import_signals)
         )
 
-    def _on_import_done(self, merged: MergeResult) -> None:
+    def _on_import_done(self, imported: _Imported) -> None:
         """Write the merge and show it; always end the merge, as
         `_on_rescan_done` does and for its reasons."""
         if self._stopped or self._from_abandoned_worker():
@@ -4676,12 +4693,12 @@ class MainWindow(QMainWindow):
             # field the user edited meanwhile, which `_apply_merge` keeps, may
             # still be counted as restored (LWSM-1597).
             message, saved = self._apply_merge(
-                merged, summarise_import(merged.counts), "import"
+                imported.merged, summarise_import(imported.merged.counts), "import"
             )
             # Only once the projects are in (LWSM-1558 INV-8): a refused save
             # applies no preference and adds no folder, and says so.
             if pending is not None and saved:
-                message = self._with_profile_extras(message, *pending)
+                message = self._with_profile_extras(message, *pending, imported.folders)
             elif pending is not None and self._apply_profile_extras is not None:
                 message += " " + QCoreApplication.translate(
                     "ProjectRow",
@@ -4709,13 +4726,17 @@ class MainWindow(QMainWindow):
         self._refuse_import(detail)
 
     def _with_profile_extras(
-        self, message: str, extras: profile.ProfileExtras, use_preferences: bool
+        self,
+        message: str,
+        extras: profile.ProfileExtras,
+        use_preferences: bool,
+        folders: Mapping[str, tuple[str, bool]],
     ) -> str:
         """`message` with what the apply seam did with the profile's extras."""
         if self._apply_profile_extras is None:
             return message
         try:
-            applied = self._apply_profile_extras(extras, use_preferences)
+            applied = self._apply_profile_extras(extras, use_preferences, folders)
         except Exception:
             # A bug, not a refusal: the projects are in, so say only this half
             # failed rather than that the profile was not loaded.

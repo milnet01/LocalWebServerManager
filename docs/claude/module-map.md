@@ -237,7 +237,9 @@ Added at P02 (LWSM-1005), contract in
   reader `settings.load` uses**, so a value one refuses the other refuses.
   `merged_scan_roots` adds imported folders after the current ones, by
   resolved path, skipping any missing here and stopping at
-  `MAX_PROFILE_SCAN_ROOTS`. Applying them is `__main__`'s
+  `MAX_PROFILE_SCAN_ROOTS`. It asks the disk nothing: `folders_on_disk` does,
+  in the import's worker, since a sleeping disk needs longer than the window may
+  wait. Applying them is `__main__`'s
   `apply_preferences`, shared with Preferences' OK; the window asks first and
   hands over only after the project list's save was not refused.
 - **`src/lwsm/appearance.py`** — core, no Qt at all. `high_contrast()`, and
@@ -703,10 +705,10 @@ Added later, both core with no Qt at all:
 - **`src/lwsm/boundedpath.py`** — core, no Qt (LWSM-1589). `ask` runs one
   question about a path on its own thread with a time limit, so a path on a
   dead network mount cannot hang the poll, a scan or the window; `ask_all`
-  asks several within one limit, and `resolve` is `os.path.realpath` asked
+  asks several, a few at a time so one caller cannot use up `MAX_STUCK`, and `resolve` is `os.path.realpath` asked
   so. A question whose last asking is still stuck is not asked again. Used by
   `foreign.looks_like`, `TrustStore`, `ports` for a socket path,
-  `service.unit_belongs_to`, `profile.merged_scan_roots` and `scanner` for a
+  `service.unit_belongs_to`, `profile.folders_on_disk` and `scanner` for a
   path a project's own files name (LWSM-1638). The rescan and import worker
   has its own give-up, `mainwindow.MERGE_GIVE_UP_MS`.
 - **`src/lwsm/foreign.py`** — ADR-0004's foreign stop, for a server in no

@@ -189,12 +189,15 @@ import refuses.
    instead of yours?"* The answer is held for step 5. When the profile brings a
    theme of its own, the same question is asked in `ThemeDialog`, which names
    the theme and warns about it (LWSM-1630 § 4.13).
-4. The project merge, unchanged (`_ImportTask`, `merge_imported`).
+4. The project merge, unchanged (`_ImportTask`, `merge_imported`). The same
+   worker looks at the scan folders, current and new
+   (`profile.folders_on_disk`), and waits `FOLDER_SECONDS` for them: a disk
+   that is asleep takes some ten seconds to answer (LWSM-1638).
 5. In `_on_import_done`, only after `_apply_merge` returned without raising
    and the project list's save was not refused, and only when the file held
    `preferences` or `scan_roots`: hand the extras and the answer to a new seam,
-   `apply_profile_extras: Callable[[ProfileExtras, bool], str]`, and add its
-   returned text to the status message. `_write_records` catches a refused
+   `apply_profile_extras`, with what step 4 found of the folders, and add the
+   text it returns to the status message. `_write_records` catches a refused
    save and returns only a message, so it must also tell its caller the save
    was refused. A merge that needed no write counts as applied.
 
@@ -222,9 +225,9 @@ carries it (§ 9):
   list Preferences is seeded from) first in their order, then
   each new folder that is a directory on this machine and whose
   `scanroots.scan_root_problem` is None, in file order; a duplicate is
-  compared by resolved path. A folder that is missing, has a problem or
-  does not answer in time (`boundedpath`, LWSM-1638) is
-  skipped and named in the message, once however it is spelled. The union
+  compared by resolved path. A folder that is missing or has a problem is
+  skipped and named in the message, once however it is spelled. One that did not
+  answer in time is named apart, since it may be there. The union
   stops at `MAX_PROFILE_SCAN_ROOTS` folders, so the next export is not
   refused; a usable folder past it is named as not added. Saved through
   `save_scan_roots`. Nothing is rescanned.

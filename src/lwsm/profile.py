@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -69,6 +69,7 @@ class MergedRoots:
     roots: tuple[Path, ...]  # the current folders first, then `added`
     added: tuple[Path, ...]
     skipped: tuple[Path, ...]  # missing on this machine, or unstorable
+    unanswered: tuple[Path, ...]  # gave no answer in time, so nobody knows
     over_limit: tuple[Path, ...]  # usable, but past MAX_PROFILE_SCAN_ROOTS
 
 
@@ -191,40 +192,58 @@ def _scan_roots(value: object) -> tuple[tuple[Path, ...] | None, str | None]:
     return tuple(Path(item) for item in value), None
 
 
-def merged_scan_roots(current: Sequence[Path], imported: Sequence[Path]) -> MergedRoots:
+# How long an import waits for its folders. A sleeping disk needs some ten
+# seconds to spin up. The import's worker waits, and `boundedpath.LIMITS_IN_ALL`
+# of these are less than the window gives that worker.
+FOLDER_SECONDS = 15.0
+
+
+def folders_on_disk(roots: Iterable[Path]) -> dict[str, tuple[str, bool]]:
+    """Each folder resolved, and whether it is one, by its path as written. A
+    folder that did not answer in time is left out. Off the window's thread."""
+    return boundedpath.ask_all(
+        {str(root): partial(_on_disk, str(root)) for root in roots}, FOLDER_SECONDS
+    )
+
+
+def merged_scan_roots(
+    current: Sequence[Path],
+    imported: Sequence[Path],
+    on_disk: Mapping[str, tuple[str, bool]],
+) -> MergedRoots:
     """`current` in its order, then each imported folder not already there.
 
     A folder is added only when it is a directory on this machine and the
     scan-roots file can store it (`scanroots.scan_root_problem`); any other is
-    skipped, and named by the caller, as one that does not answer in time is: a
-    folder on a dead network mount must not hold the window. "Already there"
-    compares resolved paths, so one folder spelled two ways is added, or
-    skipped, once.
+    skipped, and named by the caller, as one is that `on_disk`, the answer of
+    `folders_on_disk`, does not hold. "Already there" compares resolved paths, so
+    one folder spelled two ways is added, or skipped, once.
 
     The union stops at `MAX_PROFILE_SCAN_ROOTS`: past it the next export
     would refuse. The usable folders left out come back in `over_limit`, for
     the caller to name.
     """
-    found = boundedpath.ask_all(
-        {str(root): partial(_on_disk, str(root)) for root in (*current, *imported)}
-    )
 
     def identity_of(root: Path) -> str:
         """Its resolved path, or as written when it gave no answer."""
-        return found[str(root)][0] if str(root) in found else str(root)
+        return on_disk.get(str(root), (str(root), False))[0]
 
     seen = {identity_of(root) for root in current}
     room = MAX_PROFILE_SCAN_ROOTS - len(current)
     added: list[Path] = []
     skipped: list[Path] = []
+    unanswered: list[Path] = []
     over_limit: list[Path] = []
     for root in imported:
         identity = identity_of(root)
-        is_dir = str(root) in found and found[str(root)][1]
         if identity in seen:
             continue
         seen.add(identity)
-        if scan_root_problem(root) is not None or not is_dir:
+        if scan_root_problem(root) is not None:
+            skipped.append(root)
+        elif str(root) not in on_disk:
+            unanswered.append(root)
+        elif not on_disk[str(root)][1]:
             skipped.append(root)
         elif len(added) >= room:
             over_limit.append(root)
@@ -234,6 +253,7 @@ def merged_scan_roots(current: Sequence[Path], imported: Sequence[Path]) -> Merg
         tuple(current) + tuple(added),
         tuple(added),
         tuple(skipped),
+        tuple(unanswered),
         tuple(over_limit),
     )
 
@@ -241,5 +261,10 @@ def merged_scan_roots(current: Sequence[Path], imported: Sequence[Path]) -> Merg
 def _on_disk(root: str) -> tuple[str, bool]:
     """`root` resolved, and whether it is a folder. `os.path.isdir` because
     `Path.is_dir` raises on a folder it cannot stat (the `pathlib` trap in
-    `docs/claude/traps.md`). Raises `ValueError` on a NUL."""
-    return os.path.realpath(root), os.path.isdir(root)
+    `docs/claude/traps.md`)."""
+    try:
+        return os.path.realpath(root), os.path.isdir(root)
+    except TimeoutError:
+        raise
+    except (OSError, ValueError):  # a NUL, for one
+        return root, False

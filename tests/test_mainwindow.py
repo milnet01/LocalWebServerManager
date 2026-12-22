@@ -19,11 +19,11 @@ import sys
 import threading
 import types
 from collections import Counter
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Mapping
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QPalette, QShowEvent
 from PySide6.QtWidgets import QApplication, QWidgetItem
 
@@ -4736,7 +4736,9 @@ def test_every_theme_question_is_drawn_in_midnight(
             two_rows(),
             tmp_path,
             to_open=str(source),
-            apply_profile_extras=lambda _extras, use: applied.append(use) or "",
+            apply_profile_extras=lambda _extras, use, _on_disk: (
+                applied.append(use) or ""
+            ),
             **seams.kwargs(),
         )
         seams.window = window
@@ -5096,7 +5098,7 @@ def test_a_profiles_theme_is_not_kept_when_its_projects_are_not_saved(
     store = ThemeStore(folder)
     applied: list = []
 
-    def apply(extras, _use) -> str:
+    def apply(extras, _use, _on_disk) -> str:
         applied.append(extras)
         window.add_theme(extras.theme)
         return ""
@@ -7684,7 +7686,9 @@ def test_an_import_that_is_interrupted_is_not_swallowed(
     window._rescan_in_flight = True
 
     with pytest.raises(KeyboardInterrupt):
-        window._on_import_done(registry.MergeResult([], [], {}))
+        window._on_import_done(
+            mainwindow._Imported(registry.MergeResult([], [], {}), {})
+        )
 
     assert window._rescan_in_flight is False
 
@@ -15266,12 +15270,19 @@ class ExtrasSeams:
         self.answers = list(answers)
         self.asked = 0
         self.applied: list[tuple[profile_module.ProfileExtras, bool]] = []
+        self.on_disk: Mapping[str, tuple[str, bool]] | None = None
 
     def ask(self, _extras: profile_module.ProfileExtras) -> bool:
         self.asked += 1
         return self.answers.pop(0) if self.answers else False
 
-    def apply(self, extras: profile_module.ProfileExtras, use: bool) -> str:
+    def apply(
+        self,
+        extras: profile_module.ProfileExtras,
+        use: bool,
+        on_disk: Mapping[str, tuple[str, bool]],
+    ) -> str:
+        self.on_disk = on_disk
         self.applied.append((extras, use))
         return "Extras applied."
 
@@ -15416,6 +15427,36 @@ def test_a_profile_with_folders_only_asks_nothing(qtbot, built, tmp_path) -> Non
 
     assert seams.asked == 0
     assert seams.applied[0][1] is False
+    assert seams.on_disk is not None
+    assert seams.on_disk[str(tmp_path)] == (str(tmp_path.resolve()), True)
+
+
+def test_an_import_asks_for_its_folders_off_the_window_s_thread(
+    qtbot, built, tmp_path, dead_mount, monkeypatch
+) -> None:
+    """LWSM-1638. The window waited there itself, two seconds and no more, so a
+    folder on a sleeping disk was left out. It answers clicks meanwhile."""
+    monkeypatch.setattr(profile_module, "FOLDER_SECONDS", 0.5, raising=False)
+    seams = ExtrasSeams()
+    sites = f"{dead_mount.path}/sites"
+    profile = write_profile_with(
+        tmp_path, [{"path": "/srv/a", "name": "a"}], scan_roots=[sites]
+    )
+    window, _ = profile_window(
+        qtbot, built, two_rows(), tmp_path, to_open=str(profile), **seams.kwargs()
+    )
+    ticks: list[None] = []
+    timer = QTimer(window)
+    timer.timeout.connect(lambda: ticks.append(None))
+    timer.start(20)
+
+    window._import_action.trigger()
+    qtbot.waitUntil(lambda: len(seams.applied) == 1, timeout=5000)
+
+    assert seams.on_disk is not None
+    assert sites not in seams.on_disk
+    assert len(ticks) > 5
+    assert dead_mount.held == []
 
 
 def test_closing_the_window_during_the_question_abandons_the_import(
@@ -15442,7 +15483,7 @@ def test_closing_the_window_during_the_question_abandons_the_import(
         tmp_path,
         to_open=str(profile),
         confirm_profile_preferences=closing,
-        apply_profile_extras=lambda extras, use: applied.append(use) or "",
+        apply_profile_extras=lambda extras, use, on_disk: applied.append(use) or "",
     )
 
     window._import_action.trigger()
@@ -15617,7 +15658,7 @@ def test_a_merge_begun_during_the_question_says_the_import_did_not_run(
         tmp_path,
         to_open=str(profile),
         confirm_profile_preferences=busy,
-        apply_profile_extras=lambda extras, use: applied.append(use) or "",
+        apply_profile_extras=lambda extras, use, on_disk: applied.append(use) or "",
     )
 
     try:

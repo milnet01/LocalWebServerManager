@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -169,6 +171,12 @@ def test_an_unusable_extra_is_refused_with_a_reason(
     assert fragment in extras.reasons[0]
 
 
+def _merged(current, imported) -> profile.MergedRoots:
+    """The merge as an import does it, the disk asked first."""
+    on_disk = profile.folders_on_disk((*current, *imported))
+    return profile.merged_scan_roots(current, imported, on_disk)
+
+
 def test_imported_folders_are_added_after_the_current_ones(tmp_path: Path) -> None:
     """INV-7. Dies on the union replacing the list, or comparing unresolved
     strings: `dup` is spelled through `..` and must still count as present."""
@@ -181,9 +189,7 @@ def test_imported_folders_are_added_after_the_current_ones(tmp_path: Path) -> No
     duplicate = tmp_path / "b" / ".." / "a"
     missing = tmp_path / "missing"
 
-    merged = profile.merged_scan_roots(
-        (current_a, current_b), (new_1, duplicate, missing, new_2)
-    )
+    merged = _merged((current_a, current_b), (new_1, duplicate, missing, new_2))
 
     assert merged.roots == (current_a, current_b, new_1, new_2)
     assert merged.added == (new_1, new_2)
@@ -196,7 +202,7 @@ def test_a_folder_the_scan_roots_file_cannot_hold_is_skipped(tmp_path: Path) -> 
     odd = tmp_path / "trailing "
     odd.mkdir()
 
-    merged = profile.merged_scan_roots((), (odd,))
+    merged = _merged((), (odd,))
 
     assert merged.added == ()
     assert merged.skipped == (odd,)
@@ -214,7 +220,7 @@ def test_the_merge_stops_at_the_profile_limit_and_names_the_rest(
     for folder in current + imported:
         folder.mkdir()
 
-    merged = profile.merged_scan_roots(current, imported)
+    merged = _merged(current, imported)
 
     assert len(merged.roots) == limit
     assert merged.added == imported[:2]
@@ -228,7 +234,7 @@ def test_a_skipped_folder_is_named_once(tmp_path: Path) -> None:
     folder, skipped or added."""
     missing = tmp_path / "missing"
 
-    merged = profile.merged_scan_roots((), (missing, tmp_path / "x" / ".." / "missing"))
+    merged = _merged((), (missing, tmp_path / "x" / ".." / "missing"))
 
     assert merged.skipped == (missing,)
 
@@ -302,17 +308,45 @@ def test_a_null_theme_reads_as_absent() -> None:
 # --- LWSM-1638: folders that do not answer, and text no disk accepts ---------
 
 
-def test_a_dead_scan_folder_does_not_hold_the_window(dead_mount, tmp_path) -> None:
-    """The merge runs on the window's thread. A dead folder of the user's stays
-    as written, a dead imported one is named as skipped, and the rest is added."""
+def test_a_folder_that_does_not_answer_is_not_called_missing(
+    dead_mount, tmp_path, monkeypatch
+) -> None:
+    """A dead folder of the user's stays as written, a dead imported one is told
+    apart from a missing one, and the rest is added."""
+    monkeypatch.setattr(profile, "FOLDER_SECONDS", 0.3, raising=False)
     kept = Path(dead_mount.path) / "mine"
     offered = Path(dead_mount.path) / "theirs"
+    missing = tmp_path / "missing"
 
-    merged = profile.merged_scan_roots((kept,), (offered, kept, tmp_path))
+    merged = _merged((kept,), (offered, kept, missing, tmp_path))
 
-    assert dead_mount.held == [], "the window's thread asked the dead mount"
+    assert dead_mount.held == [], "the caller's thread asked the dead mount"
     assert merged.roots == (kept, tmp_path)
-    assert merged.skipped == (offered,)
+    assert merged.unanswered == (offered,)
+    assert merged.skipped == (missing,)
+
+
+def test_an_import_waits_for_a_disk_to_wake(monkeypatch) -> None:
+    """A folder on a sleeping disk answered after the poll's own limit, and was
+    left out as one that is not there. The wait still ends before the window
+    gives up on the import."""
+    from lwsm import boundedpath
+    from lwsm.mainwindow import MERGE_GIVE_UP_MS
+
+    monkeypatch.setattr(boundedpath, "RESOLVE_SECONDS", 0.05)
+    real = os.path.isdir
+
+    def waking(path) -> bool:
+        time.sleep(0.3)
+        return real(path)
+
+    monkeypatch.setattr(os.path, "isdir", waking)
+
+    merged = _merged((), (Path("/"),))
+
+    assert merged.added == (Path("/"),)
+    longest = profile.FOLDER_SECONDS * boundedpath.LIMITS_IN_ALL
+    assert 10 <= profile.FOLDER_SECONDS < longest < MERGE_GIVE_UP_MS / 1000
 
 
 def test_an_imported_folder_holding_a_nul_is_skipped_and_named(tmp_path) -> None:
@@ -320,7 +354,7 @@ def test_an_imported_folder_holding_a_nul_is_skipped_and_named(tmp_path) -> None
     already in, and no preference or folder of the profile was applied."""
     odd = Path("/srv/a\x00b")
 
-    merged = profile.merged_scan_roots((), (odd, tmp_path))
+    merged = _merged((), (odd, tmp_path))
 
     assert merged.added == (tmp_path,)
     assert merged.skipped == (odd,)
