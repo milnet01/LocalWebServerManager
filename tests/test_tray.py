@@ -279,18 +279,19 @@ def test_the_stopped_notice_is_not_sent_over_the_active_window(
 
 def test_a_name_cannot_put_markup_in_a_notification(qtbot, monkeypatch) -> None:
     """LWSM-1638. Desktops read a notification's body as markup, links and images
-    included, and a name comes from a folder or an imported profile."""
+    included, and a name comes from a folder or an imported profile. No entity is
+    written either: where a body is plain text it would show as it is."""
     built = build(qtbot)
     bodies: list[str] = []
     monkeypatch.setattr(
         built.tray.icon, "showMessage", lambda _title, text: bodies.append(text)
     )
-    names = ('<a href="http://x">a</a>', "Tom & Jerry")
+    names = ('<a href="http://x">a</a>', "R&D", "Tom & Jerry", "&lt;b&#62;")
 
     built.tray.say_login_missed(names)
     built.tray.say_stopped(names)
 
-    shown = '&lt;a href="http://x"&gt;a&lt;/a&gt;, Tom &amp; Jerry'
+    shown = '‹a href="http://x"›a‹/a›, R&D, Tom & Jerry, ＆lt;b＆#62;'
     assert bodies == [
         f"Not started when you logged in: {shown}. Each one's row says why.",
         f"Stopped on its own: {shown}. Its log says why.",

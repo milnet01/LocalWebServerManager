@@ -15,7 +15,7 @@ a hidden window.
 
 from __future__ import annotations
 
-import html
+import re
 from collections.abc import Callable
 
 from PySide6.QtCore import QCoreApplication, QEvent, QLocale, QObject
@@ -25,11 +25,20 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 from lwsm.controller import RUNNING_STATES, ProjectController
 from lwsm.mainwindow import login_missed_text, stopped_text
 
+# An `&` that begins an entity, which Plasma and GNOME would read as one.
+_ENTITY = re.compile(r"&(?=#|\w+;)")
+
 
 def _body(text: str) -> str:
-    """`text` as a notification's body. Desktops read markup there (Plasma's
-    says so: links and images too), and a project's name is outside text."""
-    return html.escape(text, quote=False)
+    """`text` as a notification's body, in which a project's name makes no link.
+
+    Plasma and GNOME read markup in a body, and neither Qt nor KDE's part of it
+    escapes one (read in both, 2026-12-22). Entities would show as they are where
+    a body is plain text: Qt's own balloon, and any desktop without markup. So
+    the characters that start markup become ones that look like them. A plain
+    `&` stays, and both desktops show it as it is.
+    """
+    return _ENTITY.sub("＆", text.replace("<", "‹").replace(">", "›"))
 
 
 class Tray(QObject):

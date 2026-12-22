@@ -828,7 +828,8 @@ Added for LWSM-1548, the AppImage's self-update, contract in
   since at login the tray can register after the app starts (LWSM-1595). Hide
   window and a click on the icon call the window's `close()`, never `hide()`,
   so every hide saves the geometry and marks the window hidden in the tray.
-  A notification's body is escaped (`_body`), since desktops read markup in it.
+  Some desktops read markup in a notification's body and others show it as it
+  is, so `_body` swaps the characters that start markup for look-alikes.
 - **`src/lwsm/autostart.py`** — core, no Qt. Start when I log in
   (LWSM-1585): the XDG autostart entry, whose presence IS the setting, so
   nothing is kept in `settings.json`. Preferences offers the switch to an
