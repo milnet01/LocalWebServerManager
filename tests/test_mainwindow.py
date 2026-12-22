@@ -14621,3 +14621,16 @@ def test_a_hostile_socket_path_is_shown_as_plain_text(qtbot) -> None:
     assert row._port.textFormat() is Qt.TextFormat.PlainText
     for shown in (row._port.text(), row._port.toolTip(), row.accessibleName()):
         assert "\N{RIGHT-TO-LEFT OVERRIDE}" not in shown
+
+
+def test_our_own_server_can_be_stopped_while_its_socket_cannot_be_read(qtbot) -> None:
+    """LWSM-1020: `unknown` had every button but Start off, and Start only
+    refused, so a server this app started could not be stopped by it."""
+    row = socket_row(ProjectStatus.UNKNOWN, supervised=True)
+    qtbot.addWidget(row)
+    assert row.stop_button.isEnabled()
+    assert not row.start_button.isEnabled()
+
+    row.update_from(dataclasses.replace(row._view, supervised=False))
+    assert not row.stop_button.isEnabled()
+    assert row.start_button.isEnabled()

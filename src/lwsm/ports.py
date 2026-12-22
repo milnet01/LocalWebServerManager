@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import ipaddress
 import os
-import socket
 import stat
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
@@ -16,6 +15,12 @@ from itertools import chain
 from typing import Any, Protocol
 
 import psutil
+
+from lwsm import sockdiag
+from lwsm.applog import get_logger
+from lwsm.configfile import display_text
+
+log = get_logger(__name__)
 
 
 def _answers_localhost(ip: str) -> bool:
@@ -45,12 +50,6 @@ def _answers_localhost(ip: str) -> bool:
 
 
 _LOCALHOST = (ipaddress.ip_address("127.0.0.1"), ipaddress.ip_address("::1"))
-
-# The kernel's table of unix sockets, and the `Flags` bit it sets on a listener
-# (`__SO_ACCEPTCON`). Read directly: psutil gives every unix socket the status
-# `NONE`, so it cannot tell a listener from one only bound (LWSM-1020 § 4.3).
-_UNIX_TABLE = "/proc/net/unix"
-_ACCEPTING = 0x10000
 
 
 class ProbeError(Exception):
@@ -97,11 +96,14 @@ class PortSnapshot:
     # Open looks (LWSM-1500), and defaulted for `holders`' reason.
     elsewhere: Mapping[int, frozenset[int]] = field(default_factory=dict)
     # Of the socket paths this snapshot was asked about, the ones a server is
-    # listening on, as normalised absolute paths (LWSM-1020).
+    # listening on, spelt as they were asked (LWSM-1020).
     sockets: frozenset[str] = frozenset()
     # Who listens on each of those, where one process or one server can be
     # named. Partial for `holders`' reason.
     socket_holders: Mapping[str, int] = field(default_factory=dict)
+    # False when the unix sockets could not be read. The two fields above are
+    # then empty and say nothing: a socket project is unknown, not stopped.
+    sockets_read: bool = True
 
     def is_bound(self, port: int) -> bool:
         """Is anything listening on `port`, on any address?
@@ -135,12 +137,12 @@ class PortSnapshot:
 
     def socket_bound(self, path: str) -> bool:
         """Is a server listening on the unix socket at `path`?"""
-        return os.path.normpath(path) in self.sockets
+        return path in self.sockets
 
     def socket_holder(self, path: str) -> int | None:
         """The pid listening on the unix socket at `path`, or None, which is
         no more evidence than `holder`'s None is."""
-        return self.socket_holders.get(os.path.normpath(path))
+        return self.socket_holders.get(path)
 
 
 # Ports from 1024 up that a browser refuses to open whatever is listening: the
@@ -208,10 +210,14 @@ class SupportsSnapshot(Protocol):
 class PortProbe:
     """The real probe. One socket-table read per call, never one per project."""
 
+    def __init__(self) -> None:
+        # Whether the last read of the unix sockets failed, so a kernel that
+        # never answers is one line in the log and not one per poll.
+        self._sockets_failed = False
+
     def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         """One reading. With no `sockets`, only the TCP table is read, so a
         user with no unix-socket project pays nothing for them (LWSM-1020)."""
-        asked = frozenset(os.path.normpath(path) for path in sockets)
         # Deliberately wider than psutil.Error, which is NOT the whole surface
         # (LWSM-1069): psutil's own _pslinux.process_inet parses /proc/net/tcp
         # unguarded, so a malformed line raises a bare RuntimeError, and
@@ -222,13 +228,34 @@ class PortProbe:
         # the log can name it. The parsing is inside too: malformed output
         # raised a bare AttributeError from here (LWSM-1111).
         try:
-            if not asked:
-                return _tcp_snapshot(psutil.net_connections(kind="tcp"))
-            return _snapshot_with_sockets(asked)
+            tcp = _tcp_snapshot(psutil.net_connections(kind="tcp"))
         except Exception as exc:
             raise ProbeError(
                 f"could not read the socket table: {type(exc).__name__}: {exc}"
             ) from exc
+        if not sockets:
+            return tcp
+        # Contained apart from the TCP read, whose projects it must not cost
+        # their states: a sandbox or an old kernel may refuse this one.
+        try:
+            holders = _socket_holders(frozenset(sockets))
+        except Exception as exc:
+            if not self._sockets_failed:
+                log.warning(
+                    "could not read the unix sockets, so projects on one read "
+                    "unknown: %s",
+                    display_text(f"{type(exc).__name__}: {exc}"),
+                )
+            self._sockets_failed = True
+            return replace(tcp, sockets_read=False)
+        self._sockets_failed = False
+        return replace(
+            tcp,
+            sockets=frozenset(holders),
+            socket_holders={
+                path: pid for path, pid in holders.items() if pid is not None
+            },
+        )
 
 
 def _tcp_snapshot(connections: Iterable[Any]) -> PortSnapshot:
@@ -287,155 +314,110 @@ def _tcp_snapshot(connections: Iterable[Any]) -> PortSnapshot:
     )
 
 
-def _snapshot_with_sockets(asked: frozenset[str]) -> PortSnapshot:
-    """The TCP half, and which of the `asked` unix sockets are held, by whom.
-
-    One `kind="all"` call rather than two: psutil walks every process's
-    descriptors once per call (LWSM-1020 § 13). It raises on a line of the
-    unix table it cannot split, which any local user can write by binding a
-    path holding a newline and a space. The TCP table is then read on its own,
-    and each asked socket still listening is held with nobody named, so one
-    hostile path cannot freeze every project's state.
-
-    The unix table is read first: a server that binds while psutil walks the
-    processes is then missed until the next poll, where read last it would be
-    held by nobody and its starting row would read `failed`.
-    """
-    listeners = _unix_listeners()
-    holders: dict[str, int] = {}
-    try:
-        connections = psutil.net_connections(kind="all")
-    except Exception:
-        tcp: list[Any] = list(psutil.net_connections(kind="tcp"))
-        bound = {
-            path
-            for _inode, listed in listeners
-            if os.path.isabs(listed) and (path := os.path.normpath(listed)) in asked
-        }
-    else:
-        tcp = [
-            conn
-            for conn in connections
-            if conn.family in (socket.AF_INET, socket.AF_INET6)
-            and conn.type == socket.SOCK_STREAM
-        ]
-        unix = [conn for conn in connections if conn.family == socket.AF_UNIX]
-        bound, holders = _socket_holders(asked, listeners, unix)
-    sockets = frozenset(path for path in bound if _is_socket_file(path))
-    return replace(
-        _tcp_snapshot(tcp),
-        sockets=sockets,
-        socket_holders={path: holders[path] for path in sockets & holders.keys()},
-    )
-
-
-def _unix_listeners() -> set[tuple[str, str]]:
-    """Each listening stream socket's inode, and its path as its server bound it.
-
-    Pairs rather than a map by inode, which a forged row could overwrite.
-
-    Bytes, split on newlines only: a path may hold any other character, spaces
-    included, so a row has at most eight fields. One with fewer has no path,
-    and one starting with `@` is abstract, with no file.
-    """
-    listeners: set[tuple[str, str]] = set()
-    with open(_UNIX_TABLE, "rb") as table:
-        for line in table:
-            fields = line.rstrip(b"\n").split(None, 7)
-            if len(fields) < 8 or fields[7].startswith(b"@"):
-                continue
-            try:
-                flags = int(fields[3], 16)
-            except ValueError:
-                continue  # the heading, or a line a path's newline forged
-            if flags & _ACCEPTING and fields[4] == b"0001":
-                listeners.add((os.fsdecode(fields[6]), os.fsdecode(fields[7])))
-    return listeners
-
-
-def _socket_holders(
-    asked: frozenset[str],
-    listeners: Iterable[tuple[str, str]],
-    connections: Iterable[Any],
-) -> tuple[set[str], dict[str, int]]:
-    """The `asked` paths a listener is bound to, and the holders of those
-    where one can be named, by the rules a port's holder follows.
-
-    Listeners and holders are matched by inode: psutil gives an empty path for
-    one holding a space. A path bound relatively means what it did to its
-    holder, so it is joined to that process's working directory, and one with
-    no holder cannot be placed.
-    """
-    possible = [
-        (inode, path)
-        for inode, path in listeners
-        if not os.path.isabs(path) or os.path.normpath(path) in asked
-    ]
-    pids: dict[str, set[int]] = {inode: set() for inode, _path in possible}
-    # No descriptor is read while nothing could match, as for a stopped server.
-    for conn in connections if pids else ():
-        if conn.pid is None:
-            continue
-        inode = _socket_inode(conn.pid, conn.fd)
-        if inode in pids:
-            pids[inode].add(conn.pid)
-
-    claimants: dict[str, set[int]] = {}
-    # Held by a listener psutil names no process for: a second claimant we
-    # cannot see, as for a port (LWSM-1366).
-    unnamed: set[str] = set()
-    for inode, path in possible:
-        holding = pids[inode]
-        if not os.path.isabs(path):
-            folder = _working_directory(_one_server(holding))
-            if folder is None:
-                continue
-            path = os.path.join(folder, path)
-        path = os.path.normpath(path)
-        if path not in asked:
-            continue
-        claimants.setdefault(path, set()).update(holding)
-        if not holding:
-            unnamed.add(path)
-    holders = {
-        path: holder
-        for path, holding in claimants.items()
-        if path not in unnamed and (holder := _one_server(holding)) is not None
+def _socket_holders(asked: frozenset[str]) -> dict[str, int | None]:
+    """Each `asked` path a server listens on, and who that is where one process
+    or one server can be named, by the rules a port's holder follows."""
+    listeners = sockdiag.unix_listeners()
+    found = {
+        path: inodes for path in asked if (inodes := _listening_at(path, listeners))
     }
-    return set(claimants), holders
+    holding = _processes_holding(set().union(*found.values()))
+    return {
+        path: _one_server({pid for inode in inodes for pid in holding.get(inode, ())})
+        for path, inodes in found.items()
+    }
 
 
-def _socket_inode(pid: int, fd: int) -> str | None:
-    """The inode of the socket behind a process's descriptor, or None."""
+def _listening_at(path: str, listeners: Iterable[sockdiag.Listener]) -> set[int]:
+    """The inodes of the listening sockets bound to the file now at `path`.
+
+    By the file and never by the name a server passed to `bind`, which any
+    account can make read like `path`. A file that was deleted or replaced is
+    another file, so the server bound to the old one is not here.
+
+    A device and an inode name one file, and one file has one socket. On btrfs
+    and overlayfs `stat` may give a device the kernel does not report. Its
+    device for the mount is compared instead, and there two files can share an
+    inode number, so the name's last part has to match as well.
+    """
     try:
-        target = os.readlink(f"/proc/{pid}/fd/{fd}")
+        file = os.open(path, os.O_PATH | os.O_CLOEXEC)
     except OSError:
-        return None
-    if not target.startswith("socket:["):
-        return None
-    return target.removeprefix("socket:[").removesuffix("]")
-
-
-def _working_directory(pid: int | None) -> str | None:
-    if pid is None:
-        return None
+        return set()
     try:
-        return psutil.Process(pid).cwd() or None
-    except (OSError, psutil.Error):
-        return None
+        found = os.fstat(file)
+        if not stat.S_ISSOCK(found.st_mode):
+            return set()
+        # The kernel sends 32 bits of the inode.
+        same_inode = [
+            one for one in listeners if one.file_inode == found.st_ino & 0xFFFFFFFF
+        ]
+        if not same_inode:
+            return set()
+        device = sockdiag.kernel_device(os.major(found.st_dev), os.minor(found.st_dev))
+        exact = {one.inode for one in same_inode if one.file_device == device}
+        if exact:
+            return exact
+        mounted = _mount_device(file)
+    finally:
+        os.close(file)
+    if mounted == device:
+        return set()
+    name = os.path.basename(os.fsencode(path))
+    return {
+        one.inode
+        for one in same_inode
+        if one.file_device == mounted and os.path.basename(one.name) == name
+    }
 
 
-def _is_socket_file(path: str) -> bool:
-    """Whether a client could reach the listener: its file may have been
-    deleted, and a path holding a newline can forge a row of the table."""
-    try:
-        return stat.S_ISSOCK(os.stat(path).st_mode)
-    except OSError:
-        return False
+def _mount_device(file: int) -> int | None:
+    """The device of the mount an open file is on, as the kernel packs it."""
+    with open(f"/proc/self/fdinfo/{file}", "rb") as info:
+        mount = next(
+            (line.split()[1] for line in info if line.startswith(b"mnt_id:")), None
+        )
+    # Mount id, parent id, major:minor. A space in a path is escaped there.
+    with open("/proc/self/mountinfo", "rb") as mounts:
+        for line in mounts:
+            fields = line.split(None, 3)
+            if fields[0] == mount:
+                major, minor = fields[2].split(b":")
+                return sockdiag.kernel_device(int(major), int(minor))
+    return None
+
+
+def _processes_holding(inodes: set[int]) -> dict[int, set[int]]:
+    """Each socket's inode, and every process with a descriptor of it.
+
+    Only processes whose descriptors this account may read: the rest are
+    another account's, so a socket only they hold has nobody named. With no
+    `inodes`, as for a stopped project, nothing is walked.
+    """
+    links = {f"socket:[{inode}]": inode for inode in inodes}
+    holding: dict[int, set[int]] = {}
+    for entry in os.listdir("/proc") if links else ():
+        if not entry.isdecimal():
+            continue
+        folder = f"/proc/{entry}/fd"
+        try:
+            descriptors = os.listdir(folder)
+        except OSError:
+            continue  # gone since, or not ours to read
+        for descriptor in descriptors:
+            try:
+                inode = links.get(os.readlink(f"{folder}/{descriptor}"))
+            except OSError:
+                continue
+            if inode is not None:
+                holding.setdefault(inode, set()).add(int(entry))
+    return holding
 
 
 def _one_server(pids: set[int]) -> int | None:
     """The one process a set of holders stands for, or None if none does."""
+    if not pids:
+        return None
     return next(iter(pids)) if len(pids) == 1 else _master_of(pids)
 
 

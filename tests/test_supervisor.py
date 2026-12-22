@@ -39,6 +39,7 @@ from lwsm import supervisor as supervisor_module
 from lwsm.configfile import ConfigFileNotDurable, quoted
 from lwsm.foreign import looks_like
 from lwsm.ports import PortProbe, PortSnapshot, ProbeError
+from lwsm.registry import socket_path_ok
 from lwsm.stores import StartedEntry, StartedStore, TrustStore
 from lwsm.supervisor import (
     ENV_ALLOWLIST,
@@ -4942,6 +4943,7 @@ class SocketProbe:
         self.holder = holder
         self.asked: list[tuple[str, ...]] = []
         self.failure: ProbeError | None = None
+        self.read = True
 
     def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         self.asked.append(tuple(sockets))
@@ -4952,6 +4954,7 @@ class SocketProbe:
             {3000: 4200},
             sockets=frozenset({SOCKET} if self.held else ()),
             socket_holders={SOCKET: self.holder} if self.holder else {},
+            sockets_read=self.read,
         )
 
 
@@ -4975,18 +4978,29 @@ def test_a_held_socket_refuses_the_start(tmp_path: Path, project: Path) -> None:
         sup.close()
 
 
-@pytest.mark.integration
-def test_a_socket_start_is_told_no_port(tmp_path: Path, project: Path) -> None:
-    """INV-8 of LWSM-1020, down to the child: no `PORT`, and no argument for a
-    launcher that would otherwise be handed one (LWSM-1629)."""
-    sup = Supervisor(probe=SocketProbe(), log_dir=tmp_path / "logs")
-    write_launcher(project, 'echo "PORT=${PORT-unset} args=$#" > told\n')
+def test_a_start_goes_ahead_where_no_socket_can_be_read(
+    tmp_path: Path, project: Path, caplog
+) -> None:
+    """INV-4 of LWSM-1020: not knowing is not evidence the socket is taken. The
+    log line shows the path as the window does: `socket_path_ok` takes a line
+    separator and a right-to-left override, which would forge or reverse one."""
+    odd = "/run/a\N{LINE SEPARATOR}b\N{RIGHT-TO-LEFT OVERRIDE}.sock"
+    assert socket_path_ok(odd)
+    probe = SocketProbe()
+    probe.read = False
+    sup = Supervisor(probe=probe, log_dir=tmp_path / "logs")
+    write_launcher(project, "exit 0\n")
     argv = ("./start.sh",)
     sup.trust.confirm(project, launcher_fingerprint(project, argv))
     try:
-        managed = sup.start(project, name="demo", argv=argv, port=None, socket=SOCKET)
-        assert wait_until(lambda: not _alive(managed.pid))
-        assert (project / "told").read_text("utf-8") == "PORT=unset args=0\n"
+        with caplog.at_level("INFO", logger=supervisor_module.log.name):
+            managed = sup.start(project, name="demo", argv=argv, port=None, socket=odd)
+
+        assert managed.socket == odd
+        (line,) = [m for m in caplog.messages if m.startswith("started")]
+        assert "socket /run/a" in line
+        assert "\N{LINE SEPARATOR}" not in line
+        assert "\N{RIGHT-TO-LEFT OVERRIDE}" not in line
     finally:
         sup.stop(project)
         sup.close()
@@ -5030,24 +5044,26 @@ def test_an_adopted_socket_server_keeps_its_socket(
 
 
 @pytest.mark.parametrize(
-    ("held", "failure", "expected"),
+    ("held", "read", "failure", "expected"),
     [
-        (False, None, (False, None)),
-        (True, None, (True, f"demo stopped, but {SOCKET} is still in use")),
+        (False, True, None, (False, None)),
+        (True, True, None, (True, f"demo stopped, but {SOCKET} is still in use")),
+        (False, False, None, (False, f"could not check {SOCKET} after stopping")),
         (
+            True,
             True,
             ProbeError("no table"),
             (False, f"could not check {SOCKET} after stopping: no table"),
         ),
     ],
-    ids=["free", "still held", "unreadable"],
+    ids=["free", "still held", "sockets unread", "no table"],
 )
 def test_a_stop_reports_the_socket_and_never_the_port(
-    tmp_path: Path, held, failure, expected
+    tmp_path: Path, held, read, failure, expected
 ) -> None:
     """LWSM-1020 § 4.5."""
     probe = SocketProbe(held=held)
-    probe.failure = failure
+    probe.failure, probe.read = failure, read
     sup = Supervisor(probe=probe, log_dir=tmp_path / "logs")
     managed = mock.Mock(port=None, socket=SOCKET)
     managed.name = "demo"

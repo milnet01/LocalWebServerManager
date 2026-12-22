@@ -4733,7 +4733,8 @@ def test_an_import_never_takes_a_socket_path() -> None:
 
 
 def test_a_socket_path_is_claimed_like_a_port(tmp_path: Path) -> None:
-    """INV-14 of LWSM-1020. Two spellings of one path are one claim, and the
+    """INV-14 of LWSM-1020. Three spellings of one path are one claim, two
+    leading slashes included, which `normpath` keeps. The
     port a socket project keeps but does not use claims nothing."""
     root = a_root(tmp_path)
 
@@ -4745,15 +4746,37 @@ def test_a_socket_path_is_claimed_like_a_port(tmp_path: Path) -> None:
     older = project("older", 1, port=3000, socket_path=SOCKET)
     newer = project("newer", 2, port=4000, socket_path="/run/user/1000/./site.sock")
     on_the_port = project("on-the-port", 3, port=3000)
-    records = [newer, on_the_port, older]
+    newest = project("newest", 4, socket_path="//run/user/1000/site.sock")
+    records = [newer, on_the_port, older, newest]
 
     claims = registry.port_claims(records)
     result = registry.merge(records, FakeScan((), timed_out=True), (root,), stamp)
 
-    assert claims == [(newer, older, SOCKET)]
+    assert claims == [(newer, older, SOCKET), (newest, older, SOCKET)]
     assert older.effective_port is None
-    assert result.counts[registry.DUPLICATE_PORT] == 1
+    assert result.counts[registry.DUPLICATE_PORT] == 2
     assert any(
         f"socket '{SOCKET}' is claimed by 'older'" in reason
         for reason in result.reasons
     ), result.reasons
+
+
+@pytest.mark.parametrize("socket_path", [None, SOCKET], ids=["port", "socket"])
+def test_a_rescan_mentions_an_override_only_where_it_is_in_force(
+    tmp_path: Path, socket_path
+) -> None:
+    """LWSM-1020: a project tracked by its socket keeps its override unused, so
+    "override 5005 stays in force" was false of it."""
+    root = a_root(tmp_path)
+    project = root / "web"
+    project.mkdir()
+    stored = ProjectRecord(
+        path=project, name="web", port=3000, port_override=5005, socket_path=socket_path
+    )
+    scan = FakeScan((FakeProject(project, "web", port=FakeFinding(4000)),))
+
+    result = registry.merge([stored], scan, (root,), stamp)
+
+    assert result.records[0].port == 4000
+    said = any("stays in force" in reason for reason in result.reasons)
+    assert said is (socket_path is None), result.reasons

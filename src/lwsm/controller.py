@@ -2268,8 +2268,9 @@ class ProjectController(QObject):
         return self._adopted_units.get(record.path) or record.unit
 
     def holder_identity(self, path: Path) -> HolderIdentity | None:
-        """The port's holder as a disclosure is about to show it: PID and start
-        time, or None when nothing holds the port (LWSM-1444)."""
+        """The holder of the project's port or socket as a disclosure is about
+        to show it: PID and start time, or None when nothing holds it
+        (LWSM-1444)."""
         pid = self._holders.get(path)
         return None if pid is None else holder_identity(pid)
 
@@ -2280,7 +2281,7 @@ class ProjectController(QObject):
         Open (LWSM-1445).
 
         The window's disclosure is modal, and polls go on underneath it. If the
-        port's holder is now a different process, the user said yes to a server
+        port or socket is now held by a different process, the user said yes to a server
         that is no longer there, and ADR-0004 asks again rather than acting on
         the new one (L6-L5). `None` means nothing was disclosed.
 
@@ -2290,19 +2291,21 @@ class ProjectController(QObject):
         """
         if disclosed is None:
             return False
-        held = f"{display_text(path.name)}'s {_endpoint_noun(self._record(path))}"
+        record = self._record(path)
+        noun = _endpoint_noun(record)
+        held = f"{display_text(path.name)}'s {noun}"
         pid, started = disclosed
         if self._holders.get(path) == pid and (
             started is None or holder_identity(pid) == disclosed
         ):
             return False
-        if self._last_error is not None:
-            # `_on_probe_error` emptied `_holders`: the holder is unknown, not
-            # changed (review-code 2026-10-08 L02-L3). Still refused, since
-            # nothing can confirm it is the one disclosed.
+        if self._last_error is not None or self._sockets_unread(record):
+            # `_holders` is empty because nobody could look: the holder is
+            # unknown, not changed (review-code 2026-10-08 L02-L3). Still
+            # refused, since nothing can confirm it is the one disclosed.
             self.action_failed.emit(
                 path,
-                "the port table cannot be read right now, so the server holding "
+                f"the {noun} table cannot be read right now, so the server holding "
                 f"{held} could not be checked again — "
                 "nothing was done; try again",
             )
@@ -3158,6 +3161,15 @@ class ProjectController(QObject):
                 settled = True
         return settled
 
+    def _sockets_unread(self, record: ProjectRecord | None) -> bool:
+        """Whether this is a socket project the last poll could not look at."""
+        return (
+            record is not None
+            and record.socket_path is not None
+            and self._snapshot is not None
+            and not self._snapshot.sockets_read
+        )
+
     def _overlay_ends(self, path: Path, pending: ProjectStatus) -> bool:
         """Whether the last poll ended this project's overlay (`_settle_overlay`)."""
         if path not in self._statuses:
@@ -3176,6 +3188,9 @@ class ProjectController(QObject):
             # port has no such gap — the honest answer, `unknown`, is already
             # available. So it settles on an observation like every other
             # case: the observation that there is nothing to observe.
+            return True
+        if self._sockets_unread(record):
+            # The same for a socket project whose sockets cannot be read.
             return True
         if (
             pending is ProjectStatus.STARTING
@@ -3327,6 +3342,9 @@ class ProjectController(QObject):
         A project on a unix socket reads the same table with the socket in
         place of the port, and has no declared port to probe (LWSM-1020).
         """
+        if record.socket_path is not None and not snapshot.sockets_read:
+            # Nobody could look, which is not evidence it stopped.
+            return ProjectStatus.UNKNOWN
         if record.endpoint is None:
             if any(self._on_withdrawn_override(record, held) for held in our_ports):
                 # Still up where the user last asked for it, so it must keep

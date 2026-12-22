@@ -758,7 +758,9 @@ class Supervisor:
 
         `socket` is the unix socket path the project listens on, passed with
         `port` None. It gets the pre-flight the port would, and the child is
-        told nothing about it (LWSM-1020).
+        told nothing about it (LWSM-1020). Where the unix sockets cannot be read
+        the start goes ahead: the probe has logged that, and a server that finds
+        its socket taken says so in its own log.
 
         Raises `PortAlreadyBound`, `SocketAlreadyBound`, `LauncherRefused`,
         `LauncherUntrusted`, `AlreadyRunning`, or `OSError` if the log cannot be
@@ -860,7 +862,7 @@ class Supervisor:
             managed.pid,
             argv,
             port,
-            socket,
+            None if socket is None else display_text(socket),
         )
         return managed
 
@@ -1795,10 +1797,12 @@ class Supervisor:
         """`_port_after_stop` for a server started on a unix socket."""
         shown = display_text(socket)
         try:
-            bound = self._probe.snapshot((socket,)).socket_bound(socket)
+            snapshot = self._probe.snapshot((socket,))
         except ProbeError as exc:
             return False, f"could not check {shown} after stopping: {exc}"
-        if not bound:
+        if not snapshot.sockets_read:
+            return False, f"could not check {shown} after stopping"
+        if not snapshot.socket_bound(socket):
             return False, None
         return True, f"{display_text(name)} stopped, but {shown} is still in use"
 

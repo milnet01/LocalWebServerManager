@@ -6720,6 +6720,46 @@ def test_a_socket_project_starts_without_port(controllers, override) -> None:
     assert controller._started_on == {}
 
 
+@pytest.mark.integration
+def test_a_socket_start_is_told_no_port(qtbot, controllers, tmp_path) -> None:
+    """INV-8 of LWSM-1020, down to the child. Its old override would be both
+    `PORT` and an argument for this launcher, which ignores `PORT`
+    (LWSM-1629)."""
+    project = tmp_path / "site"
+    project.mkdir()
+    manage = project / "manage.py"
+    manage.write_text(
+        "import os, pathlib, sys\n"
+        "told = f\"{os.environ.get('PORT')} {sys.argv[1:]}\"\n"
+        "pathlib.Path('part').write_text(told)\n"
+        "os.replace('part', 'told')\n",
+        encoding="utf-8",
+    )
+    argv = ("python3", "manage.py", "runserver")
+    supervisor = Supervisor(probe=SocketProbe(reading()), log_dir=tmp_path / "logs")
+    supervisor.trust.confirm(project, launcher_fingerprint(project, argv))
+    path = project.resolve()
+    told = project / "told"
+
+    def start(record: ProjectRecord) -> str:
+        controller = supervised(
+            controllers, [record], SocketProbe(reading()), supervisor
+        )
+        assert controller.start_project(path)
+        qtbot.waitUntil(told.exists, timeout=10_000)
+        supervisor.stop(path)
+        text = told.read_text("utf-8")
+        told.unlink()
+        return text
+
+    on_port = replace(startable("a"), path=path, argv=argv, port_override=5999)
+    try:
+        assert start(on_port) == "5999 ['runserver', '5999']"
+        assert start(replace(on_port, socket_path=SOCKET)) == "None ['runserver']"
+    finally:
+        supervisor.close()
+
+
 def test_a_port_project_starts_with_no_socket(controllers) -> None:
     """The other side of the test above."""
     supervisor = FakeSupervisor()
@@ -6820,3 +6860,41 @@ def test_a_socket_projects_check_asks_its_socket(
     assert calls == [(SOCKET, "/up")]
     assert fake_ask.calls == []
     assert controller.rows()[0].health == controller_module.HealthAnswer(503)
+
+
+@pytest.mark.parametrize("live", [False, True], ids=["no child", "our live child"])
+def test_a_socket_project_is_unknown_while_no_socket_can_be_read(
+    controllers, monkeypatch, live
+) -> None:
+    """INV-4 of LWSM-1020. Nobody looked, so it is not `stopped`, and a start's
+    overlay ends rather than waiting for a state no poll can report. The
+    project on a port beside it is read as ever."""
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, path: True)
+    supervisor = FakeSupervisor()
+    controller = supervised(
+        controllers, [on_socket(), startable("b", 5006)], FakeProbe(), supervisor
+    )
+    if live:
+        assert controller.start_project(Path("/srv/a"))
+        supervisor.child_pids[Path("/srv/a")] = OURS
+    snapshot = replace(reading({5006: STRANGER, 6006: OURS}), sockets_read=False)
+
+    controller._on_snapshot(snapshot)
+
+    on_a_socket, on_a_port = controller.rows()
+    assert on_a_socket.status is ProjectStatus.UNKNOWN
+    assert on_a_socket.supervised is live
+    assert on_a_port.status is ProjectStatus.RUNNING
+
+
+def test_a_holder_nobody_can_look_for_is_not_called_changed(controllers) -> None:
+    """LWSM-1020: as when the whole table cannot be read, the disclosed holder
+    may well still be there."""
+    controller = supervised(controllers, [on_socket()], FakeProbe(), FakeSupervisor())
+    controller._on_snapshot(replace(reading(), sockets_read=False))
+    messages: list[str] = []
+    controller.action_failed.connect(lambda _path, text: messages.append(text))
+
+    assert controller.holder_changed(Path("/srv/a"), (STRANGER, None))
+
+    assert "the socket table cannot be read right now" in messages[0], messages

@@ -259,9 +259,8 @@ The `Protocol` is what `ProjectController` accepts, so the fake probes
 INV-3, INV-11 and INV-12 inject are the declared contract rather than a
 duck-typing workaround the annotation quietly contradicts.
 
-`snapshot()` makes exactly one `psutil.net_connections` call:
-`kind="tcp"` with no socket paths asked, and `kind="all"` with some, plus a
-`kind="tcp"` call only after a `kind="all"` call raises
+`snapshot()` makes exactly one `psutil.net_connections(kind="tcp")` call; any
+unix sockets it is asked about are read separately
 ([LWSM-1020 § 4.3](LWSM-1020-unix-socket-servers.md#43-the-snapshot)). It
 keeps the `laddr.port` of every entry whose status is
 `psutil.CONN_LISTEN` **and whose `laddr` is truthy**; an entry with a falsy

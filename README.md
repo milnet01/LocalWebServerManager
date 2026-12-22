@@ -50,6 +50,9 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
 - **One window, one row per project.** A coloured light and the
   word `running`, `stopped` or `unknown` — the word is always
   there, so the colour is never the only thing telling you.
+- **A project that serves on a unix socket instead of a port** can be
+  tracked too, once you give its row the socket's path with **Unix
+  socket…** in the row's menu.
 - **Start, Stop and Restart buttons**, on every row. It runs your
   project's own start script and never changes a single file in
   your project.

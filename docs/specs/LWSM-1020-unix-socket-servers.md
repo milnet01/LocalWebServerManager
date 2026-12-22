@@ -75,11 +75,10 @@ socket_path: str | None = None
   Python 3.13). Source: https://man7.org/linux/man-pages/man7/unix.7.html
 - **`ProjectRecord.effective_port` is None while it is set**, so code that
   asks for a port gets none and cannot probe, pass or claim an unused one. A
-  new property, `endpoint`, is the normalised `socket_path`, else
+  new property, `endpoint`, is the `socket_path` as typed, else
   `effective_port`; whatever serves both kinds of project reads that.
-- **Compared, never resolved.** Two spellings are the same socket when
-  `os.path.normpath` makes them equal. Symlinks are not followed: the path is
-  matched as the server wrote it (§ 6).
+- **Compared as text only for claims** (§ 4.5). Whether a server listens at
+  the path is asked of the file it names (§ 4.3).
 
 `schema_version` stays 1. § 14 gives every file's compatibility.
 
@@ -101,24 +100,23 @@ Nothing detects a socket path from a project's files (§ 9).
 
 ### 4.3 The snapshot
 
-`ports.PortSnapshot` gains two fields, defaulted so every existing fake
+`ports.PortSnapshot` gains three fields, defaulted so every existing fake
 still constructs:
 
 ```python
 # Of the socket paths this snapshot was asked about, the ones a server is
-# listening on, as normalised absolute paths (LWSM-1020).
+# listening on, spelt as asked (LWSM-1020).
 sockets: frozenset[str] = frozenset()
 # Who listens on each of those, where one process or one server can be named.
 socket_holders: Mapping[str, int] = field(default_factory=dict)
+# False when the kernel would not list its unix sockets: a path missing from
+# `sockets` is then unknown, not free.
+sockets_read: bool = True
 
 
 def socket_bound(self, path: str) -> bool: ...
 def socket_holder(self, path: str) -> int | None: ...
 ```
-
-`snapshot` normalises each asked path with `os.path.normpath`, and
-`socket_bound` and `socket_holder` normalise their argument the same way, so a
-caller passes a `socket_path` as stored.
 
 `SupportsSnapshot.snapshot` and `PortProbe.snapshot` gain one parameter:
 
@@ -128,50 +126,42 @@ def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot: ...
 
 `PortProbe.snapshot(sockets)`:
 
-1. **No paths asked:** exactly today's read, one
-   `psutil.net_connections(kind="tcp")` call, and `/proc/net/unix` is not
-   opened. A user with no socket project pays nothing.
-2. **Paths asked:** one `psutil.net_connections(kind="all")` call. The TCP
-   half is the entries with `family` in `(AF_INET, AF_INET6)` and `type ==
-   SOCK_STREAM`, which is the set `kind="tcp"` returns, run through today's
-   loop unchanged. One call keeps LWSM-1005 INV-3b, and psutil walks every
-   process's descriptors once per call, so it costs less than a `tcp` call
-   plus a `unix` call (§ 13).
-3. **Which paths are listening** comes from reading `/proc/net/unix`
-   directly. psutil reports `status == "NONE"` for every `AF_UNIX` entry, so
-   it cannot tell a listener from a socket that is only bound, or from an
-   accepted connection, which carries the listener's path (measured
-   2026-12-07, psutil 7.2.2). A row counts when its `Flags` field has
-   `__SO_ACCEPTCON` (`0x10000`) set, its `Type` is `0001` (stream) and it
-   has a path that does not start with `@` (abstract). A row is split on
-   whitespace into at most eight fields, since the path may hold spaces; one
-   with fewer, or whose `Flags` is not hex, is skipped. The file is read
-   before step 2's call: a server that binds between the two is then missed
-   until the next poll, where read after it would be held by nobody and a
-   start of ours would read `failed`.
-4. **Who holds it** comes from psutil's `AF_UNIX` entries that have a pid,
-   matched to step 3's rows by inode: `os.readlink(f"/proc/{pid}/fd/{fd}")`
-   reads `socket:[<inode>]`, and an entry whose link cannot be read is
-   skipped. `laddr` is not used: psutil gives `''` for a path holding a space
-   (measured 2026-12-07, psutil 7.2.2). A row's relative path is what the
-   server passed to `bind`, so it is joined to its holder's working directory
-   (`psutil.Process(pid).cwd()`); one with no holder, or whose directory
-   cannot be read, is skipped. The result is normalised and kept only if it
-   is an asked path.
-5. **Holders follow the TCP rules.** One pid holds it. Several pids are one
-   server when `_master_of` names its root, as for pre-fork workers. A row
-   with an absolute path that no entry matches (another account's socket) is
-   held with no holder, as LWSM-1366 does for a port.
-6. **The file must still be a socket.** An asked path from steps 3 to 5 is
-   kept only if `os.stat(path)` succeeds and `stat.S_ISSOCK` holds. A
-   listener whose file was deleted is unreachable, and a `/proc/net/unix` row
-   forged by a path containing a newline names a file that is not there.
-7. **If the `kind="all"` call raises**, one `kind="tcp"` call reads the TCP
-   half instead, and every asked path that steps 3 and 6 keep is held with no
-   holder. psutil raises `RuntimeError` on a `/proc/net/unix` line it cannot
-   split, which any local user can write by binding a path that holds a
-   newline and a space (measured 2026-12-07, psutil 7.2.2). Anything else
-   raised becomes `ProbeError`, as today.
+1. **The TCP read is today's**, one `psutil.net_connections(kind="tcp")`
+   call, whatever is asked. With no paths asked, nothing below runs.
+2. **Which sockets listen** comes from the kernel over netlink `sock_diag`,
+   in a new core module, `sockdiag.py`. `unix_listeners()` gives each
+   listening stream socket that has a file: its own inode, its file's inode
+   and device, and the name its server passed to `bind`. The reply is binary
+   and gives each name its length, so no name can forge an entry. It needs no
+   privilege. The numbers and layouts are those of the kernel's
+   `linux/netlink.h`, `linux/sock_diag.h` and `linux/unix_diag.h`.
+3. **The reply is read strictly.** One second and 16 MiB bound it. An error, a
+   length that does not fit, a cut or missing part, or a dump the kernel marks
+   as changed (`NLM_F_DUMP_INTR`) three times running raises. A part of a
+   listing is never returned: a missing server would read as stopped.
+4. **A listener is at an asked path when it is bound to the file now there.**
+   The path is opened with `O_PATH` and has to be a socket, and the
+   listener's file inode and device have to be that file's. So the spelling
+   does not matter, and a server whose file was deleted or replaced is not
+   there. The kernel sends the inode's low 32 bits, and the device as
+   `major << 20 | minor`, which is not `st_dev`'s encoding.
+5. **Where `stat` gives a device the kernel does not report**, as overlayfs
+   does and btrfs can, the mount's device in `/proc/self/mountinfo` is
+   compared in its place. There two files may share an inode number, so the
+   last part of the bound name has to equal the last part of the asked path
+   too. A listener matching neither way is not there: the row then reads
+   `stopped` rather than naming a process that may be another's.
+6. **Who holds it** comes from the `/proc/<pid>/fd` links of every process
+   whose descriptors this account may read, matched on the listener's own
+   inode. The walk is made only while an asked path has a listener. A process
+   that goes away during it is passed over.
+7. **Holders follow the TCP rules.** One pid holds it. Several pids are one
+   server when `_master_of` names its root, as for pre-fork workers. A
+   listener with no readable process (another account's) is held with no
+   holder, as LWSM-1366 does for a port.
+8. **If steps 2 to 7 raise** (an old kernel, a container, a sandbox), the TCP
+   half stands and `sockets_read` is False. The log gets one line, and
+   another only after a read has worked in between.
 
 ### 4.4 Classification
 
@@ -187,6 +177,11 @@ if record.socket_path is not None:
 else:
     ...  # today's port lines, unchanged
 ```
+
+While `sockets_read` is False every socket record reads `unknown`, one with a
+child of ours included, and TCP records are classified as usual. A start's
+overlay ends then, since no poll can report the state it waits for. A foreign
+stop is refused, saying the socket table cannot be read.
 
 Every row of ADR-0004's table then reads as it does for a port, with *the
 socket* in place of *the effective port*:
@@ -231,17 +226,22 @@ it. So does `started.json`: `StartedEntry` gains `socket`, written as
   a new `SocketAlreadyBound(path, holder)`, a `SupervisorError` beside
   `PortAlreadyBound`. The controller shows *"%1: %2 is in use by %3 — free
   it, or change this project's socket"*, with `_holder_phrase` for %3, and
-  does not emit `port_taken`, whose handler offers *Change port…*;
+  does not emit `port_taken`, whose handler offers *Change port…*. Where
+  `sockets_read` is False the start goes ahead: not knowing is no evidence
+  that the socket is taken, and a server that finds it taken fails, visibly in
+  its log;
 - `_port_after_stop` gets the socket twin it has for a port: a socket still
   held after the stop is reported, never signalled: *"%1 stopped, but %2 is
-  still in use"*.
+  still in use"*. Where `sockets_read` is False the note is *"could not check
+  %1 after stopping"*.
 
 A stale socket file with no listener does not refuse a start. The app never
 deletes it: nothing is ever written into a project directory
 (`docs/design.md` § Persistence).
 
 **Claims (ADR-0005).** `registry.port_claims` keys each record by its
-endpoint: the normalised `socket_path` when set, else `effective_port`. Its
+endpoint, a `socket_path` normalised as text (`os.path.normpath`, and two
+leading slashes read as one) so that no file has to exist. Its
 third element becomes `int | str`, and both callers name a path as a path.
 Two records on one socket get the same earliest-`added` tie-break and Start
 refusal as two on one port, and a socket project's unused port claims nothing.
@@ -262,7 +262,10 @@ refusal as two on one port, and a socket project's unused port claims nothing.
   foreign stop. Open's disclosure cannot be reached. The foreign tooltip
   `_apply_button_state` sets on Stop and Restart says *the socket* for *the
   port*. Open keeps its own reason above in every state, so its foreign and
-  unconfirmed tooltips never show on a socket row.
+  unconfirmed tooltips never show on a socket row;
+- while the row reads `unknown` and this app started the server, Stop stays
+  enabled and Start does not, so an unreadable socket list never leaves the
+  user unable to stop their own server.
 
 ### 4.7 Health check
 
@@ -287,12 +290,11 @@ this subsection is added after § Slowness is not failure:
 A project can be given a unix socket path, which the user sets. While it has
 one, the socket decides its state: the table above applies with "the socket"
 in place of "the effective port", and the declared-port rule does not apply.
-The poll's one snapshot reads the unix socket table as well whenever any
-project has a path: one `psutil.net_connections(kind="all")` call, with
-`/proc/net/unix` deciding which sockets are listening, since psutil reports
-no state for them. A listener counts only while its path on disk is still a
-socket. Holders, "looks like", the disclosure and the foreign stop follow the
-rules above unchanged. Open is disabled for such a project: a browser cannot
+While any project has a path, each poll also asks the kernel over netlink
+`sock_diag` which unix sockets are listening. A listener counts only while the
+file at the path is the one it is bound to. Where the kernel cannot be asked,
+such a project reads `unknown` and the others are unaffected. Holders, "looks
+like", the disclosure and the foreign stop follow the rules above unchanged. Open is disabled for such a project: a browser cannot
 open a unix socket.
 ```
 
@@ -302,47 +304,51 @@ open a unix socket.
   `socket_bound` with this process as its holder; one only bound there, and
   one closed, read not bound.
   *Test:* `tests/test_ports.py::test_a_listening_unix_socket_is_bound_and_named`,
-  real sockets under `tmp_path`: a listener with an accepted connection, a
-  bound-only socket, the listener again after `close`, and a listener in a
-  directory whose name holds a space.
-  *Breaks when:* listening is taken from psutil's entries alone, whose status
-  is `NONE` for every unix socket, so the bound-only socket reads bound; or
-  holders are matched by `laddr`, which psutil empties for a path with a space.
+  real sockets: a listener with an accepted connection, a bound-only socket,
+  the listener again after `close`, and a listener in a directory whose name
+  holds a space and a newline.
+  *Breaks when:* sockets that are not listening are asked for and kept.
 
-- **INV-2** — A listener bound with a relative path is matched to the
-  absolute path its holder's working directory makes of it.
-  *Test:* `tests/test_ports.py::test_a_relatively_bound_socket_is_matched_through_its_holders_cwd`,
-  a child process that changes into `tmp_path` and binds `app.sock`, and a
-  socket only bound as `app.sock` in another directory, which reads not bound.
-  *Breaks when:* the relative path is compared as written, so `app.sock`
-  never equals the asked `<tmp_path>/app.sock`; or entries are matched by
-  path, so the bound-only `app.sock` reads listening.
+- **INV-2** — A listener is found at an asked path however its server or the
+  user spelt it: relative, with the server's directory changed since, or
+  through a symlink.
+  *Test:* `tests/test_ports.py::test_a_socket_is_found_however_its_server_spelt_the_path`,
+  with a socket only bound under the same relative name in another directory,
+  which reads not bound.
+  *Breaks when:* the bound name is compared with the asked path.
 
-- **INV-3** — An asked path whose file is not a socket on disk reads not
-  bound, even while `/proc/net/unix` lists a listener for it.
+- **INV-3** — Only a listener bound to the file now at the asked path counts.
+  One whose file was deleted or replaced, one on another file whose name reads
+  the same, and a forged row of `/proc/net/unix` neither make the path held nor
+  hide its holder. Where devices cannot be compared, § 4.3 step 5 decides.
   *Test:* `tests/test_ports.py::test_a_listener_whose_file_is_gone_is_not_bound`,
-  a live listener whose file is unlinked, and a fake `/proc/net/unix` row
-  naming a path with no file.
-  *Breaks when:* step 6's `S_ISSOCK` check is dropped, so a forged row or a
-  deleted file makes the project read held.
+  `::test_a_second_listener_does_not_hide_the_holder`,
+  `::test_a_forged_row_of_the_kernels_table_names_nobody`,
+  `::test_a_device_stat_does_not_report_is_read_off_the_mount` and
+  `::test_a_mounts_device_is_the_kernels_for_a_file_on_it`.
+  *Breaks when:* a listener is matched by its name, or by an inode alone.
 
-- **INV-4** — With no paths asked, `snapshot()` makes one
-  `net_connections(kind="tcp")` call and never opens `/proc/net/unix`. With
-  paths asked, it makes one `net_connections` call, with `kind="all"`, and its
-  TCP fields equal what the `kind="tcp"` read gives over the same entries.
-  When that call raises, one `kind="tcp"` call follows (step 7).
+- **INV-4** — `snapshot()` makes one `net_connections(kind="tcp")` call
+  whatever is asked. It asks for unix sockets only with paths asked, and walks
+  processes only while one of them has a listener. A listing that cannot be had
+  whole and in time leaves the TCP fields as they are and `sockets_read` False:
+  socket records read `unknown`, TCP records as usual, and a start goes ahead.
   *Test:* `tests/test_ports.py::test_no_socket_paths_reads_tcp_only`,
-  `::test_socket_paths_still_make_one_call` and
-  `::test_a_failing_all_read_falls_back_to_tcp`, with `net_connections` and
-  `open` monkeypatched to recorders.
-  *Breaks when:* the unix read runs on every poll, or the socket half makes a
-  second `net_connections` call.
+  `::test_socket_paths_still_make_one_call`,
+  `::test_no_process_is_walked_while_no_server_listens` and
+  `::test_unreadable_unix_sockets_cost_tcp_projects_nothing`; the netlink
+  replies of `tests/test_sockdiag.py`;
+  `tests/test_controller.py::test_a_socket_project_is_unknown_while_no_socket_can_be_read`
+  and
+  `tests/test_supervisor.py::test_a_start_goes_ahead_where_no_socket_can_be_read`.
+  *Breaks when:* a failed read raises `ProbeError`, which holds every
+  project's state, or reads as an empty list, which says `stopped`.
 
-- **INV-5** — A listening socket that no psutil entry with a pid matches has
-  no holder, and one held by two processes that are not one server has none
-  either.
-  *Test:* `tests/test_ports.py::test_an_unnamed_socket_listener_has_no_holder`,
-  fake entries.
+- **INV-5** — A listening socket with no readable process has no holder, and
+  one held by two processes that are not one server has none either. A process
+  that vanishes during the walk is passed over.
+  *Test:* `tests/test_ports.py::test_an_unnamed_socket_listener_has_no_holder`
+  and `::test_a_process_that_vanishes_mid_walk_is_passed_over`.
   *Breaks when:* the first pid seen is taken as the holder.
 
 - **INV-6** — A socket record derives each of ADR-0004's seven states from
@@ -367,7 +373,9 @@ open a unix socket.
   `SocketAlreadyBound` naming its holder.
   *Test:* `tests/test_supervisor.py::test_a_held_socket_refuses_the_start`,
   `tests/test_controller.py::test_a_socket_project_starts_without_port`, a
-  record whose port is held by a stranger and whose socket is free.
+  record whose port is held by a stranger and whose socket is free, and
+  `::test_a_socket_start_is_told_no_port`, a real child reporting its `PORT`
+  and arguments.
   *Breaks when:* the record's port is still passed, so the stranger's port
   refuses a start that should run.
 
@@ -434,33 +442,30 @@ open a unix socket.
 
 ## 6. Failure modes
 
-- **The server binds a spelling the user did not type** (through a symlinked
-  directory, say). The path never matches and the row reads `stopped` while
-  it runs; Start then refuses nothing and the second instance fails at
-  `bind`, visibly in its log. The user types the spelling the server uses.
-- **A relative bind by another account's process, or one whose working
-  directory changed after binding**, cannot be placed. It reads not bound.
 - **Socket activation** (a systemd `.socket` unit): the listener belongs to
   the service manager, which does not look like the project, so the row reads
   `port blocked`. The same is true for a TCP socket unit today.
 - **A stale socket file** with no listener reads `stopped` and does not refuse
   Start. A server that refuses to replace it fails, visibly in its log.
-- **`/proc/net/unix` unreadable** (a container without `/proc`, hidepid):
-  `ProbeError`, and the poll holds every row's state as it does today
-  (LWSM-1005 INV-4b). TCP projects are held with them, but only while a socket
-  project exists.
-- **A forged `/proc/net/unix` row** from a path containing a newline: kept out
-  by step 6 unless a real socket file exists at the forged path. If one does,
-  the row reads held. That is a display and a Start refusal, never a signal:
-  stopping still needs a named holder and the disclosure. A forged line
-  psutil cannot split makes its read raise: step 7 then holds every listening
-  socket project with no holder until that socket closes, and TCP projects
-  are tracked as usual.
+- **The kernel cannot be asked** (no `unix_diag`, a container, a sandbox):
+  socket projects read `unknown`, TCP projects are tracked as usual. A server
+  this app started can still be stopped.
+- **A server in another network namespace**, a container's for one, is not
+  listed, even with its socket file on a shared folder. The row reads
+  `stopped` while it runs. The same is true of its TCP ports.
+- **A socket file renamed after `bind`, on overlayfs or on btrfs where the
+  devices differ**, is not matched: § 4.3 step 5 needs the last part of the
+  name. The row reads `stopped`.
+- **Two sockets there with one inode number and one last name part**, in two
+  subvolumes, can stand for each other. The holder named is then a process of
+  the user's or nobody, and a stop still needs "looks like" or the disclosure.
 
 ## 7. Tests
 
-- `tests/test_ports.py` — INV-1 to INV-5. INV-1 to INV-3 use real sockets
-  under `tmp_path`; INV-3's forged row and INV-4 and INV-5 use fakes.
+- `tests/test_ports.py` — INV-1 to INV-5, INV-1 to INV-3 with real sockets.
+  The forged row is a real one, in a network namespace of its own where the
+  kernel allows that.
+- `tests/test_sockdiag.py` — INV-4's netlink replies.
 - `tests/test_controller.py` — INV-6, INV-7, INV-8 (the controller half),
   INV-14 (the Start refusal), INV-16.
 - `tests/test_supervisor.py` — INV-8 (the pre-flight half), INV-15.
@@ -480,13 +485,14 @@ INV-6's parametrisation asserts every derived state has a case.
 - **Connecting to the socket to see if it answers.** Lost: it is a request to
   someone else's server on every poll, it names no holder, and ADR-0004 makes
   the socket table the truth.
-- **A second `net_connections(kind="unix")` call.** Lost: two descriptor
-  walks per poll where one does, and it breaks LWSM-1005 INV-3b.
-- **psutil alone, without `/proc/net/unix`.** Lost: psutil gives no listening
-  state for unix sockets, so a bound-only socket or a leftover accepted
-  connection would read as a running server.
-- **Resolving symlinks on both sides.** Lost for now: a `realpath` per entry on
-  every poll, for a case the user fixes by typing the server's spelling.
+- **Reading `/proc/net/unix`.** Lost: it prints a name raw, so any account can
+  bind a name holding a newline and forge a listener for any path, with any
+  process's socket in it.
+- **psutil's unix entries.** Lost: psutil parses the same table, raises on a
+  name it cannot split, and gives no listening state for a unix socket.
+- **Matching a listener by its name.** Lost: another file's socket can have a
+  name that reads the same, and a relative name needs a working directory that
+  may have changed since.
 - **Deleting a stale socket file before a start.** Lost: the app never writes
   in a project directory.
 
@@ -503,13 +509,13 @@ INV-6's parametrisation asserts every derived state has a case.
 | Rule | What catches a breach |
 |------|----------------------|
 | INV-1 | `tests/test_ports.py::test_a_listening_unix_socket_is_bound_and_named` |
-| INV-2 | `tests/test_ports.py::test_a_relatively_bound_socket_is_matched_through_its_holders_cwd` |
-| INV-3 | `tests/test_ports.py::test_a_listener_whose_file_is_gone_is_not_bound` |
-| INV-4 | `tests/test_ports.py::test_no_socket_paths_reads_tcp_only`, `::test_socket_paths_still_make_one_call`, `::test_a_failing_all_read_falls_back_to_tcp` |
-| INV-5 | `tests/test_ports.py::test_an_unnamed_socket_listener_has_no_holder` |
+| INV-2 | `tests/test_ports.py::test_a_socket_is_found_however_its_server_spelt_the_path` |
+| INV-3 | `tests/test_ports.py::test_a_listener_whose_file_is_gone_is_not_bound`, `::test_a_second_listener_does_not_hide_the_holder`, `::test_a_forged_row_of_the_kernels_table_names_nobody`, `::test_a_device_stat_does_not_report_is_read_off_the_mount`, `::test_a_mounts_device_is_the_kernels_for_a_file_on_it` |
+| INV-4 | `tests/test_ports.py::test_no_socket_paths_reads_tcp_only`, `::test_socket_paths_still_make_one_call`, `::test_no_process_is_walked_while_no_server_listens`, `::test_unreadable_unix_sockets_cost_tcp_projects_nothing`, `tests/test_sockdiag.py::test_a_reply_that_does_not_add_up_is_refused`, `::test_a_poll_never_waits_long_for_the_kernel`, `tests/test_controller.py::test_a_socket_project_is_unknown_while_no_socket_can_be_read`, `tests/test_supervisor.py::test_a_start_goes_ahead_where_no_socket_can_be_read` |
+| INV-5 | `tests/test_ports.py::test_an_unnamed_socket_listener_has_no_holder`, `::test_a_process_that_vanishes_mid_walk_is_passed_over` |
 | INV-6 | `tests/test_controller.py::test_each_derived_state_has_its_socket_row` |
 | INV-7 | `tests/test_controller.py::test_a_socket_project_learns_no_port` |
-| INV-8 | `tests/test_supervisor.py::test_a_held_socket_refuses_the_start`, `tests/test_controller.py::test_a_socket_project_starts_without_port` |
+| INV-8 | `tests/test_supervisor.py::test_a_held_socket_refuses_the_start`, `tests/test_controller.py::test_a_socket_project_starts_without_port`, `::test_a_socket_start_is_told_no_port` |
 | INV-9 | `tests/test_mainwindow.py::test_a_socket_row_shows_its_path_and_cannot_open`, `::test_the_disclosure_names_the_socket` |
 | INV-10 | `tests/test_health.py::test_a_socket_health_check_reads_the_status_code`, `::test_a_socket_redirect_is_reported_and_not_followed`, `::test_a_missing_socket_is_no_answer` |
 | INV-11 | `tests/test_registry.py::test_a_bad_socket_path_loses_only_itself`, `::test_write_then_load_round_trips` |
@@ -518,21 +524,21 @@ INV-6's parametrisation asserts every derived state has a case.
 | INV-14 | `tests/test_registry.py::test_a_socket_path_is_claimed_like_a_port`, `tests/test_controller.py::test_a_claimed_socket_refuses_the_later_start` |
 | INV-15 | `tests/test_supervisor.py::test_an_adopted_socket_server_keeps_its_socket` |
 | INV-16 | `tests/test_controller.py::test_a_socket_projects_holder_is_its_sockets` |
-| § 6, symlinked spelling and socket activation | **nothing** — accepted limits, stated to the user |
+| § 6, socket activation, another network namespace, and overlayfs or btrfs | **nothing** — accepted limits, stated to the user |
 
 ## 11. Cross-doc impact
 
 - `docs/decisions/0004-runtime-truth-from-probing.md` — § 4.8's amendment.
-- `docs/specs/LWSM-1005-vertical-slice.md` § 4.2 — "exactly one
-  `psutil.net_connections(kind="tcp")` call" becomes one call, `kind="tcp"`
-  with no socket paths asked and `kind="all"` with some (INV-3b holds), plus
-  a `kind="tcp"` call only after a `kind="all"` call raises.
+- `docs/specs/LWSM-1005-vertical-slice.md` § 4.2 — the `sockets` parameter;
+  its one `psutil.net_connections(kind="tcp")` call stays (INV-3b).
 - `docs/specs/LWSM-1034-health-check.md` § 2 item 3 — "sent only to that
   project's own port on `localhost`" gains "or its own socket".
 - `docs/design.md` § Persistence — `socket_path` in the record list.
 - `docs/specs/LWSM-1428-remember-started-servers.md` § 4.1 — the entry's
   `"socket"` key.
-- `docs/claude/module-map.md` — the `ports.py` and `health.py` entries.
+- `docs/claude/module-map.md` — the `ports.py`, `sockdiag.py` and
+  `health.py` entries.
+- `README.md` — a project on a unix socket can be tracked.
 - `CHANGELOG.md` — the user-visible entry.
 - Builds after LWSM-1558, which also edits `registry.py`.
 
@@ -543,13 +549,14 @@ Rows live in `../reviews/LWSM-1020-unix-socket-servers-loop-log.md`. That file i
 ## 13. Resource cost
 
 No new state beyond one field per record, and no new dependency. With no
-socket project, a poll costs exactly what it does today. With one, the poll's
-`net_connections` call becomes `kind="all"`, plus one read of
-`/proc/net/unix`, one `stat` per asked path and one `readlink` per unix socket
-entry psutil names a pid for. On one development machine
-(psutil 7.2.2, one run each), `kind="tcp"` took 46 ms, `kind="unix"` 41 ms and
-`kind="all"` 51 ms, by
-`python -I -c 'import psutil,time;[print(k,round((lambda t:(psutil.net_connections(kind=k),time.perf_counter()-t)[1])(time.perf_counter())*1000)) for k in ("tcp","unix","all")]'`.
+socket project, a poll costs exactly what it does today. With one, each
+poll adds one netlink listing, and one `open` and `fstat` per asked path; while
+such a server listens, it adds one walk of the readable processes'
+descriptors. On one development machine with about 520 processes and 86
+listening unix sockets, medians of 30 polls: a TCP-only poll took 30 ms, one
+with a stopped socket project 32 ms, one with a running socket project 58 ms.
+The listing is 0.3 ms of that and the walk 25 ms, once per poll however many
+socket projects there are, on the poll's own thread and not the window's.
 The figures vary per machine; the order is what the design rests on.
 
 ## 14. Migration / compatibility

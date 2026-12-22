@@ -270,12 +270,11 @@ Consequences of the rule:
 A project can be given a unix socket path, which the user sets. While it has
 one, the socket decides its state: the table above applies with "the socket"
 in place of "the effective port", and the declared-port rule does not apply.
-The poll's one snapshot reads the unix socket table as well whenever any
-project has a path: one `psutil.net_connections(kind="all")` call, with
-`/proc/net/unix` deciding which sockets are listening, since psutil reports
-no state for them. A listener counts only while its path on disk is still a
-socket. Holders, "looks like", the disclosure and the foreign stop follow the
-rules above unchanged. Open is disabled for such a project: a browser cannot
+While any project has a path, each poll also asks the kernel over netlink
+`sock_diag` which unix sockets are listening. A listener counts only while the
+file at the path is the one it is bound to. Where the kernel cannot be asked,
+such a project reads `unknown` and the others are unaffected. Holders, "looks
+like", the disclosure and the foreign stop follow the rules above unchanged. Open is disabled for such a project: a browser cannot
 open a unix socket.
 
 ## Consequences

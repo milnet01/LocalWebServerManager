@@ -128,12 +128,15 @@ Added at P02 (LWSM-1005), contract in
   Protocol the controller accepts so test fakes are the contract.
   One `psutil.net_connections` call per snapshot. `free_port` picks a
   port to suggest from a snapshot (LWSM-1037). **`snapshot(sockets)` also
-  says who listens on those unix sockets, and with none asked never reads
-  the unix table** (LWSM-1020): psutil cannot tell a listener from a bound
-  socket, so `/proc/net/unix` does.
+  says who listens on those unix sockets** (LWSM-1020), matched by the file
+  at the path and never by name. Where `sockets_read` is False, a path
+  missing from `sockets` is unknown, not free.
   **`ProjectRecord.effective_port` is None while `socket_path` is set**; code
   that serves both reads `ProjectRecord.endpoint`, and a row's port readers
   need no case of their own.
+- **`src/lwsm/sockdiag.py`** — core, no Qt at all. `unix_listeners()`, the
+  kernel's list of listening unix sockets over netlink (LWSM-1020). It raises
+  rather than return part of a list, which would read as a stopped server.
 - **`src/lwsm/controller.py`** — core, `QtCore` only.
   `ProjectController`, `ProjectStatus`, `RowView`. **A Start of ours that
   a poll sees reach `running (managed)` teaches the record its

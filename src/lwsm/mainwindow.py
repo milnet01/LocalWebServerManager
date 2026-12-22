@@ -2200,6 +2200,12 @@ class ProjectRow(QFrame):
         # stopped, but nothing of ours would start in its place (ADR-0004).
         foreign_only = status is ProjectStatus.RUNNING_FOREIGN and not row.supervised
         can_restart = (running and not foreign_only) or failed_ours
+        # Our own child, on a unix socket nobody can look at (LWSM-1020).
+        ours_unseen = (
+            status is ProjectStatus.UNKNOWN
+            and row.supervised
+            and row.socket_path is not None
+        )
         # A start of our own child can be stopped before it binds: that needs
         # no socket table, so it is the way out when none can be read, and it
         # cancels a slow start (LWSM-1372). So can a start through a unit: it
@@ -2207,6 +2213,7 @@ class ProjectRow(QFrame):
         can_stop = (
             running
             or failed_ours
+            or ours_unseen
             or (
                 status is ProjectStatus.STARTING
                 and (row.supervised or row.service_start)
@@ -2223,7 +2230,11 @@ class ProjectRow(QFrame):
         # `row.stopping` is the third condition and not a fourth spelling of
         # the first: the overlay is gone by the time it matters (LWSM-1191).
         start_ok = (
-            not in_transition and not running and not row.stopping and not failed_ours
+            not in_transition
+            and not running
+            and not row.stopping
+            and not failed_ours
+            and not ours_unseen
         )
         # Never on a unix socket: there is no address to give a browser (the
         # user, 2026-12-07; LWSM-1020).

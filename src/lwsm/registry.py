@@ -310,15 +310,9 @@ class ProjectRecord:
 
     @property
     def endpoint(self) -> int | str | None:
-        """What the project's server is looked for on: its socket's normalised
-        path, else its effective port, else None for nothing known.
-
-        Normalised as `ports.PortSnapshot` normalises it, so two spellings of
-        one socket are one endpoint (LWSM-1020 § 4.1).
-        """
-        if self.socket_path is not None:
-            return os.path.normpath(self.socket_path)
-        return self.effective_port
+        """What the project's server is looked for on: its socket's path, else
+        its effective port, else None for nothing known (LWSM-1020 § 4.1)."""
+        return self.effective_port if self.socket_path is None else self.socket_path
 
     @property
     def effective_argv(self) -> tuple[str, ...]:
@@ -2026,8 +2020,13 @@ def merge(
 
         # Only `port_override` participates. `launcher_override` replaces the
         # detected launcher at start (`ProjectRecord.effective_argv`) without
-        # being compared with it, so a moved launcher flags nothing here.
-        if record.port_override is not None and updated.port != record.port:
+        # being compared with it, so a moved launcher flags nothing here. Nor is
+        # an override in force on a project tracked by its socket (LWSM-1020).
+        if (
+            record.port_override is not None
+            and record.socket_path is None
+            and updated.port != record.port
+        ):
             flag(
                 OVERRIDE_DIFFERS,
                 f"{quoted(record.name)}: detected port moved to "
@@ -2165,11 +2164,22 @@ def _note_if_missing(
     flag(MISSING, f"{quoted(record.name)}: no longer found by a scan")
 
 
+def _claimed(record: ProjectRecord) -> int | str | None:
+    """The record's endpoint as `port_claims` compares it: two spellings of one
+    socket path are one claim. By the text alone, so a symlink is not followed.
+    """
+    if record.socket_path is None:
+        return record.effective_port
+    path = os.path.normpath(record.socket_path)
+    # `normpath` keeps exactly two leading slashes, which Linux reads as one.
+    return path[1:] if path.startswith("//") else path
+
+
 def port_claims(
     records: Sequence[ProjectRecord],
 ) -> list[tuple[ProjectRecord, ProjectRecord, int | str]]:
     """`(loser, winner, endpoint)` for every project whose port, or socket
-    path, was claimed first (`ProjectRecord.endpoint`).
+    path, was claimed first (`_claimed`).
 
     ADR-0005's tie-break, in ONE place because it now has two callers: the
     merge-time flag below, and the Start-time refusal in `ProjectController`.
@@ -2187,7 +2197,7 @@ def port_claims(
     """
     claimants: dict[int | str, list[int]] = {}
     for index, record in enumerate(records):
-        endpoint = record.endpoint
+        endpoint = _claimed(record)
         if endpoint is not None:
             claimants.setdefault(endpoint, []).append(index)
 

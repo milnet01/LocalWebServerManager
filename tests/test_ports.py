@@ -7,6 +7,7 @@ Ports come from binding 0 and asking the socket, never a literal
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import socket
@@ -20,6 +21,7 @@ import psutil
 import pytest
 
 from lwsm import ports as ports_module
+from lwsm import sockdiag
 from lwsm.ports import PortProbe, PortSnapshot, ProbeError, free_port
 
 
@@ -577,38 +579,37 @@ def bound_unix(made: list[socket.socket], path: str) -> socket.socket:
 
 @pytest.mark.integration
 def test_a_listening_unix_socket_is_bound_and_named(socket_dir, unix_sockets) -> None:
-    """INV-1 of LWSM-1020. psutil calls every unix socket's status NONE and
-    gives no path for one holding a space, so both facts come from the kernel's
-    own table. Dies on taking every bound socket as a listening one."""
-    spaced_dir = socket_dir / "a b"
-    spaced_dir.mkdir()
-    live, quiet, spaced = (
+    """INV-1 of LWSM-1020. Dies on taking every bound socket as a listening
+    one, or on reading a name up to its first space or newline."""
+    odd_dir = socket_dir / "a b\nc"
+    odd_dir.mkdir()
+    live, quiet, odd = (
         str(socket_dir / "live.sock"),
         str(socket_dir / "quiet.sock"),
-        str(spaced_dir / "app.sock"),
+        str(odd_dir / "app.sock"),
     )
     listener = bound_unix(unix_sockets, live)
     listener.listen(1)
     bound_unix(unix_sockets, quiet)
-    bound_unix(unix_sockets, spaced).listen(1)
+    bound_unix(unix_sockets, odd).listen(1)
     client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     unix_sockets.append(client)
     client.connect(live)
     accepted, _ = listener.accept()
     unix_sockets.append(accepted)
-    # Asked with a needless `.`, as a user may type it.
-    asked = (live, quiet, str(spaced_dir) + "/./app.sock")
+    asked = (live, quiet, odd)
 
     snapshot = PortProbe().snapshot(asked)
 
+    assert snapshot.sockets_read
     assert snapshot.socket_bound(live)
     assert snapshot.socket_holder(live) == os.getpid()
     assert not snapshot.socket_bound(quiet), "bound, and nothing accepts on it"
     assert snapshot.socket_holder(quiet) is None
-    assert snapshot.socket_bound(asked[2])
-    assert snapshot.socket_holder(asked[2]) == os.getpid()
+    assert snapshot.socket_bound(odd)
+    assert snapshot.socket_holder(odd) == os.getpid()
 
-    # The accepted connection stays open, and carries the listener's path.
+    # The accepted connection stays open, and carries the listener's file.
     listener.close()
     after = PortProbe().snapshot(asked)
     assert not after.socket_bound(live), "a closed listener still reads bound"
@@ -616,21 +617,23 @@ def test_a_listening_unix_socket_is_bound_and_named(socket_dir, unix_sockets) ->
 
 
 @pytest.mark.integration
-def test_a_relatively_bound_socket_is_matched_through_its_holders_cwd(
+def test_a_socket_is_found_however_its_server_spelt_the_path(
     socket_dir, unix_sockets, monkeypatch
 ) -> None:
-    """INV-2 of LWSM-1020. The kernel lists the path as bound, and the inode
-    says which process it is relative to: two sockets here are both called
-    `app.sock`."""
+    """INV-2 of LWSM-1020: by its file. One server binds a relative name and
+    then changes directory; one binds through a symlink; the user types a
+    third spelling. The other `app.sock` listens for nobody."""
     here, other = socket_dir / "here", socket_dir / "other"
     here.mkdir()
     other.mkdir()
+    (socket_dir / "link").symlink_to(here)
     script = (
         "import os, socket, sys, time\n"
         "os.chdir(sys.argv[1])\n"
         "sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)\n"
         "sock.bind('app.sock')\n"
         "sock.listen(1)\n"
+        "os.chdir('/')\n"
         "print('ready', flush=True)\n"
         "time.sleep(60)\n"
     )
@@ -642,12 +645,24 @@ def test_a_relatively_bound_socket_is_matched_through_its_holders_cwd(
         assert child.stdout.readline() == "ready\n"
         monkeypatch.chdir(other)
         bound_unix(unix_sockets, "app.sock")
-        listening, quiet = str(here / "app.sock"), str(other / "app.sock")
+        bound_unix(unix_sockets, str(socket_dir / "link" / "two.sock")).listen(1)
+        relative, linked, quiet = (
+            str(here / "app.sock"),
+            str(here / "two.sock"),
+            str(other / "app.sock"),
+        )
+        typed = (
+            f"/{socket_dir}/link/app.sock",
+            f"{socket_dir}/./other/../here/app.sock",
+        )
 
-        snapshot = PortProbe().snapshot((listening, quiet))
+        snapshot = PortProbe().snapshot((relative, linked, quiet, *typed))
 
-        assert snapshot.socket_bound(listening)
-        assert snapshot.socket_holder(listening) == child.pid
+        for path in (relative, *typed):
+            assert snapshot.socket_bound(path), path
+            assert snapshot.socket_holder(path) == child.pid
+        assert snapshot.socket_bound(linked)
+        assert snapshot.socket_holder(linked) == os.getpid()
         assert not snapshot.socket_bound(quiet)
     finally:
         child.kill()
@@ -656,165 +671,330 @@ def test_a_relatively_bound_socket_is_matched_through_its_holders_cwd(
             child.stdout.close()
 
 
-UNIX_HEADING = "Num       RefCount Protocol Flags    Type St Inode Path\n"
+@pytest.mark.integration
+def test_a_listener_whose_file_is_gone_is_not_bound(socket_dir, unix_sockets) -> None:
+    """INV-3 of LWSM-1020. A server whose file was deleted answers nobody."""
+    path = str(socket_dir / "gone.sock")
+    bound_unix(unix_sockets, path).listen(1)
+    assert PortProbe().snapshot((path,)).socket_bound(path)
+
+    os.unlink(path)
+    assert not PortProbe().snapshot((path,)).socket_bound(path)
+    Path(path).write_text("a plain file")
+    assert not PortProbe().snapshot((path,)).socket_bound(path)
 
 
-def unix_table(monkeypatch, tmp_path: Path, *rows: tuple[int, str]) -> Path:
-    """A `/proc/net/unix` listing a listener per (inode, path) in `rows`."""
-    table = tmp_path / "unix"
-    table.write_text(
-        UNIX_HEADING
-        + "".join(
-            f"0000000000000000: 00000002 00000000 00010000 0001 01 {inode} {path}\n"
-            for inode, path in rows
-        ),
-        encoding="utf-8",
+def listening_child(path: str) -> subprocess.Popen[str]:
+    """A process of its own listening at `path`, already up."""
+    script = (
+        "import socket, sys, time\n"
+        "sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)\n"
+        "sock.bind(sys.argv[1])\n"
+        "sock.listen(1)\n"
+        "print('ready', flush=True)\n"
+        "time.sleep(60)\n"
     )
-    monkeypatch.setattr(ports_module, "_UNIX_TABLE", str(table))
-    return table
+    # Its own process group: in ours it would pass for one server's worker.
+    child = subprocess.Popen(
+        [sys.executable, "-c", script, path],
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    assert child.stdout is not None
+    assert child.stdout.readline() == "ready\n"
+    return child
 
 
 @pytest.mark.integration
-def test_a_listener_whose_file_is_gone_is_not_bound(
-    socket_dir, unix_sockets, monkeypatch, tmp_path
+@pytest.mark.parametrize("case", ["replaced", "same text"])
+def test_a_second_listener_does_not_hide_the_holder(
+    socket_dir, unix_sockets, case
 ) -> None:
-    """INV-3 of LWSM-1020. A server whose file was deleted answers nobody, and
-    any local user can forge a row with a newline in a path. The file on disk
-    settles both."""
-    gone, forged = str(socket_dir / "gone.sock"), str(socket_dir / "forged.sock")
-    bound_unix(unix_sockets, gone).listen(1)
-    assert PortProbe().snapshot((gone,)).socket_bound(gone)
-    os.unlink(gone)
+    """INV-3 of LWSM-1020. An old server still up after a new one replaced its
+    file, and a listener on another file whose name reads like the asked path:
+    each shares the path's text and not its file. Dies on matching by name,
+    where the pair left the project's own server with no holder."""
+    folder = socket_dir / "run"
+    folder.mkdir()
+    asked = str(folder / "site.sock")
+    if case == "replaced":
+        second = asked
+    else:
+        # `link/..` is `deep` on disk and `socket_dir` in the text alone.
+        (socket_dir / "deep" / "er").mkdir(parents=True)
+        (socket_dir / "deep" / "run").mkdir()
+        (socket_dir / "link").symlink_to(socket_dir / "deep" / "er")
+        second = f"{socket_dir}/link/../run/site.sock"
+        assert os.path.normpath(second) == asked
+    child = listening_child(second)
+    try:
+        if case == "replaced":
+            os.unlink(asked)
+        else:
+            assert not PortProbe().snapshot((asked,)).socket_bound(asked)
+        bound_unix(unix_sockets, asked).listen(1)
 
-    assert not PortProbe().snapshot((gone,)).socket_bound(gone)
+        snapshot = PortProbe().snapshot((asked,))
 
-    unix_table(monkeypatch, tmp_path, (77, forged))
-    assert not PortProbe().snapshot((forged,)).socket_bound(forged)
-    Path(forged).write_text("a plain file")
-    assert not PortProbe().snapshot((forged,)).socket_bound(forged)
-
-
-class FakeSocket(FakeConn):
-    """A psutil entry with the fields a `kind="all"` read is sorted by."""
-
-    def __init__(self, family, kind, status, laddr, pid=None, fd=-1) -> None:
-        super().__init__(status, laddr, pid)
-        self.family = family
-        self.type = kind
-        self.fd = fd
+        assert snapshot.socket_bound(asked)
+        assert snapshot.socket_holder(asked) == os.getpid()
+    finally:
+        child.kill()
+        child.wait(timeout=5)
+        if child.stdout is not None:
+            child.stdout.close()
 
 
-def tcp_listener(port: int, pid: int | None, ip: str = "127.0.0.1") -> FakeSocket:
-    return FakeSocket(
-        socket.AF_INET,
-        socket.SOCK_STREAM,
-        psutil.CONN_LISTEN,
-        FakeAddr(port, ip),
-        pid,
+# A network namespace of its own, so no other program's read of this machine's
+# sockets meets the forged name. Where the kernel refuses one, as a CI runner's
+# may, the name exists in the shared one for the moment the two reads take.
+FORGE_A_TABLE_ROW = """
+import json, os, socket, sys
+from lwsm.ports import PortProbe
+path = sys.argv[1]
+try:
+    os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWNET)
+except OSError:
+    pass
+stale = socket.socket(socket.AF_UNIX)
+stale.bind(path)
+stale.close()
+mine, _peer = socket.socketpair()
+forged = socket.socket(socket.AF_UNIX)
+inode = os.fstat(mine.fileno()).st_ino
+forged.bind(f"\\0x\\n0 0 0 10000 0001 0 {inode} {path}".encode())
+with open("/proc/net/unix") as table:
+    listed = any(line.split()[-1:] == [path] for line in table)
+snapshot = PortProbe().snapshot((path,))
+print(json.dumps([
+    listed, snapshot.sockets_read, snapshot.socket_bound(path),
+    snapshot.socket_holder(path),
+]))
+"""
+
+
+@pytest.mark.integration
+def test_a_forged_row_of_the_kernels_table_names_nobody(socket_dir) -> None:
+    """INV-3 of LWSM-1020. A name holding a newline writes a whole row of
+    `/proc/net/unix`, for any path and any process's socket, and any account
+    can bind one. The file is there and stale, as after a server that died.
+    Dies on reading that table: an unrelated process was the named holder,
+    which a foreign Stop is offered for."""
+    done = subprocess.run(
+        [sys.executable, "-c", FORGE_A_TABLE_ROW, str(socket_dir / "site.sock")],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    listed, read, bound, holder = json.loads(done.stdout)
+    assert listed, "the forged row never reached the table, so this proves nothing"
+    assert read
+    assert (bound, holder) == (False, None)
+
+
+DEVICE, MOUNT, ELSEWHERE = 0x500029, 0x50002A, 0x500030
+
+
+@pytest.mark.parametrize(
+    ("listener", "mount", "found"),
+    [
+        ((7, DEVICE, b"anything"), MOUNT, True),
+        ((8, DEVICE, b"app.sock"), MOUNT, False),
+        ((7, ELSEWHERE, b"app.sock"), MOUNT, False),
+        ((7, MOUNT, b"../run/app.sock"), MOUNT, True),
+        ((7, MOUNT, b"/other/subvolume/their.sock"), MOUNT, False),
+        ((7, ELSEWHERE, b"app.sock"), DEVICE, False),
+        ((7, ELSEWHERE, b"app.sock"), None, False),
+    ],
+    ids=[
+        "the file itself",
+        "another inode",
+        "another filesystem",
+        "the mount's device, and the name agrees",
+        "the mount's device, and the name does not",
+        "stat gives the mount's device",
+        "the mount is not listed",
+    ],
+)
+def test_a_device_stat_does_not_report_is_read_off_the_mount(
+    socket_dir, unix_sockets, monkeypatch, listener, mount, found
+) -> None:
+    """INV-3 of LWSM-1020 on btrfs and overlayfs, whose `stat` may give a
+    device the kernel's list does not. There two files can share an inode
+    number, so the name has to agree too."""
+    path = str(socket_dir / "app.sock")
+    bound_unix(unix_sockets, path)
+    real = os.fstat
+
+    def fstat(file: int) -> os.stat_result:
+        fields = list(real(file))
+        # An inode past 32 bits, of which the kernel sends the low half.
+        fields[1], fields[2] = 7 + (5 << 32), os.makedev(5, 41)
+        return os.stat_result(fields)
+
+    assert sockdiag.kernel_device(5, 41) == DEVICE
+    monkeypatch.setattr(ports_module.os, "fstat", fstat)
+    monkeypatch.setattr(ports_module, "_mount_device", lambda file: mount)
+    file_inode, device, name = listener
+
+    inodes = ports_module._listening_at(
+        path, [sockdiag.Listener(77, file_inode, device, name)]
     )
 
+    assert inodes == ({77} if found else set())
 
-def record_connections(monkeypatch, entries, failing: tuple[str, ...] = ()) -> list:
-    """`net_connections` answering `entries` for each kind it is asked for,
-    raising for the `failing` ones. Returns the kinds asked for."""
+
+@pytest.mark.integration
+def test_a_mounts_device_is_the_kernels_for_a_file_on_it(
+    socket_dir, unix_sockets
+) -> None:
+    """INV-3 of LWSM-1020: the two agree on this machine's own filesystem,
+    whichever it is, through the kernel and not through a fake."""
+    path = str(socket_dir / "app.sock")
+    sock = bound_unix(unix_sockets, path)
+    sock.listen(1)
+    (mine,) = [
+        one
+        for one in sockdiag.unix_listeners()
+        if one.inode == os.fstat(sock.fileno()).st_ino
+    ]
+    file = os.open(path, os.O_PATH)
+    try:
+        assert ports_module._mount_device(file) == mine.file_device
+    finally:
+        os.close(file)
+
+
+def record_connections(monkeypatch) -> list[str]:
+    """`net_connections` answering pid 42 on 5005. Returns the kinds asked."""
     kinds: list[str] = []
 
     def recorded(kind: str) -> list:
         kinds.append(kind)
-        if kind in failing:
-            raise RuntimeError("error while parsing /proc/net/unix")
-        if kind == "tcp":
-            return [entry for entry in entries if entry.family != socket.AF_UNIX]
-        return entries
+        return [FakeConn(psutil.CONN_LISTEN, FakeAddr(5005), 42)]
 
     monkeypatch.setattr(psutil, "net_connections", recorded)
     return kinds
 
 
+TCP_ONLY = PortSnapshot(frozenset({5005}), {5005: 42}, frozenset({5005}), {})
+
+
 def test_no_socket_paths_reads_tcp_only(monkeypatch) -> None:
     """INV-4 of LWSM-1020: a user with no such project pays nothing for them."""
-    kinds = record_connections(monkeypatch, [tcp_listener(5005, 42)])
-    opened: list[object] = []
+    kinds = record_connections(monkeypatch)
 
-    def recorded(path, *_args, **_kwargs):
-        opened.append(path)
-        raise AssertionError("a file was opened")
+    def refused(*_args, **_kwargs):
+        raise AssertionError("the unix sockets were read")
 
-    monkeypatch.setattr("builtins.open", recorded)
+    monkeypatch.setattr(sockdiag, "unix_listeners", refused)
+    monkeypatch.setattr(ports_module, "_processes_holding", refused)
+    monkeypatch.setattr("builtins.open", refused)
+
     snapshot = PortProbe().snapshot()
 
     assert kinds == ["tcp"]
-    assert opened == []
-    assert snapshot == PortSnapshot(
-        frozenset({5005}), {5005: 42}, frozenset({5005}), {}
-    )
+    assert snapshot == TCP_ONLY
 
 
-def test_socket_paths_still_make_one_call(monkeypatch, tmp_path) -> None:
-    """INV-4 of LWSM-1020: one descriptor walk per poll, whose TCP half is what
-    a TCP read gives. The UDP entry is one `kind="all"` adds."""
-    entries = [
-        tcp_listener(5005, 42),
-        tcp_listener(6006, 43, ip="192.168.1.5"),
-        tcp_listener(7007, None),
-        FakeSocket(
-            socket.AF_INET, socket.SOCK_DGRAM, psutil.CONN_NONE, FakeAddr(5353), 44
-        ),
-        FakeSocket(socket.AF_UNIX, socket.SOCK_STREAM, psutil.CONN_NONE, "", 45),
-    ]
-    unix_table(monkeypatch, tmp_path)
-    kinds = record_connections(monkeypatch, entries)
-    asked = PortProbe().snapshot((str(tmp_path / "app.sock"),))
-    assert kinds == ["all"]
+def test_socket_paths_still_make_one_call(monkeypatch, socket_dir) -> None:
+    """INV-4 of LWSM-1020: psutil is asked for TCP alone, once. A `kind` that
+    takes in unix sockets raises on a name any account can bind."""
+    kinds = record_connections(monkeypatch)
 
-    record_connections(monkeypatch, entries[:3])
-    assert asked == PortProbe().snapshot()
+    snapshot = PortProbe().snapshot((str(socket_dir / "app.sock"),))
+
+    assert kinds == ["tcp"]
+    assert snapshot == TCP_ONLY
 
 
-def test_a_failing_all_read_falls_back_to_tcp(
-    monkeypatch, socket_dir, unix_sockets, tmp_path
+def test_no_process_is_walked_while_no_server_listens(
+    monkeypatch, socket_dir, unix_sockets
 ) -> None:
-    """INV-4 of LWSM-1020: psutil raises on a unix path holding a newline and a
-    space, which any local user can bind. The TCP projects are read all the
-    same, and an asked socket is held by nobody we can name."""
+    """INV-4 of LWSM-1020: a stopped socket project costs a poll no walk."""
     path = str(socket_dir / "app.sock")
     bound_unix(unix_sockets, path)
-    unix_table(monkeypatch, tmp_path, (77, path))
-    kinds = record_connections(monkeypatch, [tcp_listener(5005, 42)], ("all",))
+    real = os.listdir
+    monkeypatch.setattr(
+        ports_module.os,
+        "listdir",
+        lambda folder: pytest.fail("walked") if folder == "/proc" else real(folder),
+    )
 
-    snapshot = PortProbe().snapshot((path,))
+    assert not PortProbe().snapshot((path,)).socket_bound(path)
 
-    assert kinds == ["all", "tcp"]
-    assert snapshot.holder(5005) == 42
-    assert snapshot.socket_bound(path)
-    assert snapshot.socket_holder(path) is None
+
+def test_unreadable_unix_sockets_cost_tcp_projects_nothing(monkeypatch, caplog) -> None:
+    """INV-4 of LWSM-1020. A container or an old kernel may never answer: the
+    ports are read all the same, the sockets are marked unread, not free, and
+    the log says so once and not once a second."""
+    record_connections(monkeypatch)
+    answers: list[object] = [
+        OSError(2, "No such file or directory"),
+        sockdiag.SockDiagError("a reply ends inside a record"),
+        [],
+        PermissionError(13, "denied"),
+    ]
+
+    def unix_listeners() -> object:
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(sockdiag, "unix_listeners", unix_listeners)
+    probe = PortProbe()
+    path = "/run/user/1000/site.sock"
+    with caplog.at_level("WARNING", logger=ports_module.log.name):
+        read = [probe.snapshot((path,)) for _ in range(4)]
+
+    assert [one.sockets_read for one in read] == [False, False, True, False]
+    assert all(one.holder(5005) == 42 for one in read)
+    assert not any(one.socket_bound(path) for one in read)
+    assert len(caplog.records) == 2, caplog.text
+    assert "No such file" in caplog.records[0].getMessage()
+    assert "denied" in caplog.records[1].getMessage(), "a new failure went unlogged"
 
 
 @pytest.mark.parametrize(
-    "pids",
-    [(), (None,), (os.getpid(), 1)],
-    ids=["no entry", "an entry with no pid", "two processes, not one server"],
+    "pids", [set(), {os.getpid(), 1}], ids=["no process", "two, and not one server"]
 )
 def test_an_unnamed_socket_listener_has_no_holder(
-    monkeypatch, socket_dir, unix_sockets, tmp_path, pids
+    monkeypatch, socket_dir, unix_sockets, pids
 ) -> None:
-    """INV-5 of LWSM-1020, for LWSM-1366's reason. Dies on the first pid seen
-    being taken as the holder."""
+    """INV-5 of LWSM-1020: another account's server, and an ambiguous pair.
+    Dies on the first pid seen being taken as the holder."""
     path = str(socket_dir / "app.sock")
-    bound_unix(unix_sockets, path)
-    unix_table(monkeypatch, tmp_path, (77, path))
-    monkeypatch.setattr(ports_module, "_socket_inode", lambda pid, fd: "77")
-    record_connections(
-        monkeypatch,
-        [
-            FakeSocket(
-                socket.AF_UNIX, socket.SOCK_STREAM, psutil.CONN_NONE, path, pid, 5
-            )
-            for pid in pids
-        ],
+    bound_unix(unix_sockets, path).listen(1)
+    monkeypatch.setattr(
+        ports_module,
+        "_processes_holding",
+        lambda inodes: {inode: pids for inode in inodes if pids},
     )
 
     snapshot = PortProbe().snapshot((path,))
 
     assert snapshot.socket_bound(path)
     assert snapshot.socket_holder(path) is None
+
+
+def test_a_process_that_vanishes_mid_walk_is_passed_over(
+    monkeypatch, socket_dir, unix_sockets
+) -> None:
+    """INV-5 of LWSM-1020: neither a process nor a descriptor that went away
+    costs the poll its answer, or names anybody."""
+    sock = bound_unix(unix_sockets, str(socket_dir / "app.sock"))
+    inode = os.fstat(sock.fileno()).st_ino
+    real = os.listdir
+
+    def listdir(folder: str) -> list[str]:
+        if folder == "/proc":
+            return ["self", "999999999", str(os.getpid())]
+        return ["999999", *real(folder)]
+
+    monkeypatch.setattr(ports_module.os, "listdir", listdir)
+
+    assert ports_module._processes_holding({inode}) == {inode: {os.getpid()}}

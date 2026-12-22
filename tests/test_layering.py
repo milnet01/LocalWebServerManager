@@ -47,6 +47,7 @@ CORE_MODULES = [
     "scanner.py",
     "scanroots.py",
     "settings.py",
+    "sockdiag.py",
     "stores.py",
     "supervisor.py",
     "trust.py",
@@ -154,13 +155,13 @@ NETWORK_IMPORTS = (
     "socket",
     "PySide6.QtNetwork.QNetworkAccessManager",
 )
-# The one module that reaches the internet, the one that reaches `localhost`
-# only (its project's own server), and the one that reads `socket`'s constants
-# to sort psutil's entries, and opens no socket (LWSM-1020).
+# The one module that reaches the internet, the one that reaches a project's own
+# server, on `localhost` or its unix socket, and the one that asks this
+# machine's kernel for its sockets over netlink (LWSM-1020).
 NETWORK_ALLOWED = {
     "update_fetch.py": set(NETWORK_IMPORTS),
     "health.py": {"http.client", "socket"},
-    "ports.py": {"socket"},
+    "sockdiag.py": {"socket"},
 }
 
 
