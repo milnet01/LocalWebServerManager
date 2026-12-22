@@ -23,6 +23,8 @@ signaling per
 
 ### Added
 
+- **The app finds many more kinds of web project.** (LWSM-1023)
+  A scan now also lists Laravel, Rails, Django, Hugo, Jekyll, ASP.NET Core and Go projects, each with its start command and its usual port, or the port its own settings name. Astro sites get Astro's port. You can also type one of these start commands yourself in **Start command…**. A project that holds one of these frameworks beside a `package.json` or a `serve.py` is now started as the framework, so the app asks once before running the new command.
 - **Your preferences travel with your profile.** *File > Export profile…* now also saves your preferences (theme, text size, refresh interval, log size, error words, shortcuts and update checks) and the folders the app scans. *Import profile…* adds any of those folders it can use on this computer, then asks before replacing your preferences with the profile's. A profile from 0.7.0 still imports as before, and 0.7.0 reads a new profile's projects and ignores the rest. (LWSM-1558)
 - **Choose a project's start command.** Right-click a project and pick **Start command…** to see the command the app found, type your own, or go back to the one it found. The app asks once before running a new command, as it does for any changed start script. A command must name a file in the project folder, or be `npm run` with a script name. (LWSM-1314)
 - **A note when a server stops on its own.** When a server the app started stops without you pressing Stop, a crash for example, a tray notification names it, and the window's banner says it too. The notification is skipped while you are using the app's window, where the banner already shows it. A server you stop yourself raises no notification. (LWSM-1555)

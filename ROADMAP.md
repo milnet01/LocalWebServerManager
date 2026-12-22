@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1630 -->
+<!-- ants-roadmap-id-high-water: LWSM=1631 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -16943,7 +16943,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: lwsm-1447-build-2026-11-05.
   Lanes: main, applog.
 
-- 📋 [LWSM-1023] **Support more kinds of web server.**
+- ✅ [LWSM-1023] **Support more kinds of web server.**
   Detection
   today targets the seven shapes found on this machine — shell
   launchers, npm scripts, plain Python and Node entry points. To
@@ -16977,6 +16977,10 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   2026-12-07: spec ACCEPTED after review-contract's 2-loop cap (13
   verified, all fixed; loop 2's fixes read by no lane, the build is
   their reader). Builds after LWSM-1558.
+  2026-12-22: built ad5c068; cold review lane closed in 2af6b0d (12
+  fixed or stated, 1 accepted; record
+  docs/private/reviews/2026-12-22-LWSM-1023-review.md); spec amended to
+  match, §§ 4.1, 4.3, 4.6 and 6. Leftovers are filed as their own item.
   Lanes: core.
 
 - 📋 [LWSM-1020] **Unix-socket servers.**
@@ -17520,6 +17524,26 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   **Layman:** Write your own colour theme in a small file, load it into the app, and pick it from the Theme menu like the built-in ones.
   Kind: feature.
   Source: user-request-2026-12-22.
+
+- 📋 [LWSM-1631] **Port detection: five small misreadings left by the new project kinds.**
+  Priority: 4.
+  Found building and reviewing LWSM-1023, not fixed there:
+  1. A first line that starts with a byte order mark hides its setting
+     from rules 0 to 4 and from _settle_port, PORT in a Rails .env
+     included. Rules 5, 9 and 11 already strip it.
+  2. launchSettings.json with comments is refused by the JSON reader, so
+     the project shows 5000. Check first whether dotnet accepts them.
+  3. A launchSettings.json profile with only an https:// address shows
+     5000, which it does not serve on.
+  4. In a Go file any localhost:N counts, so a database address above
+     the server's own line wins.
+  5. A compose file that runs only a database marks a Django project
+     "(sources differ)". It is honest by design.md's Robustness measure
+     3, but it will show on many ordinary projects; decide whether a
+     compose port the framework's command cannot serve on should count.
+  **Layman:** A few less common projects show a wrong or doubtful port until they have run once.
+  Kind: fix.
+  Source: LWSM-1023-build-2026-12-22.
 
 ## 0.9.0 — Ready to translate
 
