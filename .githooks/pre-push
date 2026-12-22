@@ -95,7 +95,8 @@ docs_only() {
     return 0
 }
 
-# What to diff this ref against, or refusal when the push adds nothing.
+# What to diff this ref against. Returns 1 when the push adds nothing, and 2
+# when git could not say what it adds.
 #
 # Scoped to the remote being pushed to, never to every remote at once
 # (LWSM-1269). Asked of `--remotes`, a commit sitting on a backup or a fork
@@ -128,12 +129,32 @@ push_base() {
             "${remote_sha:0:12}" >&2
     fi
 
-    oldest=$(git rev-list --topo-order --reverse "$local_sha" --not "--remotes=$remote" | sed -n 1p)
+    # The caller's `||` turns `set -e` off in here, so a failing rev-list would
+    # leave this empty and read as "the remote already holds it" (LWSM-1639).
+    oldest=$(git rev-list --topo-order --reverse "$local_sha" --not "--remotes=$remote" | sed -n 1p) || return 2
     [[ -z $oldest ]] && return 1
 
     base="$oldest^"
     git rev-parse --verify --quiet "$base" >/dev/null || base=$(git hash-object -t tree /dev/null)
     printf '%s' "$base"
+}
+
+# Over HTTP(S) git sends the branch as it stands AFTER this hook, while the
+# commit it named on stdin is the one scanned and gated. So a commit made during
+# the gate reached the remote unchecked (LWSM-1639; measured 2026-12-22 against
+# `git http-backend`). An SSH or path remote gets the commit named, and is
+# refused too: a rerun costs less than a list of transports that must be right.
+refuse_if_moved() {
+    local local_ref local_sha now
+    while read -r local_ref local_sha _; do
+        [[ -z ${local_sha:-} || $local_sha == "$ZERO" ]] && continue
+        now=$(git rev-parse --verify --quiet "$local_ref" || true)
+        [[ $now == "$local_sha" ]] && continue
+        printf 'pre-push: %s moved while the gate ran (%s to %s) — push aborted\n' \
+            "$local_ref" "${local_sha:0:12}" "${now:0:12}" >&2
+        printf 'pre-push: git could send the newer commit, which nothing checked. Push again.\n' >&2
+        exit 1
+    done <<<"$REFS"
 }
 
 # git names the remote in $1 — the whole point of the scoping above.
@@ -142,11 +163,21 @@ REMOTE=${1:-origin}
 # git feeds one line per ref: <local ref> <local sha> <remote ref> <remote sha>
 changed=""
 tips=()
-while read -r _local_ref local_sha _remote_ref remote_sha; do
+while read -r local_ref local_sha _remote_ref remote_sha; do
     # Deleting a ref pushes no content; an empty line is no ref at all.
     [[ -z ${local_sha:-} || $local_sha == "$ZERO" ]] && continue
 
-    base=$(push_base "$local_sha" "$remote_sha" "$REMOTE") || continue
+    base_rc=0
+    base=$(push_base "$local_sha" "$remote_sha" "$REMOTE") || base_rc=$?
+    case $base_rc in
+        0) ;;
+        1) continue ;;
+        *)
+            printf 'pre-push: could not list what %s adds (git error above) — push aborted\n' \
+                "$local_ref" >&2
+            exit 1
+            ;;
+    esac
 
     # --no-renames: a rename otherwise lists only its NEW path, so moving
     # src/x.py to docs/x.md read as a docs-only push (LWSM-1486).
@@ -244,3 +275,4 @@ for tip in "${tips[@]}"; do
     cleanup
     WORKTREE=""
 done
+refuse_if_moved

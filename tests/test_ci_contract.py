@@ -1035,6 +1035,28 @@ def test_a_remote_commit_never_fetched_here_still_runs_the_gate(
     assert "not fetched here" in out, out
 
 
+def test_a_push_whose_commits_cannot_be_listed_is_refused(tmp_path: Path) -> None:
+    """LWSM-1639: a failing `git rev-list` left `push_base` with no commit, which
+    read as "the remote already holds this", so the hook said "nothing to check"
+    and let the push out with no gate. Driven with a commit git cannot read.
+
+    Dies on dropping the `|| return 2`, or on treating 2 as 1 in the caller.
+    """
+    repo, _ = _two_remote_repo(tmp_path)
+    done = subprocess.run(
+        ["bash", str(HOOK), "origin", "url"],
+        cwd=repo,
+        env={**os.environ, "ANTS_GLOBAL_HOOKS": str(tmp_path / "none")},
+        input=f"refs/heads/main {'de' * 20} refs/heads/main {'0' * 40}\n",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "nothing to check" not in done.stderr, done.stderr
+    assert done.returncode != 0, "the hook passed a push it could not read"
+    assert "could not list" in done.stderr, done.stderr
+
+
 def _push_through_the_hook(
     tmp_path: Path, branch: str, gate: str
 ) -> tuple[subprocess.CompletedProcess[str], Path]:
@@ -1076,6 +1098,24 @@ def _push_through_the_hook(
     done = git("commit", "-q", "--allow-empty", "-m", "two", cwd=linked)
     assert done.returncode == 0, done.stderr
     return git("push", str(bare), branch, cwd=linked), bare
+
+
+def test_a_commit_made_while_the_gate_runs_refuses_the_push(tmp_path: Path) -> None:
+    """LWSM-1639: over HTTPS, git sends the branch as it stands AFTER this hook
+    (measured 2026-12-22 against `git http-backend`), so a commit made during
+    the gate reached the remote with neither the scan nor the gate run on it.
+
+    Dies on dropping `refuse_if_moved` from the end of the hook.
+    """
+    late = (
+        f"git -C '{tmp_path / 'clone'}' -c user.name=t -c user.email=t@example.invalid"
+        " commit -q --allow-empty -m late"
+    )
+    pushed, bare = _push_through_the_hook(tmp_path, "main", late)
+
+    assert pushed.returncode != 0, f"the push went out: {pushed.stderr}"
+    assert "refs/heads/main moved while the gate ran" in pushed.stderr, pushed.stderr
+    assert not list((bare / "refs/heads").iterdir()), "the remote took the push"
 
 
 def test_the_gate_s_git_reads_the_pushed_commit_from_a_linked_worktree(

@@ -13,6 +13,13 @@ about five seconds. **So a push runs the pushed commit's own code**: its
 branch you have not read, such as a contributor's you are mirroring, runs
 it (LWSM-1614).
 
+**A branch that moves while the gate runs refuses the push** (LWSM-1639).
+Over HTTPS, git sends the branch as it stands after the hook, not the commit
+the hook was given, so a commit made meanwhile would go out neither scanned
+nor gated. Push again. The hook refuses over any transport, though SSH and a
+path send the commit named. **A push whose commits git cannot list is refused
+too**, never read as "nothing to check".
+
 **The gate runs without git's own variables.** Git sets `GIT_DIR` for a hook
 run from a linked worktree, and with it set, every `git` the gate or a test
 runs acts on the pushing checkout. The hook clears what
