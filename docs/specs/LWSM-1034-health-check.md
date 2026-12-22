@@ -31,7 +31,8 @@ never changes the row's state, colour or glyph.
    desktop and reads nothing back.
 3. **A request is someone else's code running.** The `GET` is handled by the
    project's own server, so it must be opt-in per project, sent only to that
-   project's own port on `localhost`, and to a page the user chose.
+   project's own port on `localhost` or its own socket (LWSM-1020), and to a
+   page the user chose.
 
 ## 3. Scope decisions (agreed with the user)
 

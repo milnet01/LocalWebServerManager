@@ -73,6 +73,10 @@ socket_path: str | None = None
   `sun_path` is 108 bytes with its terminating NUL, and binding a 108-byte
   path fails with `OSError: AF_UNIX path too long` (measured 2026-12-07,
   Python 3.13). Source: https://man7.org/linux/man-pages/man7/unix.7.html
+- **`ProjectRecord.effective_port` is None while it is set**, so code that
+  asks for a port gets none and cannot probe, pass or claim an unused one. A
+  new property, `endpoint`, is the normalised `socket_path`, else
+  `effective_port`; whatever serves both kinds of project reads that.
 - **Compared, never resolved.** Two spellings are the same socket when
   `os.path.normpath` makes them equal. Symlinks are not followed: the path is
   matched as the server wrote it (§ 6).
@@ -89,6 +93,9 @@ rule, and the save goes through `_write_records`. Status messages:
 - set: *"%1 is tracked by its socket %2 from the next poll"*;
 - cleared: *"%1 is tracked by its port again"*;
 - refused: *"A socket path starts with / and is at most 107 bytes"*.
+
+*Change port…* is disabled while a path is set: its message says which port
+the next start uses, and that start uses none.
 
 Nothing detects a socket path from a project's files (§ 9).
 
@@ -138,7 +145,10 @@ def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot: ...
    `__SO_ACCEPTCON` (`0x10000`) set, its `Type` is `0001` (stream) and it
    has a path that does not start with `@` (abstract). A row is split on
    whitespace into at most eight fields, since the path may hold spaces; one
-   with fewer, or whose `Flags` is not hex, is skipped.
+   with fewer, or whose `Flags` is not hex, is skipped. The file is read
+   before step 2's call: a server that binds between the two is then missed
+   until the next poll, where read after it would be held by nobody and a
+   start of ours would read `failed`.
 4. **Who holds it** comes from psutil's `AF_UNIX` entries that have a pid,
    matched to step 3's rows by inode: `os.readlink(f"/proc/{pid}/fd/{fd}")`
    reads `socket:[<inode>]`, and an entry whose link cannot be read is
@@ -240,14 +250,19 @@ refusal as two on one port, and a socket project's unused port claims nothing.
 
 `RowView` gains `socket_path: str | None`. For a socket record:
 
-- the port cell shows the path through `display_text` in place of the port;
+- the port cell shows the path through `display_text` in place of the port.
+  A long one is elided from its start, so it widens the column no further than
+  the widest port line does; the cell's tooltip and the row's accessible name
+  carry the whole path;
 - `open_port` is None, and the Open button is disabled with the tooltip
   *"This project serves on a unix socket, which a browser cannot open"*;
 - every dialog line reading *"%1's port is held…"* reads *"%1's socket is
   held…"* instead: `_disclose_dialog`'s first line, shown before Stop and
   Restart, and the three intros of `_confirm_tree_dialog`, shown before the
-  foreign stop. Open's disclosure cannot be reached. The two tooltips
-  `_apply_button_state` sets that say *the port* say *the socket*.
+  foreign stop. Open's disclosure cannot be reached. The foreign tooltip
+  `_apply_button_state` sets on Stop and Restart says *the socket* for *the
+  port*. Open keeps its own reason above in every state, so its foreign and
+  unconfirmed tooltips never show on a socket row.
 
 ### 4.7 Health check
 

@@ -140,6 +140,19 @@ class PortAlreadyBound(SupervisorError):
         self.holder = holder
 
 
+class SocketAlreadyBound(SupervisorError):
+    """`PortAlreadyBound`'s twin for a project on a unix socket (LWSM-1020).
+
+    Raised only for a socket something is listening on: a stale socket file
+    is left alone, for the server to replace or to fail on.
+    """
+
+    def __init__(self, path: str, holder: int | None = None):
+        super().__init__(f"socket {path} is already in use")
+        self.path = path
+        self.holder = holder
+
+
 class AlreadyRunning(SupervisorError):
     """This supervisor already has a child for that project.
 
@@ -179,6 +192,8 @@ class ManagedProcess:
     # Adopted entries only: the boot-clock moment the group was last seen
     # occupied by a process we can vouch for (LWSM-1494, `_vouched`).
     vouched_at: float | None = None
+    # The unix socket it was started for, in place of a port (LWSM-1020).
+    socket: str | None = None
 
     @property
     def pid(self) -> int:
@@ -729,6 +744,7 @@ class Supervisor:
         browser: str | None = None,
         *,
         port_chosen: bool = False,
+        socket: str | None = None,
     ) -> ManagedProcess:
         """Spawn `argv` in its own session, with the port pre-flight first.
 
@@ -740,15 +756,18 @@ class Supervisor:
         a server that ignores `PORT` (`trust.port_arguments`): a guess may be
         wrong, and passing one would move a server that works.
 
-        Raises `PortAlreadyBound`, `LauncherRefused`, `LauncherUntrusted`,
-        `AlreadyRunning`, or `OSError` if the log cannot be opened or the
-        launcher cannot be executed: a missing or non-executable file, checked
-        first under a systemd scope, or an unrecognised binary format, which
-        under a scope shows only as an exit. A
-        `ProbeError` from the pre-flight propagates unchanged: a socket table we
-        could not read is not evidence the port is free, and it is not evidence
-        it is taken either — the caller decides, and the app log already carries
-        the reason.
+        `socket` is the unix socket path the project listens on, passed with
+        `port` None. It gets the pre-flight the port would, and the child is
+        told nothing about it (LWSM-1020).
+
+        Raises `PortAlreadyBound`, `SocketAlreadyBound`, `LauncherRefused`,
+        `LauncherUntrusted`, `AlreadyRunning`, or `OSError` if the log cannot be
+        opened or the launcher cannot be executed: a missing or non-executable
+        file, checked first under a systemd scope, or an unrecognised binary
+        format, which under a scope shows only as an exit. A `ProbeError` from
+        the pre-flight propagates unchanged: a socket table we could not read is
+        not evidence the port is free, and it is not evidence it is taken either
+        — the caller decides, and the app log already carries the reason.
         """
         resolved_project = Path(project).resolve()
         argv = tuple(argv)
@@ -794,6 +813,10 @@ class Supervisor:
                 snapshot = self._probe.snapshot()
                 if snapshot.is_bound(port):
                     raise PortAlreadyBound(port, snapshot.holder(port))
+            if socket is not None:
+                snapshot = self._probe.snapshot((socket,))
+                if snapshot.socket_bound(socket):
+                    raise SocketAlreadyBound(socket, snapshot.socket_holder(socket))
 
             script = self.check_launcher(resolved_project, argv)
             # Added after the gate, which vets and fingerprints `argv` alone.
@@ -805,7 +828,7 @@ class Supervisor:
             fd = self._open_log(log_path)
             try:
                 managed = self._spawn(
-                    resolved_project, name, argv, port, log_path, fd, browser
+                    resolved_project, name, argv, port, log_path, fd, browser, socket
                 )
             except BaseException:
                 os.close(fd)
@@ -832,11 +855,12 @@ class Supervisor:
                 self._registry.starting.discard(resolved_project)
 
         log.info(
-            "started %s as pid %d (argv %r, port %s)",
+            "started %s as pid %d (argv %r, port %s, socket %s)",
             display_text(name),
             managed.pid,
             argv,
             port,
+            socket,
         )
         return managed
 
@@ -916,6 +940,7 @@ class Supervisor:
         log_path: Path,
         fd: int,
         browser: str | None = None,
+        socket: str | None = None,
     ) -> ManagedProcess:
         env = build_child_env(
             port, browser=browser, open_url_file=openlink.prepare(project)
@@ -978,6 +1003,7 @@ class Supervisor:
             log_path=log_path,
             log_fd=fd,
             port=port,
+            socket=socket,
         )
 
     # -- custom commands (LWSM-1029) --------------------------------------
@@ -1189,6 +1215,7 @@ class Supervisor:
                 managed.port,
                 since_boot if boot_id is not None else None,
                 boot_id,
+                managed.socket,
             )
         )
 
@@ -1280,6 +1307,7 @@ class Supervisor:
             log_fd=fd,
             port=entry.port,
             vouched_at=checked_at,
+            socket=entry.socket,
         )
 
     # -- stopping --------------------------------------------------------
@@ -1741,6 +1769,8 @@ class Supervisor:
         `running (wrong port)` case — and then signalled a number the kernel was
         free to have reissued.
         """
+        if managed.socket is not None:
+            return self._socket_after_stop(managed.name, managed.socket)
         if managed.port is None:
             return False, None
         try:
@@ -1760,6 +1790,17 @@ class Supervisor:
             "still bound; "
             "nothing was signalled for whatever holds it"
         )
+
+    def _socket_after_stop(self, name: str, socket: str) -> tuple[bool, str | None]:
+        """`_port_after_stop` for a server started on a unix socket."""
+        shown = display_text(socket)
+        try:
+            bound = self._probe.snapshot((socket,)).socket_bound(socket)
+        except ProbeError as exc:
+            return False, f"could not check {shown} after stopping: {exc}"
+        if not bound:
+            return False, None
+        return True, f"{display_text(name)} stopped, but {shown} is still in use"
 
     def reap_exited(self) -> dict[Path, int | None]:
         """Drop every entry whose process group is entirely gone (LWSM-1165).

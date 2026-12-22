@@ -19,7 +19,7 @@ import sys
 import threading
 import types
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from pathlib import Path
 
 import pytest
@@ -103,7 +103,7 @@ class FakeProbe:
         self.holder = holder
         self.holders = holders
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         if self.holders is not None:
             return PortSnapshot(frozenset(self.listening), dict(self.holders))
         found = {} if self.holder is None else {p: self.holder for p in self.listening}
@@ -9504,10 +9504,10 @@ class OutageProbe(FakeProbe):
 
     down = False
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         if self.down:
             raise ProbeError("socket table unavailable")
-        return super().snapshot()
+        return super().snapshot(sockets)
 
 
 def outage_window(qtbot, built, asked: list) -> MainWindow:
@@ -11833,7 +11833,15 @@ class StartingSupervisor(ManagingSupervisor):
     """`ManagingSupervisor` that can also start a project, as its own child."""
 
     def start(
-        self, project, name, argv, port, browser=None, *, port_chosen=False
+        self,
+        project,
+        name,
+        argv,
+        port,
+        browser=None,
+        *,
+        port_chosen=False,
+        socket=None,
     ) -> object:
         self._running[Path(project)] = object()
         return self._running[Path(project)]
@@ -14437,3 +14445,179 @@ def test_an_extras_bug_is_logged_and_named_as_internal(
     assert controller.records() == before
     assert seams.applied == []
     assert window._import_action.isEnabled()
+
+
+# --- LWSM-1020: a project on a unix socket ------------------------------------
+
+SOCKET = "/run/user/1000/some/long/folder/for/a/site/site.sock"
+
+
+def on_socket(name: str = "a", port: int | None = 5005, **changes) -> ProjectRecord:
+    return dataclasses.replace(record(name, port), socket_path=SOCKET, **changes)
+
+
+def socket_row(status: ProjectStatus = ProjectStatus.RUNNING, **view) -> ProjectRow:
+    # `effective_port` None, as the controller builds a socket project's row.
+    return _row_with((), status=status, effective_port=None, socket_path=SOCKET, **view)
+
+
+def test_a_socket_row_shows_its_path_and_cannot_open(qtbot) -> None:
+    """INV-9 of LWSM-1020. Dies on Open enabled by `running` alone. The whole
+    path is in the tooltip and is spoken: the cell elides a long one."""
+    row = socket_row(managed=True)
+    qtbot.addWidget(row)
+    why = "This project serves on a unix socket, which a browser cannot open"
+
+    assert row._port.text() == SOCKET
+    assert f"socket {SOCKET}" in row.accessibleName()
+    assert "port" not in row.accessibleName()
+    assert f"Serves on the socket {SOCKET}." in row._port.toolTip()
+    assert not row.open_button.isEnabled()
+    assert why in row.open_button.toolTip()
+    assert row.open_button.accessibleDescription() == why
+    assert row.stop_button.isEnabled() and row.restart_button.isEnabled()
+
+    row.update_from(
+        dataclasses.replace(row._view, socket_path=None, effective_port=5005)
+    )
+    assert row.open_button.isEnabled()
+    assert why not in row.open_button.toolTip()
+    assert "5005" in row._port.text() and SOCKET not in row._port.text()
+
+
+def test_a_foreign_socket_row_says_socket_on_stop_and_why_not_on_open(qtbot) -> None:
+    """§ 4.6 of LWSM-1020: Open keeps its own reason on every socket row."""
+    row = socket_row(ProjectStatus.RUNNING_FOREIGN)
+    qtbot.addWidget(row)
+
+    assert "holding the socket" in row.stop_button.toolTip()
+    assert "browser cannot open" in row.open_button.toolTip()
+
+
+def test_a_long_socket_path_is_elided_and_widens_no_column(qtbot, built) -> None:
+    """The port column is shared by every row, so one long path drawn whole
+    would push each row's buttons out of a magnifier's lens. The end is kept,
+    since it names the file, and the text size decides the room."""
+    from lwsm.ports import PortSnapshot
+
+    window, controller = window_for(
+        qtbot, built, [on_socket("a"), record("b", 65535)], FakeProbe()
+    )
+    window.show()
+    controller._on_snapshot(PortSnapshot(frozenset()))
+    window._align_columns()
+    cell = row_named(window, "a")._port
+    plain = row_named(window, "b")._port
+
+    assert cell.text().startswith("…") and cell.text().endswith(".sock"), cell.text()
+    assert cell.text_width() == plain._widest_port_line()
+    assert cell.fontMetrics().horizontalAdvance(cell.text()) <= cell.width()
+    assert SOCKET in cell.toolTip()
+
+    # Not a ratchet: the width asked for is the whole path's every time.
+    before = cell.text()
+    window._align_columns()
+    window._align_columns()
+    assert cell.text() == before
+
+
+@pytest.mark.parametrize(
+    ("typed", "stored_path", "message"),
+    [
+        (None, "/run/before.sock", None),
+        ("  /run/new.sock ", "/run/new.sock", "a is tracked by its socket"),
+        ("", None, "a is tracked by its port again"),
+        (
+            "new.sock",
+            "/run/before.sock",
+            "A socket path starts with / and is at most 107 bytes",
+        ),
+        (
+            "/" + "a" * 107,
+            "/run/before.sock",
+            "A socket path starts with / and is at most 107 bytes",
+        ),
+    ],
+    ids=["cancelled", "set", "cleared", "relative", "too long"],
+)
+def test_the_socket_path_is_set_from_the_row_menu(
+    qtbot, built, tmp_path, monkeypatch, typed, stored_path, message
+) -> None:
+    """§ 4.2 of LWSM-1020: one field written and no other, and a path the
+    loader would refuse refused before it is saved."""
+    saves: list = []
+    before = dataclasses.replace(record("a", 3000), socket_path="/run/before.sock")
+    window, controller = browser_window(qtbot, built, tmp_path, [before], saves)
+    asked: list[tuple[str, str]] = []
+
+    def ask(name: str, current: str) -> str | None:
+        asked.append((name, current))
+        return typed
+
+    monkeypatch.setattr(window, "_ask_socket_path", ask)
+    row_named(window, "a").socket_path_action.trigger()
+
+    assert asked == [("a", "/run/before.sock")]
+    assert controller.records()[0] == dataclasses.replace(
+        before, socket_path=stored_path
+    )
+    assert bool(saves) is (stored_path != "/run/before.sock")
+    if message is not None:
+        assert message_of(window).startswith(message)
+
+
+def test_the_port_cannot_be_changed_while_a_socket_decides(qtbot) -> None:
+    """A port saved there would be used by nothing, and *Change port…* says
+    otherwise."""
+    row = socket_row()
+    qtbot.addWidget(row)
+    assert not row.change_port_action.isEnabled()
+    assert row.socket_path_action.isEnabled()
+
+    row.update_from(dataclasses.replace(row._view, socket_path=None))
+    assert row.change_port_action.isEnabled()
+
+
+def test_the_disclosure_names_the_socket(qtbot, built, monkeypatch) -> None:
+    """INV-9 of LWSM-1020, in both dialogs a foreign holder is shown in."""
+    from PySide6.QtWidgets import QDialog, QLabel, QMessageBox
+
+    from lwsm.service import Holder
+
+    window, _ = window_for(
+        qtbot, built, [on_socket("a"), record("b", 5006)], FakeProbe()
+    )
+    seen: list[str] = []
+
+    def disclosed(box: QMessageBox) -> QMessageBox.StandardButton:
+        seen.append(box.text())
+        return QMessageBox.StandardButton.No
+
+    def confirmed(dialog: QDialog) -> int:
+        seen.append(dialog.findChild(QLabel).text())
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(QMessageBox, "exec", disclosed)
+    monkeypatch.setattr(QDialog, "exec", confirmed)
+    tree = _foreign_tree((9999, 1.0))
+    for name in ("a", "b"):
+        path = Path(f"/srv/{name}")
+        window._disclose_dialog(path, Holder(pid=4242))
+        for changes in (0, 1, 2):
+            window._confirm_tree_dialog(path, tree, changes)
+
+    assert len(seen) == 8
+    assert all("a's socket is" in text and "port" not in text for text in seen[:4])
+    assert all("b's port is" in text and "socket" not in text for text in seen[4:])
+
+
+def test_a_hostile_socket_path_is_shown_as_plain_text(qtbot) -> None:
+    """The loader takes any character but a control one, so a path can hold
+    markup and a right-to-left override."""
+    hostile = "/run/<b>x</b>\N{RIGHT-TO-LEFT OVERRIDE}kcos.sock"
+    row = _row_with((), effective_port=None, socket_path=hostile)
+    qtbot.addWidget(row)
+
+    assert row._port.textFormat() is Qt.TextFormat.PlainText
+    for shown in (row._port.text(), row._port.toolTip(), row.accessibleName()):
+        assert "\N{RIGHT-TO-LEFT OVERRIDE}" not in shown

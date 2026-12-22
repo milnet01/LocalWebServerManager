@@ -191,6 +191,7 @@ USER_FIELDS: frozenset[str] = frozenset(
         "browser",
         "health_check",
         "health_path",
+        "socket_path",
         "unknown",
     }
 )
@@ -198,8 +199,9 @@ USER_FIELDS: frozenset[str] = frozenset(
 
 Later items added fields to both sets: `port_from` and `port_conflicts`
 ([LWSM-1385](LWSM-1385-port-provenance.md)), `confirmed_port`
-([LWSM-1038](LWSM-1038-confirmed-ports.md)), `browser` (LWSM-1187), and
-`health_check` and `health_path` ([LWSM-1034](LWSM-1034-health-check.md)).
+([LWSM-1038](LWSM-1038-confirmed-ports.md)), `browser` (LWSM-1187),
+`health_check` and `health_path` ([LWSM-1034](LWSM-1034-health-check.md)), and
+`socket_path` ([LWSM-1020](LWSM-1020-unix-socket-servers.md)).
 
 `added` is a user-owned timestamp because ADR-0005 makes it the duplicate-port
 tie-break, and a rescan must not be able to reorder that.
@@ -288,7 +290,9 @@ a default for, which is how `kind` was missed in an earlier draft:
 `usual_start_seconds` in
 [LWSM-1403 § 4.2](LWSM-1403-usual-start-time.md#42-the-file-format),
 `health_check` and `health_path` in
-[LWSM-1034 § 4.3](LWSM-1034-health-check.md#43-the-file-format), and
+[LWSM-1034 § 4.3](LWSM-1034-health-check.md#43-the-file-format),
+`socket_path` in
+[LWSM-1020 § 4.1](LWSM-1020-unix-socket-servers.md#41-the-record-field), and
 `port_from` and `port_conflicts` in
 [LWSM-1385 § 4.3](LWSM-1385-port-provenance.md#43-the-file-format).
 `browser` has no spec: it is a `str | None` desktop-entry id, `null` when

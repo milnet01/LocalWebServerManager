@@ -1,7 +1,8 @@
 """Asking a running site for one page: the only place this app makes a request.
 
 Core module — no Qt at all, not even QtCore (`docs/standards/coding-overrides.md § O1`).
-Contract: `docs/specs/LWSM-1034-health-check.md § 4.1`.
+Contracts: `docs/specs/LWSM-1034-health-check.md § 4.1`, and
+`docs/specs/LWSM-1020-unix-socket-servers.md § 4.7` for `ask_socket`.
 """
 
 from __future__ import annotations
@@ -32,10 +33,48 @@ def ask(
     timeout: float = HEALTH_TIMEOUT_SECONDS,
     deadline: float = HEALTH_DEADLINE_SECONDS,
 ) -> int | None:
-    """GET `path` from localhost:`port`. The status code, or None for no answer.
+    """GET `path` from localhost:`port`. The status code, or None for no answer."""
+    connection = http.client.HTTPConnection("localhost", port, timeout=timeout)
+    return _answer(connection, path, deadline)
+
+
+def ask_socket(
+    socket_path: str,
+    path: str,
+    *,
+    timeout: float = HEALTH_TIMEOUT_SECONDS,
+    deadline: float = HEALTH_DEADLINE_SECONDS,
+) -> int | None:
+    """`ask`, over the unix socket at `socket_path` (LWSM-1020)."""
+    return _answer(_SocketConnection(socket_path, timeout), path, deadline)
+
+
+class _SocketConnection(http.client.HTTPConnection):
+    """An HTTP connection over a unix socket. Its host is the literal
+    `localhost`, which is all the `Host` header says; no name is looked up."""
+
+    def __init__(self, socket_path: str, timeout: float) -> None:
+        super().__init__("localhost", timeout=timeout)
+        self._socket_path = socket_path
+
+    def connect(self) -> None:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock.settimeout(self.timeout)
+            sock.connect(self._socket_path)
+        except BaseException:
+            sock.close()
+            raise
+        self.sock = sock
+
+
+def _answer(
+    connection: http.client.HTTPConnection, path: str, deadline: float
+) -> int | None:
+    """The status code `connection` answers a GET of `path` with, or None.
 
     `http.client`, not `urllib`: it follows no redirect, so a 302 is reported
-    rather than obeyed and the request cannot leave `localhost:<port>`; and a
+    rather than obeyed and the request cannot leave the project's server; and a
     4xx or 5xx is an answer, where `urlopen` raises. `path` is the request
     target only, so it cannot change the host — the registry has already
     refused anything not shaped like a path (`registry.health_path_ok`).
@@ -46,7 +85,6 @@ def ask(
     `deadline`, whose socket is shut down so the blocked read returns. Anything
     else is a defect and propagates, so the caller can log it.
     """
-    connection = http.client.HTTPConnection("localhost", port, timeout=timeout)
     fired = threading.Event()
     held: list[socket.socket] = []
     cutoff = threading.Timer(deadline, _shut_down, args=(connection, held, fired))

@@ -643,7 +643,13 @@ def port_cell_spoken(row: RowView) -> str:
     a comma, so it is heard as a second fact: "port 5005 (confirmed), HTTP 500
     server error" (LWSM-1034 § 4.4, LWSM-1418).
     """
-    spoken = _port_lines(row).replace("\n", " ")
+    if row.socket_path is not None:
+        # The word is spoken and not drawn: the path fills the cell.
+        spoken = _filled(
+            QCoreApplication.translate("ProjectRow", "socket %1"), _port_lines(row)
+        )
+    else:
+        spoken = _port_lines(row).replace("\n", " ")
     if row.health is not None:
         answer = health_text(row.health).replace("\n", " ")
         spoken = f"{spoken}, {answer}"
@@ -651,6 +657,9 @@ def port_cell_spoken(row: RowView) -> str:
 
 
 def _port_lines(row: RowView) -> str:
+    if row.socket_path is not None:
+        # In place of the port, which is kept but not used (LWSM-1020 § 4.6).
+        return display_text(row.socket_path)
     port = row.effective_port
     if port is None:
         return port_text(port)
@@ -790,7 +799,16 @@ def port_detail(row: RowView) -> str:
     """
     sentences: list[str] = []
     found = row.port_from
-    if row.port_overridden:
+    if row.socket_path is not None:
+        # The whole path: the cell elides a long one.
+        found = None
+        sentences.append(
+            _filled(
+                QCoreApplication.translate("ProjectRow", "Serves on the socket %1."),
+                display_text(row.socket_path),
+            )
+        )
+    elif row.port_overridden:
         sentences.append(QCoreApplication.translate("ProjectRow", "You set this port."))
         seen = row.confirmed_port
         if seen is not None and seen != row.effective_port:
@@ -1213,6 +1231,9 @@ class PortCell(QLabel):
         super().__init__(parent)
         self._usage = ""
         self._reserve = 0
+        # The cell as it should read, before `fit` elides a socket path.
+        self._full = ""
+        self._path_first = False
 
     def usage(self) -> str:
         """The figure painted, or "" for none."""
@@ -1227,10 +1248,50 @@ class PortCell(QLabel):
             self._reserve = width
             self.update()
 
+    def set_cell_text(self, text: str, *, path_first: bool) -> None:
+        """Show `text`; `path_first` says its first line is a socket path,
+        which `fit` may elide (LWSM-1020)."""
+        self._full = text
+        self._path_first = path_first
+        self.setText(text)
+
     def text_width(self) -> int:
-        """The widest line of the port text, without the figure's room."""
+        """The widest line the text asks for, without the figure's room.
+
+        From the full text, never the elided one, for `natural_widths`' reason.
+        A socket path asks for no more than the widest port line does, so one
+        long path cannot push every row past the 600 px lens.
+        """
         metrics = self.fontMetrics()
-        return max(metrics.horizontalAdvance(line) for line in self.text().split("\n"))
+        first, *rest = (
+            metrics.horizontalAdvance(line) for line in self._full.split("\n")
+        )
+        if self._path_first:
+            first = min(first, self._widest_port_line())
+        return max([first, *rest])
+
+    def _widest_port_line(self) -> int:
+        metrics = self.fontMetrics()
+        return max(
+            metrics.horizontalAdvance(line)
+            for line in (
+                port_text(65535),
+                QCoreApplication.translate("ProjectRow", "(sources differ)"),
+            )
+        )
+
+    def fit(self, width: int) -> None:
+        """Elide a socket path to a cell `width` wide, keeping its end, which
+        names the file. The tooltip and the spoken text carry the whole path."""
+        if not self._path_first:
+            return
+        path, *rest = self._full.split("\n")
+        metrics = self.fontMetrics()
+        room = width - self._reserve
+        # The guard is `ProjectRow._elide_name`'s.
+        if metrics.horizontalAdvance(path) > room:
+            path = metrics.elidedText(path, Qt.TextElideMode.ElideLeft, room)
+        self.setText("\n".join((path, *rest)))
 
     def set_usage(self, text: str) -> None:
         if text != self._usage:
@@ -1345,6 +1406,9 @@ class ProjectRow(QFrame):
         # offers the same action as a button (`offer_port_change`).
         self.change_port_action = QAction(self)
         self.addAction(self.change_port_action)
+        # LWSM-1020: the unix socket that decides the state in place of a port.
+        self.socket_path_action = QAction(self)
+        self.addAction(self.socket_path_action)
         # LWSM-1314: the command a start runs, in place of the detected one.
         self.start_command_action = QAction(self)
         self.addAction(self.start_command_action)
@@ -1402,6 +1466,8 @@ class ProjectRow(QFrame):
         # immediately after setting it measures the PREVIOUS width -- which
         # elided "alpha" to "alp…" in a 33 px column.
         self._name_width = 0
+        # The port column's, held for the same reason.
+        self._port_width = 0
         # Scanned once by MainWindow and handed down, never rescanned per row:
         # the scan reads every desktop entry on the machine (381 of them here),
         # and a row is rebuilt on every rescan.
@@ -1903,8 +1969,10 @@ class ProjectRow(QFrame):
         ):
             label.setFixedWidth(width)
         self._name_width = widths[1]
-        # Last, because it fits the name to the column this method has just set.
+        self._port_width = widths[2]
+        # Last, because they fit the text to the columns this method has just set.
         self._elide_name()
+        self._port.fit(widths[2])
 
     def _elide_name(self) -> None:
         """Fit the displayed name to the name column, keeping the full one.
@@ -2157,6 +2225,10 @@ class ProjectRow(QFrame):
         start_ok = (
             not in_transition and not running and not row.stopping and not failed_ours
         )
+        # Never on a unix socket: there is no address to give a browser (the
+        # user, 2026-12-07; LWSM-1020).
+        on_socket = row.socket_path is not None
+        can_open = running and not on_socket
         # Focus first, then disable. Qt moves focus off a widget as it is
         # disabled and does not bring it back, so a keyboard user who pressed
         # Start lost their place in the list. The row is focusable and is the
@@ -2168,7 +2240,7 @@ class ProjectRow(QFrame):
                 (self.start_button, start_ok),
                 (self.stop_button, can_stop),
                 (self.restart_button, can_restart),
-                (self.open_button, running),
+                (self.open_button, can_open),
             )
         ):
             self.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -2191,7 +2263,7 @@ class ProjectRow(QFrame):
         # **Not** enabled while starting: there is no bound port yet, so the
         # browser would open on nothing and the user would blame the app rather
         # than the wait.
-        self.open_button.setEnabled(running)
+        self.open_button.setEnabled(can_open)
         # A foreign server is the one case the row cannot explain by itself:
         # these three act on it only after a disclosure dialog, and the user
         # should know that before the click (LWSM-1297).
@@ -2206,15 +2278,20 @@ class ProjectRow(QFrame):
         # still asks — and must not be called a stranger's (LWSM-1295).
         foreign = running and not row.managed and not row.supervised
         unconfirmed = running and not row.managed and row.supervised
-        stranger_text = (
-            QCoreApplication.translate(
+        if not foreign:
+            stranger_text = ""
+        elif on_socket:
+            stranger_text = QCoreApplication.translate(
+                "ProjectRow",
+                "%1 is running, but this manager did not start it. You will "
+                "be shown what is holding the socket before anything happens.",
+            ).replace("%1", self._name_display)
+        else:
+            stranger_text = QCoreApplication.translate(
                 "ProjectRow",
                 "%1 is running, but this manager did not start it. You will "
                 "be shown what is holding the port before anything happens.",
             ).replace("%1", self._name_display)
-            if foreign
-            else ""
-        )
         unconfirmed_text = (
             QCoreApplication.translate(
                 "ProjectRow",
@@ -2224,13 +2301,21 @@ class ProjectRow(QFrame):
             if unconfirmed
             else ""
         )
+        open_text = (
+            QCoreApplication.translate(
+                "ProjectRow",
+                "This project serves on a unix socket, which a browser cannot open",
+            )
+            if on_socket
+            else stranger_text or unconfirmed_text
+        )
         for gated, explanation in (
             (self.stop_button, stranger_text),
             # Only a Restart that can act says what acting will show: a
             # disabled one promising a dialog is a promise a screen reader
             # reads aloud and the button cannot keep (L06-L2).
             (self.restart_button, stranger_text if can_restart else ""),
-            (self.open_button, stranger_text or unconfirmed_text),
+            (self.open_button, open_text),
         ):
             gated.setToolTip(_plain_tooltip(explanation) if explanation else "")
             # A tooltip never appears on keyboard focus, and nothing important
@@ -2332,7 +2417,7 @@ class ProjectRow(QFrame):
         # lie — and a magnifier user reading one row at a time has nothing else
         # on screen to contradict it (LWSM-1032). Cleared here rather than on a
         # timer: what makes the message stale is the state changing. The state
-        # is the status and the port, not the whole view: the starting counter
+        # is the status and the port or socket, not the whole view: the starting counter
         # changes it once a second, and a browser choice or a health answer
         # says nothing about a failure, so either one erased it unread
         # (LWSM-1518).
@@ -2343,8 +2428,8 @@ class ProjectRow(QFrame):
         # the message they were then shown losing.
         if not rerendering and (
             previous is None
-            or (previous.status, previous.effective_port)
-            != (row.status, row.effective_port)
+            or (previous.status, previous.effective_port, previous.socket_path)
+            != (row.status, row.effective_port, row.socket_path)
         ):
             self.clear_error()
 
@@ -2393,6 +2478,11 @@ class ProjectRow(QFrame):
         self.change_port_action.setText(
             QCoreApplication.translate("ProjectRow", "Change the &port…")
         )
+        # A port typed here would do nothing while the socket decides.
+        self.change_port_action.setEnabled(row.socket_path is None)
+        self.socket_path_action.setText(
+            QCoreApplication.translate("ProjectRow", "&Unix socket…")
+        )
         self.start_command_action.setText(
             QCoreApplication.translate("ProjectRow", "Start co&mmand…")
         )
@@ -2406,8 +2496,11 @@ class ProjectRow(QFrame):
         )
         self._offer_output(row.status is ProjectStatus.FAILED)
         self._label_output_button()
-        cell = port_cell_text(row)
-        self._port.setText(cell)
+        self._port.set_cell_text(
+            port_cell_text(row), path_first=row.socket_path is not None
+        )
+        if self._port_width:
+            self._port.fit(self._port_width)
         # One phrase when spoken: a line break read aloud is a pause in the
         # middle of "port 5005 (confirmed)", or nothing at all (LWSM-1393).
         self._port.setAccessibleName(port_cell_spoken(row))
@@ -2502,6 +2595,49 @@ class ProjectRow(QFrame):
         # The equal-name silence is also what keeps a view change no screen
         # reader can hear, such as `managed` (LWSM-1141), from re-announcing.
         self.setAccessibleName(announced)
+
+
+def _tree_intro(changes: int, *, on_socket: bool) -> str:
+    """The foreign-stop dialog's first line; `_confirm_tree_dialog` says what
+    `changes` counts. Each is a whole sentence, so a translation can inflect it.
+    """
+    if changes >= KEEPS_CHANGING:
+        if on_socket:
+            return QCoreApplication.translate(
+                "ProjectRow",
+                "The processes keep changing while you decide. %1's socket is "
+                "held by these right now. Stop the ones listed? A process "
+                "that starts after this is not stopped.",
+            )
+        return QCoreApplication.translate(
+            "ProjectRow",
+            "The processes keep changing while you decide. %1's port is "
+            "held by these right now. Stop the ones listed? A process "
+            "that starts after this is not stopped.",
+        )
+    if changes:
+        if on_socket:
+            return QCoreApplication.translate(
+                "ProjectRow",
+                "The processes changed while you were deciding. %1's socket is "
+                "now held by these. Stop all of them?",
+            )
+        return QCoreApplication.translate(
+            "ProjectRow",
+            "The processes changed while you were deciding. %1's port is "
+            "now held by these. Stop all of them?",
+        )
+    if on_socket:
+        return QCoreApplication.translate(
+            "ProjectRow",
+            "%1's socket is held by a server this manager did not start. "
+            "Stopping it stops all of these processes:",
+        )
+    return QCoreApplication.translate(
+        "ProjectRow",
+        "%1's port is held by a server this manager did not start. "
+        "Stopping it stops all of these processes:",
+    )
 
 
 def _application() -> QApplication | None:
@@ -5145,17 +5281,23 @@ class MainWindow(QMainWindow):
         box.setWindowTitle(
             QCoreApplication.translate("ProjectRow", "This server was not started here")
         )
-        box.setText(
-            _filled(
-                QCoreApplication.translate(
-                    "ProjectRow",
-                    "%1's port is held by a server this manager did not start."
-                    "\n\nService:\n%2\n\nProgram:\n%3\n\nRunning as uid:\n%4"
-                    "\n\nCommand:\n%5\n\nStarted:\n%6\n\nContinue?",
-                ),
-                *(_no_layout_forgery(field) for field in fields),
+        # Whole sentences for a port and for a socket, never a noun spliced in:
+        # a translation has to inflect it.
+        if self._serves_on_socket(project):
+            question = QCoreApplication.translate(
+                "ProjectRow",
+                "%1's socket is held by a server this manager did not start."
+                "\n\nService:\n%2\n\nProgram:\n%3\n\nRunning as uid:\n%4"
+                "\n\nCommand:\n%5\n\nStarted:\n%6\n\nContinue?",
             )
-        )
+        else:
+            question = QCoreApplication.translate(
+                "ProjectRow",
+                "%1's port is held by a server this manager did not start."
+                "\n\nService:\n%2\n\nProgram:\n%3\n\nRunning as uid:\n%4"
+                "\n\nCommand:\n%5\n\nStarted:\n%6\n\nContinue?",
+            )
+        box.setText(_filled(question, *(_no_layout_forgery(field) for field in fields)))
         box.setStandardButtons(
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
@@ -5178,26 +5320,10 @@ class MainWindow(QMainWindow):
         dialog.setWindowTitle(
             QCoreApplication.translate("ProjectRow", "Stop a server started elsewhere")
         )
-        if changes >= KEEPS_CHANGING:
-            intro = QCoreApplication.translate(
-                "ProjectRow",
-                "The processes keep changing while you decide. %1's port is "
-                "held by these right now. Stop the ones listed? A process "
-                "that starts after this is not stopped.",
-            )
-        elif changes:
-            intro = QCoreApplication.translate(
-                "ProjectRow",
-                "The processes changed while you were deciding. %1's port is "
-                "now held by these. Stop all of them?",
-            )
-        else:
-            intro = QCoreApplication.translate(
-                "ProjectRow",
-                "%1's port is held by a server this manager did not start. "
-                "Stopping it stops all of these processes:",
-            )
-        intro = _filled(intro, _no_layout_forgery(project.name))
+        intro = _filled(
+            _tree_intro(changes, on_socket=self._serves_on_socket(project)),
+            _no_layout_forgery(project.name),
+        )
         label = QLabel(intro, dialog)
         label.setTextFormat(Qt.TextFormat.PlainText)
         label.setWordWrap(True)
@@ -5256,6 +5382,11 @@ class MainWindow(QMainWindow):
         layout.addWidget(buttons)
         cancel.setFocus()
         return _answered(dialog) == QDialog.DialogCode.Accepted
+
+    def _serves_on_socket(self, path: Path) -> bool:
+        """Whether a dialog about `path`'s holder says socket, not port."""
+        view = self._controller.row(path)
+        return view is not None and view.socket_path is not None
 
     def _may_act_on(self, path: Path, *, own_child_suffices: bool = False) -> bool:
         """True when the action may proceed: ours, or the user has been shown
@@ -5790,6 +5921,70 @@ class MainWindow(QMainWindow):
             f"{note}\n{question}" if note else question,
             QLineEdit.EchoMode.Normal,
             entry,
+        )
+        return text if accepted else None
+
+    def change_socket_path(self, path: Path) -> None:
+        """Ask for the unix socket the project listens on, and save it
+        (LWSM-1020).
+
+        `change_health_page`'s shape. Empty clears it, so the port decides the
+        state again. A path the loader would refuse is refused here, by the
+        same test.
+        """
+        record = self._record_at(path)
+        if record is None:
+            return
+        answer = self._ask_socket_path(record.name, record.socket_path or "")
+        if answer is None:
+            return
+        socket_path = answer.strip() or None
+        if socket_path is not None and not registry.socket_path_ok(socket_path):
+            self.set_status_message(
+                QCoreApplication.translate(
+                    "ProjectRow", "A socket path starts with / and is at most %1 bytes"
+                ).replace("%1", str(registry.MAX_SOCKET_PATH_BYTES))
+            )
+            return
+        records = [
+            replace(r, socket_path=socket_path) if r.path == path else r
+            for r in self._controller.records()
+        ]
+        if socket_path is None:
+            message = _filled(
+                QCoreApplication.translate(
+                    "ProjectRow", "%1 is tracked by its port again"
+                ),
+                display_text(record.name),
+            )
+        else:
+            message = _filled(
+                QCoreApplication.translate(
+                    "ProjectRow", "%1 is tracked by its socket %2 from the next poll"
+                ),
+                display_text(record.name),
+                display_text(socket_path),
+            )
+        self.set_status_message(self._write_records(records, message, "socket path"))
+
+    def _ask_socket_path(self, name: str, current: str) -> str | None:
+        """The text the user typed, or None if they cancelled.
+
+        A seam, as `_ask_health_page` is: the dialog is modal.
+        """
+        text, accepted = QInputDialog.getText(
+            self,
+            QCoreApplication.translate("ProjectRow", "Unix socket"),
+            _filled(
+                QCoreApplication.translate(
+                    "ProjectRow",
+                    "Full path of the unix socket %1 listens on, such as\n"
+                    "/run/user/1000/site.sock. Leave it empty to use the port:",
+                ),
+                display_text(name),
+            ),
+            QLineEdit.EchoMode.Normal,
+            current,
         )
         return text if accepted else None
 
@@ -6696,6 +6891,9 @@ class MainWindow(QMainWindow):
                 )
                 widget.change_port_action.triggered.connect(
                     lambda _checked=False, p=path: self.change_port(p)
+                )
+                widget.socket_path_action.triggered.connect(
+                    lambda _checked=False, p=path: self.change_socket_path(p)
                 )
                 widget.start_command_action.triggered.connect(
                     lambda _checked=False, p=path: self.change_start_command(p)

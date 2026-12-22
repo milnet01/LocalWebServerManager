@@ -89,12 +89,26 @@ USUAL_START_RANGE = (1, 3600)
 MAX_HEALTH_PATH_CHARS = 512
 HEALTH_PATH_PATTERN = re.compile(r"\A/[A-Za-z0-9\-._~!$&'()*+,;=:@/%?]*\Z")
 
+# The kernel's limit on a unix socket's path: `sun_path` is 108 bytes with its
+# terminating NUL, so binding a longer one fails (LWSM-1020 § 4.1).
+MAX_SOCKET_PATH_BYTES = 107
+
 
 def health_path_ok(value: str) -> bool:
     """The one test the loader and the menu both apply (LWSM-1034 § 4.3)."""
     return (
         len(value) <= MAX_HEALTH_PATH_CHARS
         and HEALTH_PATH_PATTERN.match(value) is not None
+    )
+
+
+def socket_path_ok(value: str) -> bool:
+    """The one test the loader and the menu both apply (LWSM-1020 § 4.1)."""
+    return (
+        value.startswith("/")
+        and is_writable_text(value)
+        and not any(ord(char) < 0x20 or ord(char) == 0x7F for char in value)
+        and len(value.encode("utf-8")) <= MAX_SOCKET_PATH_BYTES
     )
 
 
@@ -259,6 +273,11 @@ class ProjectRecord:
     # this app sends to a server.
     health_check: bool = False
     health_path: str | None = None
+    # The unix socket this project's server listens on, an absolute path, or
+    # None for a TCP project (LWSM-1020). While set, the socket decides the
+    # state and the port fields are kept but not used. The user's choice, so
+    # USER, and never imported: the health check sends a request to it.
+    socket_path: str | None = None
     # Keys this build does not recognise, kept so it cannot delete what a
     # newer one wrote. Pairs of (key, canonical JSON text), sorted — the shape
     # `actions` uses and for its reason: a `dict` here would make the frozen
@@ -277,12 +296,29 @@ class ProjectRecord:
 
         `docs/design.md § The effective port`'s first three rungs; the
         framework default (rung 4) is LWSM-1006.
+
+        None while `socket_path` is set (LWSM-1020), so nothing that asks for
+        the port can probe it, pass it as `PORT` or claim it by mistake.
         """
+        if self.socket_path is not None:
+            return None
         if self.port_override is not None:
             return self.port_override
         if self.confirmed_port is not None:
             return self.confirmed_port
         return self.port
+
+    @property
+    def endpoint(self) -> int | str | None:
+        """What the project's server is looked for on: its socket's normalised
+        path, else its effective port, else None for nothing known.
+
+        Normalised as `ports.PortSnapshot` normalises it, so two spellings of
+        one socket are one endpoint (LWSM-1020 § 4.1).
+        """
+        if self.socket_path is not None:
+            return os.path.normpath(self.socket_path)
+        return self.effective_port
 
     @property
     def effective_argv(self) -> tuple[str, ...]:
@@ -334,6 +370,7 @@ USER_FIELDS: frozenset[str] = frozenset(
         "browser",
         "health_check",
         "health_path",
+        "socket_path",
         # See `ProjectRecord.unknown`: preserved by a rescan, which is what
         # this half means. INV-1 requires every field to be in exactly one.
         "unknown",
@@ -556,6 +593,19 @@ def _health_path_or_reason(value: object, name: str) -> tuple[str | None, str | 
             "and holding only URL path characters"
         )
     return page, None
+
+
+def _socket_path_or_reason(value: object, name: str) -> tuple[str | None, str | None]:
+    """`socket_path`: None, or a path `socket_path_ok` accepts (LWSM-1020 § 4.1)."""
+    path, reason = _string_or_reason(value, "socket_path", name)
+    if reason or path is None:
+        return None, reason
+    if not socket_path_ok(path):
+        return None, (
+            f"{name}: socket_path {quoted(path)} is not a path starting with / "
+            f"of at most {MAX_SOCKET_PATH_BYTES} bytes with no control characters"
+        )
+    return path, None
 
 
 def _kind_or_reason(value: object, name: str) -> tuple[LauncherKind | None, str | None]:
@@ -1026,6 +1076,7 @@ def load_projects(path: Path) -> LoadResult:
                 _bool_or_reason(entry.get("health_check"), "health_check", name),
             ),
             ("health_path", _health_path_or_reason(entry.get("health_path"), name)),
+            ("socket_path", _socket_path_or_reason(entry.get("socket_path"), name)),
         ]
         for field_name, (_value, reason) in fields_and_reasons:
             if reason:
@@ -1043,6 +1094,7 @@ def load_projects(path: Path) -> LoadResult:
             browser,
             health_check,
             health_path,
+            socket_path,
         ) = (value for _field, (value, _reason) in fields_and_reasons)
 
         # Everything this build has no name for. Serialised to canonical text
@@ -1070,6 +1122,7 @@ def load_projects(path: Path) -> LoadResult:
                 browser=browser,
                 health_check=health_check,
                 health_path=health_path,
+                socket_path=socket_path,
                 port_from=port_from,
                 port_conflicts=port_conflicts,
                 confirmed_port=confirmed,
@@ -1142,6 +1195,7 @@ def _serialised(record: ProjectRecord) -> dict[str, object]:
         "browser": record.browser,
         "health_check": record.health_check,
         "health_path": record.health_path,
+        "socket_path": record.socket_path,
     }
     # Written back exactly as they arrived, and never over a key this writer
     # owns (LWSM-1218). The loader cannot produce a collision — it collects
@@ -2113,8 +2167,9 @@ def _note_if_missing(
 
 def port_claims(
     records: Sequence[ProjectRecord],
-) -> list[tuple[ProjectRecord, ProjectRecord, int]]:
-    """`(loser, winner, port)` for every project whose port was claimed first.
+) -> list[tuple[ProjectRecord, ProjectRecord, int | str]]:
+    """`(loser, winner, endpoint)` for every project whose port, or socket
+    path, was claimed first (`ProjectRecord.endpoint`).
 
     ADR-0005's tie-break, in ONE place because it now has two callers: the
     merge-time flag below, and the Start-time refusal in `ProjectController`.
@@ -2127,23 +2182,23 @@ def port_claims(
     denoting the **same** instant are ordered by position as well. All three
     fall back to file order for the same reason: position always exists.
 
-    Returned in file order of the port's first claimant, and within a port in
+    Returned in file order of the endpoint's first claimant, and within one in
     losing order, so the merge report reads the way it always has.
     """
-    claimants: dict[int, list[int]] = {}
+    claimants: dict[int | str, list[int]] = {}
     for index, record in enumerate(records):
-        port = record.effective_port
-        if port is not None:
-            claimants.setdefault(port, []).append(index)
+        endpoint = record.endpoint
+        if endpoint is not None:
+            claimants.setdefault(endpoint, []).append(index)
 
-    claims: list[tuple[ProjectRecord, ProjectRecord, int]] = []
-    for port, indexes in claimants.items():
+    claims: list[tuple[ProjectRecord, ProjectRecord, int | str]] = []
+    for endpoint, indexes in claimants.items():
         if len(indexes) < 2:
             continue
         ordered = sorted(indexes, key=lambda i: (_instant(records[i].added), i))
         winner = records[ordered[0]]
         for loser in ordered[1:]:
-            claims.append((records[loser], winner, port))
+            claims.append((records[loser], winner, endpoint))
     return claims
 
 
@@ -2151,10 +2206,15 @@ def _flag_duplicate_ports(
     records: Sequence[ProjectRecord], flag: Callable[[str, str], None]
 ) -> None:
     """ADR-0005's duplicate-port flag. The rule lives in `port_claims`."""
-    for loser, winner, port in port_claims(records):
+    for loser, winner, endpoint in port_claims(records):
+        claimed = (
+            f"socket {quoted(endpoint)}"
+            if isinstance(endpoint, str)
+            else f"port {endpoint}"
+        )
         flag(
             DUPLICATE_PORT,
-            f"{quoted(loser.name)}: port {port} is claimed by {quoted(winner.name)}",
+            f"{quoted(loser.name)}: {claimed} is claimed by {quoted(winner.name)}",
         )
 
 
@@ -2273,12 +2333,20 @@ _NOT_RESTORED_BY_IMPORT = frozenset({"unknown"})
 # The user fields that run something, which an import never takes, on either
 # branch: a profile is a file someone can hand you (LWSM-1344 for `actions`,
 # LWSM-1369 for the next two; user, 2026-10-01). The health pair joins them
-# because it decides what request this app sends to a server (LWSM-1034).
+# because it decides what request this app sends to a server (LWSM-1034), and
+# the socket path because it decides which server gets it (LWSM-1020).
 # Excluded in `merge_imported` rather than in `user_half_applied`, whose other
 # caller is the rescan, where these ARE the user's. Each maps to the words the
 # import report uses.
 NEVER_IMPORTED_FIELDS: frozenset[str] = frozenset(
-    {"actions", "launcher_override", "start_at_login", "health_check", "health_path"}
+    {
+        "actions",
+        "launcher_override",
+        "start_at_login",
+        "health_check",
+        "health_path",
+        "socket_path",
+    }
 )
 _NEVER_IMPORTED_WORDS = {
     "actions": "custom actions were",
@@ -2286,6 +2354,7 @@ _NEVER_IMPORTED_WORDS = {
     "start_at_login": "start at login setting was",
     "health_check": "health check setting was",
     "health_path": "health check page was",
+    "socket_path": "socket path was",
 }
 
 

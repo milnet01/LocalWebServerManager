@@ -9,7 +9,7 @@ show, and open from the row by keyboard.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from pathlib import Path
 
 import pytest
@@ -45,7 +45,7 @@ class Probe:
     def __init__(self, holders: dict[int, int]) -> None:
         self.holders = holders
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         return PortSnapshot(frozenset(self.holders), dict(self.holders))
 
 

@@ -19,7 +19,7 @@ import sys
 import textwrap
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from concurrent.futures import Future
 from dataclasses import replace
 from pathlib import Path
@@ -39,6 +39,7 @@ from lwsm.supervisor import (
     MAX_LOG_BYTES,
     ActionOutcome,
     PortAlreadyBound,
+    SocketAlreadyBound,
     StopOutcome,
     Supervisor,
 )
@@ -82,7 +83,7 @@ class FakeProbe:
         # be in flight when it calls stop().
         self.finished = threading.Event()
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         self.calls += 1
         self.threads.append(threading.get_ident())
         if self.gate is not None:
@@ -100,7 +101,7 @@ class FailingProbe:
     def __init__(self) -> None:
         self.calls = 0
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         self.calls += 1
         raise ProbeError("socket table unavailable")
 
@@ -117,7 +118,7 @@ class ExplodingProbe:
         self.calls = 0
         self._exc = exc or RuntimeError("malformed /proc/net/tcp line")
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         self.calls += 1
         raise self._exc
 
@@ -195,7 +196,7 @@ def test_probe_error_holds_previous_status(qtbot, controllers) -> None:
         def __init__(self) -> None:
             self.fail = False
 
-        def snapshot(self) -> PortSnapshot:
+        def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
             if self.fail:
                 raise ProbeError("gone")
             return PortSnapshot(frozenset({5005}), {5005: HOLDER_PID})
@@ -228,7 +229,7 @@ class LanOnlyProbe:
     def __init__(self, *ports: int) -> None:
         self._ports = frozenset(ports)
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         return PortSnapshot(self._ports, {}, frozenset())
 
 
@@ -283,7 +284,7 @@ def test_an_abandoned_probe_keeps_its_signaller_after_the_controller_is_gone(
     entered = threading.Event()
 
     class GatedProbe:
-        def snapshot(self) -> PortSnapshot:
+        def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
             entered.set()
             gate.wait(timeout=5)
             return PortSnapshot(frozenset())
@@ -342,7 +343,7 @@ def test_a_probe_failure_clears_the_managed_flag(qtbot, controllers) -> None:
         def __init__(self) -> None:
             self.fail = False
 
-        def snapshot(self) -> PortSnapshot:
+        def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
             if self.fail:
                 raise ProbeError("gone")
             return PortSnapshot(frozenset({5005}), {5005: our_pid})
@@ -438,7 +439,7 @@ class SwitchableProbe:
     def __init__(self) -> None:
         self.fail: str | None = None
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         if self.fail is not None:
             raise ProbeError(self.fail)
         return PortSnapshot(frozenset({5005}), {5005: HOLDER_PID})
@@ -658,7 +659,7 @@ def test_the_loop_recovers_once_the_probe_does(qtbot, controllers) -> None:
         def __init__(self) -> None:
             self.explode = True
 
-        def snapshot(self) -> PortSnapshot:
+        def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
             if self.explode:
                 raise RuntimeError("malformed /proc/net/tcp line")
             return PortSnapshot(frozenset({5005}), {5005: HOLDER_PID})
@@ -709,7 +710,7 @@ def test_a_held_status_survives_an_unexpected_exception(qtbot, controllers) -> N
         def __init__(self) -> None:
             self.explode = False
 
-        def snapshot(self) -> PortSnapshot:
+        def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
             if self.explode:
                 raise RuntimeError("malformed /proc/net/tcp line")
             return PortSnapshot(frozenset({5005}), {5005: HOLDER_PID})
@@ -767,7 +768,7 @@ def test_a_changed_failure_message_is_logged_again(qtbot, controllers, caplog) -
         def __init__(self) -> None:
             self.calls = 0
 
-        def snapshot(self) -> PortSnapshot:
+        def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
             self.calls += 1
             raise ProbeError(f"failure number {self.calls}")
 
@@ -871,7 +872,7 @@ def test_completed_tasks_do_not_accumulate(qtbot, controllers) -> None:
         def __init__(self) -> None:
             self.calls = 0
 
-        def snapshot(self) -> PortSnapshot:
+        def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
             self.calls += 1
             held = {5005} if self.calls % 2 else set()
             return PortSnapshot(frozenset(held), dict.fromkeys(held, HOLDER_PID))
@@ -1015,7 +1016,7 @@ def test_the_process_exits_promptly_when_a_probe_is_abandoned(tmp_path) -> None:
             cm.STOP_WAIT_MS = 100
 
             class HangingProbe:
-                def snapshot(self):
+                def snapshot(self, sockets=()):
                     time.sleep(30)
                     return PortSnapshot(frozenset())
 
@@ -1092,7 +1093,7 @@ def test_a_process_that_reaps_does_not_pay_for_shutdown(tmp_path) -> None:
             cm.STOP_WAIT_MS = 100
 
             class SlowProbe:
-                def snapshot(self):
+                def snapshot(self, sockets=()):
                     time.sleep(4.0)
                     return PortSnapshot(frozenset())
 
@@ -1160,7 +1161,7 @@ def test_an_unreaped_probe_says_so_before_the_process_blocks(tmp_path) -> None:
             cm.STOP_WAIT_MS = 100
 
             class SlowProbe:
-                def snapshot(self):
+                def snapshot(self, sockets=()):
                     time.sleep(3)
                     return PortSnapshot(frozenset())
 
@@ -1351,7 +1352,7 @@ class FailingProbeThatSignalsCompletion:
         self.calls = 0
         self.finished = threading.Event()
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         self.calls += 1
         try:
             raise ProbeError("socket table unavailable")
@@ -1366,7 +1367,7 @@ class RecoveringProbe:
         self.calls = 0
         self._failures = failures
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         self.calls += 1
         if self.calls <= self._failures:
             raise ProbeError("socket table unavailable")
@@ -1509,6 +1510,7 @@ class FakeSupervisor:
         # The `BROWSER` value each start was handed, in order (LWSM-1586).
         self.browsers: list[str | None] = []
         self.ports_chosen: list[bool] = []
+        self.sockets: list[str | None] = []
         self.stopped: list[Path] = []
         self._running: dict[Path, object] = {}
         self.futures: list[Future] = []
@@ -1529,12 +1531,23 @@ class FakeSupervisor:
         # Custom commands run (LWSM-1029): (project, label, argv, on_done).
         self.commands: list[tuple[Path, str, tuple[str, ...], object]] = []
 
-    def start(self, project, name, argv, port, browser=None, *, port_chosen=False):
+    def start(
+        self,
+        project,
+        name,
+        argv,
+        port,
+        browser=None,
+        *,
+        port_chosen=False,
+        socket=None,
+    ):
         if self.refusal is not None:
             raise self.refusal
         self.started.append((project, tuple(argv), port))
         self.browsers.append(browser)
         self.ports_chosen.append(port_chosen)
+        self.sockets.append(socket)
         self._running[project] = object()
         return self._running[project]
 
@@ -2752,7 +2765,7 @@ class HoldingProbe:
     def __init__(self, holders: dict[int, int]) -> None:
         self.holders = dict(holders)
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         return PortSnapshot(frozenset(self.holders), holders=dict(self.holders))
 
 
@@ -2763,7 +2776,7 @@ class UnnamedHolderProbe:
     def __init__(self, ports: set[int]) -> None:
         self.ports = frozenset(ports)
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         return PortSnapshot(self.ports)
 
 
@@ -5217,7 +5230,7 @@ def test_the_process_exits_promptly_when_a_health_check_hangs(tmp_path) -> None:
             cm.health.ask = hanging_ask
 
             class IdleProbe:
-                def snapshot(self):
+                def snapshot(self, sockets=()):
                     return PortSnapshot(frozenset())
 
             app = QCoreApplication([])
@@ -5283,10 +5296,10 @@ class HoldingThenFailingProbe(HoldingProbe):
 
     failing = False
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         if self.failing:
             raise ProbeError("socket table unavailable")
-        return super().snapshot()
+        return super().snapshot(sockets)
 
 
 def test_a_service_stop_with_the_table_unreadable_does_not_stay_stopping(
@@ -6458,3 +6471,352 @@ def test_a_new_start_command_is_asked_about_though_the_detected_one_is_trusted(
         for path in list(supervisor.running()):
             supervisor.stop(path, grace=0.5)
         supervisor.close()
+
+
+# --- LWSM-1020: a project on a unix socket ------------------------------------
+
+SOCKET = "/run/user/1000/site.sock"
+LOOKALIKE = 4301
+
+
+def on_socket(name: str = "a", port: int | None = 5005, **changes) -> ProjectRecord:
+    """A startable project tracked by its socket, its port kept and unused."""
+    return replace(startable(name, port), socket_path=SOCKET, **changes)
+
+
+def reading(
+    ports: dict[int, int | None] | None = None,
+    held: bool = False,
+    holder: int | None = None,
+) -> PortSnapshot:
+    """A snapshot: who holds each TCP port, and whether SOCKET is held."""
+    ports = ports or {}
+    return PortSnapshot(
+        frozenset(ports),
+        {port: pid for port, pid in ports.items() if pid is not None},
+        sockets=frozenset({SOCKET} if held or holder is not None else ()),
+        socket_holders={} if holder is None else {SOCKET: holder},
+    )
+
+
+class SocketProbe:
+    """Answers one snapshot, and records which sockets each call asked for."""
+
+    def __init__(self, snapshot: PortSnapshot) -> None:
+        self.answer = snapshot
+        self.asked: list[tuple[str, ...]] = []
+
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
+        self.asked.append(tuple(sockets))
+        return self.answer
+
+
+# (what it is, the snapshot, our child live, reaped, plausible, unit, expected).
+# Every TCP half would derive some other answer from the port, 5005.
+SOCKET_ROWS = [
+    (
+        "managed: our child holds the socket",
+        reading({5005: STRANGER}, holder=OURS),
+        True,
+        False,
+        False,
+        None,
+        "RUNNING",
+    ),
+    (
+        "managed: our child holds the socket and a TCP port",
+        reading({5005: STRANGER, 6006: OURS}, holder=OURS),
+        True,
+        False,
+        False,
+        None,
+        "RUNNING",
+    ),
+    (
+        "wrong port: our child holds a TCP port alone",
+        reading({5005: OURS}),
+        True,
+        False,
+        False,
+        None,
+        "RUNNING_WRONG_PORT",
+    ),
+    (
+        "starting: our child holds nothing",
+        reading({5005: STRANGER}),
+        True,
+        False,
+        False,
+        None,
+        "STARTING",
+    ),
+    (
+        "foreign: a look-alike holds the socket",
+        reading({5005: OURS}, holder=STRANGER),
+        False,
+        False,
+        True,
+        None,
+        "RUNNING_FOREIGN",
+    ),
+    (
+        "managed: the project's own unit holds the socket",
+        reading(holder=STRANGER),
+        False,
+        False,
+        False,
+        "p.service",
+        "RUNNING",
+    ),
+    (
+        "failed: the socket was taken after the pre-flight",
+        reading(holder=STRANGER),
+        True,
+        False,
+        False,
+        None,
+        "FAILED",
+    ),
+    (
+        "failed: exited on its own",
+        reading({5005: STRANGER}),
+        False,
+        True,
+        True,
+        None,
+        "FAILED",
+    ),
+    (
+        "blocked: an unrelated holder",
+        reading(holder=STRANGER),
+        False,
+        False,
+        False,
+        None,
+        "PORT_BLOCKED",
+    ),
+    (
+        "blocked: a holder nobody can name",
+        reading(held=True),
+        False,
+        False,
+        True,
+        None,
+        "PORT_BLOCKED",
+    ),
+    (
+        "stopped: the socket is free, the port is not",
+        reading({5005: STRANGER}),
+        False,
+        False,
+        True,
+        None,
+        "STOPPED",
+    ),
+]
+
+
+def test_the_socket_table_covers_every_derived_state() -> None:
+    """INV-6 of LWSM-1020, § T7: the seven states ADR-0004 derives. The others
+    are an overlay's or need no snapshot."""
+    not_derived = {"UNKNOWN", "STOPPING", "RESTARTING"}
+    assert {case[-1] for case in SOCKET_ROWS} == {
+        status.name for status in ProjectStatus
+    } - not_derived
+
+
+@pytest.mark.parametrize(
+    ("case", "snapshot", "live", "reaped", "plausible", "unit", "expected"),
+    SOCKET_ROWS,
+    ids=[case[0] for case in SOCKET_ROWS],
+)
+def test_each_derived_state_has_its_socket_row(
+    controllers, monkeypatch, case, snapshot, live, reaped, plausible, unit, expected
+) -> None:
+    """INV-6 of LWSM-1020: the socket alone decides. Dies on `_classify`
+    reading the port."""
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, path: plausible)
+    monkeypatch.setattr(controller_module, "unit_for_pid", lambda pid: unit)
+    monkeypatch.setattr(
+        controller_module, "unit_belongs_to", lambda u, project: u == "p.service"
+    )
+    supervisor = FakeSupervisor()
+    path = Path("/srv/a")
+    if live:
+        supervisor._running[path] = object()
+    supervisor.child_pids[path] = OURS
+    controller = supervised(controllers, [on_socket()], FakeProbe(), supervisor)
+    if reaped:
+        controller._reaped.add(path)
+
+    controller._on_snapshot(snapshot)
+
+    assert controller.rows()[0].status is ProjectStatus[expected], case
+
+
+def test_only_the_socket_paths_some_project_has_are_asked_for(
+    qtbot, controllers
+) -> None:
+    """INV-4 of LWSM-1020, the caller's half: none for a user with no such
+    project."""
+    probe = SocketProbe(reading())
+    controller = build(controllers, [record("a"), record("b", 5006)], probe)
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+    controller.set_records([record("a"), replace(record("b"), socket_path=SOCKET)])
+    controller.poll_once()
+    qtbot.waitUntil(lambda: len(probe.asked) == 2, timeout=2000)
+
+    assert probe.asked == [(), (SOCKET,)]
+
+
+@pytest.mark.parametrize(
+    ("snapshot", "ours", "expected"),
+    [
+        (reading({6006: OURS}), True, ProjectStatus.RUNNING_WRONG_PORT),
+        (reading({5005: OURS}, holder=OURS), True, ProjectStatus.RUNNING),
+        (reading(holder=STRANGER), False, ProjectStatus.RUNNING_FOREIGN),
+    ],
+    ids=["our child on a port", "our child on both", "a foreign server"],
+)
+def test_a_socket_project_learns_no_port(
+    controllers, monkeypatch, snapshot, ours, expected
+) -> None:
+    """INV-7 of LWSM-1020: neither a port our child holds nor the one a foreign
+    server was seen beside becomes the project's own."""
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, path: True)
+    monkeypatch.setattr(controller_module, "unit_for_pid", lambda pid: None)
+    supervisor = FakeSupervisor()
+    if ours:
+        supervisor._running[Path("/srv/a")] = object()
+        supervisor.child_pids[Path("/srv/a")] = OURS
+    controller = supervised(controllers, [on_socket()], FakeProbe(), supervisor)
+
+    controller._on_snapshot(snapshot)
+
+    row = controller.rows()[0]
+    assert row.status is expected
+    assert controller.records()[0].confirmed_port is None
+    assert row.open_port is None, "Open has no address to give a browser"
+    assert row.effective_port is None
+    assert row.socket_path == SOCKET
+
+
+@pytest.mark.parametrize("override", [None, 5999], ids=["detected", "an old override"])
+def test_a_socket_project_starts_without_port(controllers, override) -> None:
+    """INV-8 of LWSM-1020, the controller's half: no port is handed over, so
+    none is passed to the server or checked. An override left from before the
+    socket was set asks for nothing, and is not remembered as a start's
+    (LWSM-1629)."""
+    supervisor = FakeSupervisor()
+    project = on_socket(port_override=override)
+    controller = supervised(controllers, [project], FakeProbe(5005), supervisor)
+
+    assert controller.start_project(project.path)
+
+    assert supervisor.started == [(project.path, ("./start.sh",), None)]
+    assert supervisor.sockets == [SOCKET]
+    assert supervisor.ports_chosen == [False]
+    assert controller._started_on == {}
+
+
+def test_a_port_project_starts_with_no_socket(controllers) -> None:
+    """The other side of the test above."""
+    supervisor = FakeSupervisor()
+    controller = supervised(controllers, [startable()], FakeProbe(), supervisor)
+
+    assert controller.start_project(Path("/srv/a"))
+
+    assert supervisor.sockets == [None]
+
+
+def test_a_held_socket_is_reported_as_a_socket(controllers) -> None:
+    """INV-8 of LWSM-1020. `port_taken` offers *Change port…*, which would do
+    nothing for this project, so it is not emitted."""
+    supervisor = FakeSupervisor(SocketAlreadyBound(SOCKET, None))
+    controller = supervised(controllers, [on_socket()], FakeProbe(), supervisor)
+    messages: list[str] = []
+    taken: list[Path] = []
+    controller.action_failed.connect(lambda _path, text: messages.append(text))
+    controller.port_taken.connect(taken.append)
+
+    assert not controller.start_project(Path("/srv/a"))
+
+    assert messages == [
+        f"a: {SOCKET} is in use by a process that cannot be inspected — "
+        "free it, or change this project's socket"
+    ]
+    assert taken == []
+
+
+def test_a_claimed_socket_refuses_the_later_start(controllers) -> None:
+    """INV-14 of LWSM-1020: ADR-0005's claim, read off the socket. The two
+    records' ports differ, and the first's is claimed by nobody."""
+    first = on_socket("first", 5005, added="2026-01-01T00:00:00Z")
+    second = on_socket("second", 5006, added="2026-06-01T00:00:00Z")
+    supervisor = FakeSupervisor()
+    controller = supervised(controllers, [first, second], FakeProbe(), supervisor)
+    messages: list[str] = []
+    controller.action_failed.connect(lambda _path, text: messages.append(text))
+
+    controller.start_project(Path("/srv/second"))
+
+    assert messages == [
+        f"second: socket {SOCKET} is claimed by first — change one of their "
+        "sockets first"
+    ]
+    assert not supervisor.started
+    assert controller.start_project(Path("/srv/first"))
+
+
+def test_a_socket_projects_holder_is_its_sockets(controllers, monkeypatch) -> None:
+    """INV-16 of LWSM-1020. A foreign Stop signals `_holders`' process, so
+    this one read off the port would stop a stranger's server."""
+    monkeypatch.setattr(
+        controller_module, "looks_like", lambda pid, path: pid == LOOKALIKE
+    )
+    monkeypatch.setattr(controller_module, "unit_for_pid", lambda pid: None)
+    controller = supervised(controllers, [on_socket()], FakeProbe(), FakeSupervisor())
+
+    controller._on_snapshot(reading({5005: STRANGER}, holder=LOOKALIKE))
+    assert controller._holders[Path("/srv/a")] == LOOKALIKE
+    assert controller.rows()[0].status is ProjectStatus.RUNNING_FOREIGN
+
+    controller._on_snapshot(reading({5005: STRANGER}))
+    assert controller._holders.get(Path("/srv/a")) is None
+
+
+def test_a_moved_socket_drops_what_was_read_off_the_old_one(controllers) -> None:
+    """Setting or clearing the socket moves the project as a new port does, so
+    its row waits for a poll of the new place."""
+    controller = supervised(controllers, [on_socket()], FakeProbe(), FakeSupervisor())
+    controller._on_snapshot(reading())
+    assert controller.rows()[0].status is ProjectStatus.STOPPED
+
+    controller.set_records([on_socket(notes="unrelated")])
+    assert controller.rows()[0].status is ProjectStatus.STOPPED
+    controller.set_records([startable()])
+    assert controller.rows()[0].status is ProjectStatus.UNKNOWN
+
+
+def test_a_socket_projects_check_asks_its_socket(
+    qtbot, controllers, fake_ask, monkeypatch
+) -> None:
+    """INV-10 of LWSM-1020, the caller's half: the port is never asked."""
+    calls: list[tuple[str, str]] = []
+
+    def fake_ask_socket(socket_path: str, page: str, **_kwargs: object) -> int:
+        calls.append((socket_path, page))
+        return 503
+
+    monkeypatch.setattr(controller_module.health, "ask_socket", fake_ask_socket)
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, path: True)
+    project = on_socket(health_check=True, health_path="/up")
+    controller = build(controllers, [project], FakeProbe())
+    controller._on_snapshot(reading({5005: STRANGER}, holder=STRANGER))
+
+    ask_and_settle(qtbot, controller)
+
+    assert calls == [(SOCKET, "/up")]
+    assert fake_ask.calls == []
+    assert controller.rows()[0].health == controller_module.HealthAnswer(503)

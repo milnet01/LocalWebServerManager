@@ -925,6 +925,7 @@ def every_field_record() -> ProjectRecord:
         browser="firefox.desktop",
         health_check=True,
         health_path="/health?full=1",
+        socket_path="/run/user/1000/a b.sock",
     )
 
 
@@ -4656,3 +4657,103 @@ def test_the_0_7_0_loader_reads_a_0_8_0_profile_as_projects_only(
     assert loaded.reasons == []
     assert [record.name for record in loaded.records] == ["a"]
     assert [key for key, _ in loaded.unknown] == ["preferences", "scan_roots"]
+
+
+# --- LWSM-1020: a project on a unix socket ------------------------------------
+
+SOCKET = "/run/user/1000/site.sock"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        7,
+        "",
+        "site.sock",
+        "/run/a\nb.sock",
+        "/" + "a" * registry.MAX_SOCKET_PATH_BYTES,
+        # Counted in bytes, as the kernel does: 55 characters, 108 bytes.
+        "/" + "é" * 53 + "a",
+    ],
+    ids=["number", "empty", "relative", "newline", "too long", "too many bytes"],
+)
+def test_a_bad_socket_path_loses_only_itself(tmp_path: Path, value) -> None:
+    """INV-11 of LWSM-1020. One reason, the row kept with its port, and the
+    field named as a user refusal, which blocks an export (LWSM-1215)."""
+    entry = {"path": "/srv/a", "name": "a", "port": 3000}
+    path = write(
+        tmp_path,
+        {"schema_version": 1, "projects": [{**entry, "socket_path": value}]},
+    )
+
+    result = load_projects(path)
+
+    (record,) = result.records
+    assert (record.port, record.socket_path) == (3000, None)
+    assert len(result.reasons) == 1, result.reasons
+    assert "socket_path" in result.reasons[0]
+    assert result.user_fields_refused == frozenset({"socket_path"})
+    assert result.rows_refused == 0
+
+
+def test_the_longest_socket_path_the_kernel_takes_is_kept(tmp_path: Path) -> None:
+    """The other side of the test above, with a file written before the key."""
+    longest = "/" + "a" * (registry.MAX_SOCKET_PATH_BYTES - 1)
+    assert len(longest.encode()) == 107
+    path = write(
+        tmp_path,
+        {
+            "schema_version": 1,
+            "projects": [
+                {"path": "/srv/a", "name": "a", "socket_path": longest},
+                {"path": "/srv/b", "name": "b"},
+            ],
+        },
+    )
+
+    result = load_projects(path)
+
+    assert [record.socket_path for record in result.records] == [longest, None]
+    assert result.reasons == []
+
+
+def test_an_import_never_takes_a_socket_path() -> None:
+    """INV-12 of LWSM-1020: a profile someone hands you must not aim the health
+    check at a socket on this machine."""
+    stored = dataclasses.replace(every_field_record(), socket_path=SOCKET)
+    profile = dataclasses.replace(every_field_record(), socket_path="/run/theirs.sock")
+    elsewhere = dataclasses.replace(profile, path=Path("/srv/elsewhere"))
+
+    merged = registry.merge_imported([stored], [profile, elsewhere])
+
+    kept, added = merged.records
+    assert kept.socket_path == SOCKET
+    assert added.socket_path is None
+    assert any("socket path was" in reason for reason in merged.reasons), merged.reasons
+
+
+def test_a_socket_path_is_claimed_like_a_port(tmp_path: Path) -> None:
+    """INV-14 of LWSM-1020. Two spellings of one path are one claim, and the
+    port a socket project keeps but does not use claims nothing."""
+    root = a_root(tmp_path)
+
+    def project(name: str, day: int, **fields: object) -> ProjectRecord:
+        return ProjectRecord(
+            path=root / name, name=name, added=f"2026-08-0{day}T00:00:00Z", **fields
+        )
+
+    older = project("older", 1, port=3000, socket_path=SOCKET)
+    newer = project("newer", 2, port=4000, socket_path="/run/user/1000/./site.sock")
+    on_the_port = project("on-the-port", 3, port=3000)
+    records = [newer, on_the_port, older]
+
+    claims = registry.port_claims(records)
+    result = registry.merge(records, FakeScan((), timed_out=True), (root,), stamp)
+
+    assert claims == [(newer, older, SOCKET)]
+    assert older.effective_port is None
+    assert result.counts[registry.DUPLICATE_PORT] == 1
+    assert any(
+        f"socket '{SOCKET}' is claimed by 'older'" in reason
+        for reason in result.reasons
+    ), result.reasons

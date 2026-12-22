@@ -265,6 +265,19 @@ Consequences of the rule:
   ours the project reads `port blocked` and Stop is disabled;
   beside a live child it reads `failed` and Stop reaches our child.
 
+### Unix-socket servers — amended 2026-12-07 (LWSM-1020)
+
+A project can be given a unix socket path, which the user sets. While it has
+one, the socket decides its state: the table above applies with "the socket"
+in place of "the effective port", and the declared-port rule does not apply.
+The poll's one snapshot reads the unix socket table as well whenever any
+project has a path: one `psutil.net_connections(kind="all")` call, with
+`/proc/net/unix` deciding which sockets are listening, since psutil reports
+no state for them. A listener counts only while its path on disk is still a
+socket. Holders, "looks like", the disclosure and the foreign stop follow the
+rules above unchanged. Open is disabled for such a project: a browser cannot
+open a unix socket.
+
 ## Consequences
 
 **Positive:**
@@ -299,10 +312,3 @@ Consequences of the rule:
 - Two projects deliberately sharing a port cannot be told apart
   by probing alone. The registry treats a port as belonging to
   one project and flags duplicates at merge time (ADR-0005).
-
-**Neutral:**
-
-- Only TCP listeners are probed. A project serving over a unix
-  socket would be invisible; none of the seven surveyed projects
-  does, and this is recorded as a known limitation rather than
-  designed around.

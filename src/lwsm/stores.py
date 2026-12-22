@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import threading
 from collections.abc import Iterable
@@ -342,7 +343,9 @@ class StartedEntry:
     ADR-0004's identity for a managed server — the launcher's PID plus its
     `create_time`. `name` only rebuilds the log path; no path is read back.
     `since_boot` and `boot_id` carry the same identity off the wall clock
-    (LWSM-1448); an entry written before them has neither.
+    (LWSM-1448); an entry written before them has neither. `socket` is the
+    unix socket path of a server started with one, whose `port` is None
+    (LWSM-1020).
     """
 
     project: Path
@@ -352,6 +355,7 @@ class StartedEntry:
     port: int | None
     since_boot: float | None = None
     boot_id: str | None = None
+    socket: str | None = None
 
 
 class StartedStore:
@@ -439,6 +443,7 @@ class StartedStore:
                     "pid": entry.pid,
                     "create_time": entry.create_time,
                     "port": entry.port,
+                    "socket": entry.socket,
                     **(
                         {"since_boot": entry.since_boot, "boot_id": entry.boot_id}
                         if entry.since_boot is not None
@@ -490,11 +495,16 @@ def _started_entry(raw: object) -> StartedEntry | None:
         return None
     if port is not None and (type(port) is not int or not 1 <= port <= 65535):
         return None
+    socket = raw.get("socket")
+    if socket is not None and not (isinstance(socket, str) and os.path.isabs(socket)):
+        return None
     # Both or neither (LWSM-1448). Neither is a file from before them, and
     # adoption then falls back to `create_time`.
     since_boot, boot_id = raw.get("since_boot"), raw.get("boot_id")
     if since_boot is None and boot_id is None:
-        return StartedEntry(Path(project), name, pid, float(created), port)
+        return StartedEntry(
+            Path(project), name, pid, float(created), port, socket=socket
+        )
     if isinstance(since_boot, bool) or not isinstance(since_boot, (int, float)):
         return None
     if not math.isfinite(since_boot):
@@ -502,5 +512,12 @@ def _started_entry(raw: object) -> StartedEntry | None:
     if not isinstance(boot_id, str) or not boot_id:
         return None
     return StartedEntry(
-        Path(project), name, pid, float(created), port, float(since_boot), boot_id
+        Path(project),
+        name,
+        pid,
+        float(created),
+        port,
+        float(since_boot),
+        boot_id,
+        socket,
     )

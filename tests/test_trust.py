@@ -8,7 +8,7 @@ amendment. The rest of the gate is tested through the supervisor, in
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from pathlib import Path
 
 import pytest
@@ -28,7 +28,7 @@ from lwsm.trust import (
 class NoPorts:
     """A probe that finds nothing listening."""
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         return PortSnapshot(frozenset(), {})
 
 

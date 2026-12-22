@@ -95,7 +95,8 @@ Added at P02 (LWSM-1005), contract in
   LWSM-1007 INV-1 keeps each complete. **One exception: an import never
   takes `NEVER_IMPORTED_FIELDS`** — `actions`, `launcher_override`,
   `start_at_login`, the fields that run something (LWSM-1344, LWSM-1369), and
-  `health_check` / `health_path`, which decide what request is sent (LWSM-1034) —
+  `health_check` / `health_path`, which decide what request is sent (LWSM-1034),
+  and `socket_path`, which decides who gets it (LWSM-1020) —
   on either branch of `merge_imported`, nor a profile's `unknown` keys
   (LWSM-1404); the rescan's use of
   `user_half_applied` does. **`user_half_applied` takes the
@@ -116,8 +117,9 @@ Added at P02 (LWSM-1005), contract in
   a file written by hand before the first save is set aside too, and
   `RegistryNotDurable.set_aside` carries the path when the exception replaces
   the return (LWSM-1495).
-- **`src/lwsm/health.py`** — core, no Qt at all (LWSM-1034). `ask`, the
-  one place the app makes a request: an HTTP `GET` to `localhost:<port>`
+- **`src/lwsm/health.py`** — core, no Qt at all (LWSM-1034). `ask` and
+  `ask_socket` (LWSM-1020), the one place the app makes a request to a
+  project: an HTTP `GET` to `localhost:<port>` or to a unix socket,
   through `http.client`, which follows no redirect, returning the status code
   or None. The controller schedules it every `HEALTH_INTERVAL_MS` on its own
   pool; the page is validated by `registry.health_path_ok` before it gets here.
@@ -125,7 +127,13 @@ Added at P02 (LWSM-1005), contract in
   `PortSnapshot`, `ProbeError`, and the `SupportsSnapshot`
   Protocol the controller accepts so test fakes are the contract.
   One `psutil.net_connections` call per snapshot. `free_port` picks a
-  port to suggest from a snapshot (LWSM-1037).
+  port to suggest from a snapshot (LWSM-1037). **`snapshot(sockets)` also
+  says who listens on those unix sockets, and with none asked never reads
+  the unix table** (LWSM-1020): psutil cannot tell a listener from a bound
+  socket, so `/proc/net/unix` does.
+  **`ProjectRecord.effective_port` is None while `socket_path` is set**; code
+  that serves both reads `ProjectRecord.endpoint`, and a row's port readers
+  need no case of their own.
 - **`src/lwsm/controller.py`** — core, `QtCore` only.
   `ProjectController`, `ProjectStatus`, `RowView`. **A Start of ours that
   a poll sees reach `running (managed)` teaches the record its
@@ -477,7 +485,7 @@ built under § Review cadence's build-first default:
   one range rule for `PORT` and the port argument, which `start()` adds after
   the trust gate and only for `port_chosen`, LWSM-1629), `scope_prefix`
   (each server in its own systemd scope, ADR-0003), and the refusals `PortAlreadyBound` /
-  `AlreadyRunning`; the trust gate it calls is `trust.py`. **Stop signals the process
+  `SocketAlreadyBound` / `AlreadyRunning`; the trust gate it calls is `trust.py`. **Stop signals the process
   *group*, not the descendants** — a launcher that double-forks
   leaves a server reparented to init, which `Process.children()`
   can no longer see while `start_new_session=True` guarantees it is

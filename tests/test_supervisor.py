@@ -26,6 +26,7 @@ import sys
 import textwrap
 import threading
 import time
+from collections.abc import Collection
 from pathlib import Path
 from unittest import mock
 
@@ -37,7 +38,7 @@ from lwsm import stores as stores_module
 from lwsm import supervisor as supervisor_module
 from lwsm.configfile import ConfigFileNotDurable, quoted
 from lwsm.foreign import looks_like
-from lwsm.ports import PortProbe, PortSnapshot
+from lwsm.ports import PortProbe, PortSnapshot, ProbeError
 from lwsm.stores import StartedEntry, StartedStore, TrustStore
 from lwsm.supervisor import (
     ENV_ALLOWLIST,
@@ -46,6 +47,7 @@ from lwsm.supervisor import (
     AlreadyRunning,
     ManagedProcess,
     PortAlreadyBound,
+    SocketAlreadyBound,
     StopOutcome,
     Supervisor,
     build_child_env,
@@ -74,7 +76,7 @@ class FakeProbe:
         self.listening = set(listening or ())
         self.holders = dict(holders or {})
 
-    def snapshot(self) -> PortSnapshot:
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         return PortSnapshot(frozenset(self.listening), self.holders)
 
 
@@ -1775,7 +1777,7 @@ def test_a_server_outlives_a_manager_whose_desktop_unit_ends(tmp_path: Path) -> 
             from lwsm.trust import launcher_fingerprint
 
             class NothingListening:
-                def snapshot(self):
+                def snapshot(self, sockets=()):
                     return PortSnapshot(frozenset())
 
             work = Path(sys.argv[1])
@@ -4925,3 +4927,154 @@ def test_a_server_started_with_the_port_argument_is_taken_back(
         second.stop(project, grace=0.5)
         second.close()
         _reap(managed.popen)
+
+
+# --- LWSM-1020: a project on a unix socket ------------------------------------
+
+SOCKET = "/run/user/1000/site.sock"
+
+
+class SocketProbe:
+    """SOCKET held by `holder` while `held`, beside a stranger on port 3000."""
+
+    def __init__(self, held: bool = False, holder: int | None = None) -> None:
+        self.held = held
+        self.holder = holder
+        self.asked: list[tuple[str, ...]] = []
+        self.failure: ProbeError | None = None
+
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
+        self.asked.append(tuple(sockets))
+        if self.failure is not None:
+            raise self.failure
+        return PortSnapshot(
+            frozenset({3000}),
+            {3000: 4200},
+            sockets=frozenset({SOCKET} if self.held else ()),
+            socket_holders={SOCKET: self.holder} if self.holder else {},
+        )
+
+
+def test_a_held_socket_refuses_the_start(tmp_path: Path, project: Path) -> None:
+    """INV-8 of LWSM-1020: the pre-flight a port gets, asked of the socket.
+    Nothing is spawned, and the holder is named."""
+    probe = SocketProbe(held=True, holder=4321)
+    sup = Supervisor(probe=probe, log_dir=tmp_path / "logs")
+    write_launcher(project, "touch started\n")
+    argv = ("./start.sh",)
+    sup.trust.confirm(project, launcher_fingerprint(project, argv))
+    try:
+        with pytest.raises(SocketAlreadyBound) as refused:
+            sup.start(project, name="demo", argv=argv, port=None, socket=SOCKET)
+
+        assert (refused.value.path, refused.value.holder) == (SOCKET, 4321)
+        assert probe.asked == [(SOCKET,)]
+        assert not sup.running()
+        assert not (project / "started").exists()
+    finally:
+        sup.close()
+
+
+@pytest.mark.integration
+def test_a_socket_start_is_told_no_port(tmp_path: Path, project: Path) -> None:
+    """INV-8 of LWSM-1020, down to the child: no `PORT`, and no argument for a
+    launcher that would otherwise be handed one (LWSM-1629)."""
+    sup = Supervisor(probe=SocketProbe(), log_dir=tmp_path / "logs")
+    write_launcher(project, 'echo "PORT=${PORT-unset} args=$#" > told\n')
+    argv = ("./start.sh",)
+    sup.trust.confirm(project, launcher_fingerprint(project, argv))
+    try:
+        managed = sup.start(project, name="demo", argv=argv, port=None, socket=SOCKET)
+        assert wait_until(lambda: not _alive(managed.pid))
+        assert (project / "told").read_text("utf-8") == "PORT=unset args=0\n"
+    finally:
+        sup.stop(project)
+        sup.close()
+
+
+@pytest.mark.integration
+def test_an_adopted_socket_server_keeps_its_socket(
+    tmp_path: Path, project: Path
+) -> None:
+    """INV-15 of LWSM-1020: the socket crosses a relaunch in `started.json`, so
+    stopping the adopted server still says when its socket stays held."""
+    record = tmp_path / "started.json"
+    probe = SocketProbe()
+    first = Supervisor(
+        probe=probe, log_dir=tmp_path / "logs", started=StartedStore(record)
+    )
+    write_launcher(project, "sleep 30 &\ntouch ready\nwait\n")
+    argv = ("./start.sh",)
+    first.trust.confirm(project, launcher_fingerprint(project, argv))
+    managed = first.start(project, name="demo", argv=argv, port=None, socket=SOCKET)
+    await_ready(project)
+    first.close()
+    second = Supervisor(
+        probe=probe, log_dir=tmp_path / "logs", started=StartedStore(record)
+    )
+    try:
+        (entry,) = stored(record)
+        assert (entry["port"], entry["socket"]) == (None, SOCKET)
+        await_older_than_a_tick(psutil.Process(managed.pid))
+        second.adopt()
+        assert second._registry.processes[project.resolve()].socket == SOCKET
+
+        probe.held = True
+        outcome = second.stop(project, grace=0.5)
+
+        assert outcome.port_still_bound
+        assert outcome.warning == f"demo stopped, but {SOCKET} is still in use"
+    finally:
+        second.close()
+        _reap(managed.popen)
+
+
+@pytest.mark.parametrize(
+    ("held", "failure", "expected"),
+    [
+        (False, None, (False, None)),
+        (True, None, (True, f"demo stopped, but {SOCKET} is still in use")),
+        (
+            True,
+            ProbeError("no table"),
+            (False, f"could not check {SOCKET} after stopping: no table"),
+        ),
+    ],
+    ids=["free", "still held", "unreadable"],
+)
+def test_a_stop_reports_the_socket_and_never_the_port(
+    tmp_path: Path, held, failure, expected
+) -> None:
+    """LWSM-1020 § 4.5."""
+    probe = SocketProbe(held=held)
+    probe.failure = failure
+    sup = Supervisor(probe=probe, log_dir=tmp_path / "logs")
+    managed = mock.Mock(port=None, socket=SOCKET)
+    managed.name = "demo"
+    try:
+        assert sup._port_after_stop(managed) == expected
+        assert probe.asked == [(SOCKET,)]
+    finally:
+        sup.close()
+
+
+@pytest.mark.parametrize(
+    "bad", [7, "site.sock", ""], ids=["number", "relative", "empty"]
+)
+def test_a_started_entry_with_a_bad_socket_is_not_adopted(tmp_path: Path, bad) -> None:
+    """LWSM-1020: refused whole, as an entry with a bad port is. One written
+    before the key existed still loads."""
+    path = tmp_path / "started.json"
+    StartedStore(path).add(StartedEntry(Path("/srv/a"), "a", 4242, 1.5, None))
+    document = json.loads(path.read_text("utf-8"))
+    (row,) = document["started"]
+    assert row["socket"] is None
+
+    for value, loads in ((bad, False), (SOCKET, True)):
+        document["started"] = [{**row, "socket": value}]
+        path.write_text(json.dumps(document), encoding="utf-8")
+        assert bool(StartedStore(path).entries()) is loads
+    del row["socket"]
+    document["started"] = [row]
+    path.write_text(json.dumps(document), encoding="utf-8")
+    assert StartedStore(path).entries()[0].socket is None

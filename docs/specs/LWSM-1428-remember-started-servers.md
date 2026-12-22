@@ -56,7 +56,7 @@ this session.
   "started": [
     {"project": "/abs/path", "name": "RetroDB", "pid": 2345212,
      "create_time": 1761734512.43, "port": 5000,
-     "since_boot": 81234.56, "boot_id": "fb6c764c-…"}
+     "socket": null, "since_boot": 81234.56, "boot_id": "fb6c764c-…"}
   ]
 }
 ```
@@ -68,6 +68,9 @@ this session.
   process-group id.
 - `create_time`: `psutil.Process.create_time()` taken at spawn.
 - `port`: the port passed as `PORT`, or `null`.
+- `socket` (LWSM-1020): the unix socket path the project was started for, or
+  `null`; a file written before it has none. An entry holding anything else is
+  refused.
 - `since_boot` and `boot_id` (LWSM-1448): the start in seconds since boot,
   to the kernel's 0.01 s tick, and `/proc/sys/kernel/random/boot_id`. Both
   or neither; a file written before them has neither, and so does an entry

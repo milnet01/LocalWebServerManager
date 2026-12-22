@@ -59,6 +59,7 @@ from lwsm.supervisor import (
     ActionRun,
     ManagedProcess,
     PortAlreadyBound,
+    SocketAlreadyBound,
     StopOutcome,
 )
 from lwsm.trust import LauncherRefused, LauncherUntrusted, SupervisorError
@@ -354,6 +355,7 @@ class SupportsSupervision(Protocol):
         browser: str | None = None,
         *,
         port_chosen: bool = False,
+        socket: str | None = None,
     ) -> ManagedProcess: ...
 
     def check_launcher(
@@ -443,6 +445,20 @@ def _port_conflict(name: str, refusal: PortAlreadyBound) -> str:
     )
 
 
+def _socket_conflict(name: str, refusal: SocketAlreadyBound) -> str:
+    """`_port_conflict` for a project on a unix socket (LWSM-1020 § 4.5)."""
+    return (
+        f"{name}: {display_text(refusal.path)} is in use by "
+        f"{_holder_phrase(refusal.holder)} — free it, or change "
+        "this project's socket"
+    )
+
+
+def _endpoint_noun(record: ProjectRecord | None) -> str:
+    """What a message about who holds the project's endpoint calls it."""
+    return "port" if record is None or record.socket_path is None else "socket"
+
+
 def _start_argv(record: ProjectRecord) -> tuple[str, ...] | str:
     """The argv a start of `record` runs, or why it cannot start (LWSM-1314).
 
@@ -476,6 +492,7 @@ class RowView:
 
     path: Path
     name: str
+    # None for a project on a unix socket, as `open_port` is (LWSM-1020).
     effective_port: int | None
     status: ProjectStatus
     # Whether THIS manager spawned the process holding the port. `status` cannot
@@ -567,6 +584,9 @@ class RowView:
     # first and disables its commands on the second.
     actions: tuple[str, ...] = ()
     action_running: bool = False
+    # The unix socket path that decides this project's state in place of a
+    # port, or None for a TCP project (LWSM-1020).
+    socket_path: str | None = None
 
 
 def _stoppable(row: RowView) -> bool:
@@ -581,7 +601,12 @@ def _port_seen_by_our_group(record: ProjectRecord, ours: frozenset[int]) -> int 
     more unrelated ports are ambiguous and give None: guessing between a dev
     server and its websocket port would store a wrong fact under a word that
     claims certainty.
+
+    None for a project on a unix socket: a TCP port its child holds is the
+    wrong-port case, never this project's port (LWSM-1020 § 4.4).
     """
+    if record.socket_path is not None:
+        return None
     for port in (record.effective_port, record.port):
         if port is not None and port in ours:
             return port
@@ -613,12 +638,29 @@ class _Resolved:
     usage: Mapping[int, Usage] = field(default_factory=dict)
 
 
+def _held_by(record: ProjectRecord, snapshot: PortSnapshot) -> tuple[bool, int | None]:
+    """Whether something holds the record's endpoint, and who, if named.
+
+    A port counts only where `localhost` reaches it; a unix socket has one
+    address and no such question (LWSM-1020 § 4.4).
+    """
+    if record.socket_path is not None:
+        held = snapshot.socket_bound(record.socket_path)
+        return held, snapshot.socket_holder(record.socket_path) if held else None
+    port = record.effective_port
+    if port is None:
+        return False, None
+    held = snapshot.answers_localhost(port)
+    return held, snapshot.holder(port) if held else None
+
+
 def _declared_holder(record: ProjectRecord, snapshot: PortSnapshot) -> int | None:
     """Who holds the record's declared port, where ADR-0004 asks about it.
 
     Only when the effective port answers nobody and the declared one differs
     and answers localhost: a restarted manager re-adopts a project still on
-    its hard-coded port there (ADR-0004; LWSM-1201).
+    its hard-coded port there (ADR-0004; LWSM-1201). Never for a project on a
+    unix socket, whose effective port is None.
     """
     port = record.effective_port
     declared = record.port
@@ -638,8 +680,8 @@ def _resolve_holders(
 ) -> _Resolved:
     """`_Resolved` for the holders `_classify` will ask about.
 
-    The same holders it reads: the one on each record's effective port, when
-    that port answers localhost, and else the declared port's. An unreadable
+    The same holders it reads: the one on each record's endpoint, when it is
+    held (`_held_by`), and else the declared port's. An unreadable
     binding is left out rather than stored, so it is asked again on the next
     poll. Contained per record, so one holder that raises costs only its own
     row its answers; a "looks like" left out reads as False. A sampler that
@@ -662,16 +704,13 @@ def _resolve_holders(
             )
 
     for record in records:
-        port = record.effective_port
-        if port is None:
-            continue
-        if not snapshot.answers_localhost(port):
+        held, holder = _held_by(record, snapshot)
+        if not held:
             declared = _declared_holder(record, snapshot)
             if declared is not None:
                 holders.append(declared)
                 ask_looks(declared, record.path)
             continue
-        holder = snapshot.holder(port)
         if holder is None:
             continue
         holders.append(holder)
@@ -687,7 +726,9 @@ def _resolve_holders(
                 continue
             belongs = unit_belongs_to(unit, record.path)
         except Exception:
-            log.warning("could not tell whose unit holds %s", port, exc_info=True)
+            log.warning(
+                "could not tell whose unit holds %s", record.endpoint, exc_info=True
+            )
             continue
         if belongs is not None:
             bindings[key] = belongs
@@ -727,11 +768,13 @@ class _SnapshotTask(QRunnable):
         probe: SupportsSnapshot,
         signals: _SnapshotSignals,
         resolve: Callable[[PortSnapshot], _Resolved] | None = None,
+        sockets: Collection[str] = (),
     ) -> None:
         super().__init__()
         self._probe = probe
         self.signals = signals
         self._resolve = resolve
+        self._sockets = sockets
 
     def _resolved(self, snapshot: PortSnapshot) -> _Resolved | None:
         """The holders' units, here on the pool thread rather than in the slot.
@@ -760,7 +803,7 @@ class _SnapshotTask(QRunnable):
         # only thing that can still escape.
         try:
             started = time.monotonic()
-            snapshot = self._probe.snapshot()
+            snapshot = self._probe.snapshot(self._sockets)
             elapsed = time.monotonic() - started
             if elapsed > SNAPSHOT_BUDGET_SECONDS:
                 log.warning(
@@ -911,7 +954,7 @@ class _UpkeepTask(QRunnable):
 
 
 class _HealthSignals(QObject):
-    done = Signal(object, object, object, object)  # path, port, page, answer
+    done = Signal(object, object, object, object)  # path, endpoint, page, answer
 
 
 class _HealthTask(QRunnable):
@@ -924,11 +967,11 @@ class _HealthTask(QRunnable):
     """
 
     def __init__(
-        self, path: Path, port: int, page: str, signals: _HealthSignals
+        self, path: Path, endpoint: int | str, page: str, signals: _HealthSignals
     ) -> None:
         super().__init__()
         self._path = path
-        self._port = port
+        self._endpoint = endpoint
         self._page = page
         self._signals = signals
 
@@ -942,12 +985,14 @@ class _HealthTask(QRunnable):
     def _report(self) -> None:
         try:
             answer: HealthAnswer | None = HealthAnswer(
-                health.ask(self._port, self._page)
+                health.ask_socket(self._endpoint, self._page)
+                if isinstance(self._endpoint, str)
+                else health.ask(self._endpoint, self._page)
             )
         except BaseException:
             log.warning("the health check raised unexpectedly", exc_info=True)
             answer = None
-        self._signals.done.emit(self._path, self._port, self._page, answer)
+        self._signals.done.emit(self._path, self._endpoint, self._page, answer)
 
 
 class _ActionSignals(QObject):
@@ -1407,10 +1452,10 @@ class ProjectController(QObject):
         self._unit_checks_in_flight: set[Path] = set()
         self._service_pool = QThreadPool(self)
         self._service_pool.setMaxThreadCount(2)
-        # LWSM-1034: the last answer per project, keyed by the port and page it
+        # LWSM-1034: the last answer per project, keyed by the endpoint and page it
         # was asked for so a stale one is never shown, and the projects whose
         # check is still out. Its own timer and pool (see HEALTH_THREADS).
-        self._health: dict[Path, tuple[int, str, HealthAnswer]] = {}
+        self._health: dict[Path, tuple[int | str, str, HealthAnswer]] = {}
         self._health_in_flight: set[Path] = set()
         self._health_signals = _HealthSignals(self)
         self._health_signals.done.connect(self._on_health)
@@ -1491,6 +1536,7 @@ class ProjectController(QObject):
             start_at_login=record.start_at_login,
             actions=record.actions,
             action_running=record.path in self._action_running,
+            socket_path=record.socket_path,
         )
 
     def _usage_of(self, path: Path, status: ProjectStatus) -> Usage | None:
@@ -1505,14 +1551,14 @@ class ProjectController(QObject):
         return self._usage.get(holder)
 
     def _health_shown(self, record: ProjectRecord) -> HealthAnswer | None:
-        """The stored answer, if it is for this port and page and the row reads
+        """The stored answer, if it is for this endpoint and page and the row reads
         `running` (LWSM-1034 § 4.2) — so not under a `starting` or `stopping`
         overlay, which `_status_of` returns."""
         stored = self._health.get(record.path)
         if stored is None or self._status_of(record.path) is not ProjectStatus.RUNNING:
             return None
-        port, page, answer = stored
-        if port != record.effective_port or page != _health_page(record):
+        endpoint, page, answer = stored
+        if endpoint != record.endpoint or page != _health_page(record):
             return None
         return answer
 
@@ -1526,10 +1572,10 @@ class ProjectController(QObject):
         if self._stopped:
             return
         for record in self._records:
-            port = record.effective_port
+            endpoint = record.endpoint
             if (
                 not record.health_check
-                or port is None
+                or endpoint is None
                 or self._statuses.get(record.path) is not ProjectStatus.RUNNING
                 or record.path in self._health_in_flight
             ):
@@ -1537,12 +1583,12 @@ class ProjectController(QObject):
             self._health_in_flight.add(record.path)
             self._health_pool.start(
                 _HealthTask(
-                    record.path, port, _health_page(record), self._health_signals
+                    record.path, endpoint, _health_page(record), self._health_signals
                 )
             )
 
     def _on_health(
-        self, path: Path, port: object, page: object, answer: object
+        self, path: Path, endpoint: object, page: object, answer: object
     ) -> None:
         """Store an answer only if it still describes the project (INV-6)."""
         if self._stopped:
@@ -1552,15 +1598,15 @@ class ProjectController(QObject):
         record = self._record(path)
         if (
             isinstance(answer, HealthAnswer)
-            and isinstance(port, int)
+            and isinstance(endpoint, int | str)
             and isinstance(page, str)
             and record is not None
             and record.health_check
             and self._statuses.get(path) is ProjectStatus.RUNNING
-            and record.effective_port == port
+            and record.endpoint == endpoint
             and _health_page(record) == page
         ):
-            self._health[path] = (port, page, answer)
+            self._health[path] = (endpoint, page, answer)
         else:
             self._health.pop(path, None)
         if self._health.get(path) != before:
@@ -1638,7 +1684,7 @@ class ProjectController(QObject):
     def _holder_pids(
         self, snapshot: PortSnapshot, statuses: Mapping[Path, ProjectStatus]
     ) -> dict[Path, int]:
-        """Who holds each project's effective port, ours or not.
+        """Who holds each project's effective port, or its unix socket, ours or not.
 
         Or its declared port, for a row `_classify` re-adopted there as
         `running (foreign)`: ADR-0004 enables that row's Stop, and without its
@@ -1656,10 +1702,7 @@ class ProjectController(QObject):
         """
         holders: dict[Path, int] = {}
         for record in self._records:
-            port = record.effective_port
-            if port is None:
-                continue
-            holder = snapshot.holder(port)
+            _held, holder = _held_by(record, snapshot)
             if holder is None and (
                 statuses.get(record.path) is ProjectStatus.RUNNING_FOREIGN
             ):
@@ -1735,21 +1778,22 @@ class ProjectController(QObject):
         claimant = self._port_claimed_by(record)
         if claimant is None:
             return None
+        noun = _endpoint_noun(record)
         return (
-            f"{display_text(record.name)}: port {record.effective_port} "
+            f"{display_text(record.name)}: {noun} {display_text(str(record.endpoint))} "
             f"is claimed by {display_text(claimant.name)} — change one of "
-            "their ports first"
+            f"their {noun}s first"
         )
 
     def _port_claimed_by(self, record: ProjectRecord) -> ProjectRecord | None:
-        """The project that registered this record's port first, if any.
+        """The project that registered this record's port or socket first, if any.
 
         The rule itself is `registry.port_claims`, which the merge-time flag
         also uses — one copy of ADR-0005's tie-break, so the message the user
         is refused with and the message the merge report shows cannot come to
         disagree about who won.
         """
-        for loser, winner, _port in port_claims(self._records):
+        for loser, winner, _endpoint in port_claims(self._records):
             if loser.path == record.path:
                 return winner
         return None
@@ -1803,6 +1847,8 @@ class ProjectController(QObject):
             self.action_failed.emit(path, argv)
             return False
         chosen = browsers.by_id(self._browsers, record.browser)
+        # An override kept on a socket project asks for nothing (LWSM-1020).
+        override = None if record.socket_path is not None else record.port_override
         try:
             self._supervisor.start(
                 record.path,
@@ -1810,7 +1856,8 @@ class ProjectController(QObject):
                 argv,
                 record.effective_port,
                 browser=None if chosen is None else browsers.browser_variable(chosen),
-                port_chosen=record.port_override is not None,
+                port_chosen=override is not None,
+                socket=record.socket_path,
             )
         except LauncherUntrusted as refusal:
             if unattended:
@@ -1829,6 +1876,12 @@ class ProjectController(QObject):
                 path, _port_conflict(display_text(record.name), refusal)
             )
             self.port_taken.emit(path)
+            return False
+        except SocketAlreadyBound as refusal:
+            # No `port_taken`: its handler offers *Change port…*.
+            self.action_failed.emit(
+                path, _socket_conflict(display_text(record.name), refusal)
+            )
             return False
         except SupervisorError as exc:
             self.action_failed.emit(
@@ -1851,10 +1904,10 @@ class ProjectController(QObject):
                 path, f"{display_text(record.name)}: {display_text(str(exc))}"
             )
             return False
-        if record.port_override is None:
+        if override is None:
             self._started_on.pop(path, None)
         else:
-            self._started_on[path] = record.port_override
+            self._started_on[path] = override
         self._set_overlay(path, ProjectStatus.STARTING, timed=True)
         return True
 
@@ -2237,6 +2290,7 @@ class ProjectController(QObject):
         """
         if disclosed is None:
             return False
+        held = f"{display_text(path.name)}'s {_endpoint_noun(self._record(path))}"
         pid, started = disclosed
         if self._holders.get(path) == pid and (
             started is None or holder_identity(pid) == disclosed
@@ -2249,13 +2303,13 @@ class ProjectController(QObject):
             self.action_failed.emit(
                 path,
                 "the port table cannot be read right now, so the server holding "
-                f"{display_text(path.name)}'s port could not be checked again — "
+                f"{held} could not be checked again — "
                 "nothing was done; try again",
             )
             return True
         self.action_failed.emit(
             path,
-            f"the server holding {display_text(path.name)}'s port changed while "
+            f"the server holding {held} changed while "
             "you were deciding — nothing was done; try again",
         )
         return True
@@ -2615,17 +2669,17 @@ class ProjectController(QObject):
         Resetting to `UNKNOWN` across the board would blank the window for up to
         a poll interval after a rescan that changed one row — and `UNKNOWN`
         means *nobody looked*, which would be false of every record that was
-        already being polled (`§ O5`). It is true of a record whose port moved,
-        so that one alone goes back to `UNKNOWN`.
+        already being polled (`§ O5`). It is true of a record whose port or
+        socket moved, so that one alone goes back to `UNKNOWN`.
         """
-        before = {record.path: record.effective_port for record in self._records}
-        # A record whose port moved keeps nothing found on the old one: its
-        # status, ownership and holder were all read off a port it no longer
+        before = {record.path: record.endpoint for record in self._records}
+        # A record whose endpoint moved keeps nothing found on the old one: its
+        # status, ownership and holder were all read off one it no longer
         # uses (review-code 2026-10-08 L02-L4). The next poll reads the new one.
         moved = {
             record.path
             for record in records
-            if record.path in before and before[record.path] != record.effective_port
+            if record.path in before and before[record.path] != record.endpoint
         }
         self._records = records
         self._statuses = {
@@ -2639,16 +2693,16 @@ class ProjectController(QObject):
         self._managed -= moved
         for path in moved:
             self._holders.pop(path, None)
-        # A record that left, turned its check off, or moved its port or page
+        # A record that left, turned its check off, or moved its endpoint or page
         # keeps no answer (LWSM-1034 § 4.2). `rows` would hide it anyway; this
         # stops it lingering in memory.
         current = {record.path: record for record in records}
-        for path, (port, page, _answer) in list(self._health.items()):
+        for path, (endpoint, page, _answer) in list(self._health.items()):
             kept = current.get(path)
             if (
                 kept is None
                 or not kept.health_check
-                or kept.effective_port != port
+                or kept.endpoint != endpoint
                 or _health_page(kept) != page
             ):
                 del self._health[path]
@@ -2837,7 +2891,14 @@ class ProjectController(QObject):
             frozenset(self._unit_binding),
             sampler=self._usage_sampler,
         )
-        self._pool.start(_SnapshotTask(self._probe, self._signals, resolve))
+        # Only the paths some project has: with none, the poll reads the TCP
+        # table alone (LWSM-1020 § 4.3).
+        sockets = tuple(
+            record.socket_path
+            for record in self._records
+            if record.socket_path is not None
+        )
+        self._pool.start(_SnapshotTask(self._probe, self._signals, resolve, sockets))
 
     def _adopted_logs(self) -> tuple[tuple[Path, str], ...]:
         """The rows the last poll saw running, for rotation by path.
@@ -3010,10 +3071,12 @@ class ProjectController(QObject):
                     open_ports[record.path] = bound
             # Step 2: a server we did not start, that is the project's own unit
             # or looks like the project. Only the two ports `_classify` probes.
-            # It never decides whether a holder is ours (INV-11).
-            if not ours and status in (
-                ProjectStatus.RUNNING,
-                ProjectStatus.RUNNING_FOREIGN,
+            # It never decides whether a holder is ours (INV-11). A project on a
+            # unix socket was seen on that and teaches no port (LWSM-1020).
+            if (
+                not ours
+                and record.socket_path is None
+                and status in (ProjectStatus.RUNNING, ProjectStatus.RUNNING_FOREIGN)
             ):
                 port = record.effective_port
                 seen = (
@@ -3100,7 +3163,7 @@ class ProjectController(QObject):
         if path not in self._statuses:
             return True
         record = self._record(path)
-        if record is not None and record.effective_port is None:
+        if record is not None and record.endpoint is None:
             # Nothing to wait for, so the overlay ends here (LWSM-1133).
             # `port is None` means *unknown, never a guess*, so `_classify`
             # returns UNKNOWN and neither of the two targets above is
@@ -3260,17 +3323,18 @@ class ProjectController(QObject):
         A holder in the project's own systemd user unit is `running
         (managed)`: ADR-0003 says systemd's instance is the managed one.
         "Looks like" is a display heuristic and gates nothing (ADR-0004).
+
+        A project on a unix socket reads the same table with the socket in
+        place of the port, and has no declared port to probe (LWSM-1020).
         """
-        port = record.effective_port
-        if port is None:
+        if record.endpoint is None:
             if any(self._on_withdrawn_override(record, held) for held in our_ports):
                 # Still up where the user last asked for it, so it must keep
                 # its Stop and Open; no port is known to call right.
                 return ProjectStatus.RUNNING_WRONG_PORT
             return ProjectStatus.UNKNOWN
         path = record.path
-        held = snapshot.answers_localhost(port)
-        holder = snapshot.holder(port) if held else None
+        held, holder = _held_by(record, snapshot)
         if holder is not None and self._owns(path, holder):
             return ProjectStatus.RUNNING
         if our_ports or self._bound_off_localhost(path, snapshot):

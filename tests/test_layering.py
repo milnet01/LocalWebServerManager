@@ -154,11 +154,13 @@ NETWORK_IMPORTS = (
     "socket",
     "PySide6.QtNetwork.QNetworkAccessManager",
 )
-# The one module that reaches the internet, and the one that reaches
-# `localhost` only (its project's own server).
+# The one module that reaches the internet, the one that reaches `localhost`
+# only (its project's own server), and the one that reads `socket`'s constants
+# to sort psutil's entries, and opens no socket (LWSM-1020).
 NETWORK_ALLOWED = {
     "update_fetch.py": set(NETWORK_IMPORTS),
     "health.py": {"http.client", "socket"},
+    "ports.py": {"socket"},
 }
 
 

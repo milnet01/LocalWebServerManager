@@ -16,7 +16,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from lwsm.health import MAX_INTERIM_REPLIES, ask
+from lwsm.health import MAX_INTERIM_REPLIES, ask, ask_socket
 
 
 class _Server(http.server.ThreadingHTTPServer):
@@ -252,3 +252,72 @@ def test_the_page_cannot_move_the_request_off_localhost(server) -> None:
     server unchanged."""
     assert ask(_port(server), "@example.invalid/") == 200
     assert server.seen == ["@example.invalid/"]
+
+
+# --- LWSM-1020: a project on a unix socket ------------------------------------
+
+
+class _UnixServer(_Server):
+    """`_Server` on a unix socket, recording each request's `Host` too."""
+
+    address_family = socket.AF_UNIX
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self.hosts: list[str | None] = []
+        super().__init__()
+
+    def server_bind(self) -> None:
+        # Not `HTTPServer`'s, which reads a host and a port off the address.
+        self.socket.bind(self.path)
+        self.server_name, self.server_port = "localhost", 0
+
+    def get_request(self):
+        # A unix client has no address, and the handler wants one.
+        request, _ = super().get_request()
+        return request, ("unix", 0)
+
+
+class _UnixRecorder(_Recorder):
+    def do_GET(self) -> None:
+        assert isinstance(self.server, _UnixServer)
+        self.server.hosts.append(self.headers["Host"])
+        super().do_GET()
+
+
+@pytest.fixture
+def unix_server(tmp_path_factory) -> Iterator[_UnixServer]:
+    # Its own short folder: a socket path holds at most 107 bytes.
+    httpd = _UnixServer(str(tmp_path_factory.mktemp("s") / "app.sock"))
+    httpd.RequestHandlerClass = _UnixRecorder
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield httpd
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=5)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("page", "code"), [("/ok", 200), ("/broken", 500)])
+def test_a_socket_health_check_reads_the_status_code(unix_server, page, code) -> None:
+    """INV-10 of LWSM-1020. The `Host` is the literal name, never the path."""
+    assert ask_socket(unix_server.path, page) == code
+    assert unix_server.seen == [page]
+    assert unix_server.hosts == ["localhost"]
+
+
+@pytest.mark.integration
+def test_a_socket_redirect_is_reported_and_not_followed(unix_server) -> None:
+    """INV-10 of LWSM-1020: followed, the 302 would leave for port 1."""
+    assert ask_socket(unix_server.path, "/moved") == 302
+    assert unix_server.seen == ["/moved"]
+
+
+def test_a_missing_socket_is_no_answer(tmp_path_factory) -> None:
+    """INV-10 of LWSM-1020. `filterwarnings = error` also fails this on a
+    socket left open by the refused connection."""
+    folder = tmp_path_factory.mktemp("s")
+    assert ask_socket(str(folder / "none.sock"), "/") is None

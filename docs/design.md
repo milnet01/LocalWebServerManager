@@ -425,6 +425,10 @@ first of these that has a value:
 4. **Framework default** — port rule 3, when the launcher
    identifies a framework.
 
+A project with a `socket_path` has no effective port: its socket
+decides its state, and the fields above are kept but not used
+([ADR-0004](decisions/0004-runtime-truth-from-probing.md), LWSM-1020).
+
 **The user outranks observation, and that is the deliberate
 choice.** Reversing it would mean a project seen once on 5005 could
 never be moved to 5006: the user types the new port, the app
@@ -865,6 +869,7 @@ deliberately not JSON:
   user's start command (`launcher_override`), declared
   port, port override, `confirmed_port`, runtime kind, hidden
   flag, notes, `actions`, `browser` (a desktop-entry id),
+  `socket_path` (the unix socket it serves on, LWSM-1020),
   `start_at_login` (LWSM-1027), `added` timestamp), plus a
   `schema_version`. The `added` timestamp is what breaks a
   duplicate-port tie (ADR-0005).

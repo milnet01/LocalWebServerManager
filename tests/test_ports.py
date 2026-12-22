@@ -11,12 +11,15 @@ import os
 import signal
 import socket
 import subprocess
+import sys
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 import psutil
 import pytest
 
+from lwsm import ports as ports_module
 from lwsm.ports import PortProbe, PortSnapshot, ProbeError, free_port
 
 
@@ -544,3 +547,274 @@ def test_free_port_is_none_for_an_empty_range() -> None:
     snapshot = PortSnapshot(frozenset())
 
     assert free_port(snapshot, set(), 3000, 4000, 3000) is None
+
+
+# --- LWSM-1020: a project on a unix socket ------------------------------------
+
+
+@pytest.fixture
+def socket_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A short folder: a unix socket's path holds at most 107 bytes, and
+    `tmp_path` spends 30 of them on the test's own name."""
+    return tmp_path_factory.mktemp("s")
+
+
+@pytest.fixture
+def unix_sockets() -> Iterator[list[socket.socket]]:
+    """Every socket a test makes, closed in teardown (§ T5)."""
+    made: list[socket.socket] = []
+    yield made
+    for sock in made:
+        sock.close()
+
+
+def bound_unix(made: list[socket.socket], path: str) -> socket.socket:
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    made.append(sock)
+    sock.bind(path)
+    return sock
+
+
+@pytest.mark.integration
+def test_a_listening_unix_socket_is_bound_and_named(socket_dir, unix_sockets) -> None:
+    """INV-1 of LWSM-1020. psutil calls every unix socket's status NONE and
+    gives no path for one holding a space, so both facts come from the kernel's
+    own table. Dies on taking every bound socket as a listening one."""
+    spaced_dir = socket_dir / "a b"
+    spaced_dir.mkdir()
+    live, quiet, spaced = (
+        str(socket_dir / "live.sock"),
+        str(socket_dir / "quiet.sock"),
+        str(spaced_dir / "app.sock"),
+    )
+    listener = bound_unix(unix_sockets, live)
+    listener.listen(1)
+    bound_unix(unix_sockets, quiet)
+    bound_unix(unix_sockets, spaced).listen(1)
+    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    unix_sockets.append(client)
+    client.connect(live)
+    accepted, _ = listener.accept()
+    unix_sockets.append(accepted)
+    # Asked with a needless `.`, as a user may type it.
+    asked = (live, quiet, str(spaced_dir) + "/./app.sock")
+
+    snapshot = PortProbe().snapshot(asked)
+
+    assert snapshot.socket_bound(live)
+    assert snapshot.socket_holder(live) == os.getpid()
+    assert not snapshot.socket_bound(quiet), "bound, and nothing accepts on it"
+    assert snapshot.socket_holder(quiet) is None
+    assert snapshot.socket_bound(asked[2])
+    assert snapshot.socket_holder(asked[2]) == os.getpid()
+
+    # The accepted connection stays open, and carries the listener's path.
+    listener.close()
+    after = PortProbe().snapshot(asked)
+    assert not after.socket_bound(live), "a closed listener still reads bound"
+    assert after.socket_holder(live) is None
+
+
+@pytest.mark.integration
+def test_a_relatively_bound_socket_is_matched_through_its_holders_cwd(
+    socket_dir, unix_sockets, monkeypatch
+) -> None:
+    """INV-2 of LWSM-1020. The kernel lists the path as bound, and the inode
+    says which process it is relative to: two sockets here are both called
+    `app.sock`."""
+    here, other = socket_dir / "here", socket_dir / "other"
+    here.mkdir()
+    other.mkdir()
+    script = (
+        "import os, socket, sys, time\n"
+        "os.chdir(sys.argv[1])\n"
+        "sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)\n"
+        "sock.bind('app.sock')\n"
+        "sock.listen(1)\n"
+        "print('ready', flush=True)\n"
+        "time.sleep(60)\n"
+    )
+    child = subprocess.Popen(
+        [sys.executable, "-c", script, str(here)], stdout=subprocess.PIPE, text=True
+    )
+    try:
+        assert child.stdout is not None
+        assert child.stdout.readline() == "ready\n"
+        monkeypatch.chdir(other)
+        bound_unix(unix_sockets, "app.sock")
+        listening, quiet = str(here / "app.sock"), str(other / "app.sock")
+
+        snapshot = PortProbe().snapshot((listening, quiet))
+
+        assert snapshot.socket_bound(listening)
+        assert snapshot.socket_holder(listening) == child.pid
+        assert not snapshot.socket_bound(quiet)
+    finally:
+        child.kill()
+        child.wait(timeout=5)
+        if child.stdout is not None:
+            child.stdout.close()
+
+
+UNIX_HEADING = "Num       RefCount Protocol Flags    Type St Inode Path\n"
+
+
+def unix_table(monkeypatch, tmp_path: Path, *rows: tuple[int, str]) -> Path:
+    """A `/proc/net/unix` listing a listener per (inode, path) in `rows`."""
+    table = tmp_path / "unix"
+    table.write_text(
+        UNIX_HEADING
+        + "".join(
+            f"0000000000000000: 00000002 00000000 00010000 0001 01 {inode} {path}\n"
+            for inode, path in rows
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(ports_module, "_UNIX_TABLE", str(table))
+    return table
+
+
+@pytest.mark.integration
+def test_a_listener_whose_file_is_gone_is_not_bound(
+    socket_dir, unix_sockets, monkeypatch, tmp_path
+) -> None:
+    """INV-3 of LWSM-1020. A server whose file was deleted answers nobody, and
+    any local user can forge a row with a newline in a path. The file on disk
+    settles both."""
+    gone, forged = str(socket_dir / "gone.sock"), str(socket_dir / "forged.sock")
+    bound_unix(unix_sockets, gone).listen(1)
+    assert PortProbe().snapshot((gone,)).socket_bound(gone)
+    os.unlink(gone)
+
+    assert not PortProbe().snapshot((gone,)).socket_bound(gone)
+
+    unix_table(monkeypatch, tmp_path, (77, forged))
+    assert not PortProbe().snapshot((forged,)).socket_bound(forged)
+    Path(forged).write_text("a plain file")
+    assert not PortProbe().snapshot((forged,)).socket_bound(forged)
+
+
+class FakeSocket(FakeConn):
+    """A psutil entry with the fields a `kind="all"` read is sorted by."""
+
+    def __init__(self, family, kind, status, laddr, pid=None, fd=-1) -> None:
+        super().__init__(status, laddr, pid)
+        self.family = family
+        self.type = kind
+        self.fd = fd
+
+
+def tcp_listener(port: int, pid: int | None, ip: str = "127.0.0.1") -> FakeSocket:
+    return FakeSocket(
+        socket.AF_INET,
+        socket.SOCK_STREAM,
+        psutil.CONN_LISTEN,
+        FakeAddr(port, ip),
+        pid,
+    )
+
+
+def record_connections(monkeypatch, entries, failing: tuple[str, ...] = ()) -> list:
+    """`net_connections` answering `entries` for each kind it is asked for,
+    raising for the `failing` ones. Returns the kinds asked for."""
+    kinds: list[str] = []
+
+    def recorded(kind: str) -> list:
+        kinds.append(kind)
+        if kind in failing:
+            raise RuntimeError("error while parsing /proc/net/unix")
+        if kind == "tcp":
+            return [entry for entry in entries if entry.family != socket.AF_UNIX]
+        return entries
+
+    monkeypatch.setattr(psutil, "net_connections", recorded)
+    return kinds
+
+
+def test_no_socket_paths_reads_tcp_only(monkeypatch) -> None:
+    """INV-4 of LWSM-1020: a user with no such project pays nothing for them."""
+    kinds = record_connections(monkeypatch, [tcp_listener(5005, 42)])
+    opened: list[object] = []
+
+    def recorded(path, *_args, **_kwargs):
+        opened.append(path)
+        raise AssertionError("a file was opened")
+
+    monkeypatch.setattr("builtins.open", recorded)
+    snapshot = PortProbe().snapshot()
+
+    assert kinds == ["tcp"]
+    assert opened == []
+    assert snapshot == PortSnapshot(
+        frozenset({5005}), {5005: 42}, frozenset({5005}), {}
+    )
+
+
+def test_socket_paths_still_make_one_call(monkeypatch, tmp_path) -> None:
+    """INV-4 of LWSM-1020: one descriptor walk per poll, whose TCP half is what
+    a TCP read gives. The UDP entry is one `kind="all"` adds."""
+    entries = [
+        tcp_listener(5005, 42),
+        tcp_listener(6006, 43, ip="192.168.1.5"),
+        tcp_listener(7007, None),
+        FakeSocket(
+            socket.AF_INET, socket.SOCK_DGRAM, psutil.CONN_NONE, FakeAddr(5353), 44
+        ),
+        FakeSocket(socket.AF_UNIX, socket.SOCK_STREAM, psutil.CONN_NONE, "", 45),
+    ]
+    unix_table(monkeypatch, tmp_path)
+    kinds = record_connections(monkeypatch, entries)
+    asked = PortProbe().snapshot((str(tmp_path / "app.sock"),))
+    assert kinds == ["all"]
+
+    record_connections(monkeypatch, entries[:3])
+    assert asked == PortProbe().snapshot()
+
+
+def test_a_failing_all_read_falls_back_to_tcp(
+    monkeypatch, socket_dir, unix_sockets, tmp_path
+) -> None:
+    """INV-4 of LWSM-1020: psutil raises on a unix path holding a newline and a
+    space, which any local user can bind. The TCP projects are read all the
+    same, and an asked socket is held by nobody we can name."""
+    path = str(socket_dir / "app.sock")
+    bound_unix(unix_sockets, path)
+    unix_table(monkeypatch, tmp_path, (77, path))
+    kinds = record_connections(monkeypatch, [tcp_listener(5005, 42)], ("all",))
+
+    snapshot = PortProbe().snapshot((path,))
+
+    assert kinds == ["all", "tcp"]
+    assert snapshot.holder(5005) == 42
+    assert snapshot.socket_bound(path)
+    assert snapshot.socket_holder(path) is None
+
+
+@pytest.mark.parametrize(
+    "pids",
+    [(), (None,), (os.getpid(), 1)],
+    ids=["no entry", "an entry with no pid", "two processes, not one server"],
+)
+def test_an_unnamed_socket_listener_has_no_holder(
+    monkeypatch, socket_dir, unix_sockets, tmp_path, pids
+) -> None:
+    """INV-5 of LWSM-1020, for LWSM-1366's reason. Dies on the first pid seen
+    being taken as the holder."""
+    path = str(socket_dir / "app.sock")
+    bound_unix(unix_sockets, path)
+    unix_table(monkeypatch, tmp_path, (77, path))
+    monkeypatch.setattr(ports_module, "_socket_inode", lambda pid, fd: "77")
+    record_connections(
+        monkeypatch,
+        [
+            FakeSocket(
+                socket.AF_UNIX, socket.SOCK_STREAM, psutil.CONN_NONE, path, pid, 5
+            )
+            for pid in pids
+        ],
+    )
+
+    snapshot = PortProbe().snapshot((path,))
+
+    assert snapshot.socket_bound(path)
+    assert snapshot.socket_holder(path) is None
