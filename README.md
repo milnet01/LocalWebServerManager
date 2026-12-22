@@ -1,22 +1,32 @@
 # LocalWebServerManager
 
-> A KDE desktop app that finds the projects on your machine that
-> run a local web server, and lets you start, stop and watch them
-> from one window.
+> See which of your local websites are running, and start or stop
+> them, from one window.
 
-[![Status](https://img.shields.io/badge/status-pre--alpha-orange)]()
+LocalWebServerManager is a free Linux desktop app for people who build
+websites or web apps on their own computer. It finds the projects that
+run a web server, shows which ones are running, and gives each one
+Start, Stop and Open buttons.
+
+![The main window: five sample projects, two of them running, each with its port and its Start, Stop, Restart and Open buttons](docs/screenshots/main-window.png)
+
+**[Download the latest version](https://github.com/milnet01/LocalWebServerManager/releases/latest)**:
+one file, nothing to install first. The steps are under
+[Install](#install).
+
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-See [CHANGELOG](CHANGELOG.md) for what each release shipped,
-[ROADMAP](ROADMAP.md) for what's coming, and
-[docs/standards/](docs/standards/) for where this project departs
-from the shared standards it follows.
+Current version: **0.8.0**. It works today, and it is still early:
+until 1.0, a new release may change how something works.
+<!-- scripts/check-version-drift.sh matches the version line above, and
+cut-release rewrites it: never edit it by hand. -->
 
 ## What it's for
 
 If you keep several web projects in one folder, each starts a
-different way, on a different port, and nothing tells you which
-are running. When this project was scoped, two of the author's
+different way, on a different port (the number at the end of an
+address such as `localhost:3000`), and nothing tells you which are
+running. When this project was scoped, two of the author's
 seven local servers were quietly running and nothing on screen
 said so.
 
@@ -26,20 +36,58 @@ row per project: a status light, a Start/Stop button, its live
 output, and a link to open it in your browser. It runs each
 project's own start script and never edits your projects.
 
-## Status
+## Install
 
-**Early days, but it runs.** You can open the window today, see
-your projects with a live status light, and start, stop, restart
-and open them in a browser. Download it as one file, or run it
-from a copy of the source (see **Install**).
+### Download (nothing to install first)
 
-Current version: **0.8.0**. It is early:
-until 1.0, nothing is promised to keep working from one release
-to the next.
-(That exact line is what `scripts/check-version-drift.sh`
-matches on; `cut-release` rewrites it, never edit it by hand.)
+1. From the [latest release](https://github.com/milnet01/LocalWebServerManager/releases/latest),
+   download `LocalWebServerManager-<version>-x86_64.AppImage`.
+2. Make it executable: right-click it, **Properties > Permissions >
+   Is executable**, or run `chmod +x LocalWebServerManager-*.AppImage`.
+3. Double-click it. The window opens.
 
-**What works now**
+It runs on 64-bit Linux at least as new as Debian 12 (glibc 2.36),
+with no Python or Qt installed. It does not add itself to your
+application launcher.
+
+**It updates itself**, from the first release after 0.5.1. At each
+start it asks GitHub whether a newer version exists, and a notice
+at the foot of the window offers it. Nothing downloads until you click
+**Update now**. The app then checks that the download was signed by
+the author, replaces its own file and reopens. Your servers keep
+running. Turn the check off in **Settings > Preferences**, or ask by
+hand with **Settings > Check for updates**. Copies of 0.5.1 and
+earlier have no updater: download the newer version by hand once.
+
+### First steps
+
+1. **Start the app.** It looks in the `projects` folder in your home
+   folder. If you have no such folder, it asks where your projects are.
+
+2. **Check what it found.** The app lists the projects and saves
+   nothing until you confirm. To add more folders later, open
+   **Settings > Preferences**, then press **Rescan**.
+
+3. **Press Start on a row.** The first time you start a given
+   project, the app shows you exactly what it is about to run and
+   asks you to confirm — it will not run a script on your behalf
+   that you have not seen. Approve it once and it remembers, and
+   it asks again if that script later changes.
+
+4. **Press Open** to open the running site in your browser, and
+   **Stop** when you are done. Quitting the app leaves your
+   servers running, on purpose.
+
+5. **Press Rescan** after you add a new project, to pick it up
+   without restarting.
+
+The folders to search are kept in
+`~/.config/localwebservermanager/scan-roots`, one per line. Your
+project list is in `~/.config/localwebservermanager/projects.json`,
+and each project's log is in
+`~/.local/state/localwebservermanager/logs/`.
+
+## What it does
 
 - **It finds your projects for you.** Point it at the folder your
   projects live in and it works out which ones run a web server,
@@ -52,18 +100,18 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
   needs Docker and its Compose plugin installed; stopping it stops
   its containers and removes nothing.
 - **One window, one row per project.** A coloured light and the
-  word `running`, `stopped` or `unknown` — the word is always
-  there, so the colour is never the only thing telling you.
-- **A project that serves on a unix socket instead of a port** can be
-  tracked too, once you give its row the socket's path with **Unix
-  socket…** in the row's menu.
+  word for what the server is doing, such as `running`, `starting`,
+  `stopped` or `failed`. The word is always there, so the colour is
+  never the only thing telling you. A running project also shows how
+  much processor time and memory it uses.
 - **Start, Stop and Restart buttons**, on every row. It runs your
   project's own start script and never changes a single file in
   your project.
 - **An Open button** that opens the running site in your browser.
   It is offered whenever the site is running. For a server this
   app did not start, it first shows you what is holding the port
-  and asks before opening it.
+  and asks before opening it. The box in each row picks which
+  browser that project opens in.
 - **A Rescan button** that goes and looks again, folding in new
   projects without losing anything you changed by hand.
 - **Stop all**, beside Rescan and in the tray icon's menu, stops
@@ -146,6 +194,14 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
   brought into view and given the focus, so a screen magnifier
   follows it. F3 finds the next match and Shift+F3 the one before;
   the buttons beside the box do the same.
+- **Adjust a project from its right-click menu.** Change its port or
+  its start command, have the app check that the site really answers,
+  or hide the project from the list. A project that uses a unix socket,
+  a special file, instead of a port can be tracked too: choose **Unix
+  socket…** and give the file's path.
+- **Move your setup to another computer.** The **File** menu saves your
+  project list and preferences to one file, a profile, and loads it
+  again.
 
 **Still to be proven**
 
@@ -153,47 +209,19 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
   Right-click it and tick "Start when I log in". It has not yet been
   through a real log-out and log-in, so check it before you rely on it.
 
-Everything planned has a stable ID in [ROADMAP.md](ROADMAP.md), so
-what is real and what is merely intended are never mixed up. If you want to contribute, start
-there and with [CONTRIBUTING.md](CONTRIBUTING.md).
-
 ## Requirements
 
-- **Linux, targeting KDE Plasma.** Remembering and restoring the
-  window's position needs KWin, because under Wayland an
-  application may not place its own window — on other desktops
-  that one feature degrades to "opens at the remembered size,
-  wherever the compositor puts it" (ADR-0007). Everything else is
-  ordinary Qt and portable across Linux desktops. macOS and
-  Windows are assessed rather than promised — Windows in
-  particular has no process groups, which is the mechanism the
-  whole start/stop design rests on (ADR-0003). See LWSM-1024 and
-  LWSM-1025.
-- **To run from the source: Python 3.13+**, and
+- **64-bit Linux.** It is made for KDE Plasma and should work on other
+  Linux desktops. One feature needs KDE: putting the window back
+  where it was. Elsewhere it opens at the size it had, wherever
+  the desktop puts it.
+- **To run from the source: Python 3.13 or newer**, and
   [uv](https://docs.astral.sh/uv/). The download needs neither.
 
-## Install
+There is no Windows or macOS version. The roadmap looks at both
+(LWSM-1024 and LWSM-1025) and promises neither.
 
-### Download (nothing to install first)
-
-1. From the [latest release](https://github.com/milnet01/LocalWebServerManager/releases/latest),
-   download `LocalWebServerManager-<version>-x86_64.AppImage`.
-2. Make it executable: right-click it, **Properties > Permissions >
-   Is executable**, or run `chmod +x LocalWebServerManager-*.AppImage`.
-3. Double-click it. The window opens.
-
-It runs on 64-bit Linux at least as new as Debian 12 (glibc 2.36),
-with no Python or Qt installed. It does not add itself to your
-application launcher.
-
-**It updates itself**, from the first release after 0.5.1. At each
-start it asks GitHub whether a newer version exists, and a notice
-at the foot of the window offers it. Nothing downloads until you click
-**Update now**. The app then checks that the download was signed by
-the author, replaces its own file and reopens. Your servers keep
-running. Turn the check off in **Settings > Preferences**, or ask by
-hand with **Settings > Check for updates**. Copies of 0.5.1 and
-earlier have no updater: download the newer version by hand once.
+## For developers
 
 ### From the source
 
@@ -217,43 +245,7 @@ any other app and pin it to your panel:
 That writes only inside your own home folder and needs no
 password.
 
-### Quickstart
-
-1. **Tell it where your projects are.** Create the file
-   `~/.config/localwebservermanager/scan-roots` with one folder
-   per line, as a full path or starting with `~` (or set them later
-   in **Settings > Preferences**):
-
-   ```
-   # one directory per line; blank lines and #comments are ignored
-   ~/projects
-   ~/work/websites
-   ```
-
-   Without that file it looks in `~/projects`.
-
-2. **Start the app** — double-click the AppImage, or run
-   `uv run lwsm` from the source. The window opens and lists what
-   it found, with a status light per project.
-
-3. **Press Start on a row.** The first time you start a given
-   project, the app shows you exactly what it is about to run and
-   asks you to confirm — it will not run a script on your behalf
-   that you have not seen. Approve it once and it remembers, and
-   it asks again if that script later changes.
-
-4. **Press Open** to open the running site in your browser, and
-   **Stop** when you are done. Quitting the app deliberately
-   leaves your servers running; it is a manager, not an owner.
-
-5. **Press Rescan** after you add a new project, to pick it up
-   without restarting.
-
-Your project list lives in
-`~/.config/localwebservermanager/projects.json` and the per-project
-logs in `~/.local/state/localwebservermanager/logs/`.
-
-### For contributors
+### Contributing
 
 ```bash
 uv sync --extra dev                   # dev tools too
@@ -279,17 +271,20 @@ push runs only the documentation checks (`./scripts/local-ci.sh --docs`).
 Before cutting a release, `./scripts/local-release.sh` reports
 whether one is safe to cut. It changes nothing.
 
-## Documentation
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [ROADMAP.md](ROADMAP.md),
+where everything planned has a stable ID.
+
+### Documentation
 
 - [ROADMAP](ROADMAP.md) — what's planned, with stable IDs.
 - [CHANGELOG](CHANGELOG.md) — what's shipped, Keep-a-Changelog
   format with an `[Unreleased]` block at the top.
-- [docs/discovery.md](docs/discovery.md) — Phase A output:
+- [docs/discovery.md](docs/discovery.md) — the
   problem, users, success criteria, tech stack, out of scope.
 - [docs/decisions/0002-port-contract.md](docs/decisions/0002-port-contract.md)
   — the change each managed project needs so its port can be set
   from outside.
-- [docs/design.md](docs/design.md) — Phase B output: architecture
+- [docs/design.md](docs/design.md) — architecture
   diagram, components, data flow.
 - [docs/design-look-and-feel.md](docs/design-look-and-feel.md) — the
   theme layer, the palettes, and the token contract every widget
@@ -311,7 +306,6 @@ whether one is safe to cut. It changes nothing.
   decision on where they belong.
 - [docs/standards/](docs/standards/) — coding, documentation,
   testing, commits, dependencies.
-- [ROADMAP.md](ROADMAP.md) — what is in flight and what is next.
 
 ## License
 
