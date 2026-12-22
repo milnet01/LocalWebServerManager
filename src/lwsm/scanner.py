@@ -2387,17 +2387,6 @@ def _match_compose(
 _ENV_PORT = re.compile(
     r"""^\s*(?:export\s+)?PORT\s*=\s*(["']?)(\d{1,5})\1\s*(?:\#.*)?$"""
 )
-_YAML_KEY = re.compile(r"^(\s*)(?:-\s+)?([A-Za-z_][\w.-]*)\s*:")
-# Short syntax: `- "8080:80"`, `- 127.0.0.1:8080:80`, `- 8080:80/tcp`. The
-# published (host) port is the field before the last colon. A bare `- 80`
-# publishes to a RANDOM host port, and a range names no one port, so neither
-# matches.
-_COMPOSE_SHORT = re.compile(
-    r"""^\s*-\s*(["']?)(?:[^"':\s]+:)?(\d{1,5}):\d{1,5}(?:/\w+)?\1\s*(?:\#.*)?$"""
-)
-_COMPOSE_PUBLISHED = re.compile(
-    r"""^\s*(?:-\s+)?published\s*:\s*(["']?)(\d{1,5})\1\s*(?:\#.*)?$"""
-)
 _README_ADDRESS = re.compile(
     r"\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(\d{1,5})(?![0-9])"
 )
@@ -2424,31 +2413,13 @@ def _env_port(lines: Sequence[str], source: str) -> PortFinding | None:
 
 
 def _compose_port(lines: Sequence[str], source: str) -> PortFinding | None:
-    """The published ports under every `ports:` key, read as text.
+    """The one port the file's web services publish, by launcher rule 13's reader.
 
-    No YAML parser: the project has none, and this needs only the list items
-    under one key. A `ports:` block ends at the first line indented no deeper
-    than the key itself, except a list item at the key's own indent, which
-    YAML allows (review-code 2026-10-08 L04-L6).
+    A database's port, a UDP one, or one of a service that `docker compose up`
+    alone does not start, is not where the project is served (LWSM-1628 § 4.3).
     """
-    found: list[str] = []
-    block: int | None = None  # the indent of the open `ports:` key
-    for line in lines:
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        indent = len(line) - len(line.lstrip())
-        same_indent_item = indent == block and line.lstrip().startswith("-")
-        if block is not None and indent <= block and not same_indent_item:
-            block = None
-        key = _YAML_KEY.match(line)
-        if block is None:
-            if key is not None and key.group(2) == "ports":
-                block = len(key.group(1))
-            continue
-        match = _COMPOSE_SHORT.match(line) or _COMPOSE_PUBLISHED.match(line)
-        if match is not None:
-            found.append(match.group(2))
-    return _one_port(found, PortRule.COMPOSE, source)
+    ports = compose.web_host_ports([lines])
+    return _one_port([str(port) for port in ports], PortRule.COMPOSE, source)
 
 
 def _readme_port(lines: Sequence[str], source: str) -> PortFinding | None:

@@ -161,8 +161,12 @@ The builder completes both lists.
 **The port** is the first published host port of the web services, in file order,
 recorded `PortRule.COMPOSE`; the user can set another. A range, a random port or a
 variable gives none, and the first observed run teaches it as `confirmed_port`.
-`scanner._settle_port` reads no other source for rule 13: its general Compose
-reading would offer the database's port.
+`scanner._settle_port` reads no other source for rule 13.
+
+**Another rule's project beside a Compose file** takes that file's port only from
+a web service, read by the same reader (`compose.web_host_ports`), and only when
+one port is left (LWSM-1638). A service with `extends` or `<<` counts there, since
+the ports it gives are written out.
 
 ### 4.4 The command and the trust gate
 
@@ -453,7 +457,7 @@ labels; anyone who can forge a label already controls Docker.
   *Breaks when:* either half of `is_backing` is dropped.
 - **INV-3** — A web project's port is never its database's.
   *Test:* corpus `compose-web-random-port`: `web` on `"80"`, `postgres` on `"5432:5432"`;
-  listed with no port. *Breaks when:* `_settle_port`'s general reading is used.
+  listed with no port. *Breaks when:* a service that `is_backing` is read for a port.
 - **INV-4** — A scan runs no docker command.
   *Test:* `tests/test_scanner.py::test_a_scan_never_runs_docker`: a `docker` on the `PATH`
   that leaves a file when run; none after scanning a web Compose project.

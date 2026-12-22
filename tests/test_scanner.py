@@ -3825,7 +3825,7 @@ def test_an_agreeing_source_is_not_a_conflict(tmp_path: Path) -> None:
         {
             "compose.yml": (
                 "services:\n  a:\n    ports:\n      - 8080:80\n"
-                "  b:\n    ports:\n      - 5432:5432\n"
+                "  b:\n    ports:\n      - 8081:80\n"
             )
         },
         # A bare container port publishes to a random host port.
@@ -4397,7 +4397,12 @@ def test_an_unreadable_laravel_env_is_said_once(tmp_path: Path) -> None:
     assert len([r for r in result.skipped if ".env cannot be read" in r]) == 1
 
 
-COMPOSE_DB = {"compose.yml": "services:\n  db:\n    ports:\n      - 5432:5432\n"}
+COMPOSE_WEB = {
+    "compose.yml": (
+        "services:\n  web:\n    ports:\n      - 8080:80\n"
+        "  db:\n    ports:\n      - 5432:5432\n"
+    )
+}
 RAILS = {"bin/rails": "", "config/application.rb": ""}
 
 
@@ -4411,8 +4416,8 @@ RAILS = {"bin/rails": "", "config/application.rb": ""}
         ({"_config.yml": "", "Gemfile": "gem 'jekyll'\n"}, 4000, []),
         ({"_config.yml": "port: 4100\n", "Gemfile": "gem 'jekyll'\n"}, 4100, []),
         ({"site.csproj": WEB_CSPROJ}, 5000, []),
-        ({"go.mod": "", "main.go": "package main\n"}, 3001, [5432]),
-        ({"serve.py": "import django\n"}, 3001, [5432]),
+        ({"go.mod": "", "main.go": "package main\n"}, 3001, [8080]),
+        ({"serve.py": "import django\n"}, 3001, [8080]),
     ],
     ids=[
         "laravel",
@@ -4429,13 +4434,13 @@ RAILS = {"bin/rails": "", "config/application.rb": ""}
 def test_a_source_the_command_ignores_never_outranks_its_default(
     tmp_path: Path, files: dict[str, str], port: int, conflicts: list[int]
 ) -> None:
-    """LWSM-1023 § 4.3. Nor is it a conflict: a compose file's database does not
-    disagree about where `manage.py runserver` listens (LWSM-1631). Rules 3 and
-    11 keep the older ranking, and their conflicts."""
+    """LWSM-1023 § 4.3. Nor is it a conflict: a compose file does not disagree
+    about where `manage.py runserver` listens (LWSM-1631). Rules 3 and 11 keep
+    the older ranking, and their conflicts, a web service's port alone."""
     make_project(
         tmp_path,
         "proj",
-        {**files, **COMPOSE_DB, ".env": "PORT=3001\n"},
+        {**files, **COMPOSE_WEB, ".env": "PORT=3001\n"},
         *(["bin/rails"] if files is RAILS else []),
     )
 
@@ -4461,7 +4466,9 @@ def test_a_framework_command_keeps_the_conflicts_that_are_about_it(
 ) -> None:
     """LWSM-1023 § 4.3: the README, and a source the command does read, still
     disagree with the port in use."""
-    make_project(tmp_path, "proj", {**files, **COMPOSE_DB}, *({"bin/rails"} & {*files}))
+    make_project(
+        tmp_path, "proj", {**files, **COMPOSE_WEB}, *({"bin/rails"} & {*files})
+    )
 
     project = by_name(scan_root(tmp_path))["proj"]
 
@@ -4471,7 +4478,7 @@ def test_a_framework_command_keeps_the_conflicts_that_are_about_it(
 
 
 def test_a_compose_file_never_outranks_the_rails_default(tmp_path: Path) -> None:
-    make_project(tmp_path, "proj", {**RAILS, **COMPOSE_DB}, "bin/rails")
+    make_project(tmp_path, "proj", {**RAILS, **COMPOSE_WEB}, "bin/rails")
 
     port = by_name(scan_root(tmp_path))["proj"].port
 
@@ -4682,7 +4689,7 @@ def test_no_other_source_moves_or_disputes_a_php_port(tmp_path: Path) -> None:
     make_project(
         tmp_path,
         "proj",
-        {**composer(start=PHP_SERVE), **COMPOSE_DB, ".env": "PORT=3000\n"},
+        {**composer(start=PHP_SERVE), **COMPOSE_WEB, ".env": "PORT=3000\n"},
     )
 
     project = by_name(scan_root(tmp_path))["proj"]
@@ -4840,3 +4847,64 @@ def test_a_linked_folder_without_the_file_is_not_reported(tmp_path: Path) -> Non
     (project / "bin").symlink_to(tmp_path / "bin")
 
     assert list(scan_root(tmp_path / "root").skipped) == []
+
+
+# --- LWSM-1638: which Compose port may be a script project's -----------------
+
+
+@pytest.mark.parametrize(
+    ("services", "port"),
+    [
+        ('  db:\n    image: postgres:16\n    ports: ["5432:5432"]\n', None),
+        ("  db:\n    image: postgres:16\n    ports:\n      - 5432:5432\n", None),
+        ("  dns:\n    image: acme/dns\n    ports:\n      - 5353:53/udp\n", None),
+        (
+            "  docs:\n    image: acme/docs\n    profiles: [docs]\n"
+            "    ports:\n      - 9000:80\n",
+            None,
+        ),
+        (
+            "  web:\n    image: acme/web\n    ports:\n      - 8080:80/tcp\n"
+            "  db:\n    image: postgres:16\n    ports:\n      - 5432:5432\n",
+            8080,
+        ),
+        (
+            "  web:\n    <<: *common\n    ports:\n      - target: 80\n"
+            '        published: "8080"\n',
+            8080,
+        ),
+        (
+            "  web:\n    ports:\n      - 127.0.0.1:8080:80\n"
+            "  admin:\n    ports:\n      - 8081:80\n",
+            None,
+        ),
+    ],
+    ids=[
+        "database on one line",
+        "database",
+        "udp",
+        "profile",
+        "web beside database",
+        "merged",
+        "two webs",
+    ],
+)
+def test_a_script_project_takes_only_a_web_service_s_compose_port(
+    tmp_path: Path, services: str, port: int | None
+) -> None:
+    """A second reader took any published port, so a script beside a Compose file
+    for its database was given 5432, and the database read as the project."""
+    make_project(
+        tmp_path,
+        "proj",
+        {
+            "start.sh": "exec ./server\n",
+            "compose.yaml": f"services:\n{services}",
+        },
+        "start.sh",
+    )
+
+    found = by_name(scan_root(tmp_path))["proj"]
+
+    expected = PortFinding(port, PortRule.COMPOSE, "compose.yaml") if port else None
+    assert found.port == expected

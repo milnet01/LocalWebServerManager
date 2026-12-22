@@ -500,7 +500,7 @@ descending order of how much they actually buy:
    Beyond the launcher and its one-hop file: a `.env` /
    `.env.local` `PORT=`, a systemd unit's `Environment=` and
    `ExecStart` arguments, a `docker-compose.yml` `ports:`
-   mapping, and — lowest confidence — a `localhost:NNNN` in the
+   mapping of a web service, and — lowest confidence — a `localhost:NNNN` in the
    project's `README.md`. For launcher rules 5 to 10 one of these
    outranks the framework's default only where the detected command
    would serve on it (LWSM-1023 § 4.3): a compose file that runs a

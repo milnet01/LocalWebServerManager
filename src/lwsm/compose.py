@@ -258,11 +258,7 @@ def web_project(files: Iterable[Sequence[str]]) -> WebProject:
         unclear = unclear or service.unclear
         if service.unclear:
             continue
-        web = [
-            host
-            for host, container in service.ports
-            if not is_backing(service.image, container)
-        ]
+        web = _web_ports(service)
         if service.has_profiles:
             profiled = profiled or bool(web)
         elif web:
@@ -271,6 +267,34 @@ def web_project(files: Iterable[Sequence[str]]) -> WebProject:
         elif service.on_host_network and not is_backing_image(service.image):
             on_host_network = True
     return WebProject(found, port, unclear, profiled, on_host_network)
+
+
+def web_host_ports(files: Iterable[Sequence[str]]) -> tuple[int, ...]:
+    """Every fixed host port of a service that could be a web server and that
+    `docker compose up` alone starts, read as `web_project` reads.
+
+    A service holding text the reader does not follow counts here: the ports it
+    does give are written out.
+    """
+    services: dict[str, _Service] = {}
+    for lines in files:
+        _read_services(lines, services)
+    return tuple(
+        host
+        for service in services.values()
+        if not service.has_profiles
+        for host in _web_ports(service)
+        if host is not None
+    )
+
+
+def _web_ports(service: _Service) -> list[int | None]:
+    """The host ports `service` publishes, but for those of a database or queue."""
+    return [
+        host
+        for host, container in service.ports
+        if not is_backing(service.image, container)
+    ]
 
 
 def _read_services(lines: Sequence[str], services: dict[str, _Service]) -> bool:
