@@ -529,3 +529,25 @@ def test_a_command_past_its_time_is_ended_with_its_children(tmp_path: Path) -> N
     while psutil.pid_exists(pid) and time.monotonic() < deadline:
         time.sleep(0.02)
     assert not psutil.pid_exists(pid)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        "Error response from daemon: cannot stop container: 0a1b: permission denied",
+        "Error response from daemon: cannot connect to the shim: permission denied",
+        "WARNING: Error loading config file: open /x/config.json: permission denied",
+    ],
+)
+def test_one_container_that_may_not_be_stopped_is_not_about_the_account(
+    project: Path, error: str
+) -> None:
+    """LWSM-1638. The reading before it worked, so the account can use Docker,
+    and joining its group would hand over the computer for nothing."""
+    docker = FakeDocker(container(project))
+    docker.fails["stop"] = error + "\n"
+
+    with pytest.raises(DockerError) as refused:
+        compose.stop(docker, project, "Site")
+
+    assert str(refused.value) == f"Docker did not answer: {error}"

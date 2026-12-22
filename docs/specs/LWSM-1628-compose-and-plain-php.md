@@ -349,9 +349,12 @@ In this order at Start; the last three also at Stop:
 |---|---|
 | no `docker` on the child's `PATH` | *NAME runs in Docker, and Docker is not installed. Install Docker and its Compose plugin, then press Start again.* With `podman` present, add: *This version cannot use Podman instead.* |
 | `docker compose version` fails | *Docker is installed, but its Compose plugin is not. Install the plugin; most systems call it docker-compose-plugin, docker-compose-v2 or docker-compose.* |
-| the reading's error holds "permission denied" | *Your account may not use Docker. An administrator can add it to the "docker" group; log out and in afterwards. Anyone in that group has full control of this computer.* |
-| it holds "failed to connect" or "cannot connect", in any case | *Docker is not running. Start it, then try again.* |
+| a line of docker's error holds "permission denied" and "connect" | *Your account may not use Docker. An administrator can add it to the "docker" group; log out and in afterwards. Anyone in that group has full control of this computer.* |
+| a line holds "failed to connect" or "cannot connect" | *Docker is not running. Start it, then try again.* |
 | any other failure, or a timeout | *Docker did not answer*, and its first error line through `display_text`, or the seconds waited |
+
+A line that begins "Error response from daemon" names neither: Docker was reached,
+and it refused one container, not the account (LWSM-1638).
 
 The first two error texts were measured 2026-12-22 on Docker 29.9.2, where
 `docker compose version` succeeds without a daemon. The group warning is Docker's:

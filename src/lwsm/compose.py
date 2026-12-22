@@ -845,15 +845,21 @@ def _no_answer(exc: Exception) -> DockerError:
 
 def _sentence(error: str) -> str:
     """§ 4.8's last three rows, from what docker wrote."""
-    said = error.lower()
-    # First: a refusal may mention connecting too.
-    if "permission denied" in said:
+    # What the daemon answered came over a connection, so a refusal in it is not
+    # about reaching Docker: `docker stop` can be denied one container.
+    said = [
+        line
+        for line in error.lower().splitlines()
+        if not line.strip().startswith("error response from daemon")
+    ]
+    # First: a refusal mentions connecting too.
+    if any("permission denied" in line and "connect" in line for line in said):
         return (
             "Your account may not use Docker. An administrator can add it to the "
             '"docker" group; log out and in afterwards. Anyone in that group has '
             "full control of this computer."
         )
-    if "failed to connect" in said or "cannot connect" in said:
+    if any("failed to connect" in line or "cannot connect" in line for line in said):
         return "Docker is not running. Start it, then try again."
     line = next((one.strip() for one in error.splitlines() if one.strip()), "")
     return (
