@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1650 -->
+<!-- ants-roadmap-id-high-water: LWSM=1653 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17995,6 +17995,32 @@ on it.
   Kind: fix.
   Source: LWSM-1478 build, 2026-12-22.
   Lanes: controller, scanner.
+
+- 📋 [LWSM-1651] **About 35 core sentences still have no plural forms for a translator.**
+  LWSM-1554 added `message.counted` and used it for the clearest sentences.
+  The rest are mostly "limit of N bytes/characters/entries", "within N
+  seconds" and "and N more problems".
+  **Layman:** Some sentences with a number in them cannot be worded properly in languages with several plural forms.
+  Kind: enhancement.
+  Source: LWSM-1554 build, 2026-12-22.
+  Lanes: core.
+
+- 📋 [LWSM-1652] **Some text on screen stays in the old language after a language switch.**
+  Strip messages already turned into plain text, such as "Saved 3 of 5
+  projects"; the log panel's failure line and last-jump note; and modal
+  dialogs already open.
+  **Layman:** After you change the language, a few messages already showing stay in the old one until they are replaced.
+  Kind: fix.
+  Source: LWSM-1554 build, 2026-12-22.
+  Lanes: mainwindow, logpanel.
+
+- 📋 [LWSM-1653] **Preferences and Start command cut off text at 200% on a narrow screen.**
+  Seen by the LWSM-1554 helper on an 800-pixel-wide test screen, in English.
+  A longer language is cut more. Both fit when given the size they ask for.
+  **Layman:** With very large text on a small screen, two windows cut off some of their words.
+  Kind: accessibility.
+  Source: LWSM-1554 build, 2026-12-22.
+  Lanes: settingsdialog, startcommanddialog.
 
 ## 1.0.0 — In your language
 
