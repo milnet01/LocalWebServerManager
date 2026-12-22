@@ -1,28 +1,102 @@
-"""Resolve a path without letting a dead mount hang the caller (LWSM-1589).
+"""Ask the disk about a path without letting a dead mount hang the caller.
 
-`os.path.realpath` calls `lstat` on each component, and on a hard-mounted
-network share whose server is down that call blocks for as long as the server
-stays down; nothing in Python can interrupt it. So the resolve runs on its own
-thread and the caller waits at most `RESOLVE_SECONDS`.
+`lstat`, `open` and the rest block on a hard-mounted network share whose server
+is down for as long as the server stays down, and nothing in Python can
+interrupt them (LWSM-1589). So each question runs on its own thread and the
+caller waits at most `RESOLVE_SECONDS`.
 
-A resolve that times out leaves its thread blocked. While it is, the same path
-is not tried again, so a mount that stays down costs one thread per path rather
-than one per poll, and at most `MAX_STUCK` paths are held that way.
+A question that times out leaves its thread blocked. While it is, the same one
+is not asked again, so a mount that stays down costs one thread per question
+rather than one per poll. Past `MAX_STUCK` of them nothing new is asked.
 
 Core, no Qt.
 """
 
 from __future__ import annotations
 
+import errno
 import os
 import threading
+import time
+from collections.abc import Callable, Mapping
+from concurrent.futures import Future
 
 RESOLVE_SECONDS = 2.0
 MAX_STUCK = 64
 
 _lock = threading.Lock()
-# The thread still resolving each path that timed out.
+# The thread still working on each question that timed out.
 _stuck: dict[str, threading.Thread] = {}
+
+
+def _no_answer(about: str) -> TimeoutError:
+    return TimeoutError(errno.ETIMEDOUT, "did not answer in time", about)
+
+
+def _start[T](
+    about: str, work: Callable[[], T]
+) -> tuple[Future[T], threading.Thread | None]:
+    """`work` on its own thread; no thread where the question is still stuck."""
+    answer: Future[T] = Future()
+    with _lock:
+        for gone in [key for key, thread in _stuck.items() if not thread.is_alive()]:
+            del _stuck[gone]
+        if about in _stuck or len(_stuck) >= MAX_STUCK:
+            answer.set_exception(_no_answer(about))
+            return answer, None
+
+    def run() -> None:
+        try:
+            answer.set_result(work())
+        except BaseException as exc:  # the caller's to handle, on its own thread
+            answer.set_exception(exc)
+
+    worker = threading.Thread(target=run, name="lwsm-resolve", daemon=True)
+    worker.start()
+    return answer, worker
+
+
+def _wait[T](
+    about: str, answer: Future[T], worker: threading.Thread | None, seconds: float
+) -> T:
+    if worker is not None:
+        worker.join(seconds)
+        if worker.is_alive():
+            with _lock:
+                _stuck[about] = worker
+            raise _no_answer(about)
+    return answer.result()
+
+
+def ask[T](about: str, work: Callable[[], T], seconds: float | None = None) -> T:
+    """`work()`, or `TimeoutError`, an `OSError`, when it did not answer in time.
+
+    What `work` itself raises comes through. `about` names the question, a path
+    as a rule: one still stuck is refused at once. `work` runs on after the
+    caller has gone, so it must close what it opens and change nothing.
+    """
+    answer, worker = _start(about, work)
+    return _wait(about, answer, worker, RESOLVE_SECONDS if seconds is None else seconds)
+
+
+def ask_all[T](
+    questions: Mapping[str, Callable[[], T]], seconds: float | None = None
+) -> dict[str, T]:
+    """The answers, by question, that came within ONE time limit for them all.
+
+    Asked side by side, so a dead folder costs its neighbours nothing. A question
+    that timed out, or raised an `OSError` or `ValueError`, has no answer here.
+    """
+    ends = time.monotonic() + (RESOLVE_SECONDS if seconds is None else seconds)
+    asked = {about: _start(about, work) for about, work in questions.items()}
+    answers: dict[str, T] = {}
+    for about, (answer, worker) in asked.items():
+        try:
+            left = max(0.0, ends - time.monotonic())
+            answers[about] = _wait(about, answer, worker, left)
+        except (OSError, ValueError):
+            continue
+    return answers
 
 
 def resolve(path: str | os.PathLike[str], seconds: float | None = None) -> str | None:
@@ -32,29 +106,7 @@ def resolve(path: str | os.PathLike[str], seconds: float | None = None) -> str |
     earlier resolve of the same path is still stuck.
     """
     text = os.fspath(path)
-    wait = RESOLVE_SECONDS if seconds is None else seconds
-    with _lock:
-        held = _stuck.get(text)
-        if held is not None and held.is_alive():
-            return None
-        _stuck.pop(text, None)
-        for gone in [key for key, thread in _stuck.items() if not thread.is_alive()]:
-            del _stuck[gone]
-        if len(_stuck) >= MAX_STUCK:
-            return None
-    answer: list[str] = []
-
-    def work() -> None:
-        try:
-            answer.append(os.path.realpath(text))
-        except (OSError, ValueError):
-            pass
-
-    worker = threading.Thread(target=work, name="lwsm-resolve", daemon=True)
-    worker.start()
-    worker.join(wait)
-    if worker.is_alive():
-        with _lock:
-            _stuck[text] = worker
+    try:
+        return ask(text, lambda: os.path.realpath(text), seconds)
+    except (OSError, ValueError):
         return None
-    return answer[0] if answer else None

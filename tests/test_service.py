@@ -990,3 +990,26 @@ def test_systemd_s_message_loses_control_and_bidi_characters() -> None:
     for bad in ("\r", "\x1b", "‮", " ", "\n"):
         assert bad not in outcome.reason
     assert outcome.reason.startswith("Failed")
+
+
+# --- LWSM-1638: dead mounts, and paths holding a space -----------------------
+
+
+@pytest.mark.parametrize("dead", ["project", "working folder"])
+def test_a_dead_mount_does_not_hold_the_belonging_question(
+    dead_mount, tmp_path, dead: str
+) -> None:
+    """The poll asks this for each holder in a unit, and one that never answered
+    stopped every row updating. No answer is None, which nothing acts on."""
+    folder = Path(dead_mount.path) / "site"
+    project, working = (folder, tmp_path) if dead == "project" else (tmp_path, folder)
+    props = {
+        "FragmentPath": "/run/user/1/x.service",
+        "WorkingDirectory": f"!{working}",
+        "ExecStart": _exec_start("/usr/bin/python3 tray.py"),
+    }
+
+    belongs = unit_belongs_to("a.service", project, properties=_reader(props))
+
+    assert dead_mount.held == [], "the poll's thread asked the dead mount"
+    assert belongs is None

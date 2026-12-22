@@ -29,11 +29,12 @@ import time
 import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 
 import lwsm
-from lwsm import compose
+from lwsm import boundedpath, compose
 from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, BoundedReasons, display_text
 from lwsm.registry import DECLARED_PORT_RANGE, LauncherKind, PortFinding, PortRule
 from lwsm.trust import hugo_config, launcher_path, php_server, plain_words
@@ -918,10 +919,12 @@ def _accept_hop(
         # and its comment names P03 as the consumer; the guard did not arrive.
         return None, f"hop target {_quoted(token)} contains a NUL byte"
     written = (root if base is None else base) / token
-    try:
-        target = written.resolve()
-    except (OSError, ValueError):
+    # Within a time limit: a project's file can name a folder on a dead mount,
+    # which would hold the whole scan.
+    resolved = boundedpath.resolve(written)
+    if resolved is None:
         return None, f"hop target {_quoted(token)} cannot be resolved"
+    target = Path(resolved)
     try:
         contained = os.path.commonpath([str(root), str(target)]) == str(root)
     except ValueError:
@@ -1596,6 +1599,9 @@ def _systemd_port(props: dict[str, str], unit: str) -> PortFinding | None:
 def _is_present(path: Path) -> bool:
     """Whether something is at `path`, a dangling symlink included: that one is
     a refused file to report, not an absent one to skip. Raises `OSError`."""
+    if path.parent.is_symlink():
+        # `bin/rails` through a linked `bin`, which can lead to a dead mount.
+        return boundedpath.ask(str(path), partial(os.path.lexists, path))
     return path.is_symlink() or path.exists()
 
 
@@ -2272,8 +2278,7 @@ def _match_composer(
         server = php_server(argv)
         if server is None:
             continue
-        named = launcher_path(candidate, argv)
-        if named is None or not _is_own_file(candidate, named):
+        if not _serves_own_file(candidate, argv):
             note(
                 f"{quoted}: composer.json's {key} script serves no regular file "
                 "of the project"
@@ -2310,15 +2315,26 @@ def _composer_command(value: object) -> tuple[str, ...]:
     return ("php", *words[1:]) if words[0] == "@php" else words
 
 
-def _is_own_file(candidate: Path, named: Path) -> bool:
-    """Whether `named` is a regular file in the project reached through no
-    symlink, as every file a scan reads is."""
-    plain = Path(os.path.normpath(named))
-    return (
-        plain.is_relative_to(candidate)
-        and named.resolve() == plain
-        and _is_plain_file(plain)
-    )
+def _serves_own_file(candidate: Path, argv: tuple[str, ...]) -> bool:
+    """Whether the file `argv` serves is a regular one in the project reached
+    through no symlink, as every file a scan reads is."""
+
+    def judged() -> bool:
+        named = launcher_path(candidate, argv)
+        if named is None:
+            return False
+        plain = Path(os.path.normpath(named))
+        return (
+            plain.is_relative_to(candidate)
+            and named.resolve() == plain
+            and _is_plain_file(plain)
+        )
+
+    # Within a time limit: a folder in `argv` can link to a dead mount.
+    try:
+        return boundedpath.ask(f"{candidate}: {' '.join(argv)}", judged)
+    except (OSError, ValueError):
+        return False
 
 
 def _match_compose(

@@ -4769,3 +4769,74 @@ def test_a_linked_compose_file_is_not_read(tmp_path: Path) -> None:
 
     assert result.projects == ()
     assert any("compose.yaml cannot be read" in reason for reason in result.skipped)
+
+
+# --- LWSM-1638: a project's files naming a folder on a dead mount ------------
+
+
+def test_a_launcher_naming_a_dead_mount_does_not_hold_the_scan(
+    dead_mount, tmp_path: Path
+) -> None:
+    """A crafted `start.sh` could hold the scan until its server came back, and
+    every project's result with it. The word before the dead one is still tried,
+    so an ordinary log redirect costs nothing."""
+    make_project(
+        tmp_path,
+        "logs-there",
+        {
+            "start.sh": f"exec python3 app.py >> {dead_mount.path}/app.log\n",
+            "app.py": "PORT = 8123\n",
+        },
+        "start.sh",
+    )
+    make_project(
+        tmp_path,
+        "runs-there",
+        {"start.sh": f"exec python3 {dead_mount.path}/app.py\n"},
+        "start.sh",
+    )
+
+    result = scan_root(tmp_path)
+
+    assert dead_mount.held == [], "the scan's thread asked the dead mount"
+    found = by_name(result)
+    assert found["logs-there"].port is not None
+    assert found["logs-there"].port.port == 8123
+    assert found["runs-there"].port is None
+    assert not found["runs-there"].read_cleanly, "an unread file is not a clean one"
+    assert result.timed_out is False
+
+
+PHP_THROUGH_WEB = '{"scripts": {"start": "php -S localhost:8090 web/r.php"}}'
+
+
+@pytest.mark.parametrize(
+    ("link", "files"),
+    [
+        ("web", {"composer.json": PHP_THROUGH_WEB}),
+        ("bin", {}),
+        ("Properties", {"site.csproj": WEB_CSPROJ}),
+        ("archetypes", {"config.toml": ""}),
+    ],
+)
+def test_a_folder_linked_to_a_dead_mount_does_not_hold_the_scan(
+    dead_mount, tmp_path: Path, link: str, files: dict[str, str]
+) -> None:
+    """Every rule that looks inside a folder of the project. The other rules
+    still have their turn."""
+    files |= {"serve.py": "PORT = 8123\n"}
+    project = make_project(tmp_path, "shop", files)
+    (project / link).symlink_to(dead_mount.path)
+
+    result = scan_root(tmp_path)
+
+    assert dead_mount.held == [], "the scan's thread asked the dead mount"
+    assert "shop" in by_name(result)
+
+
+def test_a_linked_folder_without_the_file_is_not_reported(tmp_path: Path) -> None:
+    project = make_project(tmp_path / "root", "tool", {"serve.py": "PORT = 8123\n"})
+    (tmp_path / "bin").mkdir()
+    (project / "bin").symlink_to(tmp_path / "bin")
+
+    assert list(scan_root(tmp_path / "root").skipped) == []

@@ -62,3 +62,31 @@ def test_a_path_still_stuck_is_not_tried_again(hung) -> None:
         assert time.monotonic() < deadline
         time.sleep(0.01)
     assert boundedpath.resolve("/mnt/dead/site", seconds=1) == "/mnt/dead/site"
+
+
+# --- LWSM-1638: any question about a path, not only where it leads ----------
+
+
+def test_what_the_question_raises_comes_through() -> None:
+    """A missing file is an answer. Dies on turning every error into a timeout,
+    which would read as a dead mount."""
+
+    def missing() -> None:
+        raise FileNotFoundError(2, "no such file")
+
+    with pytest.raises(FileNotFoundError):
+        boundedpath.ask("/x", missing)
+
+
+def test_a_dead_folder_costs_its_neighbours_nothing(dead_mount, tmp_path) -> None:
+    """One time limit for them all, and only the dead ones go unanswered. Dies
+    on asking one after another, each with a limit of its own."""
+    dead = [f"{dead_mount.path}/{n}" for n in range(20)]
+    paths = [*dead, str(tmp_path)]
+    started = time.monotonic()
+
+    found = boundedpath.ask_all({p: lambda p=p: os.path.realpath(p) for p in paths})
+
+    assert found == {str(tmp_path): os.path.realpath(tmp_path)}
+    assert time.monotonic() - started < 20 * boundedpath.RESOLVE_SECONDS
+    assert dead_mount.held == []

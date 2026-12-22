@@ -998,3 +998,21 @@ def test_a_process_that_vanishes_mid_walk_is_passed_over(
     monkeypatch.setattr(ports_module.os, "listdir", listdir)
 
     assert ports_module._processes_holding({inode}) == {inode: {os.getpid()}}
+
+
+# --- LWSM-1638: a socket path on a dead network mount ------------------------
+
+
+def test_a_socket_on_a_dead_mount_does_not_hold_the_snapshot(
+    dead_mount, monkeypatch
+) -> None:
+    """INV-4 of LWSM-1020: trouble with a unix socket costs the TCP projects
+    nothing. The path was opened on the poll's own thread, so it cost every
+    project its state. Its row reads `unknown`: "nobody listens there" is not
+    what was seen."""
+    monkeypatch.setattr(sockdiag, "unix_listeners", list)
+
+    snapshot = PortProbe().snapshot({f"{dead_mount.path}/app.sock"})
+
+    assert dead_mount.held == [], "the poll's thread asked the dead mount"
+    assert snapshot.sockets_read is False

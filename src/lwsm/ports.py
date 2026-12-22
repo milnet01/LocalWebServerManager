@@ -11,12 +11,13 @@ import os
 import stat
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from functools import partial
 from itertools import chain
 from typing import Any, Protocol
 
 import psutil
 
-from lwsm import sockdiag
+from lwsm import boundedpath, sockdiag
 from lwsm.applog import get_logger
 from lwsm.configfile import display_text
 
@@ -318,8 +319,13 @@ def _socket_holders(asked: frozenset[str]) -> dict[str, int | None]:
     """Each `asked` path a server listens on, and who that is where one process
     or one server can be named, by the rules a port's holder follows."""
     listeners = sockdiag.unix_listeners()
+    # Within a time limit: a path on a dead mount would hold the snapshot every
+    # project shares. The timeout is raised, so the row reads `unknown` and not
+    # `stopped`, which nobody has seen.
     found = {
-        path: inodes for path in asked if (inodes := _listening_at(path, listeners))
+        path: inodes
+        for path in asked
+        if (inodes := boundedpath.ask(path, partial(_listening_at, path, listeners)))
     }
     holding = _processes_holding(set().union(*found.values()))
     return {

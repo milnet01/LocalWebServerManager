@@ -28,9 +28,12 @@ import re
 import shlex
 import stat
 import subprocess
+from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
+from lwsm import boundedpath
 from lwsm.applog import get_logger
 from lwsm.configfile import (
     MAX_REASON_CHARS,
@@ -190,18 +193,28 @@ def unit_belongs_to(
     project — its unit file, its working directory, or an absolute path in its
     command line.
 
-    None means the properties could not be read, which proves nothing either
-    way; the caller refuses rather than guessing.
+    None means the properties could not be read, or a path in them did not
+    answer in time, which proves nothing either way; the caller refuses rather
+    than guessing.
     """
     reader = properties if properties is not None else SystemctlUnits().properties
     try:
         props = reader(unit, ADOPTION_PROPERTIES, ADOPTION_TIMEOUT_SECONDS)  # type: ignore[operator]
     except (OSError, ValueError):
         return None
+    # Within a time limit: the poll asks this, and the project's folder, or one
+    # the unit names, can be on a dead mount.
     try:
-        candidate = project.resolve()
+        return boundedpath.ask(
+            f"{unit} for {project}", partial(_points_inside, props, project)
+        )
     except (OSError, ValueError):
         return None
+
+
+def _points_inside(props: Mapping[str, str], project: Path) -> bool:
+    """`unit_belongs_to`'s answer, from the properties it read."""
+    candidate = project.resolve()
     if any(
         bound_inside(props.get(field, ""), candidate)
         for field in ("FragmentPath", "WorkingDirectory")

@@ -1742,6 +1742,10 @@ is the property the derivation exists for.
   within it. The window gives up on the rescan after `MERGE_GIVE_UP_MS`, says
   a folder stopped answering, and drops the result if it arrives later
   (LWSM-1589).
+- **A project's own files lead to such a mount**, by a path in `start.sh` or
+  through a linked folder. That path is asked within a time limit
+  (`boundedpath`): it reads as one that cannot be resolved or read, and the
+  rest of the scan goes on (LWSM-1638).
 - **A file decodes to mojibake.** `errors="replace"` means the rules run over
   replacement characters and simply match nothing. No exception, no reason —
   a binary `app.py` is not an error, it is a non-match.

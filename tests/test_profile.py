@@ -297,3 +297,30 @@ def test_a_null_theme_reads_as_absent() -> None:
     extras = profile.read_extras((("imported_theme", "null"),))
 
     assert (extras.theme, extras.reasons, extras.held) == (None, (), False)
+
+
+# --- LWSM-1638: folders that do not answer, and text no disk accepts ---------
+
+
+def test_a_dead_scan_folder_does_not_hold_the_window(dead_mount, tmp_path) -> None:
+    """The merge runs on the window's thread. A dead folder of the user's stays
+    as written, a dead imported one is named as skipped, and the rest is added."""
+    kept = Path(dead_mount.path) / "mine"
+    offered = Path(dead_mount.path) / "theirs"
+
+    merged = profile.merged_scan_roots((kept,), (offered, kept, tmp_path))
+
+    assert dead_mount.held == [], "the window's thread asked the dead mount"
+    assert merged.roots == (kept, tmp_path)
+    assert merged.skipped == (offered,)
+
+
+def test_an_imported_folder_holding_a_nul_is_skipped_and_named(tmp_path) -> None:
+    """INV-7: such a folder is just not added. It raised, after the projects were
+    already in, and no preference or folder of the profile was applied."""
+    odd = Path("/srv/a\x00b")
+
+    merged = profile.merged_scan_roots((), (odd, tmp_path))
+
+    assert merged.added == (tmp_path,)
+    assert merged.skipped == (odd,)

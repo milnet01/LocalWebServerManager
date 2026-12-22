@@ -36,3 +36,12 @@ def test_a_missing_scan_roots_file_is_not_a_warning(
 
     assert roots == scanroots.scan_root_fallback()
     assert not caplog.records
+
+
+def test_a_line_naming_a_user_with_a_nul_is_skipped(tmp_path: Path) -> None:
+    """LWSM-1638. The user lookup raises `ValueError` there, not the
+    `RuntimeError` of a user nobody has, and it stopped the app opening."""
+    config = tmp_path / "scan-roots"
+    config.write_bytes(b"~a\x00b/sites\n/srv/sites\n")
+
+    assert scanroots.default_scan_roots(config) == (Path("/srv/sites"),)

@@ -17,11 +17,13 @@ Contract: `docs/specs/LWSM-1558-profile-preferences.md`, and for the theme
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
-from lwsm import applog
+from lwsm import applog, boundedpath
 from lwsm.configfile import quoted
 from lwsm.registry import RegistryError
 from lwsm.scanroots import scan_root_problem
@@ -194,24 +196,35 @@ def merged_scan_roots(current: Sequence[Path], imported: Sequence[Path]) -> Merg
 
     A folder is added only when it is a directory on this machine and the
     scan-roots file can store it (`scanroots.scan_root_problem`); any other is
-    skipped, and named by the caller. "Already there" compares resolved paths,
-    so one folder spelled two ways is added, or skipped, once.
+    skipped, and named by the caller, as one that does not answer in time is: a
+    folder on a dead network mount must not hold the window. "Already there"
+    compares resolved paths, so one folder spelled two ways is added, or
+    skipped, once.
 
     The union stops at `MAX_PROFILE_SCAN_ROOTS`: past it the next export
     would refuse. The usable folders left out come back in `over_limit`, for
     the caller to name.
     """
-    seen = {_identity(root) for root in current}
+    found = boundedpath.ask_all(
+        {str(root): partial(_on_disk, str(root)) for root in (*current, *imported)}
+    )
+
+    def identity_of(root: Path) -> str:
+        """Its resolved path, or as written when it gave no answer."""
+        return found[str(root)][0] if str(root) in found else str(root)
+
+    seen = {identity_of(root) for root in current}
     room = MAX_PROFILE_SCAN_ROOTS - len(current)
     added: list[Path] = []
     skipped: list[Path] = []
     over_limit: list[Path] = []
     for root in imported:
-        identity = _identity(root)
+        identity = identity_of(root)
+        is_dir = str(root) in found and found[str(root)][1]
         if identity in seen:
             continue
         seen.add(identity)
-        if scan_root_problem(root) is not None or not _is_dir(root):
+        if scan_root_problem(root) is not None or not is_dir:
             skipped.append(root)
         elif len(added) >= room:
             over_limit.append(root)
@@ -225,18 +238,8 @@ def merged_scan_roots(current: Sequence[Path], imported: Sequence[Path]) -> Merg
     )
 
 
-def _identity(root: Path) -> Path:
-    """`root` resolved, or as written when it cannot be resolved."""
-    try:
-        return root.resolve()
-    except (OSError, RuntimeError):
-        return root
-
-
-def _is_dir(root: Path) -> bool:
-    """`Path.is_dir` raises on a folder it cannot stat (the `pathlib` trap in
-    `docs/claude/traps.md`); such a folder is skipped like a missing one."""
-    try:
-        return root.is_dir()
-    except (OSError, ValueError):
-        return False
+def _on_disk(root: str) -> tuple[str, bool]:
+    """`root` resolved, and whether it is a folder. `os.path.isdir` because
+    `Path.is_dir` raises on a folder it cannot stat (the `pathlib` trap in
+    `docs/claude/traps.md`). Raises `ValueError` on a NUL."""
+    return os.path.realpath(root), os.path.isdir(root)

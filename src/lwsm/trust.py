@@ -211,7 +211,8 @@ def hugo_config(project: Path) -> str | None:
     named. `scanner` calls this too, so detection and the gate name one file.
     """
     archetypes = project / "archetypes"
-    old_names = os.path.isdir(archetypes) and not os.path.islink(archetypes)
+    # The link test first: following one can lead to a dead mount.
+    old_names = not os.path.islink(archetypes) and os.path.isdir(archetypes)
     for name in HUGO_CONFIG_FILES:
         if name.startswith("config.") and not old_names:
             continue

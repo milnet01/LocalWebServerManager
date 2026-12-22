@@ -53,6 +53,7 @@ import gc
 import glob
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -545,3 +546,62 @@ def _no_orphans_outlive_the_run(tmp_path_factory):
             + " process(es) running:\n  "
             + "\n  ".join(strays)
         )
+
+
+class DeadMount:
+    """What `dead_mount` gives a test. `held` names each path the test's own
+    thread asked the disk about, which would have held the app's."""
+
+    path = "/mnt/dead-mount-of-a-test"
+
+    def __init__(self) -> None:
+        self.held: list[str] = []
+
+
+@pytest.fixture
+def dead_mount(monkeypatch):
+    """A folder on a network share whose server is down: `realpath`, `stat`,
+    `lstat` and `open` below it block until the test ends. On the test's own thread they
+    fail at once instead and are recorded, so a missing time limit is a failed
+    assertion and not a hang."""
+    from lwsm import boundedpath
+
+    mount = DeadMount()
+    caller = threading.current_thread()
+    release = threading.Event()
+
+    inside = threading.local()
+
+    def blocking(real, follows: bool = True):
+        """`real`, blocked where its path leads to the dead mount, links
+        followed; the last one too, unless the call does not follow it."""
+
+        def call(path, *args, **kwargs):
+            if getattr(inside, "looking", False) or not isinstance(path, str | Path):
+                return real(path, *args, **kwargs)
+            folder = os.path.dirname(os.fspath(path))
+            inside.looking = True
+            try:
+                followed = follows and kwargs.get("follow_symlinks", True)
+                leads_to = resolve(path if followed else folder)
+            finally:
+                inside.looking = False
+            if not leads_to.startswith(mount.path):
+                return real(path, *args, **kwargs)
+            if threading.current_thread() is caller:
+                mount.held.append(str(path))
+            else:
+                release.wait(timeout=30)
+            raise TimeoutError(110, "the dead mount never answered", str(path))
+
+        return call
+
+    resolve = os.path.realpath
+    monkeypatch.setattr(boundedpath, "_stuck", {})
+    monkeypatch.setattr(boundedpath, "RESOLVE_SECONDS", 0.3)
+    monkeypatch.setattr(os.path, "realpath", blocking(resolve))
+    monkeypatch.setattr(os, "stat", blocking(os.stat))
+    monkeypatch.setattr(os, "lstat", blocking(os.lstat, follows=False))
+    monkeypatch.setattr(os, "open", blocking(os.open))
+    yield mount
+    release.set()

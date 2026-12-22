@@ -698,12 +698,15 @@ Added later, both core with no Qt at all:
   on the snapshot's thread, decides whether to ask, `_claimed` says which containers
   count (`_script_containers`), and `_script_stop` asks again, ends the script and
   then stops those. `_is_compose` is False for it.
-- **`src/lwsm/boundedpath.py`** — core, no Qt (LWSM-1589). `resolve`:
-  `os.path.realpath` on its own thread with a time limit, so a path on a
-  dead network mount cannot hang the poll or the window. A path whose last
-  resolve is still stuck is not tried again. Used by `foreign.looks_like`
-  and `TrustStore`. The rescan and import worker has its own give-up,
-  `mainwindow.MERGE_GIVE_UP_MS`.
+- **`src/lwsm/boundedpath.py`** — core, no Qt (LWSM-1589). `ask` runs one
+  question about a path on its own thread with a time limit, so a path on a
+  dead network mount cannot hang the poll, a scan or the window; `ask_all`
+  asks several within one limit, and `resolve` is `os.path.realpath` asked
+  so. A question whose last asking is still stuck is not asked again. Used by
+  `foreign.looks_like`, `TrustStore`, `ports` for a socket path,
+  `service.unit_belongs_to`, `profile.merged_scan_roots` and `scanner` for a
+  path a project's own files name (LWSM-1638). The rescan and import worker
+  has its own give-up, `mainwindow.MERGE_GIVE_UP_MS`.
 - **`src/lwsm/foreign.py`** — ADR-0004's foreign stop, for a server in no
   systemd unit (LWSM-1301): the holder and its descendants, identified by
   PID and start time, and signalled as exactly that set through

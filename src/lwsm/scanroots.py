@@ -137,7 +137,8 @@ def _expanded(line: str) -> Path | None:
 
     `expanduser` raises `RuntimeError` there, and this runs before any window
     exists, so a typo in the file stopped the app opening (review-code
-    2026-10-08 L04-M1). The line is skipped; the others still count.
+    2026-10-08 L04-M1). A NUL in the user's name raises `ValueError` instead.
+    The line is skipped; the others still count.
 
     A relative line is skipped the same way (LWSM-1465). Kept, it was walked
     from the process's working directory, so one file scanned different
@@ -145,7 +146,7 @@ def _expanded(line: str) -> Path | None:
     """
     try:
         root = Path(line).expanduser()
-    except RuntimeError:
+    except (RuntimeError, ValueError):
         return None
     return root if root.is_absolute() else None
 

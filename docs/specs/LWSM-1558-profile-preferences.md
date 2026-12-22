@@ -222,7 +222,8 @@ carries it (§ 9):
   list Preferences is seeded from) first in their order, then
   each new folder that is a directory on this machine and whose
   `scanroots.scan_root_problem` is None, in file order; a duplicate is
-  compared by resolved path. A folder that is missing or has a problem is
+  compared by resolved path. A folder that is missing, has a problem or
+  does not answer in time (`boundedpath`, LWSM-1638) is
   skipped and named in the message, once however it is spelled. The union
   stops at `MAX_PROFILE_SCAN_ROOTS` folders, so the next export is not
   refused; a usable folder past it is named as not added. Saved through
