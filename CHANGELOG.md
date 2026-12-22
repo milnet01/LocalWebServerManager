@@ -21,6 +21,11 @@ signaling per
 
 ## [Unreleased]
 
+### Changed
+
+- **Every message the app writes can now be translated.** (LWSM-1478)
+  Warnings, refusals and notices used to be fixed English that a translation could not reach. Nothing looks different yet: the app still speaks only English until a translation is added. Log files stay in English.
+
 ## [0.8.0] - 2026-12-22
 
 **Theme:** Runs without being watched
