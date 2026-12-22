@@ -316,6 +316,8 @@ def test_an_npm_script_that_is_one_server_takes_the_port(script: str) -> None:
         "vite --port 3000",
         "vite --port=3000",
         "vite --host 0.0.0.0",
+        "vite --host=0.0.0.0",
+        "astro dev --host=0.0.0.0",
         "astro dev --port 3000",
         "vite docs",
         "vite --",

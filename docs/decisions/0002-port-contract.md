@@ -254,7 +254,8 @@ fixture is exactly where this kind of behaviour rots unnoticed.
 **Neutral:**
 
 - The contract says nothing about the bind address; projects keep
-  whatever they use today (`127.0.0.1` or `0.0.0.0`). Network
+  whatever they use today (`127.0.0.1` or `0.0.0.0`), except an
+  ASP.NET Core one on a port override (see the amendment). Network
   exposure is out of scope for this project.
 
 ## Amendment (2026-12-22, LWSM-1629) — the port as an argument
@@ -297,8 +298,14 @@ Where nothing is added, or the project fixes its address in its own code,
 with a `Kestrel:Endpoints` setting, or by not handing its arguments to
 the builder.
 
-**One cost, for ASP.NET Core only:** `dotnet run` drops a launch profile's
-`commandLineArgs` when it is given
-[application arguments](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-run),
-so a project that relies on them loses them while an override is set. The
+**Two costs, for ASP.NET Core only, while an override is set.** The
 environment name is unaffected.
+
+- **The launch profile's addresses.** `--urls` replaces the whole
+  `applicationUrl`, so a `0.0.0.0` bind or an `https://` address in it is
+  not served. The server then answers this machine only, over `http://`,
+  so the change never opens it to the network.
+- **The launch profile's `commandLineArgs`.** `dotnet run` drops them when
+  it is given
+  [application arguments](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-run),
+  so a project that relies on them loses them.

@@ -208,8 +208,8 @@ Two rules the diagram encodes:
   *which ports does this process group hold?* (PID/PGID → ports).
   The third is the reverse lookup, and it is what makes ADR-0002's
   post-flight check implementable — without it, a project that
-  ignored `PORT` is indistinguishable from one that bound
-  nothing. Main responsibility: being the only component that
+  bound another port than the one it was given is indistinguishable
+  from one that bound nothing. Main responsibility: being the only component that
   knows how ports are inspected.
 - **Scanner** — walks the scan roots and returns candidate
   projects with a detected launcher and declared port, per
@@ -440,7 +440,10 @@ nothing at all is *unknown*, and Start is refused until the user
 supplies a port. **A successful launch on an overridden port
 updates `confirmed_port` to what was actually bound** — the
 override says what to ask for, the confirmation records what
-happened, and they answer different questions.
+happened, and they answer different questions. Clearing or changing
+the override forgets that confirmation, and a server still running
+on the old one does not teach it again: the port was this app's
+request, not the project's own (LWSM-1629).
 
 ### Detection accuracy is a test suite, not an opinion
 

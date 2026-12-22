@@ -888,9 +888,9 @@ def project_url(port: int) -> QUrl:
     action, where the value is user-authored text.
 
     **The caller passes the port observed BOUND, not the one requested**:
-    `RowView.open_port`. The two differ exactly when a project ignored `PORT`,
-    which reads `running (wrong port)` and is the case Open got wrong every
-    time until LWSM-1519.
+    `RowView.open_port`. The two differ when a project did not bind the port it
+    was given, or its port was changed while it ran. Both read `running (wrong
+    port)`, the case Open got wrong every time until LWSM-1519.
     """
     url = QUrl()
     url.setScheme("http")

@@ -1321,6 +1321,10 @@ class ProjectController(QObject):
         # port holder PIDs from the same snapshot, so a foreign server can be
         # named. Cleared with `_managed` when a probe fails, for its reason.
         self._holders: dict[Path, int] = {}
+        # The override each project was last started on here, for
+        # `_on_withdrawn_override`. In memory only: a server adopted after a
+        # relaunch has no entry, so its port is learned as any other.
+        self._started_on: dict[Path, int] = {}
         # Each `running (wrong port)` row's `RowView.open_port`, rebuilt from
         # the same snapshot as the statuses on every tick.
         self._open_ports: dict[Path, int] = {}
@@ -1847,6 +1851,10 @@ class ProjectController(QObject):
                 path, f"{display_text(record.name)}: {display_text(str(exc))}"
             )
             return False
+        if record.port_override is None:
+            self._started_on.pop(path, None)
+        else:
+            self._started_on[path] = record.port_override
         self._set_overlay(path, ProjectStatus.STARTING, timed=True)
         return True
 
@@ -2989,7 +2997,11 @@ class ProjectController(QObject):
             # port of its own gets one here, and so reads `running (managed)`
             # in the same poll rather than `unknown`.
             seen = _port_seen_by_our_group(record, ours)
-            if seen is not None and seen != record.confirmed_port:
+            if (
+                seen is not None
+                and seen != record.confirmed_port
+                and not self._on_withdrawn_override(record, seen)
+            ):
                 record = records[index] = replace(record, confirmed_port=seen)
             status = self._classify(record, snapshot, record.path in spawning, ours)
             if status is ProjectStatus.RUNNING_WRONG_PORT:
@@ -3251,6 +3263,10 @@ class ProjectController(QObject):
         """
         port = record.effective_port
         if port is None:
+            if any(self._on_withdrawn_override(record, held) for held in our_ports):
+                # Still up where the user last asked for it, so it must keep
+                # its Stop and Open; no port is known to call right.
+                return ProjectStatus.RUNNING_WRONG_PORT
             return ProjectStatus.UNKNOWN
         path = record.path
         held = snapshot.answers_localhost(port)
@@ -3293,6 +3309,19 @@ class ProjectController(QObject):
             return ProjectStatus.RUNNING_FOREIGN
         # Something unrelated is in the way.
         return ProjectStatus.FAILED if exited else ProjectStatus.PORT_BLOCKED
+
+    def _on_withdrawn_override(self, record: ProjectRecord, port: int) -> bool:
+        """Whether our server holds `port` only because it was started on an
+        override the user has since cleared or changed (LWSM-1629).
+
+        That port is the app's own request and says nothing about the project.
+        Learned as the confirmed port, it was asked for again at the next
+        start, where a server that ignores `PORT` then bound another.
+        """
+        return port == self._started_on.get(record.path) and port not in (
+            record.port_override,
+            record.port,
+        )
 
     def _held_by_own_unit(self, record: ProjectRecord) -> bool:
         """Whether the holder of the project's port runs in its own unit."""

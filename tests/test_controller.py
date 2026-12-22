@@ -34,7 +34,7 @@ from lwsm.browsers import Browser
 from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, canonical_json
 from lwsm.controller import ProjectController, ProjectStatus
 from lwsm.ports import PortSnapshot, ProbeError
-from lwsm.registry import ProjectRecord
+from lwsm.registry import ProjectRecord, with_port_override
 from lwsm.supervisor import (
     MAX_LOG_BYTES,
     ActionOutcome,
@@ -4741,6 +4741,87 @@ def test_our_group_confirms_by_the_order_and_never_guesses(
     controller._on_snapshot(snapshot)
 
     assert controller.records()[0].confirmed_port == expected
+
+
+def started_on_an_override(
+    controllers, declared: int | None, *held: int
+) -> tuple[ProjectController, FakeSupervisor, PortSnapshot]:
+    """/srv/a started by us on the override 5999, its group holding `held`."""
+    supervisor = FakeSupervisor()
+    record = replace(startable("a", declared), port_override=5999)
+    controller = supervised(controllers, [record], FakeProbe(), supervisor)
+    assert controller.start_project(record.path)
+    supervisor.child_pids[record.path] = OURS
+    return (
+        controller,
+        supervisor,
+        PortSnapshot(frozenset(held), dict.fromkeys(held, OURS)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("declared", "override"),
+    [(5005, None), (5005, 6001), (None, None)],
+    ids=["cleared", "changed", "cleared with no port of its own"],
+)
+def test_an_override_the_user_took_back_is_not_learned_from_the_server_still_on_it(
+    qtbot, controllers, declared, override
+) -> None:
+    """LWSM-1629: learned, it outlived the override as the project's own port,
+    and the next start asked for it though the server would bind another. Until
+    that start the row says where the server is, and Open goes there."""
+    controller, supervisor, snapshot = started_on_an_override(
+        controllers, declared, 5999
+    )
+    controller._on_snapshot(snapshot)
+    controller.set_records(
+        [with_port_override(r, override) for r in controller.records()]
+    )
+
+    controller._on_snapshot(snapshot)
+
+    assert controller.records()[0].confirmed_port is None
+    row = controller.rows()[0]
+    assert row.status is ProjectStatus.RUNNING_WRONG_PORT
+    assert row.open_port == 5999
+    assert row.supervised, "Stop is not offered for our own server"
+    controller.restart_project(row.path)
+    supervisor.futures[-1].set_result(StopOutcome(exit_code=0))
+    qtbot.waitUntil(lambda: len(supervisor.started) == 2)
+    assert supervisor.started[-1][2] == (override or declared)
+
+
+@pytest.mark.parametrize(
+    ("declared", "held", "take_back"),
+    [(5005, 5999, False), (5005, 6006, True), (5999, 5999, True)],
+    ids=["the override still set", "a port the server chose", "its declared port"],
+)
+def test_a_port_no_withdrawn_override_explains_is_still_learned(
+    controllers, declared, held, take_back
+) -> None:
+    """The other side of the test above."""
+    controller, _, snapshot = started_on_an_override(controllers, declared, held)
+    if take_back:
+        controller.set_records(
+            [with_port_override(r, None) for r in controller.records()]
+        )
+
+    controller._on_snapshot(snapshot)
+
+    assert controller.records()[0].confirmed_port == held
+
+
+def test_a_start_without_an_override_forgets_the_one_before_it(controllers) -> None:
+    """LWSM-1629: a server that binds the old override's port by itself, on a
+    start that did not ask for it, chose it."""
+    controller, supervisor, snapshot = started_on_an_override(controllers, 5005, 5999)
+    controller.set_records([with_port_override(r, None) for r in controller.records()])
+    supervisor._running.clear()
+    assert controller.start_project(Path("/srv/a"))
+
+    controller._on_snapshot(snapshot)
+
+    assert controller.records()[0].confirmed_port == 5999
 
 
 def test_a_project_with_no_port_is_managed_in_the_poll_its_group_binds_one(

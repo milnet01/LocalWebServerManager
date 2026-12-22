@@ -133,6 +133,13 @@ Running before `_classify` is what reaches `project-e`. In the poll where its
 group binds 5002, step 1 records 5002, `effective_port` becomes 5002, and the
 same poll classifies it `running (managed)`.
 
+**One port is withheld** (LWSM-1629): the override this app last started the
+project on, once the user has cleared or changed it, unless it is the declared
+port. It is the app's own request, and learned it would be asked for again at
+the next start. Until then the row reads `running (wrong port)`, also where the
+project has no `effective_port`. The controller holds that override in memory
+(`_started_on`), and a start without one forgets it.
+
 Rule 3 also changes what a project without an override reads when its group
 binds one port other than its declared one: that port is confirmed, so the row
 reads `running (managed)` rather than `running (wrong port)`. `running (wrong
@@ -144,8 +151,8 @@ one.
 and the status is `RUNNING` or `RUNNING_FOREIGN`, the port to confirm is the
 `effective_port` if `snapshot.answers_localhost` says it is held, otherwise the
 record's `port`. Those are the two ports `_classify` probes (ADR-0004's
-*declared port is probed as well*). `_classify` returns `UNKNOWN` for a record
-with no `effective_port`, so step 2 never meets one.
+*declared port is probed as well*). A record with no `effective_port` never
+classifies as either, so step 2 never meets one.
 
 **Either step**: a port equal to the stored `confirmed_port` changes nothing.
 A different one replaces the record (`replace(record, confirmed_port=port)`).
@@ -169,6 +176,7 @@ memory for this session.
 | An import leaves `port_override` unchanged | kept |
 | An import adds a record | `None` (`_detected_half_cleared`) |
 | The project stops, or no poll sees it | kept |
+| A poll sees our server still on an override since cleared or changed | not set again (§ 4.3) |
 
 `_detected_half_applied` adds `confirmed_port` to `_NOT_COPIED` and sets it by
 the first two rows. A changed `port` means the project's own files now say
@@ -318,6 +326,11 @@ port 5005.` follows `You set this port.`
   confirmed port recorded under the override stays. For a project that honours
   `PORT`, it then keeps binding that port. The supported route is the row's
   "Change the port…" entry (LWSM-1014), which clears it.
+- **The app restarts before an override is cleared.** The withheld port of
+  § 4.3 is not saved, so for a server taken back after a relaunch, clearing the
+  override while it runs confirms the override's port. The next start then asks
+  for it; a server that ignores `PORT` binds its own, and that is confirmed
+  instead.
 - **The save fails, or the session is read-only.** The value holds for this
   session and is retried on the next change. `_write_records` logs each failure.
 - **A rescan or an import runs while a port is confirmed.** Each merge folds
@@ -393,6 +406,7 @@ the *(detected)* or *(confirmed)* word.
 | INV-11 | `tests/test_controller.py::test_a_confirmed_port_never_makes_a_server_ours` |
 | § 4.1 the new field is DETECTED | `tests/test_registry.py::test_an_imported_project_arrives_with_no_confirmed_port` |
 | § 4.4 the window's port entry clears on an override change | `tests/test_registry.py::test_changing_the_override_forgets_the_confirmed_port`, `tests/test_mainwindow.py::test_the_menu_changes_the_port` |
+| § 4.3 a withdrawn override is not learned | `tests/test_controller.py::test_an_override_the_user_took_back_is_not_learned_from_the_server_still_on_it`, `::test_a_port_no_withdrawn_override_explains_is_still_learned`, `::test_a_start_without_an_override_forgets_the_one_before_it` |
 | § 4.5 the tooltip's wording | **nothing mechanical** — copy, read by whoever reviews the change |
 
 ## 11. Cross-doc impact

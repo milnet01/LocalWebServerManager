@@ -82,7 +82,9 @@ forks its server and exits is `starting` until the server binds.
 | none | nobody | — | `stopped` |
 
 `unknown` is not an eighth state. A project with no port, or one no
-poll has read yet, shows `unknown` because nothing was observed.
+poll has read yet, shows `unknown` because nothing was observed. One
+exception: our own server still on a port override since cleared was
+observed, and reads `running (wrong port)` (LWSM-1629).
 
 The project's own unit is the one the scanner bound, one adopted
 this session, or one passing ADR-0003's rule for adopted units.
