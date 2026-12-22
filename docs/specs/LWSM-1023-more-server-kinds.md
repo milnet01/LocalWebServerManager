@@ -129,6 +129,7 @@ neither.
 ```
 0 systemd, 1 start.sh/run.sh,
 5 Laravel, 6 Rails, 7 Django, 8 Hugo, 9 Jekyll, 10 ASP.NET Core, 11 Go,
+12 plain PHP (LWSM-1628 § 4.1),
 2 package.json, 3 serve.py/server.py/app.py, 4 serve.mjs/serve.js
 ```
 
@@ -281,17 +282,23 @@ HUGO_CONFIG_FILES: tuple[str, ...] = (
 )
 
 # A known command prefix, and where its file is: argv[i], a fixed name, or a
-# function of the project. Further arguments may follow the prefix; they are
-# part of the fingerprinted argv like every other argument.
+# function of the project and the command. Further arguments may follow the
+# prefix, except where that function refuses them; they are part of the
+# fingerprinted argv like every other argument.
 _SHAPES: tuple[
-    tuple[tuple[str, ...], int | str | Callable[[Path], str | None]], ...
+    tuple[
+        tuple[str, ...],
+        int | str | Callable[[Path, tuple[str, ...]], str | None],
+    ],
+    ...,
 ] = (
     (("python3", "manage.py", "runserver"), 1),
     (("php", "artisan", "serve"), 1),
     (("bundle", "exec", "jekyll", "serve"), "Gemfile"),
     (("go", "run", "."), "go.mod"),
     (("dotnet", "run", "--project"), 3),  # needs argv[3]
-    (("hugo", "server"), hugo_config),
+    (("hugo", "server"), lambda project, _: hugo_config(project)),
+    (("php", "-S"), _php_file),  # LWSM-1628 § 4.1: one exact form only
 )
 ```
 
@@ -314,6 +321,8 @@ refuses a named symlink that leaves the project.
   format.
 - A prefix with a different argument in a fixed position matches no shape:
   `python3 manage.py migrate` is still refused, as `bash -x start.sh` is.
+- The two-element form names no file when the second word begins with `-`:
+  that is an option, whatever file bears its name (LWSM-1628).
 - `go`, `dotnet`, `bundle` and `hugo` take a subcommand, so an argv starting
   with one that matches no whole prefix names no file, as `npm` does. Without
   this, `dotnet run` would reach the two-element form and name a file called
@@ -589,7 +598,7 @@ docstrings say so.
 ## 9. Out of scope
 
 - Docker Compose services — LWSM-1628.
-- The plain PHP built-in server — LWSM-1628.
+- The plain PHP built-in server — LWSM-1628, as launcher rule 12.
 - Passing the port as an argument to servers that ignore `PORT` —
   LWSM-1629, whose contract is ADR-0002's amendment.
 - Choosing a project's virtualenv or version manager, and the environment

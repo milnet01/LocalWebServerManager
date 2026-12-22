@@ -35,7 +35,7 @@ from typing import Protocol
 import lwsm
 from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, BoundedReasons, display_text
 from lwsm.registry import DECLARED_PORT_RANGE, LauncherKind, PortFinding, PortRule
-from lwsm.trust import hugo_config
+from lwsm.trust import hugo_config, launcher_path, php_server, plain_words
 
 # Re-exported deliberately. `LauncherKind` moved to `registry.py` with LWSM-1007
 # because the loader has to validate against it at run time, and this module
@@ -1901,7 +1901,7 @@ def _match_named_file(
 
 
 # --------------------------------------------------------------------------
-# LWSM-1023 — launcher rules 5 to 11: one framework each
+# LWSM-1023 — launcher rules 5 to 11: one framework each; LWSM-1628 — rule 12
 # --------------------------------------------------------------------------
 
 # Root `.go` files examined for the main package, and the characters read from
@@ -2249,6 +2249,69 @@ def _match_go(
     return launcher
 
 
+# The scripts of a `composer.json` that may name its server, in the order tried.
+_COMPOSER_SCRIPTS = ("start", "serve", "dev")
+# Composer's own call that lifts its time limit; it runs nothing of the project's.
+_COMPOSER_NO_TIMEOUT = "Composer\\Config::disableProcessTimeout"
+
+
+def _match_composer(
+    candidate: Path, quoted: str, note: Callable[[str], None]
+) -> _Launcher | None:
+    """Launcher rule 12: a `composer.json` script that is one `php -S` command
+    (LWSM-1628 § 4.1). An `index.php` alone marks a site for any web server, so
+    it is no match."""
+    data = _read_json_object(candidate, "composer.json", quoted, note)
+    scripts = data.get("scripts") if data is not None else None
+    if not isinstance(scripts, dict):
+        return None
+    for key in _COMPOSER_SCRIPTS:
+        argv = _composer_command(scripts.get(key))
+        server = php_server(argv)
+        if server is None:
+            continue
+        named = launcher_path(candidate, argv)
+        if named is None or not _is_own_file(candidate, named):
+            note(
+                f"{quoted}: composer.json's {key} script serves no regular file "
+                "of the project"
+            )
+            return None
+        return _Launcher(
+            kind=LauncherKind.PHP,
+            argv=argv,
+            port=PortFinding(
+                port=server.port, rule=PortRule.EXPLICIT, source="composer.json"
+            ),
+            # `php -S` reads neither `PORT` nor a compose file.
+            outranks_default=frozenset(),
+        )
+    return None
+
+
+def _composer_command(value: object) -> tuple[str, ...]:
+    """The words of a Composer script that is one plain command, else ()."""
+    if isinstance(value, list):
+        commands = [entry for entry in value if entry != _COMPOSER_NO_TIMEOUT]
+        value = commands[0] if len(commands) == 1 else None
+    words = plain_words(value) if isinstance(value, str) else None
+    if not words:
+        return ()
+    # `@php` is Composer's name for the PHP it runs on.
+    return ("php", *words[1:]) if words[0] == "@php" else words
+
+
+def _is_own_file(candidate: Path, named: Path) -> bool:
+    """Whether `named` is a regular file in the project reached through no
+    symlink, as every file a scan reads is."""
+    plain = Path(os.path.normpath(named))
+    return (
+        plain.is_relative_to(candidate)
+        and named.resolve() == plain
+        and _is_plain_file(plain)
+    )
+
+
 # --------------------------------------------------------------------------
 # LWSM-1121 — the port sources beyond the launcher
 # --------------------------------------------------------------------------
@@ -2433,6 +2496,8 @@ def _detect(
         or _match_jekyll(candidate, quoted, deadline, note)
         or _match_dotnet(candidate, quoted, deadline, note)
         or _match_go(candidate, quoted, deadline, note)
+        # Beside it, a `package.json` usually builds the pages' assets.
+        or _match_composer(candidate, quoted, note)
         or _match_node_package(candidate, quoted, note)
         or _match_named_file(
             candidate,

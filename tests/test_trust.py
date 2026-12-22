@@ -1,8 +1,9 @@
 """LWSM-1023 — which argv shapes the trust gate can check, and LWSM-1629 — which
-of them take their port as an argument.
+of them take their port as an argument. LWSM-1628 adds the plain PHP server.
 
-Contracts: `docs/specs/LWSM-1023-more-server-kinds.md` § 4.6 and ADR-0002's
-amendment. The rest of the gate is tested through the supervisor, in
+Contracts: `docs/specs/LWSM-1023-more-server-kinds.md` § 4.6,
+`docs/specs/LWSM-1628-compose-and-plain-php.md` § 4.1 and ADR-0002's amendment.
+The rest of the gate is tested through the supervisor, in
 `tests/test_supervisor.py`.
 """
 
@@ -18,6 +19,7 @@ from lwsm.supervisor import Supervisor
 from lwsm.trust import (
     LauncherRefused,
     LauncherUntrusted,
+    command_on_port,
     hugo_config,
     launcher_fingerprint,
     launcher_path,
@@ -325,3 +327,117 @@ def test_an_npm_script_that_is_one_server_takes_the_port(script: str) -> None:
 )
 def test_any_other_npm_script_is_left_alone(script: str | None) -> None:
     assert port_arguments(NPM, script, 8001) == ()
+
+
+# --- LWSM-1628: the plain PHP server ------------------------------------------
+
+
+@pytest.fixture
+def php_site(project: Path) -> Path:
+    """A project with every file the commands below may name, and a parent
+    folder and links that a command must not reach through."""
+    (project / "public").mkdir()
+    for name in ("index.php", "router.php", "public/index.php", "-S", "-d", "a:b"):
+        (project / name).write_text("<?php\n", encoding="utf-8")
+    outside = project.parent / "outside"
+    outside.mkdir()
+    (outside / "index.php").symlink_to(project / "index.php")
+    (project.parent / "index.php").symlink_to(project / "index.php")
+    (project / "linked").symlink_to(outside, target_is_directory=True)
+    return project
+
+
+@pytest.mark.parametrize(
+    ("words", "named"),
+    [
+        ("localhost:8080", "index.php"),
+        ("localhost:8080 -t public", "public/index.php"),
+        ("0.0.0.0:8080 -t public/", "public/index.php"),
+        ("127.0.0.1:65535 -t .", "index.php"),
+        ("localhost:80 router.php", "router.php"),
+        ("0.0.0.0:8080 -t public public/index.php", "public/index.php"),
+        ("-d auto_prepend_file=x localhost:8080", None),
+        ("localhost:8080 -d auto_prepend_file=x", None),
+        ("localhost:8080 -c x.ini", None),
+        ("localhost:8080 -r phpinfo();", None),
+        ("localhost:8080 -t public -d", None),
+        ("localhost:8080 -d", None),
+        ("localhost:8080 router.php extra.php", None),
+        ("localhost:8080 router.php -t public", None),
+        ("localhost:8080 -t public -t public", None),
+        ("localhost:8080 -t", None),
+        ("localhost:8080 a:b", None),
+        ("localhost:8080 -t phar://a.phar", None),
+        ("localhost", None),
+        ("localhost:", None),
+        ("localhost:0", None),
+        ("localhost:08080", None),
+        ("localhost:65536", None),
+        ("localhost:\N{ARABIC-INDIC DIGIT EIGHT}", None),
+        ("example.org:8080", None),
+        ("[::1]:8080", None),
+        ("", None),
+    ],
+)
+def test_php_server_shapes(
+    php_site: Path, supervisor: Supervisor, words: str, named: str | None
+) -> None:
+    """INV-14 of LWSM-1628. Files called `-S` and `-d` are the hazard: the
+    two-element `<interpreter> <file>` form would take an option for one."""
+    argv = ("php", "-S", *words.split())
+    if named is None:
+        assert launcher_path(php_site, argv) is None
+        with pytest.raises(LauncherRefused, match="cannot check"):
+            supervisor.check_launcher(php_site, argv)
+        return
+    assert launcher_path(php_site, argv) == php_site / named
+    supervisor.trust.confirm(php_site, launcher_fingerprint(php_site, argv))
+    supervisor.check_launcher(php_site, argv)
+
+    (php_site / named).write_text("two\n", encoding="utf-8")
+
+    with pytest.raises(LauncherUntrusted):
+        supervisor.check_launcher(php_site, argv)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "-t ..",
+        "-t .. router.php",
+        "-t linked",
+        "-t linked router.php",
+        "-t /etc router.php",
+        "../outside/index.html",
+    ],
+)
+def test_a_php_server_reaching_outside_the_project_is_refused(
+    php_site: Path, supervisor: Supervisor, words: str
+) -> None:
+    """INV-14 of LWSM-1628. The `index.php` outside links back into the project,
+    so checking the served file alone would accept these."""
+    (php_site.parent / "outside" / "index.html").write_text("", encoding="utf-8")
+    argv = ("php", "-S", "localhost:8080", *words.split())
+
+    with pytest.raises(LauncherRefused, match="outside the project directory"):
+        supervisor.check_launcher(php_site, argv)
+
+
+@pytest.mark.parametrize(
+    ("argv", "run"),
+    [
+        (
+            ("php", "-S", "localhost:8080", "-t", "public", "router.php"),
+            ("php", "-S", "localhost:8123", "-t", "public", "router.php"),
+        ),
+        (("php", "-S", "0.0.0.0:80"), ("php", "-S", "0.0.0.0:8123")),
+        (("php", "-S", "example.org:80"), ("php", "-S", "example.org:80")),
+        (LARAVEL, (*LARAVEL, "--port=8123")),
+    ],
+    ids=["whole form", "address only", "not the form", "a framework's"],
+)
+def test_a_port_is_put_where_the_command_takes_it(
+    argv: tuple[str, ...], run: tuple[str, ...]
+) -> None:
+    """INV-16 of LWSM-1628: replaced for `php -S`, added for the others."""
+    assert command_on_port(argv, None, 8123) == run

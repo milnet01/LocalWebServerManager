@@ -80,7 +80,8 @@ and gives neither port nor document root. Such a folder is not listed; a
 **The gate:** `trust._SHAPES` gains the same form, so it is accepted typed too. The
 file it names is ROUTER, else `index.php` in DIR (default: the project folder);
 `validate_launcher` refuses one outside the project, and DIR must resolve inside it
-too, router or not. One file is watched, not the
+too, router or not. Neither name may begin with `-` or hold a `:`: PHP reads
+`phar://x` as a stream, not as that file. One file is watched, not the
 pages it serves, as with `python3 serve.py`.
 
 **The port:** PHP takes its address only from the command

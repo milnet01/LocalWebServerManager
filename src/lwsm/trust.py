@@ -115,6 +115,59 @@ def hugo_config(project: Path) -> str | None:
     return None
 
 
+class PhpServer(NamedTuple):
+    """What `php -S HOST:PORT [-t DIR] [ROUTER]` serves."""
+
+    host: str
+    port: int
+    # The folder it serves; `.`, the project's own, when the command has no `-t`.
+    directory: str
+    # The script run for every request, or None.
+    router: str | None
+
+
+_PHP_ADDRESS = re.compile(r"(localhost|127\.0\.0\.1|0\.0\.0\.0):([1-9][0-9]{0,4})")
+
+
+def php_server(argv: tuple[str, ...]) -> PhpServer | None:
+    """The plain PHP server `argv` starts, or None for any other command
+    (LWSM-1628 § 4.1).
+
+    That one form, because PHP's options run code of their own: `-d
+    auto_prepend_file=x` does. A `:` in a name is refused because PHP reads
+    `phar://x` as a stream, not as the file of that name the gate would check.
+    """
+    address = _PHP_ADDRESS.fullmatch(argv[2]) if len(argv) > 2 else None
+    if argv[:2] != ("php", "-S") or address is None or int(address[2]) > 65535:
+        return None
+    directory, rest = ".", argv[3:]
+    if len(rest) > 1 and rest[0] == "-t":
+        directory, rest = rest[1], rest[2:]
+    if len(rest) > 1:
+        return None
+    for name in (directory, *rest):
+        if not name or name.startswith("-") or ":" in name:
+            return None
+    return PhpServer(address[1], int(address[2]), directory, rest[0] if rest else None)
+
+
+def _php_file(project: Path, argv: tuple[str, ...]) -> str | None:
+    """The file a plain PHP server runs: its router, else its folder's `index.php`.
+
+    PHP takes both names from the folder it is started in, the project
+    (`do_cli_server` in its `sapi/cli/php_cli_server.c`). A folder outside the
+    project is itself what is named, so `validate_launcher` refuses it: an
+    `index.php` there may link back inside, and a router says nothing of it.
+    """
+    server = php_server(argv)
+    if server is None:
+        return None
+    root = project.resolve()
+    if not (root / server.directory).resolve().is_relative_to(root):
+        return server.directory
+    return server.router or f"{server.directory}/index.php"
+
+
 class _PortArguments(NamedTuple):
     """How a server that ignores `PORT` is told its port (ADR-0002)."""
 
@@ -126,8 +179,9 @@ class _PortArguments(NamedTuple):
 
 
 # A known command prefix, and where its file is: argv[i], a fixed name, or a
-# function of the project. Further arguments may follow the prefix; they are
-# part of the fingerprinted argv like every other argument. `go run .` and
+# function of the project and the command. Further arguments may follow the
+# prefix, except where that function refuses them; they are part of the
+# fingerprinted argv like every other argument. `go run .` and
 # `bundle exec` build from many files, so each is bound to one fixed name whose
 # change can alter what runs. It is not the only one: a `go.work` or a
 # `.bundle/config` can redirect them too (LWSM-1023 § 4.1).
@@ -137,7 +191,7 @@ class _PortArguments(NamedTuple):
 _SHAPES: tuple[
     tuple[
         tuple[str, ...],
-        int | str | Callable[[Path], str | None],
+        int | str | Callable[[Path, tuple[str, ...]], str | None],
         _PortArguments | None,
     ],
     ...,
@@ -201,7 +255,7 @@ _SHAPES: tuple[
     ),
     (
         ("hugo", "server"),
-        hugo_config,
+        lambda project, _: hugo_config(project),
         _PortArguments(
             ("--port", "{port}"),
             frozenset(
@@ -223,6 +277,8 @@ _SHAPES: tuple[
             ),
         ),
     ),
+    # Its port is replaced and not added (`command_on_port`).
+    (("php", "-S"), _php_file, None),
 )
 
 # The `package.json` scripts that are one server whose command takes a port:
@@ -243,6 +299,12 @@ _NPM_PORT_TEMPLATE = ("--", "--port", "{port}")
 # A script in only these characters is one command to any shell: no operator,
 # quote, variable, glob, comment or line break.
 _PLAIN_SCRIPT = re.compile(r"[A-Za-z0-9 ./@:=_-]+")
+
+
+def plain_words(script: str) -> tuple[str, ...] | None:
+    """The words of a script that is one plain command, else None."""
+    return tuple(script.split()) if _PLAIN_SCRIPT.fullmatch(script) else None
+
 
 # Commands whose first argument is a subcommand and not a file, but for
 # `_is_dotnet_app`. Named explicitly because a two-element `npm run` or
@@ -267,8 +329,25 @@ def _shape_file(project: Path, argv: tuple[str, ...]) -> str | None:
             return where
         if isinstance(where, int):
             return argv[where] if len(argv) > where else None
-        return where(project)
+        return where(project, argv)
     return None
+
+
+def command_on_port(
+    argv: tuple[str, ...], script: str | None, port: int
+) -> tuple[str, ...]:
+    """`argv` as run on a port the user chose: `php -S` with its own port
+    replaced, any other command with `port_arguments` added.
+
+    A plain PHP server takes its port only from its address, so ADR-0002's rule
+    that a command keeps the port it names would leave it no way to be moved
+    (LWSM-1628 § 4.1). `port_arguments`' rule holds here too: outside the
+    fingerprint, and only the integer is new.
+    """
+    server = php_server(argv)
+    if server is None:
+        return argv + port_arguments(argv, script, port)
+    return (*argv[:2], f"{server.host}:{int(port)}", *argv[3:])
 
 
 def port_arguments(
@@ -292,9 +371,9 @@ def port_arguments(
     """
     template: tuple[str, ...] = ()
     if is_npm_run(argv):
-        if script is None or not _PLAIN_SCRIPT.fullmatch(script):
+        words = None if script is None else plain_words(script)
+        if words is None:
             return ()
-        words = tuple(script.split())
         if any(
             words[: len(start)] == start and _all_known(words[len(start) :], options)
             for start, options in _NPM_SCRIPTS
@@ -359,8 +438,9 @@ def launcher_path(project: Path, argv: tuple[str, ...]) -> Path | None:
     # `_npm_material` below is what covers `npm run`'s content.
     if argv[0] in _SUBCOMMAND_ONLY and not _is_dotnet_app(argv):
         return None
-    # The interpreter form: one PATH-resolved command, one file it opens.
-    if len(argv) == 2:
+    # The interpreter form: one PATH-resolved command, one file it opens. An
+    # option is never that file, though one may bear its name (LWSM-1628).
+    if len(argv) == 2 and not argv[1].startswith("-"):
         return _as_written(project, argv[1])
     return None
 

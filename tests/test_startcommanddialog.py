@@ -62,6 +62,7 @@ def test_ok_accepts_a_command_that_splits(qtbot) -> None:
         "npm run dev",
         "python3 manage.py runserver 8001",
         "go run .",
+        "php -S localhost:8000 -t public",
     ],
 )
 def test_ok_accepts_each_shape_the_trust_gate_can_check(qtbot, typed) -> None:
@@ -80,8 +81,9 @@ def test_ok_accepts_each_shape_the_trust_gate_can_check(qtbot, typed) -> None:
         ("   ", "Type a command, or choose Use the detected command."),
         ("python3 -m http.server", "The app can only run a command that names"),
         ("bash -x start.sh", "The app can only run a command that names"),
+        ("php -S localhost", "The app can only run a command that names"),
     ],
-    ids=["unclosed-quote", "blank", "no-file", "wrapped-file"],
+    ids=["unclosed-quote", "blank", "no-file", "wrapped-file", "php-no-port"],
 )
 def test_ok_refuses_what_cannot_run_and_says_why(qtbot, typed, shown) -> None:
     dialog = _dialog(qtbot)

@@ -280,8 +280,8 @@ The rules, held by `trust.port_arguments` and `Supervisor.start`:
   wrong guess, and passing one would move a server that works.
 - **Only where `PORT` is passed**, so the same 1024–65535 range.
 - **Only where it is certainly right.** A command that names a port or an
-  address keeps it, and one holding an argument the manager does not know
-  gets nothing. An npm script counts only when it is a single plain
+  address keeps it (one exception, below), and one holding an argument the
+  manager does not know gets nothing. An npm script counts only when it is a single plain
   command; anything a shell would interpret, or a wrapper such as
   `concurrently`, gets nothing.
 - **Nothing for anything else**: Rails reads `PORT`, a Go program does
@@ -292,6 +292,15 @@ The rules, held by `trust.port_arguments` and `Supervisor.start`:
   addition, so changing a port does not ask again. The addition is a fixed
   template plus one range-checked integer, and nothing the project
   controls reaches it. The app log shows the command as run.
+
+**The exception is PHP's built-in server** (LWSM-1628). `php -S HOST:PORT`
+takes its address
+[only from its command](https://www.php.net/manual/en/features.commandline.webserver.php),
+so a port override **replaces** PORT there, detected or typed:
+`php -S localhost:8080` runs as `php -S localhost:8001`. It happens after
+the trust gate and under the rules above, in `trust.command_on_port`, and
+only for the one form
+[LWSM-1628 § 4.1](../specs/LWSM-1628-compose-and-plain-php.md) accepts.
 
 Where nothing is added, or the project fixes its address in its own code,
 `running (wrong port)` still tells the truth. An ASP.NET Core app fixes it

@@ -27,7 +27,8 @@ from lwsm.scanner import LauncherKind, PortRule
 
 @dataclass(frozen=True)
 class FixtureProject:
-    """One candidate directory, plus what the rules must make of it."""
+    """One candidate directory, plus what the rules must make of it. With no
+    `kind`, it must not be listed."""
 
     name: str
     files: dict[str, str]
@@ -559,6 +560,45 @@ CORPUS: tuple[FixtureProject, ...] = (
         rule=PortRule.FRAMEWORK_DEFAULT,
         source="Astro",
         why="an Astro site may list vite too, and serves on Astro's port",
+    ),
+    # LWSM-1628 § 4.1, INV-15: the Composer script is the marker, not `index.php`.
+    FixtureProject(
+        name="php-composer-start",
+        files={
+            "composer.json": '{"scripts": {'
+            '"start": "php -S localhost:8080 -t public", "test": "phpunit"}}\n',
+            "public/index.php": "<?php\n",
+            # Neither file moves `php -S`, which takes its address only from
+            # its command. The package.json builds page assets.
+            "compose.yaml": 'services:\n  db:\n    ports:\n      - "5432:5432"\n',
+            "package.json": '{"scripts": {"dev": "vite"}}\n',
+        },
+        kind=LauncherKind.PHP,
+        argv=("php", "-S", "localhost:8080", "-t", "public"),
+        port=8080,
+        rule=PortRule.EXPLICIT,
+        source="composer.json",
+        why="github.com/slimphp/Slim-Skeleton, beside an asset builder",
+    ),
+    FixtureProject(
+        name="php-composer-serve-list",
+        files={
+            "composer.json": '{"scripts": {"serve": ['
+            '"Composer\\\\Config::disableProcessTimeout",'
+            ' "@php -S 0.0.0.0:8080 -t public/"]}}\n',
+            "public/index.php": "<?php\n",
+        },
+        kind=LauncherKind.PHP,
+        argv=("php", "-S", "0.0.0.0:8080", "-t", "public/"),
+        port=8080,
+        rule=PortRule.EXPLICIT,
+        source="composer.json",
+        why="the list form of github.com/mezzio/mezzio-skeleton",
+    ),
+    FixtureProject(
+        name="php-index-only",
+        files={"index.php": "<?php\n", "composer.json": '{"require": {}}\n'},
+        why="a site for Apache or nginx: no command, port or folder to serve",
     ),
 )
 

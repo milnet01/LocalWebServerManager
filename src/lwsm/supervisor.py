@@ -56,10 +56,10 @@ from lwsm.trust import (
     LauncherUntrusted,
     SupervisorError,
     bounded_regular_bytes,
+    command_on_port,
     is_npm_run,
     launcher_confirmation,
     launcher_path,
-    port_arguments,
     validate_launcher,
 )
 
@@ -752,8 +752,8 @@ class Supervisor:
         (`build_child_env`).
 
         `port_chosen` says the user set `port`, rather than the app having
-        detected or observed it. Only then is it also passed as an argument to
-        a server that ignores `PORT` (`trust.port_arguments`): a guess may be
+        detected or observed it. Only then is it also put in the command of
+        a server that ignores `PORT` (`trust.command_on_port`): a guess may be
         wrong, and passing one would move a server that works.
 
         `socket` is the unix socket path the project listens on, passed with
@@ -821,10 +821,10 @@ class Supervisor:
                     raise SocketAlreadyBound(socket, snapshot.socket_holder(socket))
 
             script = self.check_launcher(resolved_project, argv)
-            # Added after the gate, which vets and fingerprints `argv` alone.
+            # Applied after the gate, which vets and fingerprints `argv` alone.
             passed = port_to_pass(port) if port_chosen else None
             if passed is not None:
-                argv += port_arguments(argv, script, passed)
+                argv = command_on_port(argv, script, passed)
 
             log_path = self.log_path_for(resolved_project, name)
             fd = self._open_log(log_path)

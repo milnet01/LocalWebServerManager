@@ -1777,6 +1777,8 @@ EVERY_MARKER: dict[str, str] = {
     "site.csproj": '<Project Sdk="Microsoft.NET.Sdk.Web">\n',
     "go.mod": "module example.com/site\n",
     "main.go": "package main\n",
+    "composer.json": '{"scripts": {"start": "php -S localhost:8080"}}\n',
+    "index.php": "<?php\n",
     "serve.py": "print('hi')\n",
     "serve.mjs": "console.log('hi')\n",
 }
@@ -1813,6 +1815,12 @@ MATCH_ORDER: tuple[tuple[str, tuple[str, ...], LauncherKind, tuple[str, ...]], .
         ("dotnet", "run", "--project", "site.csproj"),
     ),
     ("rule-11", ("go.mod", "main.go"), LauncherKind.GO, ("go", "run", ".")),
+    (
+        "rule-12",
+        ("composer.json", "index.php"),
+        LauncherKind.PHP,
+        ("php", "-S", "localhost:8080"),
+    ),
     ("rule-2", ("package.json",), LauncherKind.NODE, ("npm", "run", "dev")),
     ("rule-3", ("serve.py",), LauncherKind.PYTHON, ("python3", "serve.py")),
     ("rule-4", ("serve.mjs",), LauncherKind.NODE, ("node", "serve.mjs")),
@@ -2860,6 +2868,9 @@ def test_every_fixture_project_is_detected_as_expected(
     result = scan_root(corpus_tree, corpus_units(corpus_tree))
 
     project = by_name(result).get(fixture.name)
+    if fixture.kind is None:
+        assert project is None, fixture.why
+        return
     assert project is not None, f"{fixture.name} was not detected ({fixture.why})"
     assert project.path == (corpus_tree / fixture.name).resolve()
     assert project.kind is fixture.kind
@@ -4481,3 +4492,157 @@ def test_listing_a_project_is_bounded_and_flat(tmp_path: Path, monkeypatch) -> N
     spent = scanner.Deadline(expires_at=0.0, now=lambda: 0.0)
     with pytest.raises(scanner._BudgetExpired):
         scanner._root_files(project, ".go", spent, reasons.append)
+
+
+# --- LWSM-1628: a `php -S` server named by composer.json ----------------------
+
+
+def composer(**scripts: object) -> dict[str, str]:
+    return {"composer.json": json.dumps({"scripts": scripts}), "index.php": "<?php\n"}
+
+
+PHP_SERVE = "php -S localhost:8080"
+NO_TIMEOUT = "Composer\\Config::disableProcessTimeout"
+
+
+@pytest.mark.parametrize(
+    ("scripts", "port"),
+    [
+        ({"dev": PHP_SERVE}, 8080),
+        ({"start": "vite", "serve": PHP_SERVE}, 8080),
+        ({"dev": "php -S localhost:8082", "start": "php -S localhost:8081"}, 8081),
+        ({"start": [NO_TIMEOUT, PHP_SERVE]}, 8080),
+        ({"start": [PHP_SERVE]}, 8080),
+        ({"start": "php -S 127.0.0.1:80 index.php"}, 80),
+    ],
+    ids=["dev", "a later script", "start first", "list", "list of one", "router"],
+)
+def test_a_composer_script_naming_a_php_server_is_found(
+    tmp_path: Path, scripts: dict[str, object], port: int
+) -> None:
+    """INV-15 of LWSM-1628, and § 4.1's order of the scripts."""
+    make_project(tmp_path, "proj", composer(**scripts))
+
+    project = by_name(scan_root(tmp_path))["proj"]
+
+    assert project.kind is LauncherKind.PHP
+    assert project.port == PortFinding(port, PortRule.EXPLICIT, "composer.json")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "[]",
+        "5",
+        "not json",
+        '{"scripts": 5}',
+        '{"scripts": [["php -S localhost:8080"]]}',
+        *(
+            json.dumps({"scripts": {"start": value}})
+            for value in (
+                None,
+                5,
+                {"a": PHP_SERVE},
+                [],
+                [5],
+                [[PHP_SERVE]],
+                [NO_TIMEOUT],
+                [PHP_SERVE, "@build"],
+                [PHP_SERVE, PHP_SERVE],
+                f"{PHP_SERVE} && rm -rf x",
+                f"{PHP_SERVE}\n",
+                f"{PHP_SERVE}\x00",
+                "php -S localhost:$PORT",
+                "php -d auto_prepend_file=x -S localhost:8080",
+                "@build",
+                "vendor/bin/php -S localhost:8080",
+                "php -S localhost:8080 " + "a " * 200_000,
+            )
+        ),
+        "[" * 20_000,
+    ],
+    ids=lambda body: body[:40],
+)
+def test_any_other_composer_json_is_no_match_and_harms_nothing(
+    tmp_path: Path, body: str
+) -> None:
+    """LWSM-1628 § 4.1: one command of one form, from a file nobody vouches for."""
+    make_project(tmp_path, "proj", {"composer.json": body, "index.php": ""})
+    make_project(tmp_path, "other", {"serve.py": "PORT = 8765\n"})
+
+    assert set(by_name(scan_root(tmp_path))) == {"other"}
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "-t missing",
+        "missing.php",
+        ".",
+        "public",
+        "-t ..",
+        "-t .. index.php",
+        "../outside/index.php",
+        "-t linked",
+        "-t linked index.php",
+        "linked.php",
+        "linked/index.php",
+        "-t inside",
+        "-t " + "a" * 5000,
+    ],
+    ids=lambda words: words[:20],
+)
+def test_a_php_server_whose_file_is_not_the_projects_own_says_so(
+    tmp_path: Path, words: str
+) -> None:
+    """LWSM-1628 § 4.1: the gate's file must exist. A link is refused too, as
+    every file a scan reads is."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "index.php").write_text("", encoding="utf-8")
+    project = make_project(
+        tmp_path / "roots",
+        "proj",
+        {
+            **composer(start=f"{PHP_SERVE} {words}"),
+            "public/a.php": "",
+            "web/index.php": "",
+        },
+    )
+    (project / "inside").symlink_to(project / "web", target_is_directory=True)
+    (tmp_path / "roots" / "index.php").write_text("", encoding="utf-8")
+    (project / "linked").symlink_to(outside, target_is_directory=True)
+    (project / "linked.php").symlink_to(outside / "index.php")
+
+    result = scan_root(tmp_path / "roots")
+
+    assert result.projects == ()
+    assert any("composer.json's start script" in r for r in result.skipped)
+
+
+def test_a_linked_composer_json_is_not_read(tmp_path: Path) -> None:
+    (tmp_path / "composer.json").write_text(
+        composer(start=PHP_SERVE)["composer.json"], encoding="utf-8"
+    )
+    project = make_project(tmp_path / "roots", "proj", {"index.php": ""})
+    (project / "composer.json").symlink_to(tmp_path / "composer.json")
+
+    result = scan_root(tmp_path / "roots")
+
+    assert result.projects == ()
+    assert any("composer.json cannot be read" in reason for reason in result.skipped)
+
+
+def test_no_other_source_moves_or_disputes_a_php_port(tmp_path: Path) -> None:
+    """LWSM-1628 § 4.1: `php -S` ignores `PORT`, and a compose file's port is
+    its database's."""
+    make_project(
+        tmp_path,
+        "proj",
+        {**composer(start=PHP_SERVE), **COMPOSE_DB, ".env": "PORT=3000\n"},
+    )
+
+    project = by_name(scan_root(tmp_path))["proj"]
+
+    assert project.port is not None
+    assert (project.port.port, project.port_conflicts) == (8080, ())

@@ -460,7 +460,8 @@ Added at P03 (LWSM-1006, which also lands LWSM-1050), contract in
   tests patch to prove no file outside a candidate is ever touched.
   `port is None` means *unknown*; it is never a guess. **`_detect`
   holds the launcher rules in match order**, the framework rules
-  (`_match_laravel` to `_match_go`, LWSM-1023) before `package.json`;
+  (`_match_laravel` to `_match_go`, LWSM-1023) and then `_match_composer`
+  (a `php -S` script, LWSM-1628) before `package.json`;
   every argv a rule emits must be one `trust.launcher_path` names a
   file for, or `npm run <script>`. `_root_files` is the one listing of
   a candidate's directory.
@@ -486,7 +487,8 @@ built under § Review cadence's build-first default:
   `ThreadPoolExecutor` is enough for one. `Supervisor`,
   `ManagedProcess`, `StopOutcome`, `build_child_env`, `port_to_pass` (the
   one range rule for `PORT` and the port argument, which `start()` adds after
-  the trust gate and only for `port_chosen`, LWSM-1629), `scope_prefix`
+  the trust gate and only for `port_chosen`, through
+  `trust.command_on_port`, LWSM-1629), `scope_prefix`
   (each server in its own systemd scope, ADR-0003), and the refusals `PortAlreadyBound` /
   `SocketAlreadyBound` / `AlreadyRunning`; the trust gate it calls is `trust.py`. **Stop signals the process
   *group*, not the descendants** — a launcher that double-forks
@@ -533,7 +535,10 @@ built under § Review cadence's build-first default:
   `scanner` too, LWSM-1023), `port_arguments` (what to add to a command
   whose server ignores `PORT`, from `_SHAPES` and `_NPM_SCRIPTS`; its result
   is outside the fingerprint, so it stays pure and builds only from a fixed
-  template and the port, LWSM-1629),
+  template and the port, LWSM-1629), `php_server` (reads the one `php -S`
+  form the gate and the scanner accept) and `command_on_port` (what a start
+  on a chosen port runs: `port_arguments` added, or PHP's own port replaced,
+  LWSM-1628),
   `bounded_regular_bytes` (the one capped read of a launcher, `package.json`
   or `.npmrc`), and the refusals `LauncherRefused` / `LauncherUntrusted`.
   Their root, `SupervisorError`, is defined here so `supervisor.py` can import

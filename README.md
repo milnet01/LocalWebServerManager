@@ -45,8 +45,9 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
   projects live in and it works out which ones run a web server,
   how each one starts, and which port each one wants. It knows a
   start script of your own, a `package.json` (Vite and Astro
-  included), plain Python and Node servers, and Laravel, Rails,
-  Django, Hugo, Jekyll, ASP.NET Core and Go projects.
+  included), plain Python and Node servers, Laravel, Rails,
+  Django, Hugo, Jekyll, ASP.NET Core and Go projects, and a PHP
+  project whose `composer.json` starts PHP's own test server.
 - **One window, one row per project.** A coloured light and the
   word `running`, `stopped` or `unknown` — the word is always
   there, so the colour is never the only thing telling you.

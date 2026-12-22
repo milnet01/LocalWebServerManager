@@ -4881,6 +4881,28 @@ def test_no_argument_is_added_for_a_port_the_user_did_not_choose_or_PORT_refuses
 
 
 @pytest.mark.integration
+def test_php_port_is_replaced(supervisor, project: Path, recorded, caplog) -> None:
+    """INV-16 of LWSM-1628. The one confirmation, given for 8080, covers the
+    start; the app log shows the command that ran."""
+    argv = ("php", "-S", "localhost:8080", "-t", "public")
+    (project / "public").mkdir()
+    write_shape_file(project, "public/index.php")
+    supervisor.trust.confirm(project, launcher_fingerprint(project, argv))
+    moved = ("php", "-S", "localhost:8123", "-t", "public")
+
+    with caplog.at_level("INFO", logger="lwsm.supervisor"):
+        _, variable, command = recorded(supervisor, argv, 8123, True)
+    assert (variable, command) == ("PORT=8123", moved)
+    assert repr(moved) in caplog.text
+    supervisor.stop(project, grace=0.5)
+
+    # A port the user did not choose, or one below 1024, leaves the command be.
+    assert recorded(supervisor, argv, 8123, False)[2] == argv
+    supervisor.stop(project, grace=0.5)
+    assert recorded(supervisor, argv, 80, True)[2] == argv
+
+
+@pytest.mark.integration
 def test_the_script_judged_is_the_one_the_confirmation_read(
     supervisor, project: Path, recorded, monkeypatch
 ) -> None:

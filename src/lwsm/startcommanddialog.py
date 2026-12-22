@@ -97,7 +97,9 @@ class StartCommandDialog(QDialog):
                 "words, as in a terminal. It must run a file in the folder, "
                 "as ./serve.sh or python3 app.py do, be npm run with a "
                 "script name, or be a web framework's own serve command, "
-                "such as python3 manage.py runserver or hugo server.",
+                "such as python3 manage.py runserver, hugo server or "
+                "php -S localhost:8000. A port set with Change port… "
+                "replaces the one in a php -S command.",
             ),
             self,
         )

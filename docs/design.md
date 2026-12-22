@@ -279,7 +279,7 @@ not a server project and is not listed. These are *launcher rules*
 throughout; the numbered list further down is the separate set of
 *port rules*, and the two are always named in full because their
 numbers overlap. A launcher rule's number is an id: the rules are
-tried in the order 0, 1, 5 to 11, 2, 3, 4.
+tried in the order 0, 1, 5 to 12, 2, 3, 4.
 
 0. **A systemd user unit for this project**, found in **two**
    steps, because a name match alone is not a binding. First
@@ -314,13 +314,19 @@ tried in the order 0, 1, 5 to 11, 2, 3, 4.
 10. ASP.NET Core, by its one web `.csproj` →
     `dotnet run --project <file>`.
 11. Go, by `go.mod` and a root `package main` → `go run .`.
+12. Plain PHP, by a `composer.json` script `start`, `serve` or
+    `dev` that is one `php -S HOST:PORT` command → that command.
+    An `index.php` alone is no match.
 
 Rules 5 to 11 come before `package.json` because a framework's own
 entry file is stronger evidence of the server than a `dev` script,
 which in a mixed project usually runs the asset watcher. Their exact
 markers and port sources are
 [`docs/specs/LWSM-1023-more-server-kinds.md`](specs/LWSM-1023-more-server-kinds.md)
-§§ 4.1 to 4.4.
+§§ 4.1 to 4.4. Rule 12 comes before it too, because a `package.json`
+beside such a project usually builds its page assets; its contract is
+[`docs/specs/LWSM-1628-compose-and-plain-php.md`](specs/LWSM-1628-compose-and-plain-php.md)
+§ 4.1.
 
 **Port-bearing file.** Because launcher rule 1 wins for three of
 the seven known projects, most ports live one hop away from the launcher.
@@ -706,7 +712,8 @@ correctness one, and the poll skips a tick rather than queueing.
    `BROWSER`. Where the user set the port and the command is a
    framework's that ignores `PORT`, the port is also added to the
    command as that framework's own argument (ADR-0002's amendment,
-   LWSM-1629).
+   LWSM-1629). In a `php -S` command it replaces the port there
+   (LWSM-1628).
    A chosen command is split as a shell splits a line and run
    without a shell. A new one is asked about once, as a changed
    launcher is (ADR-0003), and one that cannot be split refuses the
