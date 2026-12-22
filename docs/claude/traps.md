@@ -696,3 +696,10 @@ a QObject on a pool thread can deadlock against a Qt call on the GUI thread,
 inside PySide6 (LWSM-1580). `maincollect` in the app and `conftest.py` in the
 suite turn automatic collection off, so a test that needs a collection calls
 `gc.collect()` on the main thread, and pool work never calls it.
+
+**Trap: a dialog cannot be themed apart from the app.** Measured 2026-12-22
+(LWSM-1630) on the pinned PySide6, offscreen: under a parent that carries a
+style sheet, a palette set on the dialog, or on it and every child, did not
+reach its text box, and its label and field kept the parent's colours. A dialog
+that must be readable under any theme repaints the whole app while it is open:
+`MainWindow._in_readable_theme`.

@@ -83,9 +83,10 @@ Why: ADR-0004's state table is the app's core contract.
 
 Four headless checks, each failing rather than warning:
 
-- **Contrast** over every theme: text pairs at least 4.5:1, state indicators at
+- **Contrast** over every built-in theme: text pairs at least 4.5:1, state indicators at
   least 3:1, and text pairs in the high-contrast palettes at least 7:1.
   Parametrised across themes, so adding a theme that fails fails the build.
+  A theme the user imports is measured in the app and warned about instead.
 - **Keyboard reachability**: every action is reachable by Tab and activatable
   by keyboard, in visual order.
 - **Accessible names**: every interactive widget has a non-empty accessible

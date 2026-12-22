@@ -116,7 +116,7 @@ assistive tool, not a seventh colour scheme, and it is not allowed
 to regress: these two clear **7:1** (WCAG AAA)
 against the 4.5:1 the other six must meet, so a change that
 quietly softens them fails the build. `testing-overrides.md § T8` already
-carries that floor — it names 4.5:1 for every theme and 7:1 for
+carries that floor — it names 4.5:1 for every built-in theme and 7:1 for
 these two — so it needs no amendment, and the row below points at
 its check rather than asking for a second one. (Until 2026-08-19
 this said T8 "today states one threshold for all themes" and that
@@ -186,7 +186,7 @@ every focusable widget in every theme — the magnifier user's
 "where am I?" depends on it entirely. The app never steals focus
 from what the user is reading.
 
-**Contrast.** Every text-on-background pair in **every** theme
+**Contrast.** Every text-on-background pair in **every built-in** theme
 meets **WCAG AA** — 4.5:1 for text, and 3:1 for the non-text
 indicators that carry state and for every control's outline
 (LWSM-1337). No large-text tier: nothing here
@@ -198,7 +198,9 @@ a matter of taste, and **a new theme cannot be added without
 passing it.** The adopted finbreak palettes are checked on
 arrival, not assumed: any pair that falls short is adjusted here
 and the divergence recorded, since the source app had its own
-reasons for its values.
+reasons for its values. **A theme the user imports is measured by the
+same arithmetic and warned about, never refused** (LWSM-1630): what is
+readable differs per person, and Ctrl+Shift+T is the way back.
 
 **Full keyboard operation.** Every action — start, stop, restart,
 open, rescan, centre on screen, custom actions — is reachable

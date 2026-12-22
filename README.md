@@ -97,7 +97,10 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
   it is stopped after 60 seconds, and one you did not add in that
   window asks before it runs.
 - **Eight colour themes**, including two high-contrast ones, and
-  it starts dark. Your choice is remembered.
+  it starts dark. Your choice is remembered. You can also save a
+  theme to a file, change its colours, and import it, or one a friend
+  made. The app warns you when a theme is hard to read, and
+  **Ctrl+Shift+T** always brings the default theme back.
 - **Built to be readable.** Text scales with your system setting,
   and **Settings > Text size** takes it further — 100 % to 200 %,
   on top of whatever your desktop already asked for, and

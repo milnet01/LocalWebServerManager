@@ -227,7 +227,7 @@ Added at P02 (LWSM-1005), contract in
 - **`src/lwsm/profile.py`** — core, no Qt (LWSM-1558; contract in
   [`docs/specs/LWSM-1558-profile-preferences.md`](../specs/LWSM-1558-profile-preferences.md)).
   A profile's half beside its projects: `extras_payload` writes the
-  `preferences` and `scan_roots` keys, which `registry.export_profile` puts
+  `preferences`, `scan_roots` and `imported_theme` keys, which `registry.export_profile` puts
   beside the projects, and `read_extras` reads them back out of the load's
   `unknown`. **The preferences are validated by `settings.read_fields`, the
   reader `settings.load` uses**, so a value one refuses the other refuses.
@@ -288,6 +288,27 @@ Added at P02 (LWSM-1005), contract in
   against is a property of the palette. The follow-the-system rule
   (`FOLLOW_SYSTEM`, `resolve_theme_id`) is here too, beside the palettes it
   chooses between.
+  The user's own themes are never added to `THEMES` (LWSM-1630):
+  `imported_themes` makes a second mapping, which `theme_for_id` takes beside
+  it, so whatever reads `THEMES` still means the built-in ones.
+- **`src/lwsm/contrast.py`** — core, no Qt. The WCAG and CIEDE2000 arithmetic
+  and its floors, moved here from the tests by LWSM-1630. `shortfalls(colours)`
+  names every pair below its floor: the tests hold the built-in themes to it,
+  and an import warns with it.
+- **`src/lwsm/themefile.py`** — core, no Qt (LWSM-1630; contract in
+  [`docs/specs/LWSM-1630-custom-themes.md`](../specs/LWSM-1630-custom-themes.md)).
+  `read_theme` turns a file that may be hostile into a `ThemeFile` or raises
+  `ThemeRefused` with a plain sentence per problem; only a colour that matched
+  the pattern and a cleaned name come out. `ThemeStore` keeps the imported
+  ones in `themes/` beside `projects.json` and never raises when it is made,
+  since `build_window` makes it before the window. **A colour token added to
+  `Theme` needs an entry in `FALLBACKS`**, or every file made before it is
+  refused.
+- **`src/lwsm/themedialog.py`** — UI layer (LWSM-1630). The words of each
+  theme question, and `ThemeDialog`, which shows them. `mainwindow` imports it
+  inside its methods, because it imports `mainwindow`. **Every question is
+  asked inside `MainWindow._in_readable_theme`**, which paints the app in
+  Midnight when one of the user's own themes is in use.
 - **`src/lwsm/outline.py`** — UI layer, names no colour. **`OutlineStyle`**
   (LWSM-1337, LWSM-1349), a proxy over Fusion that paints each control's
   outline in `Mid` and a thick focus ring in `Highlight` after Fusion has
@@ -803,7 +824,7 @@ colour allowlist, no `str.format` on translated text), `test_docs.py` (prose
 invariants, fired by the shape of a past defect), `test_translatable.py` (every
 translated string is one `lupdate` can see), `test_local_release.py`,
 `test_desktop_entry.py` and `test_derive_state_tokens.py` (the scripts of those
-names), `contrast.py` (WCAG arithmetic shared by the theme tests, named so
+names), `theme_samples.py` (theme files for the LWSM-1630 tests, named so
 pytest imports rather than collects it),
 `test_ci_contract.py` (the gate's own contract — that `ci.yml` adds no
 check of its own, that both sides install the versions

@@ -192,7 +192,9 @@ Two rules the diagram encodes:
 - **ThemeManager** — turns the selected palette into a `QPalette`
   and a generated style sheet, and reapplies both when the choice
   changes. Main responsibility: being the only place a colour
-  value exists (`docs/standards/coding-overrides.md § O7`).
+  value the app ships exists (`docs/standards/coding-overrides.md § O7`).
+  The user's own themes come from checked files through `ThemeStore`
+  (LWSM-1630).
 - **ProjectController** — the single object the UI talks to. Main
   responsibility: sequencing the operations that span components
   (start = pre-flight port check → spawn → watch), and emitting
@@ -908,6 +910,11 @@ deliberately not JSON:
   the key gets the default.
   It carries its own
   `schema_version` on the same terms.
+- `~/.config/localwebservermanager/themes/` — the themes the user
+  imported, one checked file each, named by an id made from the
+  theme's name. A file that cannot be used is named in a notice at
+  start and the app opens in Midnight if it was the chosen one
+  (LWSM-1630).
 - `~/.config/localwebservermanager/trust.json` — which launchers
   the user confirmed at ADR-0003's trust gate: the resolved project
   path and the launcher fingerprint confirmed for it, the custom
@@ -926,17 +933,19 @@ deliberately not JSON:
   An empty file means "use the default" — the format has no way
   to say "scan nowhere" (LWSM-1213).
 - A **profile**, written by *File > Export profile…* to a file the
-  user names — a `projects.json` (`schema_version` 1) with two
+  user names — a `projects.json` (`schema_version` 1) with three
   optional top-level keys (LWSM-1558): `preferences`, the portable
   `settings.json` keys `theme`, `text_scale`, `poll_interval_ms`,
   `log_max_mib`, `single_key_shortcuts`, `error_markers` and
   `update_check` (never the geometry, `update_skip`, the Update
-  window's size or `tray_notice_shown`); and `scan_roots`, a capped
-  list of absolute folders (`profile.MAX_PROFILE_SCAN_ROOTS`). *Import profile…* merges the projects, adds
+  window's size or `tray_notice_shown`); `scan_roots`, a capped
+  list of absolute folders (`profile.MAX_PROFILE_SCAN_ROOTS`); and
+  `imported_theme`, the theme in use when the user imported it
+  (LWSM-1630). *Import profile…* merges the projects, adds
   each new folder that exists here after the current ones, up to that
   cap, and
   asks one yes/no question before applying the preferences. An
-  older build reads the two keys as unknown and imports the projects
+  older build reads the three keys as unknown and imports the projects
   only.
 
 **The scan roots stay in their own file now that the Settings

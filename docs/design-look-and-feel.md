@@ -71,6 +71,14 @@ high-contrast preference — so a user who has already told their
 desktop they need contrast does not have to tell this app too.
 Dark is the default, per the user's stated preference.
 
+**The user's own themes** come after these in the picker
+(LWSM-1630). Each is a small JSON file holding the same tokens,
+imported from *Settings > Theme*, checked, and kept by the app. One
+that is hard to read is allowed with a warning, and Ctrl+Shift+T
+always brings Midnight back. **Follow system** never picks one.
+Contract:
+[`specs/LWSM-1630-custom-themes.md`](specs/LWSM-1630-custom-themes.md).
+
 ### Tokens, not colours
 
 A theme is **nine semantic tokens plus an `is_dark` flag**, the
