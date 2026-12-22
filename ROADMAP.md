@@ -18026,7 +18026,7 @@ on it.
   Source: LWSM-1554 build, 2026-12-22.
   Lanes: settingsdialog, startcommanddialog.
 
-- 🚧 [LWSM-1654] **Placing the window can silently do nothing when another app's KWin script has the same id.**
+- ✅ [LWSM-1654] **Placing the window can silently do nothing when another app's KWin script has the same id.**
   KWin can give a new script the id of one still loaded, and every app on the
   desktop shares those ids. `run_kwin_script` runs `/Scripting/Script<id>`, so
   KWin then runs the older script and not ours. Measured by Album Builder on
@@ -18034,6 +18034,10 @@ on it.
   Fix: `Scripting.start`, which runs every loaded script not yet run. It only
   queues, the race LWSM-1483 fixed, so the script and its file must stay until
   it has run.
+  Fixed 2026-12-23: reproduced in a private KWin 6.8.4, where 0 of 30
+  placements ran during a clash on the old code and 30 of 30 on the new.
+  Scripts start with `Scripting.start` under names of their own, and a
+  timer unloads them after 3 s.
   **Layman:** Now and then the window may not return to its place, or Centre does nothing, and no error is shown.
   Kind: fix.
   Source: claude-config session report, 2026-12-22.

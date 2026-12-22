@@ -33,6 +33,9 @@ signaling per
 
 ### Fixed
 
+- **On KDE, the window is put in its place even when another app is placing one too.** (LWSM-1654)
+  Now and then the window did not return to where you left it, or **Centre** did nothing, and no error was shown. KDE could mix up this app's request with another app's.
+
 - **Stopping a project no longer flashes "port blocked".** (LWSM-1648)
   The row stays on "stopping" until the port is free, so the wider warning no longer makes the buttons jump sideways. If another program does hold the port, the row says so once the stop has finished.
 
