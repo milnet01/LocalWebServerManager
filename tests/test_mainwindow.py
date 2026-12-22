@@ -16452,3 +16452,20 @@ def test_an_abandoned_signaller_is_never_freed_on_its_worker(
         release.set()
         window.shutdown()
         assert wait_for_abandoned_pools(5000) == 0
+
+
+def test_stop_all_does_not_say_who_started_what_it_leaves(
+    qtbot, built, monkeypatch
+) -> None:
+    """A systemd service started from this app is left running too, so "this
+    app did not start them" was untrue of it."""
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe(5005))
+    asked: list[str] = []
+    monkeypatch.setattr(
+        mainwindow, "_answered", lambda box: asked.append(box.text()) or 0
+    )
+
+    window._confirm_stop_all_dialog(["mine"], ["a-service"])
+
+    assert "did not start" not in asked[0]
+    assert "keep running" in asked[0] and "a-service" in asked[0]

@@ -5842,8 +5842,8 @@ class MainWindow(QMainWindow):
             text += _filled(
                 QCoreApplication.translate(
                     "ProjectRow",
-                    "\n\nThese keep running, because this app did not start "
-                    "them; use each one's own Stop:\n%1",
+                    "\n\nThese keep running, because this app does not run "
+                    "them itself; use each one's own Stop:\n%1",
                 ),
                 _name_lines(left),
             )
