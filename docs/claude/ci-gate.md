@@ -13,6 +13,11 @@ about five seconds. **So a push runs the pushed commit's own code**: its
 branch you have not read, such as a contributor's you are mirroring, runs
 it (LWSM-1614).
 
+**The gate runs without git's own variables.** Git sets `GIT_DIR` for a hook
+run from a linked worktree, and with it set, every `git` the gate or a test
+runs acts on the pushing checkout. The hook clears what
+`git rev-parse --local-env-vars` lists before it starts the gate.
+
 The hook decides docs-only **by the paths in the push, never by the
 commit subject** (both sides of a rename, LWSM-1486), and `scripts/`, `.github/`, `src/` and `tests/` are
 never exempt — a change to the checker must run the check.

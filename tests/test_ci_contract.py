@@ -1035,6 +1035,69 @@ def test_a_remote_commit_never_fetched_here_still_runs_the_gate(
     assert "not fetched here" in out, out
 
 
+def _push_through_the_hook(
+    tmp_path: Path, branch: str, gate: str
+) -> tuple[subprocess.CompletedProcess[str], Path]:
+    """A real `git push` of `branch` to a bare remote on disk, from a LINKED
+    worktree, through the real hook with `gate` as its `local-ci.sh`.
+
+    The linked worktree is on `side`, one commit ahead of `main`. Returns the
+    push and the bare repository.
+    """
+    identity = ("-c", "user.name=test", "-c", "user.email=t@example.invalid")
+
+    def git(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", *identity, *args],
+            cwd=cwd,
+            env={**os.environ, "ANTS_GLOBAL_HOOKS": str(tmp_path / "none")},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    repo, linked, bare = tmp_path / "clone", tmp_path / "linked", tmp_path / "o.git"
+    (repo / "scripts").mkdir(parents=True)
+    (repo / "hooks").mkdir()
+    shutil.copy(HOOK, repo / "hooks/pre-push")
+    script = repo / "scripts/local-ci.sh"
+    script.write_text(f"#!/usr/bin/env bash\nset -e\n{gate}\n")
+    script.chmod(0o755)
+    for args in (
+        ("init", "-q", "--bare", str(bare)),
+        ("init", "-q", "-b", "main"),
+        ("config", "core.hooksPath", str(repo / "hooks")),
+        ("add", "-A"),
+        ("commit", "-qm", "one"),
+        ("worktree", "add", "-q", "-b", "side", str(linked)),
+    ):
+        done = git(*args, cwd=repo)
+        assert done.returncode == 0, done.stderr
+    done = git("commit", "-q", "--allow-empty", "-m", "two", cwd=linked)
+    assert done.returncode == 0, done.stderr
+    return git("push", str(bare), branch, cwd=linked), bare
+
+
+def test_the_gate_s_git_reads_the_pushed_commit_from_a_linked_worktree(
+    tmp_path: Path,
+) -> None:
+    """LWSM-1639: git sets `GIT_DIR` for a hook run from a linked worktree, and
+    the gate inherited it. So the gate's `git rev-parse HEAD`, which seeds the
+    test order, answered with the pushing worktree's commit, and a `git` run in
+    a test's own temporary repository would have acted on this one.
+
+    Dies on dropping the `unset` before the gate.
+    """
+    pushed, bare = _push_through_the_hook(
+        tmp_path, "main", 'printf "GATE HEAD=%s\\n" "$(git rev-parse HEAD)"'
+    )
+
+    assert pushed.returncode == 0, pushed.stderr
+    sent = (bare / "refs/heads/main").read_text().strip()
+    out = pushed.stdout + pushed.stderr
+    assert f"GATE HEAD={sent}" in out, out
+
+
 @pytest.mark.parametrize("source", ["src/lwsm/x.py", "tests/test_x.py"])
 def test_moving_code_into_docs_still_runs_the_full_gate(
     tmp_path: Path, source: str

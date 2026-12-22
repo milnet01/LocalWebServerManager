@@ -234,7 +234,13 @@ for tip in "${tips[@]}"; do
     git worktree add --detach --quiet "$WORKTREE" "$tip"
     # The subshell keeps the cd local, so cleanup above still runs from the
     # repo root where `git worktree remove` has to be invoked.
-    ( cd "$WORKTREE" && LWSM_REQUIRE_ALL_TOOLS=1 ./scripts/local-ci.sh "${GATE_ARGS[@]}" )
+    #
+    # git sets GIT_DIR for a hook run from a linked worktree. Left set, the
+    # gate's git and its tests' would act on the pushing checkout rather than on
+    # this one (LWSM-1639). The list is git's own of what ties it to a repository.
+    # shellcheck disable=SC2046  # variable names, split on purpose
+    ( cd "$WORKTREE" && unset $(git rev-parse --local-env-vars) &&
+        LWSM_REQUIRE_ALL_TOOLS=1 ./scripts/local-ci.sh "${GATE_ARGS[@]}" )
     cleanup
     WORKTREE=""
 done
