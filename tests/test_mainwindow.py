@@ -37,6 +37,7 @@ from PySide6.QtGui import QPalette, QShowEvent
 from PySide6.QtWidgets import QApplication, QDialog, QWidgetItem
 
 from banner import message_of
+from coretranslator import marked
 from fake_docker import FakeDocker, container
 from lwsm import (
     __version__,
@@ -56,7 +57,12 @@ from lwsm import profile as profile_module
 from lwsm.__main__ import build_window
 from lwsm.browsers import Browser
 from lwsm.compose import UP
-from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, display_text
+from lwsm.configfile import (
+    MAX_DISPLAY_NAME_CHARS,
+    ConfigFileError,
+    ConfigFileNotDurable,
+    display_text,
+)
 from lwsm.controller import (
     RUNNING_STATES,
     ProjectController,
@@ -64,6 +70,8 @@ from lwsm.controller import (
     wait_for_abandoned_pools,
 )
 from lwsm.mainwindow import MIN_TARGET_PX, STATE_GLYPHS, MainWindow, ProjectRow
+from lwsm.message import Message, why
+from lwsm.message import shown as drawn
 from lwsm.placement import Rect
 from lwsm.ports import PortProbe, PortSnapshot, ProbeError
 from lwsm.registry import (
@@ -73,7 +81,7 @@ from lwsm.registry import (
     RegistryError,
     RegistryMissing,
 )
-from lwsm.settings import Settings, SettingsError
+from lwsm.settings import Settings, SettingsError, SettingsNotDurable
 from lwsm.theme import (
     DEFAULT_THEME,
     FOLLOW_SYSTEM,
@@ -82,6 +90,7 @@ from lwsm.theme import (
     imported_theme,
 )
 from lwsm.themefile import ThemeStore, read_theme
+from lwsm.trust import LauncherUntrusted
 from lwsm.usage import Usage
 from theme_samples import fog, harbour, recoloured, theme_of, write_json
 
@@ -17116,3 +17125,282 @@ def test_a_smaller_screen_brings_the_floor_inside_it(
 
     assert window.minimumWidth() <= small.width()
     assert window.minimumHeight() <= small.height()
+
+
+# --- LWSM-1478: a core module's sentence is drawn in the user's language ------
+
+WHY = Message("%1 is full", "the disk")
+DRAWN_WHY = "«the disk is full»"
+
+
+def test_a_row_s_failure_reaches_the_row_translated(qtbot, built, spoken) -> None:
+    """Through the real signal, which a `str` argument would flatten."""
+    window, controller = keyboard_window(qtbot, built, ["alpha"], show=True)
+
+    with marked():
+        controller.action_failed.emit(
+            Path("/srv/alpha"), Message("cannot start %1: %2", "alpha", WHY)
+        )
+        controller.action_failed.emit(None, Message("port status is readable again"))
+
+    error = window._rows[Path("/srv/alpha")]._error
+    assert error is not None
+    assert error.text() == f"«cannot start alpha: {DRAWN_WHY}»"
+    assert message_of(window) == "«port status is readable again»"
+    assert spoken == [error.text(), message_of(window)]
+
+
+def test_a_row_draws_the_sentence_it_is_given_translated(qtbot, built) -> None:
+    window, _ = keyboard_window(qtbot, built, ["alpha"])
+    row = window._rows[Path("/srv/alpha")]
+
+    with marked():
+        row.show_error(WHY)
+
+    assert row._error is not None
+    assert row._error.text() == DRAWN_WHY
+
+
+def test_a_hidden_row_s_failure_names_the_project_the_translation_left_out(
+    qtbot, built
+) -> None:
+    window, _ = keyboard_window(qtbot, built, ["alpha", "beta"], show=True)
+    window._filter.setText("alpha")
+    beta = Path("/srv/beta")
+
+    with marked({"cannot start %1": "it did not start"}):
+        window._report_failure(beta, Message("cannot start %1", "beta"))
+        assert message_of(window) == "beta: it did not start"
+
+        window._report_failure(beta, Message("cannot stop %1", "beta"))
+        assert message_of(window) == "«cannot stop beta»"
+
+
+def test_what_is_known_at_start_is_drawn_translated(qtbot, built) -> None:
+    with marked():
+        window = MainWindow(
+            build_controller(built, [], FakeProbe()), Theme.default(), [WHY, "b", "c"]
+        )
+        qtbot.addWidget(window)
+        assert message_of(window) == f"{DRAWN_WHY} (+2 more)"
+
+        window.show_load_error(WHY)
+
+    assert window._load_error is not None
+    assert window._load_error.text() == message_of(window) == DRAWN_WHY
+
+
+@pytest.mark.parametrize(
+    "error", [registry.RegistryError(WHY), registry.RegistryNotDurable(WHY)]
+)
+def test_why_a_list_or_a_profile_was_not_saved_is_drawn_translated(
+    qtbot, built, tmp_path, monkeypatch, error: Exception
+) -> None:
+    window, _ = profile_window(
+        qtbot,
+        built,
+        two_rows(),
+        tmp_path,
+        to_save=str(tmp_path / "saved.json"),
+        save_raises=error,
+    )
+
+    def refuse(*_args, **_kwargs) -> None:
+        raise error
+
+    monkeypatch.setattr(registry, "export_profile", refuse)
+
+    with marked():
+        window.set_project_hidden(rows_of(window)[0]._view.path, True)
+        assert message_of(window).endswith(DRAWN_WHY), message_of(window)
+
+        window.set_status_message("")
+        window._export_action.trigger()
+        assert message_of(window).endswith(DRAWN_WHY), message_of(window)
+
+
+def test_why_a_profile_was_refused_is_drawn_translated(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    window, _ = profile_window(
+        qtbot, built, two_rows(), tmp_path, to_open=str(tmp_path / "in.json")
+    )
+
+    def unreadable(_path) -> LoadResult:
+        raise RegistryError(WHY)
+
+    with marked():
+        for load in (unreadable, lambda _path: LoadResult([], [WHY], 1)):
+            monkeypatch.setattr(registry, "load_projects", load)
+            window.set_status_message("")
+            window._import_action.trigger()
+            assert message_of(window) == f"Profile not loaded: {DRAWN_WHY}"
+
+
+@pytest.mark.parametrize("error", [SettingsError, SettingsNotDurable])
+def test_why_a_setting_was_not_saved_is_drawn_translated(qtbot, built, error) -> None:
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+
+    def refuse(_value: int) -> None:
+        raise error(WHY)
+
+    with marked():
+        window._save_setting(refuse, 1, "size", "Not saved: %1", "In doubt: %1")
+
+    assert message_of(window) in (f"Not saved: {DRAWN_WHY}", f"In doubt: {DRAWN_WHY}")
+
+
+def test_why_an_answer_was_not_kept_is_drawn_translated(
+    qtbot, built, monkeypatch
+) -> None:
+    window, controller = trust_window(qtbot, built, lambda *_: True)
+    path = Path("/srv/a")
+    monkeypatch.setattr(controller, "confirm_and_start", lambda *_: WHY)
+    monkeypatch.setattr(controller, "confirm_trust", lambda *_: WHY)
+    monkeypatch.setattr(controller, "forget_trust", lambda _path: WHY)
+    refusal = LauncherUntrusted(Path("/srv/a/s.sh"), ("./s.sh",), "f")
+    monkeypatch.setattr(controller, "launcher_check", lambda _path: refusal)
+
+    with marked():
+        window._ask_to_trust(path, refusal)
+        assert f"({DRAWN_WHY})" in message_of(window)
+
+        window.set_status_message("")
+        window.forget_trust(path)
+        assert f"({DRAWN_WHY})" in message_of(window)
+
+        window.set_project_start_at_login(path, True)
+        error = window._rows[path]._error
+        assert error is not None and f"({DRAWN_WHY})" in error.text()
+
+
+def test_why_nothing_was_opened_or_stopped_is_drawn_translated(
+    qtbot, built, monkeypatch
+) -> None:
+    from lwsm.foreign import TreeRefused
+
+    window, controller, _asked, _stops = tree_window(
+        qtbot, built, monkeypatch, [TreeRefused(WHY)], []
+    )
+    path = Path("/srv/theirs")
+    entry = '{"kind": "open_file", "label": "Notes", "path": "n.md"}'
+    controller.set_records(
+        [dataclasses.replace(r, actions=(entry,)) for r in controller.records()]
+    )
+
+    def refuse(*_args) -> Path:
+        raise mainwindow.project_actions.ActionRefused(WHY)
+
+    monkeypatch.setattr(mainwindow.project_actions, "resolve_file", refuse)
+
+    with marked():
+        window._stop_project(path)
+        error = window._rows[path]._error
+        assert error is not None
+        assert error.text() == f"cannot stop theirs: {DRAWN_WHY}"
+
+        window.run_custom_action(path, 0)
+        assert message_of(window) == f"theirs: nothing was opened — {DRAWN_WHY}"
+
+
+def test_why_a_theme_was_not_kept_removed_or_saved_is_drawn_translated(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    file = write_json(tmp_path / "in.json", harbour())
+    seams = ThemeSeams(
+        tmp_path / "themes", to_open=str(file), to_save=str(tmp_path / "out.json")
+    )
+    window = own_theme_window(qtbot, built, seams)
+
+    def raises(error: Exception) -> Callable:
+        def refuse(*_args, **_kwargs):
+            raise error
+
+        return refuse
+
+    with marked():
+        monkeypatch.setattr(seams.store, "save", raises(ConfigFileError(WHY)))
+        window._import_theme_action.trigger()
+        assert seams.failure().endswith(DRAWN_WHY)
+
+        monkeypatch.setattr(seams.store, "save", raises(ConfigFileNotDurable(WHY)))
+        assert window.add_theme(theme_of(harbour())).endswith(DRAWN_WHY)
+
+        monkeypatch.setattr(mainwindow, "write_theme", raises(ConfigFileError(WHY)))
+        window._save_theme_action.trigger()
+        assert seams.failure().endswith(DRAWN_WHY)
+
+        monkeypatch.setattr(
+            mainwindow, "write_theme", raises(ConfigFileNotDurable(WHY))
+        )
+        window._save_theme_action.trigger()
+        assert message_of(window).endswith(DRAWN_WHY)
+
+        monkeypatch.setattr(seams.store, "remove", raises(ConfigFileError(WHY)))
+        window._remove_theme("fog.json", "fog.json", Message("%1 has no name", "it"))
+        assert "«it has no name»" in seams.questions[-2].lines
+        assert seams.failure().endswith(DRAWN_WHY)
+
+        monkeypatch.setattr(
+            mainwindow, "read_theme", raises(themefile.ThemeRefused([WHY]))
+        )
+        window._import_theme_action.trigger()
+        assert seams.failure().endswith(DRAWN_WHY)
+
+
+def test_what_an_imported_theme_s_file_left_out_is_drawn_translated(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    file = write_json(tmp_path / "in.json", harbour())
+    seams = ThemeSeams(tmp_path / "themes", to_open=str(file))
+    window = own_theme_window(qtbot, built, seams)
+    theme = read_theme(file)[0]
+    monkeypatch.setattr(mainwindow, "read_theme", lambda _path: (theme, [WHY]))
+
+    with marked():
+        window._import_theme_action.trigger()
+
+    assert message_of(window).endswith(DRAWN_WHY)
+
+
+def test_what_the_trust_dialog_says_of_a_file_is_drawn_translated(
+    qtbot, built, monkeypatch
+) -> None:
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+    asked: list[str] = []
+    monkeypatch.setattr(
+        window,
+        "_ask_before_running",
+        lambda _title, _heading, text, **_: asked.append(text),
+    )
+
+    with marked():
+        window._confirm_dialog(
+            Path("/srv/a"),
+            "/usr/bin/npm",
+            ("npm", "run", "dev"),
+            (("dev", "vite"), (".env", Message("%1 is not shown", "it"))),
+        )
+
+    assert "dev: vite\n.env: «it is not shown»" in asked[0]
+
+
+def test_a_theme_s_label_is_drawn_translated(qtbot, built, monkeypatch) -> None:
+    label = Message("High contrast (%1)", "light")
+    named = dataclasses.replace(THEMES[DEFAULT_THEME], label=label)
+    monkeypatch.setattr(mainwindow, "THEMES", {**THEMES, DEFAULT_THEME: named})
+
+    with marked():
+        window, _ = window_for(qtbot, built, [], FakeProbe())
+
+    assert "«High contrast (light)»" in theme_entries(window)
+
+
+def test_a_theme_with_nowhere_to_go_is_refused_translated(qtbot, built) -> None:
+    window, _ = window_for(qtbot, built, [], FakeProbe())
+
+    with marked(), pytest.raises(ConfigFileError) as refused:
+        window.add_theme(theme_of(harbour()))
+
+    with marked():
+        assert drawn(why(refused.value)) == "«there is no folder to keep it in»"

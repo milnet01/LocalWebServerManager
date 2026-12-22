@@ -77,6 +77,7 @@ from lwsm.logbuffer import (
     LogFeed,
     LogSource,
 )
+from lwsm.message import shown as _shown
 
 # The fewest lines the view shows when it opens. A count of lines, never
 # pixels (`§ O7`): the height follows the font. The window sizes the panel
@@ -521,7 +522,7 @@ class LogPanel(QFrame):
             self._show_status()
 
     def _on_failed(self, reason: str, detail: str) -> None:
-        detail = display_text(detail)
+        detail = display_text(_shown(detail))
         if reason == NO_JOURNAL:
             self._failure = QCoreApplication.translate(
                 "LogPanel",

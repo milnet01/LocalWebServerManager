@@ -50,6 +50,7 @@ from lwsm.controls import (
     announce,
     hold_target_floor,
 )
+from lwsm.message import shown as _shown
 
 # More than `shlex.join` makes of the longest command allowed, each character
 # of which it may write as five.
@@ -269,7 +270,7 @@ def _described(entry: Action | Broken) -> str:
     window is where a user reads what an entry will run (spec § 4.8)."""
     if isinstance(entry, Broken):
         return QCoreApplication.translate("ActionsDialog", "Not usable: %1").replace(
-            "%1", entry.reason
+            "%1", _shown(entry.reason)
         )
     if isinstance(entry, OpenFile):
         what = QCoreApplication.translate("ActionsDialog", "Opens %1")
@@ -537,7 +538,7 @@ class ActionForm(QDialog):
             self._refuse(
                 self.label_edit if of_label else shown_edit,
                 QCoreApplication.translate("ActionsDialog", "Not saved: %1").replace(
-                    "%1", parsed.reason
+                    "%1", _shown(parsed.reason)
                 ),
             )
             return

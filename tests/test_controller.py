@@ -27,6 +27,7 @@ from pathlib import Path
 import pytest
 from shiboken6 import isValid
 
+from coretranslator import marked, unmarked
 from fake_docker import NO_DAEMON, NO_PERMISSION, FakeDocker, container
 from lwsm import compose, openlink
 from lwsm import controller as controller_module
@@ -35,6 +36,7 @@ from lwsm.browsers import Browser
 from lwsm.compose import UP
 from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, canonical_json
 from lwsm.controller import ProjectController, ProjectStatus
+from lwsm.message import Message, shown, why
 from lwsm.ports import PortSnapshot, ProbeError
 from lwsm.registry import ProjectRecord, with_port_override
 from lwsm.supervisor import (
@@ -45,6 +47,7 @@ from lwsm.supervisor import (
     SocketAlreadyBound,
     StopOutcome,
     Supervisor,
+    SupervisorError,
 )
 from lwsm.trust import LauncherRefused, LauncherUntrusted, launcher_fingerprint
 from lwsm.usage import Usage
@@ -10110,3 +10113,455 @@ def test_a_unit_s_stop_does_not_queue_behind_slow_starts(
         for gate in drive.gates:
             gate.set()
         controller._service_pool.waitForDone(5000)
+
+
+# --- LWSM-1478: what the window is told can still be translated ----------------
+
+# What a control character is cleaned to.
+BAD = chr(0xFFFD)
+
+
+@pytest.mark.parametrize(
+    ("refusal", "drawn"),
+    [
+        (
+            PortAlreadyBound(5005, holder=None),
+            "«a: port 5005 is in use by «a process that cannot be inspected» — "
+            "free it, or change this project's port»",
+        ),
+        (
+            SocketAlreadyBound("/run/a\n.sock", 2**23),
+            f"«a: /run/a{BAD}.sock is in use by «process 8388608, whose program "
+            "could not be read» — free it, or change this project's socket»",
+        ),
+        # Cleaned, inside the message, and past a name's bound but not its own.
+        (
+            LauncherRefused(Message("run chmod on %1", "x\n" + "y" * 200)),
+            f"«a: «run chmod on x{BAD}{'y' * 200}»»",
+        ),
+        (
+            SupervisorError(Message("%1 gave up", "x" + chr(27))),
+            f"«a: «x{BAD} gave up»»",
+        ),
+        (OSError(Message("no log for %1", "a")), "«a: «no log for a»»"),
+        (RuntimeError("plain"), "«a: plain»"),
+    ],
+    ids=["port", "socket", "launcher", "supervisor", "os", "plain"],
+)
+def test_a_start_refusal_is_drawn_translated_and_stays_english(
+    controllers, refusal: Exception, drawn: str
+) -> None:
+    controller = supervised(
+        controllers, [startable()], FakeProbe(), FakeSupervisor(refusal)
+    )
+    said = told(controller)
+
+    with marked():
+        controller.start_project(Path("/srv/a"))
+
+        assert [shown(text) for text in said] == [drawn]
+    assert said == [unmarked(drawn)]
+
+
+@pytest.mark.parametrize(
+    ("error", "bound"),
+    [
+        (LauncherRefused(Message("run %1", "y" * 9000)), 1100),
+        (SupervisorError(Message("run %1", "y" * 9000)), 200),
+    ],
+    ids=["launcher", "other"],
+)
+def test_a_reason_past_its_bound_is_cut_in_every_language(
+    controllers, error: Exception, bound: int
+) -> None:
+    """The bound is for text from outside: a translation must not lift it."""
+    controller = supervised(
+        controllers, [startable()], FakeProbe(), FakeSupervisor(error)
+    )
+    said = told(controller)
+
+    with marked():
+        controller.start_project(Path("/srv/a"))
+
+        assert len(shown(said[0])) < bound
+    assert said[0].startswith("a: run yyy")
+
+
+FIRST = replace(startable(), added="2026-01-01T00:00:00Z")
+ON_SOCKET = replace(
+    startable("s"), socket_path="/run/s.sock", added="2026-01-01T00:00:00Z"
+)
+SOCKET_LOSER = replace(
+    startable("s2"), socket_path="/run/s.sock", added="2026-06-01T00:00:00Z"
+)
+PORT_LOSER = replace(startable("b"), added="2026-06-01T00:00:00Z")
+NO_LAUNCHER = replace(startable("bare", 5006), argv=())
+ANOTHER_HOLDER = (1290, None)
+
+
+def _service_done(verb: str, reason: str = "", **more: object):
+    from lwsm.service import UnitOutcome
+
+    return lambda c: c._on_service_done(
+        Path("/srv/a"),
+        UnitOutcome(ok=not reason, verb=verb, unit="a.service", reason=reason, **more),
+    )
+
+
+def _unit_ended(state: str):
+    def say(controller) -> None:
+        path = Path("/srv/a")
+        controller._watched_units[path] = "a.service"
+        controller._overlays[path] = ProjectStatus.STARTING
+        controller._on_unit_state(path, state)
+
+    return say
+
+
+@pytest.mark.parametrize(
+    ("say", "drawn"),
+    [
+        (
+            lambda c: c.start_project(Path("/srv/gone")),
+            "«cannot start gone: nothing to start it with»",
+        ),
+        (
+            lambda c: c.start_project(Path("/srv/bare")),
+            "«bare has no launcher recorded — run Rescan first»",
+        ),
+        (
+            lambda c: c.start_project(Path("/srv/b")),
+            "«b: port 5005 is claimed by a — change one of their ports first»",
+        ),
+        (
+            lambda c: c.start_project(Path("/srv/s2")),
+            "«s2: socket /run/s.sock is claimed by s — change one of their "
+            "sockets first»",
+        ),
+        (
+            lambda c: c._ask_about_launcher(
+                startable(), LauncherUntrusted(None, ("x",), ""), unattended=True
+            ),
+            "«a was not started at login: its launcher is new or has changed — "
+            "press Start to see it»",
+        ),
+        (
+            lambda c: c.stop_project(Path("/srv/gone")),
+            "«cannot stop gone: nothing is supervising it»",
+        ),
+        (
+            lambda c: c.stop_project(Path("/srv/a")),
+            "«a was not started by this manager and is not a systemd user "
+            "service, so it cannot be stopped from here»",
+        ),
+        (
+            lambda c: c.stop_foreign_tree(Path("/srv/gone"), None),
+            "«cannot stop gone: it is no longer listed»",
+        ),
+        (
+            lambda c: c.stop_all([Path("/srv/gone")]),
+            "«gone was not stopped: it changed after Stop all asked»",
+        ),
+        (
+            lambda c: c.run_action(Path("/srv/gone"), 0),
+            "«cannot run a command for gone»",
+        ),
+        (
+            lambda c: c.run_action(Path("/srv/a"), 0),
+            "«a: that menu entry is not a command»",
+        ),
+        (
+            lambda c: c.holder_changed(Path("/srv/a"), ANOTHER_HOLDER),
+            "«the server holding a's port changed while you were deciding — "
+            "nothing was done; try again»",
+        ),
+        (
+            lambda c: c.holder_changed(Path("/srv/s"), ANOTHER_HOLDER),
+            "«the server holding s's socket changed while you were deciding — "
+            "nothing was done; try again»",
+        ),
+        (
+            _service_done("start", Message("%1 gave up", "x\n")),
+            f"«could not start a: «x{BAD} gave up»»",
+        ),
+        (
+            _service_done("restart", "Job canceled"),
+            "«could not restart a: Job canceled»",
+        ),
+        (_service_done("stop", "Job canceled"), "«could not stop a: Job canceled»"),
+        (
+            _service_done("stop", listening=("a.socket", "b.socket")),
+            "«a has stopped, but a.socket, b.socket still listens for it, so the "
+            "next connection starts it again»",
+        ),
+        (
+            lambda c: c._apply_stop_outcome(
+                Path("/srv/a"), RuntimeError(Message("no %1", "thread"))
+            ),
+            "«could not stop a: «no thread»»",
+        ),
+        (
+            lambda c: c._apply_stop_outcome(
+                Path("/srv/a"),
+                StopOutcome(warning=Message("left %1", "1234 " * 60)),
+            ),
+            f"«left {'1234 ' * 60}»",
+        ),
+        (_unit_ended("failed"), "«a did not stay up: its service is failed»"),
+        (_unit_ended("inactive"), "«a did not stay up: its service is inactive»"),
+        (
+            lambda c: c._on_probe_error(ProbeError(Message("%1 is shut", "/proc"))),
+            "«port status unavailable: «/proc is shut»»",
+        ),
+        (
+            lambda c: c._say_docker_problem(
+                Path("/srv/a"),
+                compose.DockerError(Message("%1 is not running", "Docker")),
+                Message("%1 is left", "x\n"),
+            ),
+            f"««x{BAD} is left». «Docker is not running»»",
+        ),
+        (
+            lambda c: c._say_docker_problem(
+                Path("/srv/a"), RuntimeError(Message("no %1", "x"))
+            ),
+            "«a: «no x»»",
+        ),
+    ],
+)
+def test_what_the_window_is_told_is_drawn_translated_and_stays_english(
+    controllers, monkeypatch, say, drawn: str
+) -> None:
+    """One case for each sentence, or part of one, that is built from others."""
+    monkeypatch.setattr(controller_module, "unit_for_pid", lambda pid: None)
+    records = [FIRST, PORT_LOSER, ON_SOCKET, SOCKET_LOSER, NO_LAUNCHER]
+    controller = supervised(controllers, records, FakeProbe(), FakeSupervisor())
+    said = told(controller)
+
+    with marked():
+        say(controller)
+
+        assert [shown(text) for text in said] == [drawn]
+    assert said == [unmarked(drawn)]
+
+
+@pytest.mark.parametrize(
+    ("name", "drawn"),
+    [
+        (
+            "a",
+            "«the port table cannot be read right now, so the server holding a's "
+            "port could not be checked again — nothing was done; try again»",
+        ),
+        (
+            "s",
+            "«the socket table cannot be read right now, so the server holding s's "
+            "socket could not be checked again — nothing was done; try again»",
+        ),
+    ],
+)
+def test_a_holder_nobody_can_check_is_said_translated(
+    controllers, name: str, drawn: str
+) -> None:
+    controller = supervised(
+        controllers, [startable(), ON_SOCKET], FakeProbe(), FakeSupervisor()
+    )
+    controller._last_error = "shut"
+    said = told(controller)
+
+    with marked():
+        assert controller.holder_changed(Path(f"/srv/{name}"), ANOTHER_HOLDER)
+
+        assert [shown(text) for text in said] == [drawn]
+    assert said == [unmarked(drawn)]
+
+
+def test_a_start_met_by_a_held_port_docker_cannot_explain_is_translated(
+    compose_world,
+) -> None:
+    world = compose_world()
+    world.controller._on_compose_read(
+        1, compose.DockerError(Message("%1 is not running.", "Docker\n"))
+    )
+    world.supervisor.refusal = PortAlreadyBound(8080)
+
+    with marked():
+        world.controller.start_project(world.folder)
+
+        assert [shown(text) for text in world.said] == [
+            f"««Docker{BAD} is not running.» «site: port 8080 is in use by «a process "
+            "that cannot be inspected» — free it, or change this project's port»»"
+        ]
+
+
+def test_the_status_failures_and_their_ends_are_translated(
+    controllers, monkeypatch
+) -> None:
+    controller = supervised(controllers, [startable()], FakeProbe(), FakeSupervisor())
+    said = told(controller)
+    empty = PortSnapshot(frozenset())
+
+    def fails(*_args: object) -> None:
+        raise ValueError("odd")
+
+    with marked():
+        with monkeypatch.context() as patch:
+            patch.setattr(controller, "_apply_snapshot", fails)
+            controller._on_snapshot(empty)
+        controller._on_snapshot(empty)
+        controller._on_probe_error(ProbeError("shut"))
+        controller._on_snapshot(empty)
+
+        assert [shown(text) for text in said] == [
+            "«statuses could not be updated: ValueError: odd»",
+            "«statuses are updating again»",
+            "«port status unavailable: shut»",
+            "«port status is readable again»",
+        ]
+
+
+@pytest.mark.parametrize(
+    ("snapshot", "drawn"),
+    [
+        (None, "«Port status has not been read yet. Try again in a moment.»"),
+        (PortSnapshot(frozenset()), "«Nothing is listening on port 5005.»"),
+        (
+            PortSnapshot(frozenset({5005})),
+            "«Port 5005 is in use by «a process that cannot be inspected».»",
+        ),
+        (
+            PortSnapshot(frozenset({5005}), {5005: 2**23}),
+            "«Port 5005 is in use by «process 8388608, whose program could not "
+            "be read», the server of a.»",
+        ),
+    ],
+    ids=["unread", "free", "unnamed", "the project's"],
+)
+def test_the_port_lookup_is_drawn_translated_and_stays_english(
+    controllers, snapshot: PortSnapshot | None, drawn: str
+) -> None:
+    controller = supervised(controllers, [startable()], FakeProbe(), FakeSupervisor())
+    controller._snapshot = snapshot
+    if snapshot is not None and snapshot.holder(5005) is not None:
+        controller._holders[Path("/srv/a")] = 2**23
+        controller._statuses[Path("/srv/a")] = ProjectStatus.RUNNING
+
+    answer = controller.port_lookup(5005)
+
+    with marked():
+        assert shown(answer) == drawn
+    assert answer == unmarked(drawn)
+
+
+def test_a_foreign_stop_that_fell_short_is_drawn_translated() -> None:
+    from lwsm.foreign import TreeOutcome
+
+    outcome = controller_module._tree_outcome(TreeOutcome(refused=(1, 2), left=(3,)))
+
+    with marked():
+        assert shown(outcome.reason) == (
+            "««process(es) 1, 2 could not be signalled»; "
+            "«process(es) 3 were still running afterwards»»"
+        )
+
+
+def test_a_login_check_and_a_withdrawal_with_no_supervisor_are_translated(
+    controllers,
+) -> None:
+    supervisor = FakeSupervisor()
+    supervisor.launcher_refusal = LauncherRefused(Message("%1 is a link", "x"))
+    controller = supervised(controllers, [startable()], FakeProbe(), supervisor)
+    alone = build(controllers, [record("a")], FakeProbe())
+
+    with marked():
+        assert shown(controller.launcher_check(Path("/srv/a"))) == "«a: «x is a link»»"
+        assert shown(alone.launcher_check(Path("/srv/a"))) == (
+            "«cannot start a: nothing to start it with»"
+        )
+        assert shown(alone.forget_trust(Path("/srv/a"))) == (
+            "«no trust store is open, so nothing was withdrawn»"
+        )
+
+
+NOT_IT = RuntimeError(Message("%1 is not one", "x\n"))
+DRAWN_NOT_IT = f"«x{BAD} is not one»"
+
+
+@pytest.mark.parametrize("said_by", ["start", "stop", "launcher check", "command"])
+def test_a_call_that_raises_what_nobody_expected_is_said_translated(
+    controllers, monkeypatch, said_by: str
+) -> None:
+    supervisor = FakeSupervisor(NOT_IT)
+    supervisor.stop_refusal = supervisor.launcher_refusal = NOT_IT
+    record = _with_command()
+    supervisor._running[record.path] = object()
+    _confirmed(supervisor, record)
+    controller = supervised(controllers, [record], FakeProbe(), supervisor)
+    said = told(controller)
+
+    def refuse(*_args, **_kwargs) -> None:
+        raise SupervisorError(why(NOT_IT))
+
+    monkeypatch.setattr(supervisor, "run_action", refuse)
+
+    with marked():
+        if said_by == "start":
+            controller.start_project(record.path)
+        elif said_by == "stop":
+            controller.stop_project(record.path)
+        elif said_by == "command":
+            controller.run_action(record.path, 0)
+        else:
+            said.append(controller.launcher_check(record.path))
+
+        before = "«a: Refresh failed to start: " if said_by == "command" else "«a: "
+        assert [shown(text) for text in said] == [f"{before}{DRAWN_NOT_IT}»"]
+
+
+def test_a_start_command_that_cannot_be_split_is_said_translated() -> None:
+    class Unsplittable:
+        name = "a"
+
+        @property
+        def effective_argv(self) -> tuple[str, ...]:
+            raise ValueError(Message("%1 is not closed", "a quote"))
+
+    with marked():
+        assert shown(controller_module._start_argv(Unsplittable())) == (
+            "«a was not started: its start command cannot be used, because «a quote "
+            "is not closed» — change it with Start command… in its menu»"
+        )
+
+
+def test_what_a_worker_raises_keeps_its_translation(monkeypatch) -> None:
+    """Each worker turns an exception into a reason before the window sees it."""
+
+    def raises(*_args, **_kwargs) -> None:
+        raise NOT_IT
+
+    path = Path("/srv/a")
+    drawn = "«x\n is not one»"
+    reasons: list[str] = []
+    signals = controller_module._ServiceSignals()
+    signals.done.connect(lambda _path, outcome, _action: reasons.append(outcome.reason))
+    monkeypatch.setattr(controller_module, "drive_unit", raises)
+    monkeypatch.setattr(controller_module, "stop_tree", raises)
+    monkeypatch.setattr(controller_module, "unit_state", lambda _unit: "inactive")
+    probe = FakeProbe()
+    monkeypatch.setattr(probe, "snapshot", raises)
+    failed: list[ProbeError] = []
+    probing = controller_module._SnapshotSignals()
+    probing.failed.connect(failed.append)
+
+    controller_module._ServiceTask(path, "stop", "a.service", signals).run()
+    controller_module._ServiceTask(
+        path, "start", "a.service", signals, conflict=NOT_IT
+    ).run()
+    controller_module._TreeStopTask(path, None, signals).run()
+    controller_module._SnapshotTask(probe, probing).run()
+
+    with marked():
+        assert [shown(reason) for reason in reasons] == [drawn] * 3
+        assert [shown(why(exc)) for exc in failed] == [
+            f"«the port probe failed: RuntimeError: {drawn}»"
+        ]

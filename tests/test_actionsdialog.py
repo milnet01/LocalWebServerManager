@@ -19,9 +19,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from coretranslator import marked
+from lwsm import actionsdialog
 from lwsm.actions import MAX_ACTIONS, Broken, OpenFile, OpenUrl, RunCommand, parse
 from lwsm.actionsdialog import ActionForm, ActionsDialog
 from lwsm.mainwindow import MIN_TARGET_PX
+from lwsm.message import Message
 from lwsm.themedialog import QuestionDialog
 
 pytestmark = pytest.mark.gui
@@ -562,3 +565,30 @@ def test_a_held_enter_does_not_answer_the_form_it_opened(qtbot, monkeypatch) -> 
 
     assert form.isVisible()
     assert not chosen
+
+
+def test_why_an_entry_is_refused_is_drawn_translated(qtbot, monkeypatch) -> None:
+    """LWSM-1478. The field to correct is still found from the English reason."""
+    broken = Broken("[]", Message("label is over %1 characters", 9))
+    monkeypatch.setattr(actionsdialog.actions, "parse", lambda _stored: (broken,))
+
+    with marked():
+        dialog = ActionsDialog(PROJECT, "a", (broken,))
+        qtbot.addWidget(dialog)
+        assert dialog._list.item(0).text() == (
+            "Not usable: «label is over 9 characters»"
+        )
+
+        form = ActionForm(PROJECT, None)
+        qtbot.addWidget(form)
+        refused: list[QWidget] = []
+        real = form._refuse
+        monkeypatch.setattr(
+            form,
+            "_refuse",
+            lambda field, text: (refused.append(field), real(field, text)),
+        )
+        form.try_accept()
+
+    assert form.error_label.text() == "Not saved: «label is over 9 characters»"
+    assert refused == [form.label_edit]

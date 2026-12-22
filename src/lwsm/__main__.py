@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -68,12 +68,14 @@ def build_window(
     (LWSM-1548): only an AppImage is offered updates. `main` decides it, from
     `APPIMAGE` read before the scrub, through `update.install_kind`.
     """
-    from PySide6.QtCore import QCoreApplication
+    from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication
 
     from lwsm import autostart, scanroots
     from lwsm.configfile import ConfigFileError, ConfigFileNotDurable, quoted
     from lwsm.controller import ProjectController
-    from lwsm.mainwindow import MainWindow, RescanContext, UpdateContext
+    from lwsm.mainwindow import MainWindow, RescanContext, UpdateContext, _filled
+    from lwsm.message import Message, joined, why
+    from lwsm.message import shown as _shown
     from lwsm.placement import pair_or_none
     from lwsm.ports import PortProbe
     from lwsm.profile import (
@@ -134,7 +136,7 @@ def build_window(
         # Not fatal: a missing projects.json is a first run, not a crash, for
         # the same reason an unwritable log does not stop startup. No other
         # exception is caught here — a bug must not be disguised as a first run.
-        records, error, load = [], str(exc), exc
+        records, error, load = [], why(exc), exc
         log.warning("no project list: %s", exc)
         # A list that could not be read, with a backup beside it: ask first
         # (user, 2026-10-02). A missing file is a first run, not damage, and a
@@ -150,13 +152,19 @@ def build_window(
             try:
                 restored = restore_backup(projects_path)
             except RegistryError as restore_exc:
-                error = str(restore_exc)
+                error = why(restore_exc)
                 log.warning("the backup could not be restored: %s", restore_exc)
             else:
                 records, error, load = restored.records, None, restored
                 notices = [
-                    "the project list could not be read, so its backup was "
-                    "restored; the file that could not be read was kept beside it",
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core",
+                            "the project list could not be read, so its backup was "
+                            "restored; the file that could not be read was kept "
+                            "beside it",
+                        )
+                    ),
                     *restored.reasons,
                 ]
                 log.warning("project list restored from its backup")
@@ -235,7 +243,13 @@ def build_window(
         is the ordinary path rather than a corner.
         """
         if settings_path is None:
-            raise SettingsError("there is no writable configuration directory")
+            raise SettingsError(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "there is no writable configuration directory"
+                    )
+                )
+            )
         current = load_settings(settings_path)
         # ANY reason at all, not just a whole-document refusal (LWSM-1271).
         # `document_refused` catches a file nobody can parse. A file that parses
@@ -257,8 +271,13 @@ def build_window(
         # writer's gate, and a gate nothing reads is not one (L5-L2).
         if current.document_refused or current.reasons:
             raise SettingsError(
-                "refusing to overwrite the settings file with defaults: "
-                + "; ".join(current.reasons)
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "refusing to overwrite the settings file with defaults: %1",
+                    ),
+                    joined(current.reasons),
+                )
             )
         save_settings(settings_path, replace(current.settings, **changes))
 
@@ -419,6 +438,9 @@ def build_window(
         roots_unsaved = False
         roots_on_disk = tuple(roots) or scan_root_fallback()
 
+    def folders(paths: Iterable[Path]) -> str:
+        return ", ".join(quoted(str(path)) for path in paths)
+
     def apply_preferences(
         values: Mapping[str, object] | None,
         roots: Sequence[Path] | None,
@@ -484,12 +506,18 @@ def build_window(
         notes: list[str] = []
         if "theme" in changes and window.theme_id() != chosen.theme:
             notes.append(
-                f"The theme {quoted(chosen.theme)} is not in this version, so "
-                "the default is used."
+                QCoreApplication.translate(
+                    "Startup",
+                    "The theme %1 is not in this version, so the default is used.",
+                ).replace("%1", quoted(chosen.theme))
             )
             changes["theme"] = window.theme_id()
         if "text_scale" in changes and window.text_scale() != chosen.text_scale:
-            notes.append("The text size cannot be changed on this desktop.")
+            notes.append(
+                QCoreApplication.translate(
+                    "Startup", "The text size cannot be changed on this desktop."
+                )
+            )
             del changes["text_scale"]
         if roots is not None:
             # The file is hand-editable, and may have been edited since.
@@ -499,15 +527,18 @@ def build_window(
                 roots_on_disk = merged.on_disk
             if merged.added:
                 notes.append(
-                    "Kept in the folder list, where they were added by hand: "
-                    + ", ".join(quoted(str(root)) for root in merged.added)
-                    + "."
+                    QCoreApplication.translate(
+                        "Startup",
+                        "Kept in the folder list, where they were added by hand: %1.",
+                    ).replace("%1", folders(merged.added))
                 )
             if merged.removed:
                 notes.append(
-                    "Left out of the folder list, where they were removed by hand: "
-                    + ", ".join(quoted(str(root)) for root in merged.removed)
-                    + "."
+                    QCoreApplication.translate(
+                        "Startup",
+                        "Left out of the folder list, where they were removed by "
+                        "hand: %1.",
+                    ).replace("%1", folders(merged.removed))
                 )
             # `or scan_root_fallback()`, because an empty list is not "scan
             # nowhere" anywhere else: `default_scan_roots` resolves an empty
@@ -541,15 +572,21 @@ def build_window(
             try:
                 write()
             except (SettingsNotDurable, ConfigFileNotDurable) as exc:
-                not_durable.append(str(exc))
+                not_durable.append(why(exc))
             except (ConfigFileError, OSError, RuntimeError) as exc:
-                failures.append(str(exc))
+                failures.append(why(exc))
         parts = [*notes]
         if failures:
-            parts.append("Settings could not be saved: " + "; ".join(failures))
+            parts.append(
+                QCoreApplication.translate(
+                    "Startup", "Settings could not be saved: %1"
+                ).replace("%1", _shown(joined(failures)))
+            )
         if not_durable:
             parts.append(
-                "Settings saved, but may not survive a crash: " + "; ".join(not_durable)
+                QCoreApplication.translate(
+                    "Startup", "Settings saved, but may not survive a crash: %1"
+                ).replace("%1", _shown(joined(not_durable)))
             )
         return " ".join(parts)
 
@@ -581,7 +618,7 @@ def build_window(
                 theme_note = QCoreApplication.translate(
                     "Startup",
                     "Its theme could not be stored, so yours was not changed: %1",
-                ).replace("%1", str(exc))
+                ).replace("%1", _shown(why(exc)))
                 values = {key: value for key, value in values.items() if key != "theme"}
         merged = merged_scan_roots(
             window.scan_roots(), extras.scan_roots or (), on_disk
@@ -590,33 +627,42 @@ def build_window(
         parts: list[str] = []
         if extras.preferences is not None:
             parts.append(
-                "Preferences loaded."
+                QCoreApplication.translate("Startup", "Preferences loaded.")
                 if values is not None
-                else "Preferences not changed."
+                else QCoreApplication.translate("Startup", "Preferences not changed.")
             )
         if theme_note:
             parts.append(theme_note)
         if merged.added:
             count = len(merged.added)
-            parts.append(f"Added {count} scan folder{'s' if count != 1 else ''}.")
+            parts.append(
+                (
+                    QCoreApplication.translate("Startup", "Added %1 scan folder.")
+                    if count == 1
+                    else QCoreApplication.translate("Startup", "Added %1 scan folders.")
+                ).replace("%1", str(count))
+            )
         if merged.skipped:
             parts.append(
-                "Not added, missing here or unusable: "
-                + ", ".join(quoted(str(root)) for root in merged.skipped)
-                + "."
+                QCoreApplication.translate(
+                    "Startup", "Not added, missing here or unusable: %1."
+                ).replace("%1", folders(merged.skipped))
             )
         if merged.unanswered:
             parts.append(
-                "Not added, did not answer in time: "
-                + ", ".join(quoted(str(root)) for root in merged.unanswered)
-                + "."
+                QCoreApplication.translate(
+                    "Startup", "Not added, did not answer in time: %1."
+                ).replace("%1", folders(merged.unanswered))
             )
         if merged.over_limit:
             parts.append(
-                f"Not added, past the limit of {MAX_PROFILE_SCAN_ROOTS} scan "
-                "folders: "
-                + ", ".join(quoted(str(root)) for root in merged.over_limit)
-                + "."
+                _filled(
+                    QCoreApplication.translate(
+                        "Startup", "Not added, past the limit of %1 scan folders: %2."
+                    ),
+                    str(MAX_PROFILE_SCAN_ROOTS),
+                    folders(merged.over_limit),
+                )
             )
         if failed:
             parts.append(failed)
@@ -760,6 +806,7 @@ def _theme_notices(store: ThemeStore | None, chosen_id: str) -> list[str]:
     from PySide6.QtCore import QCoreApplication
 
     from lwsm.configfile import display_text
+    from lwsm.message import shown as _shown
     from lwsm.theme import DEFAULT_THEME, FOLLOW_SYSTEM, THEMES
     from lwsm.themefile import IMPORTED_ID_PREFIX, MAX_STORED_THEMES
 
@@ -790,13 +837,13 @@ def _theme_notices(store: ThemeStore | None, chosen_id: str) -> list[str]:
                 "Startup", "Choose another under Settings > Theme."
             )
         )
-        found.append(" ".join(part for part in (shown, why, next_step) if part))
+        found.append(" ".join(part for part in (shown, _shown(why), next_step) if part))
     for file_name, reason in refused.items():
         found.append(
             QCoreApplication.translate(
                 "Startup", "The theme file “%1” is not used:"
             ).replace("%1", display_text(file_name))
-            + f" {reason}"
+            + f" {_shown(reason)}"
         )
     if store and store.not_read:
         found.append(
@@ -839,6 +886,7 @@ def start_first_run(
     from PySide6.QtCore import QCoreApplication
 
     from lwsm.configfile import ConfigFileError, ConfigFileNotDurable
+    from lwsm.message import shown, why
 
     if not window.is_first_run():
         return
@@ -879,7 +927,7 @@ def start_first_run(
                 "Startup",
                 "The chosen folder could not be remembered, so the next start "
                 "will ask for it again: %1",
-            ).replace("%1", str(exc))
+            ).replace("%1", shown(why(exc)))
     window.set_status_message(" ".join(part for part in (note, looking) if part))
     window.start_rescan(note)
 
