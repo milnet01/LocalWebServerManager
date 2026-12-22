@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1653 -->
+<!-- ants-roadmap-id-high-water: LWSM=1654 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18021,6 +18021,19 @@ on it.
   Kind: accessibility.
   Source: LWSM-1554 build, 2026-12-22.
   Lanes: settingsdialog, startcommanddialog.
+
+- 🚧 [LWSM-1654] **Placing the window can silently do nothing when another app's KWin script has the same id.**
+  KWin can give a new script the id of one still loaded, and every app on the
+  desktop shares those ids. `run_kwin_script` runs `/Scripting/Script<id>`, so
+  KWin then runs the older script and not ours. Measured by Album Builder on
+  KWin 6.8.4; read in the code here, not reproduced.
+  Fix: `Scripting.start`, which runs every loaded script not yet run. It only
+  queues, the race LWSM-1483 fixed, so the script and its file must stay until
+  it has run.
+  **Layman:** Now and then the window may not return to its place, or Centre does nothing, and no error is shown.
+  Kind: fix.
+  Source: claude-config session report, 2026-12-22.
+  Lanes: placement.
 
 ## 1.0.0 — In your language
 
