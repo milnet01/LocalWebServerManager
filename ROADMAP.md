@@ -17700,9 +17700,13 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: review-fix.
   Source: review-code-2026-12-22.
 
-- 🚧 [LWSM-1639] **Push and release scripts: gaps in what they check.**
+- ✅ [LWSM-1639] **Push and release scripts: gaps in what they check.**
   Release review of 2026-12-22, `.githooks/pre-push` and
   `scripts/local-release.sh`. Finding ids: 20.1 to 20.3, 21.1 to 21.5.
+  2026-12-22: all eight findings real and fixed (a9c60ab, b413182,
+  f60a97c, dd99d04, febf153). A push is now refused when the branch moves
+  while the gate runs: git over HTTPS sends the newer commit, measured
+  against git http-backend. Push again after such a refusal.
   **Layman:** The checks before each upload and release miss nothing.
   Kind: review-fix.
   Source: review-code-2026-12-22.
