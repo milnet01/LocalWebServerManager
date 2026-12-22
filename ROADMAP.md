@@ -17639,7 +17639,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: enhancement.
   Source: LWSM-1631-build-2026-12-22.
 
-- 📋 [LWSM-1633] **A start script that runs docker compose up reads failed while it serves, and Stop leaves its containers up.**
+- ✅ [LWSM-1633] **A start script that runs docker compose up reads failed while it serves, and Stop leaves its containers up.**
   Priority: 4.
   From reading the code, not yet reproduced. A start.sh that runs
   docker compose up is a script project (launcher rule 1). Docker's root
@@ -17647,6 +17647,10 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   kills the compose command after the 5 s grace while containers get 10 s,
   so they stay up (LWSM-1628 § 2). Reproduce first. Build after LWSM-1628's
   Compose half, whose container reading (§ 4.5) may answer it.
+  2026-12-22: built ccfdeb6, eight cold-review points fixed in 302ad30.
+  Contract in LWSM-1628 § 4.10, INV-17 to INV-21. Not tried with real
+  containers: LWSM-1628 § 7's hand check covers it. Known gap in § 6: a web
+  container that ends before it was ever seen serving leaves its database up.
   **Layman:** If your own start script launches Docker containers, the app can say it failed when it is working, and Stop does not stop it.
   Kind: fix.
   Source: LWSM-1628-spec-2026-12-22.

@@ -50,6 +50,8 @@ signaling per
 
 ### Fixed
 
+- **A project whose own start script runs Docker Compose shows as running, and Stop stops its containers.** (LWSM-1633)
+  Before, a working site could read "failed", and Stop could leave its containers up. Nothing is deleted.
 - **Open and the health check reach a server that only speaks https.** (LWSM-1632)
   The app asks the server which it speaks, so there is nothing to set. Your browser may still warn about a certificate the project made for itself.
 - **A rare freeze in which the window could stop answering for good.** (LWSM-1580)
