@@ -344,6 +344,15 @@ def _answered(dialog: QDialog) -> int:
         dialog.deleteLater()
 
 
+def _json_name(chosen: str) -> str:
+    """`chosen` as a name the Import dialogs, which list `*.json`, will show.
+
+    Appended, never swapped for what follows the last dot: in `profile-2026.12`
+    that is part of the name (LWSM-1637).
+    """
+    return chosen if Path(chosen).suffix.lower() == ".json" else f"{chosen}.json"
+
+
 def _filled(template: str, *values: str) -> str:
     """Substitute `%1`, `%2`, ... in ONE pass.
 
@@ -4448,8 +4457,7 @@ class MainWindow(QMainWindow):
         if not chosen:
             return
         # As `_export_profile`: Import lists `*.json` only.
-        if not Path(chosen).suffix:
-            chosen += ".json"
+        chosen = _json_name(chosen)
         template = QCoreApplication.translate("ProjectRow", "Theme saved to %1")
         try:
             write_theme(Path(chosen), theme, sweep_stale=False)
@@ -4520,14 +4528,47 @@ class MainWindow(QMainWindow):
         """Ask where to save a `.json` file.
 
         The dialog adds `.json` to a bare name itself, so its overwrite prompt
-        asks about the file that is then written."""
-        dialog = QFileDialog(self, title, suggested, kinds)
-        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
-        dialog.setDefaultSuffix("json")
-        if dialog.exec() != QFileDialog.DialogCode.Accepted:
-            return None
-        files = dialog.selectedFiles()
-        return files[0] if files else None
+        asks about the file that is then written. It takes the end of a dotted
+        name such as `profile-2026.12` for a suffix and adds nothing, so there
+        the suffix is added here, and with it the question (LWSM-1637). A No
+        opens the dialog again on that name."""
+        while True:
+            dialog = QFileDialog(self, title, suggested, kinds)
+            dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+            dialog.setDefaultSuffix("json")
+            if dialog.exec() != QFileDialog.DialogCode.Accepted:
+                return None
+            files = dialog.selectedFiles()
+            if not files:
+                return None
+            named = _json_name(files[0])
+            if (
+                named == files[0]
+                or not Path(named).exists()
+                or self._may_replace(named)
+            ):
+                return named
+            suggested = named
+
+    def _may_replace(self, path: str) -> bool:
+        """Whether the user agrees to write over the file at `path`."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setWindowTitle(QCoreApplication.translate("ProjectRow", "Replace file?"))
+        box.setText(
+            _filled(
+                QCoreApplication.translate(
+                    "ProjectRow", "%1 already exists.\n\nReplace it?"
+                ),
+                _no_layout_forgery(path),
+            )
+        )
+        box.setStandardButtons(
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        return _answered(box) == QMessageBox.StandardButton.Yes
 
     def _pick_profile_to_open(self) -> str | None:
         """The real Open dialog. Injected past in every test."""
@@ -4547,12 +4588,10 @@ class MainWindow(QMainWindow):
         chosen = self._choose_profile_to_save()
         if not chosen:
             return
-        # The Import dialog lists `*.json` only, so a bare name would save a
+        # The Import dialog lists `*.json` only, so another name would save a
         # profile its own Import then hides (LWSM-1569). The real Save dialog
-        # adds the suffix before its overwrite prompt; this covers any other
-        # chooser.
-        if not Path(chosen).suffix:
-            chosen += ".json"
+        # has added the suffix already; this covers any other chooser.
+        chosen = _json_name(chosen)
         try:
             extras = self._profile_extras() if self._profile_extras is not None else ()
             registry.export_profile(

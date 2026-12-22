@@ -16241,6 +16241,67 @@ def test_a_start_up_offer_is_said_once(qtbot, built, release_key, spoken) -> Non
 
 
 @pytest.mark.parametrize(
+    ("typed", "written"),
+    [
+        ("profile-2026.12", "profile-2026.12.json"),
+        ("mine.JSON", "mine.JSON"),
+        ("mine.json", "mine.json"),
+    ],
+)
+def test_a_saved_name_always_ends_as_the_import_dialog_lists_it(
+    qtbot, built, tmp_path, typed: str, written: str
+) -> None:
+    """A dot in the name counted as a suffix, and Import then hid the file."""
+    window, _ = profile_window(
+        qtbot, built, two_rows(), tmp_path, to_save=str(tmp_path / typed)
+    )
+    window._export_action.trigger()
+    assert [path.name for path in tmp_path.iterdir()] == [written]
+    (tmp_path / written).unlink()
+
+    seams = ThemeSeams(tmp_path / "themes", to_save=str(tmp_path / typed))
+    own_theme_window(qtbot, built, seams)._save_theme_action.trigger()
+    assert (tmp_path / written).is_file()
+
+
+@pytest.mark.parametrize("answer", ["yes", "no", "nothing-there"])
+def test_the_save_dialog_asks_about_the_name_it_really_writes(
+    qtbot, built, tmp_path, monkeypatch, answer: str
+) -> None:
+    """Qt's own overwrite question is about the name as typed."""
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    window, _ = window_for(qtbot, built, two_rows(), FakeProbe(5005))
+    typed = str(tmp_path / "profile-2026.12")
+    if answer != "nothing-there":
+        Path(typed + ".json").write_text("old", encoding="utf-8")
+    opened: list[int] = []
+    asked: list[str] = []
+
+    def exec_chooser(self) -> int:
+        opened.append(1)
+        done = QFileDialog.DialogCode
+        return done.Accepted if len(opened) == 1 else done.Rejected
+
+    def exec_question(self) -> int:
+        asked.append(self.text())
+        assert self.defaultButton() is self.button(QMessageBox.StandardButton.No)
+        buttons = QMessageBox.StandardButton
+        return buttons.Yes if answer == "yes" else buttons.No
+
+    monkeypatch.setattr(QFileDialog, "exec", exec_chooser)
+    monkeypatch.setattr(QFileDialog, "selectedFiles", lambda self: [typed])
+    monkeypatch.setattr(QMessageBox, "exec", exec_question)
+
+    chosen = window._pick_json_to_save("Export", typed, "Profiles (*.json)")
+
+    assert chosen == (None if answer == "no" else typed + ".json")
+    assert len(asked) == (0 if answer == "nothing-there" else 1)
+    assert all("profile-2026.12.json" in text for text in asked)
+    assert len(opened) == (2 if answer == "no" else 1), "No did not ask again"
+
+
+@pytest.mark.parametrize(
     "ask",
     [
         lambda window, name: window._ask_port(name, "", ""),
