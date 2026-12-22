@@ -117,6 +117,16 @@ class LauncherKind(enum.Enum):
     SHELL = "shell"
     NODE = "node"
     PYTHON = "python"
+    PHP = "php"
+    RUBY = "ruby"
+    GO = "go"
+    DOTNET = "dotnet"
+    HUGO = "hugo"
+
+
+# The `kind` values 0.7.0 reads. Its profile import refuses the whole file over
+# one it does not, so an export writes no other (LWSM-1023 § 4.8).
+KINDS_BEFORE_0_8 = frozenset({"systemd", "shell", "node", "python"})
 
 
 class PortRule(enum.Enum):
@@ -2172,6 +2182,9 @@ def export_profile(
     `_encoded` writes a load's `unknown`: the preferences and scan folders
     `profile.extras_payload` builds (LWSM-1558).
 
+    A `kind` outside `KINDS_BEFORE_0_8` is written as null. No import applies
+    `kind`, so nothing is lost by it.
+
     The gate is NOT `save_projects`' gate, and the difference is what each
     write would destroy. There, the risk is overwriting a recoverable registry,
     so the question is whether this load may write at all. Here the target is a
@@ -2234,7 +2247,13 @@ def export_profile(
             "were refused at load and the profile would be incomplete"
         )
 
-    data = _encoded(path, records, extras)
+    readable = [
+        replace(record, kind=None)
+        if record.kind is not None and record.kind.value not in KINDS_BEFORE_0_8
+        else record
+        for record in records
+    ]
+    data = _encoded(path, readable, extras)
     try:
         write_atomically(path, data, prefix=".profile-", sweep_stale=False)
     except ConfigFileNotDurable as exc:

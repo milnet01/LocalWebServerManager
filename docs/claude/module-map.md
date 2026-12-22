@@ -445,7 +445,12 @@ Added at P03 (LWSM-1006, which also lands LWSM-1050), contract in
   every open goes through **one** function, `_open_source`
   (`O_RDONLY|O_NONBLOCK|O_NOFOLLOW`) — that single seam is what the
   tests patch to prove no file outside a candidate is ever touched.
-  `port is None` means *unknown*; it is never a guess.
+  `port is None` means *unknown*; it is never a guess. **`_detect`
+  holds the launcher rules in match order**, the framework rules
+  (`_match_laravel` to `_match_go`, LWSM-1023) before `package.json`;
+  every argv a rule emits must be one `trust.launcher_path` names a
+  file for, or `npm run <script>`. `_root_files` is the one listing of
+  a candidate's directory.
   **`CORE_MODULES` in `tests/test_layering.py` now covers
   `applog.py` too**, and a source-invariant test fails on any file in
   `src/lwsm/` that is in neither `CORE_MODULES` nor `NON_CORE_MODULES`.
@@ -508,7 +513,9 @@ built under § Review cadence's build-first default:
   module that spawns: `validate_launcher` (the refusals no confirmation can
   lift), `launcher_confirmation` (the fingerprint and, for `npm run`, the
   dialog's text, from one read; `launcher_fingerprint` is its first half),
-  `launcher_path` (which file an argv names),
+  `launcher_path` (which file an argv names; `_SHAPES` is the table of
+  framework commands and their files, and `hugo_config` names Hugo's for
+  `scanner` too, LWSM-1023),
   `bounded_regular_bytes` (the one capped read of a launcher, `package.json`
   or `.npmrc`), and the refusals `LauncherRefused` / `LauncherUntrusted`.
   Their root, `SupervisorError`, is defined here so `supervisor.py` can import

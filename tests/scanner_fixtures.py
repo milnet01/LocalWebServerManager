@@ -273,6 +273,226 @@ CORPUS: tuple[FixtureProject, ...] = (
         argv=("python3", "serve.py"),
         why="`import flask_login` contains `import flask`; the evidence is a word",
     ),
+    # LWSM-1023 § 4.9: one fixture per new kind, holding only the file names and
+    # the lines the rules read, then the hazard each port reader has to survive.
+    FixtureProject(
+        name="laravel-skeleton",
+        files={
+            "artisan": "#!/usr/bin/env php\n",
+            "package.json": '{"scripts": {"dev": "vp dev"},'
+            ' "devDependencies": {"vite": "*"}}\n',
+            ".env": "# DB_PORT=3306\nREDIS_PORT=6379\nMAIL_PORT=2525\n",
+        },
+        kind=LauncherKind.PHP,
+        argv=("php", "artisan", "serve"),
+        port=8000,
+        rule=PortRule.FRAMEWORK_DEFAULT,
+        source="Laravel",
+        why="github.com/laravel/laravel; its dev script serves only page assets",
+    ),
+    FixtureProject(
+        name="laravel-server-port",
+        files={
+            "artisan": "#!/usr/bin/env php\n",
+            ".env": 'DB_PORT=3306\nSERVER_PORT="8010" # ours\n',
+        },
+        kind=LauncherKind.PHP,
+        argv=("php", "artisan", "serve"),
+        port=8010,
+        rule=PortRule.ASSIGNMENT,
+        source=".env",
+        why="the one variable `artisan serve` reads, below one it does not",
+    ),
+    FixtureProject(
+        name="laravel-db-port",
+        files={
+            "artisan": "#!/usr/bin/env php\n",
+            ".env": "DB_PORT=3306\nREDIS_PORT=6379\n",
+        },
+        kind=LauncherKind.PHP,
+        argv=("php", "artisan", "serve"),
+        port=8000,
+        rule=PortRule.FRAMEWORK_DEFAULT,
+        source="Laravel",
+        why="INV-8: port rule 2 would read the database's port",
+    ),
+    FixtureProject(
+        name="rails-new",
+        files={
+            "bin/rails": '#!/usr/bin/env ruby\nrequire "rails/commands"\n',
+            "config/application.rb": 'require "rails/all"\n',
+            "config/puma.rb": 'port ENV.fetch("PORT", 3000)\n',
+            "Gemfile": 'gem "rails"\n',
+        },
+        executable=("bin/rails",),
+        kind=LauncherKind.RUBY,
+        argv=("./bin/rails", "server"),
+        port=3000,
+        rule=PortRule.FRAMEWORK_DEFAULT,
+        source="Rails",
+        why="the templates `rails new` writes, in github.com/rails/rails",
+    ),
+    FixtureProject(
+        name="django-startproject",
+        files={
+            "manage.py": "#!/usr/bin/env python\n",
+            "mysite/settings.py": "DEBUG = True\n",
+        },
+        kind=LauncherKind.PYTHON,
+        argv=("python3", "manage.py", "runserver"),
+        port=8000,
+        rule=PortRule.FRAMEWORK_DEFAULT,
+        source="Django",
+        why="the project template in github.com/django/django",
+    ),
+    FixtureProject(
+        name="hugo-basic",
+        files={
+            "hugo.toml": "title = 'My New Hugo Project'\n",
+            "archetypes/default.md": "+++\ndraft = true\n+++\n",
+        },
+        kind=LauncherKind.HUGO,
+        argv=("hugo", "server"),
+        port=1313,
+        rule=PortRule.FRAMEWORK_DEFAULT,
+        source="Hugo",
+        why="the skeleton `hugo new site` writes, in github.com/gohugoio/hugo",
+    ),
+    FixtureProject(
+        name="hugo-old-config",
+        files={
+            "config.toml": "title = 'A site'\n",
+            "archetypes/default.md": "---\ndraft: true\n---\n",
+        },
+        kind=LauncherKind.HUGO,
+        argv=("hugo", "server"),
+        port=1313,
+        rule=PortRule.FRAMEWORK_DEFAULT,
+        source="Hugo",
+        why="the config name Hugo read before 0.110, beside its archetypes",
+    ),
+    FixtureProject(
+        name="jekyll-new",
+        files={
+            "_config.yml": 'title: Your awesome title\nurl: "" # the base hostname\n',
+            "Gemfile": 'source "https://rubygems.org"\ngem "jekyll", "~> 4.4"\n'
+            '# gem "github-pages", group: :jekyll_plugins\n'
+            'group :jekyll_plugins do\n  gem "jekyll-feed", "~> 0.12"\nend\n',
+        },
+        kind=LauncherKind.RUBY,
+        argv=("bundle", "exec", "jekyll", "serve"),
+        port=4000,
+        rule=PortRule.FRAMEWORK_DEFAULT,
+        source="Jekyll",
+        why="the site template in github.com/jekyll/jekyll",
+    ),
+    FixtureProject(
+        name="jekyll-port",
+        files={
+            "_config.yml": "livereload_port: 35729\nport: 4100 # ours\n",
+            "Gemfile": "gem 'github-pages', group: :jekyll_plugins\n",
+        },
+        kind=LauncherKind.RUBY,
+        argv=("bundle", "exec", "jekyll", "serve"),
+        port=4100,
+        rule=PortRule.ASSIGNMENT,
+        source="_config.yml",
+        why="the top-level port, below a key port rule 2 would take first",
+    ),
+    FixtureProject(
+        name="jekyll-livereload",
+        files={
+            "_config.yml": "livereload_port: 35729\ndefaults:\n  port: 4100\n",
+            "Gemfile": 'gem "jekyll"\n',
+        },
+        kind=LauncherKind.RUBY,
+        argv=("bundle", "exec", "jekyll", "serve"),
+        port=4000,
+        rule=PortRule.FRAMEWORK_DEFAULT,
+        source="Jekyll",
+        why="INV-9: neither key is Jekyll's own port setting",
+    ),
+    FixtureProject(
+        name="dotnet-web",
+        files={
+            "EmptyWeb.csproj": '<Project Sdk="Microsoft.NET.Sdk.Web">\n</Project>\n',
+            "Properties/launchSettings.json": '{"profiles": {"http": {'
+            '"commandName": "Project", "applicationUrl": "http://localhost:5000"}}}\n',
+        },
+        kind=LauncherKind.DOTNET,
+        argv=("dotnet", "run", "--project", "EmptyWeb.csproj"),
+        port=5000,
+        rule=PortRule.EXPLICIT,
+        source="Properties/launchSettings.json",
+        why="the `dotnet new web` template in github.com/dotnet/aspnetcore",
+    ),
+    FixtureProject(
+        name="dotnet-no-settings",
+        files={"site.csproj": '<Project Sdk="Microsoft.NET.Sdk.Web">\n</Project>\n'},
+        kind=LauncherKind.DOTNET,
+        argv=("dotnet", "run", "--project", "site.csproj"),
+        port=5000,
+        rule=PortRule.FRAMEWORK_DEFAULT,
+        source="ASP.NET Core",
+        why="no launch settings, so Kestrel's default",
+    ),
+    FixtureProject(
+        name="dotnet-profiles",
+        files={
+            "site.csproj": '<Project Sdk="Microsoft.NET.Sdk.Web">\n</Project>\n',
+            "Properties/launchSettings.json": '{"profiles": {'
+            '"IIS Express": {"commandName": "IISExpress",'
+            ' "applicationUrl": "http://localhost:5999"},'
+            '"site": {"commandName": "Project", "applicationUrl":'
+            ' "https://localhost:7001;http://localhost:5001"}}}\n',
+        },
+        kind=LauncherKind.DOTNET,
+        argv=("dotnet", "run", "--project", "site.csproj"),
+        port=5001,
+        rule=PortRule.EXPLICIT,
+        source="Properties/launchSettings.json",
+        why="INV-10: the first http address of the profile `dotnet run` uses",
+    ),
+    FixtureProject(
+        name="go-wiki",
+        files={
+            "go.mod": "module example.com/wiki\n",
+            "wiki.go": "package main\n\n"
+            'func main() {\n\tlog.Fatal(http.ListenAndServe(":8080", nil))\n}\n',
+        },
+        kind=LauncherKind.GO,
+        argv=("go", "run", "."),
+        port=8080,
+        rule=PortRule.EXPLICIT,
+        source="wiki.go",
+        why="the final program of go.dev/doc/articles/wiki, in a module",
+    ),
+    FixtureProject(
+        name="astro-basics",
+        files={
+            "package.json": '{"scripts": {"dev": "astro dev"},'
+            ' "dependencies": {"astro": "*"}}\n'
+        },
+        kind=LauncherKind.NODE,
+        argv=("npm", "run", "dev"),
+        port=4321,
+        rule=PortRule.FRAMEWORK_DEFAULT,
+        source="Astro",
+        why="examples/basics in github.com/withastro/astro",
+    ),
+    FixtureProject(
+        name="astro-with-vite",
+        files={
+            "package.json": '{"scripts": {"dev": "npm run build:css && astro dev"},'
+            ' "dependencies": {"astro": "*"}, "devDependencies": {"vite": "*"}}\n'
+        },
+        kind=LauncherKind.NODE,
+        argv=("npm", "run", "dev"),
+        port=4321,
+        rule=PortRule.FRAMEWORK_DEFAULT,
+        source="Astro",
+        why="an Astro site may list vite too, and serves on Astro's port",
+    ),
 )
 
 

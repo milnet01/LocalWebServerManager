@@ -256,9 +256,10 @@ symlinked subdirectory but still lists it, and walking one as the
 top follows it.
 
 **Nothing recurses into a candidate.** Every launcher rule below
-matches at the project root, and the one port-bearing file below
-the root is *named by the launcher* and opened directly rather
-than found by searching — so a walk would feed no reader, and on a
+matches at the project root, or on a file at a fixed path below it
+(`bin/rails`), and a port-bearing file below the root is at a fixed
+path (`Properties/launchSettings.json`) or *named by the launcher*,
+and opened directly rather than found by searching — so a walk would feed no reader, and on a
 scan root whose subdirectories hold `node_modules` it would be the
 dominant term in the budget. The **3-level depth bound** and the
 `node_modules`, `.git`, `.venv`, `venv`, `__pycache__`, `dist`,
@@ -276,8 +277,9 @@ returns what it has and says so, rather than hanging a first run.
 **Launcher rules, first match wins.** A candidate with no match is
 not a server project and is not listed. These are *launcher rules*
 throughout; the numbered list further down is the separate set of
-*port rules*, and the two are always named in full because both
-start at 1.
+*port rules*, and the two are always named in full because their
+numbers overlap. A launcher rule's number is an id: the rules are
+tried in the order 0, 1, 5 to 11, 2, 3, 4.
 
 0. **A systemd user unit for this project**, found in **two**
    steps, because a name match alone is not a binding. First
@@ -303,6 +305,22 @@ start at 1.
 3. A root-level `serve.py`, `server.py` or `app.py` →
    `python3 <file>`.
 4. A root-level `serve.mjs` / `serve.js` → `node <file>`.
+5. Laravel, by `artisan` → `php artisan serve`.
+6. Rails, by an executable `bin/rails` → `./bin/rails server`.
+7. Django, by `manage.py` → `python3 manage.py runserver`.
+8. Hugo, by its configuration file → `hugo server`.
+9. Jekyll, by `_config.yml` and a `Gemfile` naming it →
+   `bundle exec jekyll serve`.
+10. ASP.NET Core, by its one web `.csproj` →
+    `dotnet run --project <file>`.
+11. Go, by `go.mod` and a root `package main` → `go run .`.
+
+Rules 5 to 11 come before `package.json` because a framework's own
+entry file is stronger evidence of the server than a `dev` script,
+which in a mixed project usually runs the asset watcher. Their exact
+markers and port sources are
+[`docs/specs/LWSM-1023-more-server-kinds.md`](specs/LWSM-1023-more-server-kinds.md)
+§§ 4.1 to 4.4.
 
 **Port-bearing file.** Because launcher rule 1 wins for three of
 the seven known projects, most ports live one hop away from the launcher.
@@ -370,12 +388,15 @@ refused until they do. Guessing would be worse than asking.
 3. A framework default, only when the launcher identifies a
    framework **and** neither port rule 1 nor port rule 2 found
    anything:
-   Vite `5173`, Django `8000`, Flask `5000` — **in that order**,
-   because a project can satisfy two rows and nothing else breaks
-   the tie. **Which evidence each launcher kind can reach is part
+   Astro `4321`, Vite `5173`, Django `8000`, Flask `5000` — **in
+   that order**, because a project can satisfy two rows and nothing
+   else breaks the tie — and for launcher rules 5 to 10 the
+   framework that matched: Laravel `8000`, Rails `3000`, Django
+   `8000`, Hugo `1313`, Jekyll `4000`, ASP.NET Core `5000`. **Which evidence each launcher kind can reach is part
    of the rule**, not an implementation detail: a `serve.mjs` or a
-   systemd unit identifies no framework, so a stray `manage.py`
-   beside a Node server must not fabricate 8000 for it. The
+   systemd unit identifies no framework, so it takes no default. A
+   `manage.py` beside a `serve.mjs` is launcher rule 7's Django
+   project, started as one. The
    per-kind table is
    [`docs/specs/LWSM-1006-scanner-detection.md`](specs/LWSM-1006-scanner-detection.md)
    § 4.6. Every evidence test is **exact or whole-word, never a
@@ -386,10 +407,10 @@ refused until they do. Guessing would be worse than asking.
    contract, and the fixture tree carries a project that exercises
    it (user, 2026-08-08).
 
-**Runtime kind** — `systemd`, `python`, `node`, or `shell` —
-follows from the launcher match. It drives which verbs are used
-(ADR-0003) and, for the last three, which framework default
-applies.
+**Runtime kind** — `systemd`, `shell`, `python`, `node`, `php`,
+`ruby`, `go`, `dotnet` or `hugo` — follows from the launcher match
+and names what runs the server. `systemd` decides which verbs are
+used (ADR-0003); nothing branches on the others.
 
 ### The effective port
 

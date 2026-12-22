@@ -55,7 +55,14 @@ def test_ok_accepts_a_command_that_splits(qtbot) -> None:
 
 
 @pytest.mark.parametrize(
-    "typed", ["./serve.sh --port 9000 'my site'", "node app.mjs", "npm run dev"]
+    "typed",
+    [
+        "./serve.sh --port 9000 'my site'",
+        "node app.mjs",
+        "npm run dev",
+        "python3 manage.py runserver 8001",
+        "go run .",
+    ],
 )
 def test_ok_accepts_each_shape_the_trust_gate_can_check(qtbot, typed) -> None:
     dialog = _dialog(qtbot)

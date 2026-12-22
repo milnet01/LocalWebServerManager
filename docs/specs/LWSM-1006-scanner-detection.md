@@ -510,6 +510,12 @@ open.
 | 2 | `package.json` with `scripts.dev`, else `scripts.start` | `NODE` | `("npm", "run", "dev")` | the chosen `scripts` value, and nothing else from that file |
 | 3 | `serve.py`, else `server.py`, else `app.py` | `PYTHON` | `("python3", "serve.py")` | the matched `.py` file |
 | 4 | `serve.mjs`, else `serve.js` | `NODE` | `("node", "serve.mjs")` | the matched `.js`/`.mjs` file |
+| 5–11 | Laravel, Rails, Django, Hugo, Jekyll, ASP.NET Core, Go | per rule | per rule | per rule |
+
+**Rules 5 to 11 are [LWSM-1023](LWSM-1023-more-server-kinds.md)'s**: its § 4.1
+holds their markers, kinds and argv, and its § 4.3 what each reads for a port.
+Rule numbers are ids, not the order: the rules are tried 0, 1, 5 to 11, 2, 3, 4
+(its § 4.2). The rest of this section is about rules 0 to 4.
 
 Every path is at the project root, and every within-rule list is ordered: rule
 1 prefers `start.sh`, rule 3 prefers `serve.py`, rule 4 prefers `serve.mjs`.
@@ -521,7 +527,7 @@ script names the file it runs, and § 4.5's invocation form follows that name.
 Rules 3 and 4 run the file they match, and § 4.5's import form follows one
 import from it. Rule 2 reads the chosen `scripts` value alone, so there is
 nothing to follow, and rule 0's unit is read through
-`systemctl` rather than opened. Four of the five launcher *rules* therefore have
+`systemctl` rather than opened. Four of these launcher *rules* therefore have
 **two sources**, and § 4.6's file-major ordering runs them left to right: rule 0
 takes `Environment=` then `ExecStart=`, and rules 1, 3 and 4 take the launcher
 then its hop target. Rule 2 has a **single** source, for the reason below.
@@ -1244,6 +1250,10 @@ is why table order could not be left implicit; § 11 item 6a carries it.)
 | 2 | Django | a root-level `manage.py`, or `^\s*(?:import\|from)\s+django\b` in the launcher's Python file | 8000 |
 | 3 | Flask | `^\s*(?:import\|from)\s+flask\b` in the launcher's Python file | 5000 |
 
+LWSM-1023 adds Astro, tested before Vite by the same two tests, and one default
+for each of its launcher rules 5 to 10, where the rule matching is the evidence
+(its §§ 4.3 and 4.4).
+
 **Every evidence test is exact or whole-word, never a substring**, and this is
 the third time in this spec that a loose match fabricates a port. Measured
 2026-08-08: `import flask_login` **contains** `import flask`, so a substring
@@ -1255,12 +1265,17 @@ expecting *unknown*.
 **Which kinds can reach which evidence**, because the table above does not say
 and "the launcher's Python file" means different things per kind:
 
-| Kind | Vite | Django | Flask |
+| Kind | Astro, Vite | Django | Flask |
 |---|---|---|---|
 | `NODE` via rule 2 | yes — its `package.json` | no | no |
-| `PYTHON` | no | `manage.py`, or its launcher file | its launcher file |
+| `PYTHON` via rule 3 | no | `manage.py`, or its launcher file | its launcher file |
 | `SHELL` | no | a one-hop target ending `.py`, **and then** `manage.py` or `import django` in it | `import flask` in a one-hop target ending `.py` |
 | `NODE` via rule 4, `SYSTEMD` | no | no | no |
+| any kind via rules 5 to 10 | only that rule's own framework (LWSM-1023 § 4.4) | | |
+| `GO` via rule 11 | no | no | no |
+
+A root-level `manage.py` beside a rule 3 or rule 4 file is matched by launcher
+rule 7 first, so that project is Django's own (LWSM-1023 § 4.2).
 
 **The two Vite tests differ in *form* and agree in strictness.** A dependency
 block has keys, so the test is exact-key membership; a script value is a string,
@@ -1422,9 +1437,9 @@ is the property the derivation exists for.
   per candidate, and one pathological file consumes the whole budget.
 
 - **INV-6** — Launcher rules match in the stated order, and a candidate with
-  no match is not listed.
+  no match is not listed. Amended by LWSM-1023: the order is its § 4.2's.
   *Test:* `tests/test_scanner.py::test_launcher_precedence`, parametrised over
-  the five rules with a project carrying every lower-precedence marker as
+  every rule with a project carrying every lower-precedence marker as
   well.
   *Breaks when:* a project with both an executable `start.sh` and a
   `package.json` comes back as `NODE`.

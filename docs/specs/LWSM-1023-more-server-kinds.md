@@ -29,7 +29,7 @@ carries one of the new markers (§ 4.2) or Astro evidence (§ 4.3), and
    and `serve.mjs`/`serve.js`. A Django, Laravel, Rails, Hugo, Jekyll, Go or
    ASP.NET Core project matches none of them and is not listed, or matches
    the wrong one: the Laravel skeleton ships a `package.json` whose `dev`
-   script is `vite`, so `scanner._match_node_package` offers `npm run dev`,
+   script starts Vite, so `scanner._match_node_package` offers `npm run dev`,
    which serves the page assets and not the site.
 2. **The trust gate refuses these servers even when typed by hand.**
    `trust.launcher_path` names a file for an `argv[0]` holding a `/`
@@ -102,7 +102,12 @@ Rule 9's `gem` test reads a line whose first word is `gem`, after
 
 Rule 10 counts `.csproj` files in one listing of the project directory
 (§ 4.5). Two or more is not a match, with the reason "holds N project
-files; set a Start command".
+files; set a Start command". Nor is a name with an unprintable character: it
+is the one part of a detected `argv` taken from the project, and a lone
+surrogate in it could not be saved.
+
+A marker of rules 5, 7, 8 or 11 that is there but is not a regular file is not
+a match, with a reason, as a symlinked `start.sh` is.
 
 Rule 11 checks at most `MAX_GO_FILES = 32` root `.go` files, in name order
 with `main.go` first. It takes `go.mod`, not a `.go` file, as the trust
@@ -264,6 +269,8 @@ refuses a named symlink that leaves the project.
   argv starting with one that matches no whole prefix names no file, as
   `npm` does. Without this, `dotnet run` would reach the two-element form
   and name a file called `run`.
+- The Start command window's help and refusal name these commands beside
+  `./serve.sh` and `npm run`, since it accepts what `launcher_path` names.
 - The trust dialog shows the named file as the resolved path, as it does
   for `serve.py` today. For rule 8 that is the config file, and for rules
   9 and 11 a manifest; the dialog's wording is unchanged.
@@ -315,10 +322,10 @@ corpus fixture. The tests use no network.
 | Laravel | https://github.com/laravel/laravel |
 | Rails | the app `rails new` generates |
 | Django | the project `django-admin startproject` generates |
-| Hugo | https://github.com/gohugoio/hugoBasicExample |
+| Hugo | the site `hugo new site` generates |
 | Jekyll | the site `jekyll new` generates |
 | ASP.NET Core | the project `dotnet new web` generates |
-| Go | the final program of https://go.dev/doc/articles/wiki/ in a `go mod init` module |
+| Go | the final program of https://go.dev/doc/articles/wiki/ in a `go mod init` module, without its `//go:build ignore` line |
 | Astro | https://github.com/withastro/astro/tree/main/examples/basics |
 
 Each download goes into its own empty directory under the project's
@@ -336,7 +343,7 @@ read, and its `why` names the sample.
   parametrisation extended to rules 5 to 11 and `EVERY_MARKER` gaining
   each new marker.
   *Breaks when:* rule 2 is still tried before rule 5, and the Laravel
-  fixture, which carries a `package.json` with `"dev": "vite"`, comes back
+  fixture, which carries a `package.json` with a `dev` script, comes back
   `NODE`.
 
 - **INV-2** — Every `argv` a launcher rule other than rule 0 emits names a
@@ -424,9 +431,8 @@ read, and its `why` names the sample.
 
 - **INV-12** — An exported profile holds only `kind` values 0.7.0 accepts.
   *Test:* `tests/test_registry.py::test_an_exported_profile_holds_only_kinds_0_7_reads`:
-  export a record of every `LauncherKind`, then load the file with
-  `registry._kind_or_reason` restricted to the four 0.7.0 values; no
-  reasons.
+  export a record of every `LauncherKind`; the four 0.7.0 kinds are stored
+  as themselves and every other as `null`.
   *Breaks when:* `export_profile` writes `"kind": "php"`, and 0.7.0's import
   refuses the whole profile.
 
@@ -459,6 +465,11 @@ this item must keep at its new shapes; INV-11 states `_open_source`'s.
   fails, and the log names the file.
 - **The first run builds or downloads** (`go run`, `dotnet run`, `bundle
   exec`): the start is slow, which ADR-0004 treats as starting, not failed.
+- **A profile with only an `https://` address** (rule 10) shows the default
+  5000, which it does not serve on; the first observed run records the port.
+- **A Go project whose only `package main` file is excluded by a build
+  constraint** (`//go:build ignore`, common for a generator script) is
+  detected, and `go run .` fails with Go's own message in the log.
 - **A layout the rules do not reach**: a Go `main` package under `cmd/`, two
   `.csproj` files, a Hugo site with a bare `config.toml` and no
   `archetypes`, a Jekyll site with no `Gemfile`. Not detected by the new
@@ -555,6 +566,7 @@ docstrings say so.
 - `docs/claude/module-map.md`: the `scanner.py` and `trust.py` entries
   (the shape table).
 - `README.md`: the kinds of project the app finds.
+- `src/lwsm/startcommanddialog.py`: the window's help and refusal texts.
 - `CHANGELOG.md` `[Unreleased]`: one entry, naming the detection change for
   mixed projects (§ 4.2) and Astro's port (§ 4.3).
 

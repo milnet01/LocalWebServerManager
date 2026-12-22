@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 
 import lwsm
-from lwsm import scanner
+from lwsm import scanner, trust
 from lwsm.scanner import (
     Confidence,
     DetectedProject,
@@ -1767,34 +1767,73 @@ def test_a_line_whose_every_token_is_refused_still_records_a_reason(
 EVERY_MARKER: dict[str, str] = {
     "start.sh": "#!/bin/sh\nexec true\n",
     "package.json": '{"scripts": {"dev": "vite"}}',
+    "artisan": "#!/usr/bin/env php\n",
+    "bin/rails": "#!/usr/bin/env ruby\n",
+    "config/application.rb": "require 'rails/all'\n",
+    "manage.py": "#!/usr/bin/env python\n",
+    "hugo.toml": "title = 'site'\n",
+    "_config.yml": "title: site\n",
+    "Gemfile": "gem 'jekyll'\n",
+    "site.csproj": '<Project Sdk="Microsoft.NET.Sdk.Web">\n',
+    "go.mod": "module example.com/site\n",
+    "main.go": "package main\n",
     "serve.py": "print('hi')\n",
     "serve.mjs": "console.log('hi')\n",
 }
 
+# (rule id, its own markers, kind, argv), in the order the rules are tried
+# (LWSM-1023 § 4.2). Rule 0's marker is a unit, which the test binds.
+MATCH_ORDER: tuple[tuple[str, tuple[str, ...], LauncherKind, tuple[str, ...]], ...] = (
+    ("rule-0", (), LauncherKind.SYSTEMD, ()),
+    ("rule-1", ("start.sh",), LauncherKind.SHELL, ("./start.sh",)),
+    ("rule-5", ("artisan",), LauncherKind.PHP, ("php", "artisan", "serve")),
+    (
+        "rule-6",
+        ("bin/rails", "config/application.rb"),
+        LauncherKind.RUBY,
+        ("./bin/rails", "server"),
+    ),
+    (
+        "rule-7",
+        ("manage.py",),
+        LauncherKind.PYTHON,
+        ("python3", "manage.py", "runserver"),
+    ),
+    ("rule-8", ("hugo.toml",), LauncherKind.HUGO, ("hugo", "server")),
+    (
+        "rule-9",
+        ("_config.yml", "Gemfile"),
+        LauncherKind.RUBY,
+        ("bundle", "exec", "jekyll", "serve"),
+    ),
+    (
+        "rule-10",
+        ("site.csproj",),
+        LauncherKind.DOTNET,
+        ("dotnet", "run", "--project", "site.csproj"),
+    ),
+    ("rule-11", ("go.mod", "main.go"), LauncherKind.GO, ("go", "run", ".")),
+    ("rule-2", ("package.json",), LauncherKind.NODE, ("npm", "run", "dev")),
+    ("rule-3", ("serve.py",), LauncherKind.PYTHON, ("python3", "serve.py")),
+    ("rule-4", ("serve.mjs",), LauncherKind.NODE, ("node", "serve.mjs")),
+)
+
 
 @pytest.mark.parametrize(
-    ("drop", "kind", "argv"),
-    [
-        ((), LauncherKind.SYSTEMD, ()),
-        ((), LauncherKind.SHELL, ("./start.sh",)),
-        (("start.sh",), LauncherKind.NODE, ("npm", "run", "dev")),
-        (("start.sh", "package.json"), LauncherKind.PYTHON, ("python3", "serve.py")),
-        (
-            ("start.sh", "package.json", "serve.py"),
-            LauncherKind.NODE,
-            ("node", "serve.mjs"),
-        ),
-    ],
-    ids=["rule-0", "rule-1", "rule-2", "rule-3", "rule-4"],
+    "position", range(len(MATCH_ORDER)), ids=[entry[0] for entry in MATCH_ORDER]
 )
-def test_launcher_precedence(
-    tmp_path: Path, drop: tuple[str, ...], kind: LauncherKind, argv: tuple[str, ...]
-) -> None:
-    """Each project carries every lower-precedence marker as well, so a rule
-    that fired out of order is visible rather than merely possible."""
+def test_launcher_precedence(tmp_path: Path, position: int) -> None:
+    """INV-6 of LWSM-1006 and INV-1 of LWSM-1023. Each project carries every
+    lower-precedence marker as well, so a rule that fired out of order is
+    visible rather than merely possible."""
+    _, _, kind, argv = MATCH_ORDER[position]
+    drop = {name for _, markers, _, _ in MATCH_ORDER[:position] for name in markers}
     files = {name: body for name, body in EVERY_MARKER.items() if name not in drop}
     candidate = make_project(
-        tmp_path, "proj", files, *(["start.sh"] if "start.sh" in files else [])
+        tmp_path,
+        "proj",
+        files,
+        *(name for name in ("start.sh", "bin/rails") if name in files),
     )
     units = FakeUnits()
     if kind is LauncherKind.SYSTEMD:
@@ -2087,9 +2126,9 @@ def test_the_wrapped_walk_is_bounded_at_one_invocation_and_one_import(
         ({"serve.py": "print(1)\n", "manage.py": "print(1)\n"}, 8000),
         ({"serve.py": "import flask\n"}, 5000),
         ({"serve.py": "import flask_login\n"}, None),
-        # A `serve.mjs` identifies no framework, so a stray `manage.py` beside
-        # a Node server must not fabricate 8000 for it.
-        ({"serve.mjs": "console.log(1)\n", "manage.py": "print(1)\n"}, None),
+        # Launcher rule 7 matches the `manage.py` before rule 4 reaches the
+        # `serve.mjs`, so the port is Django's own (LWSM-1023 § 4.2).
+        ({"serve.mjs": "console.log(1)\n", "manage.py": "print(1)\n"}, 8000),
     ],
     ids=[
         "vite-script",
@@ -3855,3 +3894,228 @@ def test_a_scan_never_brings_actions() -> None:
     assert "actions" not in {
         field.name for field in dataclasses.fields(DetectedProject)
     }
+
+
+# --------------------------------------------------------------------------
+# LWSM-1023 — the launcher rules beyond the first five
+# --------------------------------------------------------------------------
+
+
+def test_every_detected_launcher_is_a_shape_the_trust_gate_checks(
+    corpus_tree: Path,
+) -> None:
+    """INV-2 of LWSM-1023. A rule whose argv the gate cannot check lists a
+    project whose every Start is refused."""
+    found = scan_root(corpus_tree, corpus_units(corpus_tree)).projects
+    launched = [p for p in found if p.kind is not LauncherKind.SYSTEMD]
+    assert {p.kind for p in launched} == set(LauncherKind) - {LauncherKind.SYSTEMD}
+
+    unchecked = [
+        (project.name, project.argv)
+        for project in launched
+        if not trust.is_npm_run(project.argv)
+        and (
+            (named := trust.launcher_path(project.path, project.argv)) is None
+            or not named.is_file()
+        )
+    ]
+
+    assert unchecked == []
+
+
+def test_a_new_rule_follows_no_symlink(tmp_path: Path) -> None:
+    """INV-11 of LWSM-1023. A linked `bin` would put a file outside the project
+    behind Start, and a linked `.csproj` would hide the real one."""
+    root = tmp_path / "roots"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "rails").write_text("#!/usr/bin/env ruby\n", encoding="utf-8")
+    (outside / "rails").chmod(0o755)
+    web = '<Project Sdk="Microsoft.NET.Sdk.Web">\n'
+    (outside / "other.csproj").write_text(web, encoding="utf-8")
+    linked = make_project(root, "linked", {"config/application.rb": "", "app.py": ""})
+    (linked / "bin").symlink_to(outside, target_is_directory=True)
+    dotnet = make_project(root, "dotnet", {"site.csproj": web})
+    (dotnet / "other.csproj").symlink_to(outside / "other.csproj")
+
+    result = scan_root(root)
+
+    found = by_name(result)
+    assert found["linked"].kind is LauncherKind.PYTHON
+    assert any("'linked': bin/rails cannot be read" in r for r in result.skipped)
+    assert found["dotnet"].argv == ("dotnet", "run", "--project", "site.csproj")
+
+
+@pytest.mark.parametrize(
+    "marker", ["artisan", "manage.py", "hugo.toml", "go.mod"], ids=str
+)
+def test_a_marker_that_is_a_symlink_is_no_match_and_says_so(
+    tmp_path: Path, marker: str
+) -> None:
+    """INV-11 of LWSM-1023, for the markers whose text is never read."""
+    (tmp_path / "outside").write_text("", encoding="utf-8")
+    project = make_project(tmp_path / "roots", "proj", {"main.go": "package main\n"})
+    (project / marker).symlink_to(tmp_path / "outside")
+
+    result = scan_root(tmp_path / "roots")
+
+    assert result.projects == ()
+    assert any(f"{marker} is not a regular file" in r for r in result.skipped)
+
+
+WEB_CSPROJ = '<Project Sdk="Microsoft.NET.Sdk.Web">\n'
+
+
+@pytest.mark.parametrize(
+    ("files", "reason"),
+    [
+        ({"bin/rails": "", "config/application.rb": ""}, "bin/rails is not executable"),
+        ({"config.toml": "title = 'x'\n"}, None),
+        ({"_config.yml": "", "Gemfile": 'gem "jekyll-feed"\n'}, None),
+        ({"_config.yml": "", "Gemfile": '# gem "jekyll"\n'}, None),
+        ({"_config.yml": ""}, None),
+        ({"a.csproj": '<Project Sdk="Microsoft.NET.Sdk">\n'}, None),
+        ({"a.csproj": '<Project Sdk="Microsoft.NET.Sdk.WebAssembly">\n'}, None),
+        (
+            {"a.csproj": WEB_CSPROJ, "b.csproj": WEB_CSPROJ},
+            "holds 2 project files; set a Start command",
+        ),
+        ({"a\nb.csproj": WEB_CSPROJ}, "name cannot be used"),
+        ({"go.mod": "", "lib.go": "package lib\n"}, None),
+        ({"go.mod": "", "lib.go": "/*\npackage main\n*/\npackage lib\n"}, None),
+        ({"go.mod": "", "main_test.go": "package main\n"}, None),
+        ({"main.go": "package main\n"}, None),
+    ],
+    ids=[
+        "rails-not-executable",
+        "bare-config-toml",
+        "jekyll-plugin-only",
+        "jekyll-commented-out",
+        "no-gemfile",
+        "dotnet-console",
+        "dotnet-longer-sdk-name",
+        "two-csproj",
+        "unprintable-csproj-name",
+        "go-library",
+        "go-clause-in-a-comment",
+        "go-test-only",
+        "no-go-mod",
+    ],
+)
+def test_a_near_marker_matches_no_rule(
+    tmp_path: Path, files: dict[str, str], reason: str | None
+) -> None:
+    """LWSM-1023 § 4.1: what sits just outside each rule."""
+    make_project(tmp_path, "proj", files)
+
+    result = scan_root(tmp_path)
+
+    assert result.projects == ()
+    if reason is not None:
+        assert any(reason in skipped for skipped in result.skipped), result.skipped
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        "[1, 2]",
+        "{not json",
+        "[" * 20_000,
+        '{"profiles": 5}',
+        '{"profiles": {"a": 5, "b": {"commandName": "Project"}}}',
+        '{"profiles": {"a": {"commandName": "Project", "applicationUrl": 5}}}',
+        '{"profiles": {"a": {"commandName": "Project",'
+        ' "applicationUrl": "http://localhost:99999"}}}',
+    ],
+    ids=["list", "malformed", "nested", "number", "no-url", "url-type", "range"],
+)
+def test_launch_settings_that_name_no_port_leave_the_default(
+    tmp_path: Path, settings: str
+) -> None:
+    """LWSM-1023 § 4.3: the file is somebody else's, so each container is
+    type-checked and no shape of it raises out of the scan."""
+    make_project(
+        tmp_path,
+        "proj",
+        {"site.csproj": WEB_CSPROJ, "Properties/launchSettings.json": settings},
+    )
+
+    port = by_name(scan_root(tmp_path))["proj"].port
+
+    assert port is not None
+    assert (port.port, port.source) == (5000, "ASP.NET Core")
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        (
+            {"a.go": "package main\nvar a = `:7001`\n", "main.go": "package main\n"},
+            (7001, PortRule.EXPLICIT, "a.go"),
+        ),
+        (
+            {
+                "a.go": "package main\nconst port = 7001\n",
+                "main.go": 'package main\nport := "7002"\n',
+            },
+            (7002, PortRule.ASSIGNMENT, "main.go"),
+        ),
+        (
+            {
+                "main.go": "/* A server.\npackage lib\n*/ package main\n",
+                "other.go": "package other\nconst port = 7003\n",
+            },
+            None,
+        ),
+        ({"main.go": 'package main\nvar a = "db.example:5432"\n'}, None),
+    ],
+    ids=["second-file", "main-go-first", "other-package", "not-this-host"],
+)
+def test_a_go_port_comes_from_the_main_package(
+    tmp_path: Path,
+    files: dict[str, str],
+    expected: tuple[int, PortRule, str] | None,
+) -> None:
+    """LWSM-1023 § 4.3: file-major, `main.go` first, main-package files only."""
+    make_project(tmp_path, "proj", {"go.mod": "module x\n", **files})
+
+    project = by_name(scan_root(tmp_path))["proj"]
+
+    assert project.kind is LauncherKind.GO
+    found = project.port
+    assert (found and (found.port, found.rule, found.source)) == expected
+
+
+def test_a_go_project_past_the_file_cap_is_said(tmp_path: Path, monkeypatch) -> None:
+    """LWSM-1023 § 4.1: a read cut short is a reason, never a clean "no port"."""
+    monkeypatch.setattr(scanner, "MAX_GO_FILES", 2)
+    files = {f"f{n}.go": "package main\n" for n in range(3)}
+    make_project(tmp_path, "proj", {"go.mod": "module x\n", **files})
+
+    result = scan_root(tmp_path)
+
+    assert by_name(result)["proj"].read_cleanly is False
+    assert any("only 2 of its 3 Go files" in reason for reason in result.skipped)
+
+
+def test_listing_a_project_is_bounded_and_flat(tmp_path: Path, monkeypatch) -> None:
+    """LWSM-1023 § 4.5: one directory, no recursion, capped by count and time."""
+    make_project(
+        tmp_path, "proj", {"b.go": "", "a.go": "", "c.txt": "", "sub/d.go": ""}
+    )
+    project = tmp_path / "proj"
+    reasons: list[str] = []
+    ample = scanner.Deadline(expires_at=1.0, now=lambda: 0.0)
+    assert scanner._root_files(project, ".go", ample, reasons.append) == [
+        "a.go",
+        "b.go",
+    ]
+    assert reasons == []
+
+    monkeypatch.setattr(scanner, "MAX_ROOT_ENTRIES", 2)
+    assert len(scanner._root_files(project, ".go", ample, reasons.append)) <= 2
+    assert any("more than 2 entries" in reason for reason in reasons)
+
+    spent = scanner.Deadline(expires_at=0.0, now=lambda: 0.0)
+    with pytest.raises(scanner._BudgetExpired):
+        scanner._root_files(project, ".go", spent, reasons.append)

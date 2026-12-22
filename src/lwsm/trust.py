@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import stat
+from collections.abc import Callable
 from pathlib import Path
 
 # A launcher is somebody else's file, so reading it to fingerprint it is a
@@ -80,6 +81,72 @@ def is_npm_run(argv: tuple[str, ...]) -> bool:
     return len(argv) == 3 and argv[0] == "npm" and argv[1] == "run"
 
 
+HUGO_CONFIG_FILES: tuple[str, ...] = (
+    "hugo.toml",
+    "hugo.yaml",
+    "hugo.json",
+    # The names Hugo read before 0.110.
+    "config.toml",
+    "config.yaml",
+    "config.json",
+)
+
+
+def hugo_config(project: Path) -> str | None:
+    """The configuration file `hugo server` reads at the project root, if any.
+
+    A `config.*` name counts only beside an `archetypes` directory, because many
+    tools keep a `config.toml`. A symlink counts as present: `validate_launcher`
+    refuses one that leaves the project, which it could not do for a file never
+    named. `scanner` calls this too, so detection and the gate name one file.
+    """
+    archetypes = project / "archetypes"
+    old_names = os.path.isdir(archetypes) and not os.path.islink(archetypes)
+    for name in HUGO_CONFIG_FILES:
+        if name.startswith("config.") and not old_names:
+            continue
+        if os.path.lexists(project / name):
+            return name
+    return None
+
+
+# A known command prefix, and where its file is: argv[i], a fixed name, or a
+# function of the project. Further arguments may follow the prefix; they are
+# part of the fingerprinted argv like every other argument. `go run .` and
+# `bundle exec` build from many files, so each is bound to the one fixed name
+# whose change alters what runs (LWSM-1023 § 4.6).
+_SHAPES: tuple[
+    tuple[tuple[str, ...], int | str | Callable[[Path], str | None]], ...
+] = (
+    (("python3", "manage.py", "runserver"), 1),
+    (("php", "artisan", "serve"), 1),
+    (("bundle", "exec", "jekyll", "serve"), "Gemfile"),
+    (("go", "run", "."), "go.mod"),
+    (("dotnet", "run", "--project"), 3),
+    (("hugo", "server"), hugo_config),
+)
+
+# Commands whose arguments are subcommands, never files. Named explicitly
+# because a two-element `npm run` or `dotnet run` otherwise matches the
+# interpreter form on length alone, and a project holding a file called `run`
+# would have the gate vouching for a file that has nothing to do with what
+# executes.
+_SUBCOMMAND_ONLY = frozenset({"npm", "go", "dotnet", "bundle", "hugo"})
+
+
+def _shape_file(project: Path, argv: tuple[str, ...]) -> str | None:
+    """The file the `_SHAPES` entry matching `argv` names, as written."""
+    for prefix, where in _SHAPES:
+        if argv[: len(prefix)] != prefix:
+            continue
+        if isinstance(where, str):
+            return where
+        if isinstance(where, int):
+            return argv[where] if len(argv) > where else None
+        return where(project)
+    return None
+
+
 def launcher_path(project: Path, argv: tuple[str, ...]) -> Path | None:
     """The file whose contents `argv` executes, if any — refused by the caller.
 
@@ -87,12 +154,13 @@ def launcher_path(project: Path, argv: tuple[str, ...]) -> Path | None:
     project, a regular file, not group-writable — is `validate_launcher`'s,
     and `start()` calls it on whatever this returns.
 
-    Two of the four shapes `scanner.py` emits have one. `["./start.sh"]` names
-    it directly. `["python3", "serve.py"]` and `["node", "serve.mjs"]` name it
-    as the sole argument to a PATH-resolved interpreter — `execve` runs
+    Every shape `scanner.py` emits has one, except `npm run`. `["./start.sh"]`
+    names it directly. `["python3", "serve.py"]` and `["node", "serve.mjs"]` name
+    it as the sole argument to a PATH-resolved interpreter — `execve` runs
     `/usr/bin/python3`, but the untrusted content is the script, and that is
     what a confirmation has to be bound to and what `validate_launcher`'s
-    refusals have to cover.
+    refusals have to cover. A framework's own serve command is listed in
+    `_SHAPES` with the file it runs or reads (LWSM-1023).
 
     `["npm", "run", "dev"]` has none: what it executes is the `scripts.dev`
     *string* inside `package.json`, which is not a file. `launcher_fingerprint`
@@ -101,19 +169,18 @@ def launcher_path(project: Path, argv: tuple[str, ...]) -> Path | None:
     **An `argv[0]` containing no `/` is resolved against `PATH` by `execvp` and
     never against the working directory — POSIX decides this, not path
     arithmetic.** Building `<project>/npm` and letting the caller's `os.stat`
-    fail on it refused three of the four launcher kinds outright, with a
+    fail on it refused every launcher but `./start.sh` outright, with a
     message blaming the user's project for a supervisor bug (LWSM-1132).
     """
     if not argv:
         return None
     if "/" in argv[0]:
         return _as_written(project, argv[0])
-    # npm's arguments are subcommands, never files — `_npm_material` below is
-    # what covers its content. Named explicitly because a *two*-element
-    # `npm run` otherwise matches the interpreter shape below on length alone,
-    # and a project holding a file called `run` would then have the trust gate
-    # vouching for a file that has nothing to do with what executes.
-    if argv[0] == "npm":
+    named = _shape_file(project, argv)
+    if named is not None:
+        return _as_written(project, named)
+    # `_npm_material` below is what covers `npm run`'s content.
+    if argv[0] in _SUBCOMMAND_ONLY:
         return None
     # The interpreter form: one PATH-resolved command, one file it opens.
     if len(argv) == 2:

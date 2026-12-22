@@ -572,7 +572,7 @@ def test_start_refuses_an_argv_shape_it_cannot_check(
     """A shape that names no launcher skips every refusal (LWSM-1228).
 
     `launcher_path` answers `None` for anything that is neither one of the
-    four shapes the scanner emits nor `npm run <script>`, and `start()` read
+    shapes that name a file nor `npm run <script>`, and `start()` read
     that as "nothing to check". So a launcher this very file refuses when it is
     named directly ran unchecked when it was named as an argument, and the
     confirmation bound to argv alone. `projects.json` is hand-editable, which
@@ -2133,7 +2133,8 @@ def test_a_live_child_has_not_exited_and_an_unknown_project_never_did(
 
 @pytest.fixture
 def launcher_factory(project: Path, tmp_path: Path, monkeypatch):
-    """Build a launcher of any of the four shapes `scanner.py` emits.
+    """Build a launcher of each shape `scanner.py` emits beside the framework
+    commands, which `tests/test_trust.py` covers (LWSM-1023).
 
     The shapes are that module's, verbatim: `("./start.sh",)` at `:981`,
     `("npm", "run", <script>)` at `:1086`, and `(<interpreter>, <file>)` at
@@ -2267,6 +2268,29 @@ def test_an_interpreter_script_outside_the_project_is_still_the_launcher(
     launcher = launcher_path(project, ("python3", "../escape.py"))
     assert launcher is not None
     assert launcher.resolve() == escape
+
+
+@pytest.mark.parametrize(
+    ("argv", "named"),
+    [
+        (("python3", "manage.py", "runserver"), "manage.py"),
+        (("bundle", "exec", "jekyll", "serve"), "Gemfile"),
+        (("go", "run", "."), "go.mod"),
+        (("hugo", "server"), "hugo.toml"),
+    ],
+    ids=["manage.py", "Gemfile", "go.mod", "hugo.toml"],
+)
+def test_a_new_shape_with_a_file_outside_the_project_is_refused(
+    supervisor: Supervisor, project: Path, argv: tuple[str, ...], named: str
+) -> None:
+    """INV-5 of LWSM-1023: a shape's file meets the containment refusal, never
+    the unrecognised-shape one."""
+    outside = project.parent / "outside"
+    outside.write_text("", encoding="utf-8")
+    (project / named).symlink_to(outside)
+
+    with pytest.raises(LauncherRefused, match="outside the project directory"):
+        supervisor.check_launcher(project, argv)
 
 
 def test_rewriting_an_npm_script_re_arms_the_trust_gate(project: Path) -> None:

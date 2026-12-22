@@ -35,6 +35,7 @@ from typing import Protocol
 import lwsm
 from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, BoundedReasons, display_text
 from lwsm.registry import DECLARED_PORT_RANGE, LauncherKind, PortFinding, PortRule
+from lwsm.trust import hugo_config
 
 # Re-exported deliberately. `LauncherKind` moved to `registry.py` with LWSM-1007
 # because the loader has to validate against it at run time, and this module
@@ -83,7 +84,8 @@ MAX_SKIP_REASONS = 100
 # (LWSM-1384). Named so `firstrun.worth_showing` can recognise it.
 MINOR_TAIL = "and {count} more files and hidden folders, not shown"
 
-# Entries read from one scan root. Each is held until the sort, so without a
+# Entries read from one scan root, or from one project's own directory
+# (`_root_files`). Each is held until the sort, so without a
 # cap a huge root costs memory in proportion to its size and can spend the
 # whole budget listing (review-code 2026-10-01 L4-L4). Far above any folder of
 # projects a person keeps.
@@ -791,8 +793,20 @@ _FRAMEWORK_IMPORT = re.compile(r"^\s*(?:import|from)\s+(flask|django)\b", re.IGN
 # `./node_modules/.bin/vite`) still matches. Spec amendment surfaced, not
 # absorbed (the "never silently drift" rule in CLAUDE.md § Review cadence).
 _VITE_SCRIPT = re.compile(r"\bvite\b")
+_ASTRO_SCRIPT = re.compile(r"\bastro\b")
 
-FRAMEWORK_DEFAULTS = {"Vite": 5173, "Django": 8000, "Flask": 5000}
+# Each framework's documented port; LWSM-1023 § 4.4 cites the sources.
+FRAMEWORK_DEFAULTS = {
+    "Vite": 5173,
+    "Django": 8000,
+    "Flask": 5000,
+    "Astro": 4321,
+    "Laravel": 8000,
+    "Rails": 3000,
+    "Hugo": 1313,
+    "Jekyll": 4000,
+    "ASP.NET Core": 5000,
+}
 
 
 def _imports(lines: Sequence[str], framework: str) -> bool:
@@ -1686,38 +1700,49 @@ def _shell_port(
     return None
 
 
-def _match_node_package(
-    candidate: Path, quoted: str, note: Callable[[str], None]
-) -> _Launcher | None:
-    """`package.json` through `_read_bytes`, and every container type-checked
-    before it is touched.
+def _read_json_object(
+    candidate: Path, filename: str, quoted: str, note: Callable[[str], None]
+) -> dict[str, object] | None:
+    """One JSON file of a project through `_read_bytes`, as an object, or `None`
+    with a reason recorded. The caller type-checks every container inside.
 
-    Three of its malformed shapes are **not** `JSONDecodeError` and each would
+    Three malformed shapes are **not** `JSONDecodeError` and each would
     otherwise escape `scan()`: 20,000 nested arrays raise `RecursionError` (a
     `RuntimeError`), invalid UTF-8 raises `UnicodeDecodeError`, and a root of
-    `5` or `[1,2]` raises `AttributeError` on `.get`. A fourth arrives through
-    rule 3's evidence scan: `{"dependencies": 5}` makes `"vite" in deps` raise
-    `TypeError`, which is neither — so one hostile file deleted every other
-    project's row. `registry.py::load_projects` already names the first three.
+    `5` or `[1,2]` raises `AttributeError` on `.get`.
+    `registry.py::load_projects` already names all three.
     """
-    path = candidate / "package.json"
+    path = candidate / filename
     try:
         # Inside the `try` for `_read_project_file`'s reason (LWSM-1464).
         if not _is_present(path):
             return None
         raw = _read_bytes(path)
     except OSError as exc:
-        note(f"{quoted}: package.json cannot be read ({exc.strerror or exc})")
+        note(f"{quoted}: {filename} cannot be read ({exc.strerror or exc})")
         return None
     try:
         # utf-8-sig: an editor-added BOM is invisible in that editor, and
         # `registry.py::load_projects` records the same reasoning.
         data = json.loads(raw.decode("utf-8-sig"))
     except (ValueError, RecursionError) as exc:
-        note(f"{quoted}: package.json cannot be parsed ({type(exc).__name__})")
+        note(f"{quoted}: {filename} cannot be parsed ({type(exc).__name__})")
         return None
     if not isinstance(data, dict):
-        note(f"{quoted}: package.json's top level is not an object")
+        note(f"{quoted}: {filename}'s top level is not an object")
+        return None
+    return data
+
+
+def _match_node_package(
+    candidate: Path, quoted: str, note: Callable[[str], None]
+) -> _Launcher | None:
+    """`package.json`, with every container type-checked before it is touched:
+    `{"dependencies": 5}` makes `"vite" in deps` raise `TypeError`, which no
+    handler here names, so one hostile file deleted every other project's row.
+    """
+    data = _read_json_object(candidate, "package.json", quoted, note)
+    if data is None:
         return None
     scripts = data.get("scripts")
     if not isinstance(scripts, dict):
@@ -1772,7 +1797,8 @@ def _node_package_port(script: str, dependencies: set[str]) -> PortFinding | Non
     --port 3000"`, scanning every script in document order returns the port of
     a build step.
 
-    Vite's two evidence tests differ in *form* and agree in strictness: a
+    Vite's two evidence tests, and Astro's, differ in *form* and agree in
+    strictness: a
     dependency block has keys, so the test is exact-key membership; a script
     value is a string, so the test there is whole-word. Neither is a bare
     substring — `vitest`, a test runner and among the commonest devDependencies
@@ -1790,9 +1816,11 @@ def _node_package_port(script: str, dependencies: set[str]) -> PortFinding | Non
     # about a future migration, not evidence of a Vite server. The dependency
     # test stays exact-key membership and this one stays whole-word: `vitest`,
     # among the commonest devDependencies there is, contains `vite`.
-    if "vite" in dependencies or _VITE_SCRIPT.search(
-        strip_comment(script[:MAX_SOURCE_LINE_CHARS])
-    ):
+    command = strip_comment(script[:MAX_SOURCE_LINE_CHARS])
+    # Astro first: an Astro site may list `vite` too, and serves on Astro's port.
+    if "astro" in dependencies or _ASTRO_SCRIPT.search(command):
+        return _framework_finding("Astro")
+    if "vite" in dependencies or _VITE_SCRIPT.search(command):
         return _framework_finding("Vite")
     return None
 
@@ -1835,6 +1863,268 @@ def _match_named_file(
             port = _python_framework(candidate, lines)
         return _Launcher(kind=kind, argv=(argv0, filename), port=port)
     return None
+
+
+# --------------------------------------------------------------------------
+# LWSM-1023 — launcher rules 5 to 11: one framework each
+# --------------------------------------------------------------------------
+
+# Root `.go` files examined for the main package.
+MAX_GO_FILES = 32
+
+# Laravel's .env also holds DB_PORT=3306, REDIS_PORT=6379 and MAIL_PORT, each of
+# which port rule 2 accepts. Only the variable `artisan serve` reads counts.
+_LARAVEL_PORT = re.compile(r"""^\s*SERVER_PORT\s*=\s*(["']?)(\d{1,5})\1\s*(?:\#.*)?$""")
+# Jekyll's _config.yml may hold livereload_port, which port rule 2 accepts.
+# Only the top-level key `port`, at column 0.
+_JEKYLL_PORT = re.compile(r"""^port\s*:\s*(["']?)(\d{1,5})\1\s*(?:\#.*)?$""")
+# Go's net/http takes an address string: ":8080", "localhost:8080".
+_GO_ADDRESS = re.compile(
+    r"""["`](?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])?:(\d{1,5})["`]"""
+)
+# The port of an `http://` URL, in the forms `applicationUrl` takes.
+_HTTP_PORT = re.compile(r"http://(?:\[[^\]]*\]|[^/:]*):(\d{1,5})(?:/|$)", re.IGNORECASE)
+
+# The gem name has to be the whole quoted string: `gem "jekyll-feed"` is a plugin,
+# and a theme's Gemfile may name one without Jekyll itself.
+_JEKYLL_GEM = re.compile(r"""^\s*gem[\s(]\s*(["'])(?:jekyll|github-pages)\1""")
+# A whole token: `Microsoft.NET.Sdk.WebAssembly` serves nothing.
+_WEB_SDK = re.compile(r"(?<![\w.-])Microsoft\.NET\.Sdk\.Web(?![\w.-])")
+_GO_PACKAGE = re.compile(r"package\s+(\w+)")
+
+
+def _port_from(pattern: re.Pattern[str], group: int) -> Callable[[str], int | None]:
+    """A port rule for `_scan_source`: `pattern`'s first match that is in range."""
+
+    def rule(line: str) -> int | None:
+        for match in pattern.finditer(line):
+            port = int(match.group(group))
+            if PORT_RANGE[0] <= port <= PORT_RANGE[1]:
+                return port
+        return None
+
+    return rule
+
+
+_LARAVEL_RULES = ((_port_from(_LARAVEL_PORT, 2), PortRule.ASSIGNMENT),)
+_JEKYLL_RULES = ((_port_from(_JEKYLL_PORT, 2), PortRule.ASSIGNMENT),)
+_GO_RULES = (*_BOTH_RULES, (_port_from(_GO_ADDRESS, 1), PortRule.EXPLICIT))
+_http_port = _port_from(_HTTP_PORT, 1)
+
+
+def _is_marker(
+    candidate: Path, filename: str, quoted: str, note: Callable[[str], None]
+) -> bool:
+    """Whether `filename` is a regular file at the project root. Something else
+    by that name is refused with a reason, as a symlinked `start.sh` is."""
+    if _is_plain_file(candidate / filename):
+        return True
+    if os.path.lexists(candidate / filename):
+        note(f"{quoted}: {filename} is not a regular file")
+    return False
+
+
+def _root_files(
+    candidate: Path, suffix: str, deadline: Deadline, note: Callable[[str], None]
+) -> list[str]:
+    """The project's own root files ending in `suffix`, sorted by name.
+
+    One listing, recursing into nothing. A symlink is not counted, so a linked
+    `.csproj` cannot make a project's only real one ambiguous.
+    """
+    quoted = _quoted(candidate.name)
+    names: list[str] = []
+    try:
+        with os.scandir(candidate) as listing:
+            for count, entry in enumerate(listing):
+                if deadline.expired():
+                    raise _BudgetExpired
+                if count >= MAX_ROOT_ENTRIES:
+                    note(
+                        f"{quoted}: holds more than {MAX_ROOT_ENTRIES} entries; "
+                        "the rest were not examined"
+                    )
+                    break
+                if entry.name.endswith(suffix) and entry.is_file(follow_symlinks=False):
+                    names.append(entry.name)
+    except OSError as exc:
+        note(f"{quoted}: cannot be listed ({exc.strerror or exc})")
+    return sorted(names)
+
+
+def _match_laravel(
+    candidate: Path, quoted: str, deadline: Deadline, note: Callable[[str], None]
+) -> _Launcher | None:
+    if not _is_marker(candidate, "artisan", quoted, note):
+        return None
+    lines = _read_project_file(candidate, ".env", quoted, deadline, note) or []
+    port = _scan_source(".env", lines, deadline=deadline, rules=_LARAVEL_RULES)
+    return _Launcher(
+        kind=LauncherKind.PHP,
+        argv=("php", "artisan", "serve"),
+        port=port or _framework_finding("Laravel"),
+    )
+
+
+def _match_rails(
+    candidate: Path, quoted: str, deadline: Deadline, note: Callable[[str], None]
+) -> _Launcher | None:
+    """Both files are read, though neither text is used: `_open_source` is what
+    refuses a symlinked `bin` or `config`, which an `lstat` would follow."""
+    for filename in ("bin/rails", "config/application.rb"):
+        if _read_project_file(candidate, filename, quoted, deadline, note) is None:
+            return None
+    if not os.access(candidate / "bin/rails", os.X_OK):
+        note(f"{quoted}: bin/rails is not executable")
+        return None
+    return _Launcher(
+        kind=LauncherKind.RUBY,
+        argv=("./bin/rails", "server"),
+        port=_framework_finding("Rails"),
+    )
+
+
+def _match_django(
+    candidate: Path, quoted: str, note: Callable[[str], None]
+) -> _Launcher | None:
+    if not _is_marker(candidate, "manage.py", quoted, note):
+        return None
+    return _Launcher(
+        kind=LauncherKind.PYTHON,
+        argv=("python3", "manage.py", "runserver"),
+        port=_framework_finding("Django"),
+    )
+
+
+def _match_hugo(
+    candidate: Path, quoted: str, note: Callable[[str], None]
+) -> _Launcher | None:
+    config = hugo_config(candidate)
+    if config is None or not _is_marker(candidate, config, quoted, note):
+        return None
+    return _Launcher(
+        kind=LauncherKind.HUGO,
+        argv=("hugo", "server"),
+        port=_framework_finding("Hugo"),
+    )
+
+
+def _match_jekyll(
+    candidate: Path, quoted: str, deadline: Deadline, note: Callable[[str], None]
+) -> _Launcher | None:
+    config = _read_project_file(candidate, "_config.yml", quoted, deadline, note)
+    if config is None:
+        return None
+    gems = _read_project_file(candidate, "Gemfile", quoted, deadline, note)
+    if gems is None or not any(_JEKYLL_GEM.match(strip_comment(line)) for line in gems):
+        return None
+    port = _scan_source("_config.yml", config, deadline=deadline, rules=_JEKYLL_RULES)
+    return _Launcher(
+        kind=LauncherKind.RUBY,
+        argv=("bundle", "exec", "jekyll", "serve"),
+        port=port or _framework_finding("Jekyll"),
+    )
+
+
+def _match_dotnet(
+    candidate: Path, quoted: str, deadline: Deadline, note: Callable[[str], None]
+) -> _Launcher | None:
+    names = _root_files(candidate, ".csproj", deadline, note)
+    if not names:
+        return None
+    if len(names) > 1:
+        note(f"{quoted}: holds {len(names)} project files; set a Start command")
+        return None
+    name = names[0]
+    if not name.isprintable():
+        # The one rule whose argv holds a name taken from the project. A lone
+        # surrogate in it could not be saved, and would cost the whole row.
+        note(f"{quoted}: the project file's name cannot be used")
+        return None
+    lines = _read_project_file(candidate, name, quoted, deadline, note)
+    if lines is None or not any(_WEB_SDK.search(line) for line in lines):
+        return None
+    return _Launcher(
+        kind=LauncherKind.DOTNET,
+        argv=("dotnet", "run", "--project", name),
+        port=_launch_settings_port(candidate, quoted, note)
+        or _framework_finding("ASP.NET Core"),
+    )
+
+
+def _launch_settings_port(
+    candidate: Path, quoted: str, note: Callable[[str], None]
+) -> PortFinding | None:
+    """The first `http://` port of the profile `dotnet run` uses: the first whose
+    `commandName` is `Project`. An IIS Express profile's port is not served."""
+    filename = "Properties/launchSettings.json"
+    data = _read_json_object(candidate, filename, quoted, note)
+    profiles = None if data is None else data.get("profiles")
+    if not isinstance(profiles, dict):
+        return None
+    used = next(
+        (
+            profile
+            for profile in profiles.values()
+            if isinstance(profile, dict) and profile.get("commandName") == "Project"
+        ),
+        {},
+    )
+    urls = used.get("applicationUrl")
+    if not isinstance(urls, str):
+        return None
+    for url in urls.split(";"):
+        if url.strip().lower().startswith("http://"):
+            port = _http_port(url.strip())
+            if port is None:
+                return None
+            return PortFinding(port=port, rule=PortRule.EXPLICIT, source=filename)
+    return None
+
+
+def _go_package(lines: Sequence[str]) -> str | None:
+    """The package a Go file declares. Its `package` clause comes before any other
+    code, so the first text that is not a comment decides."""
+    in_comment = False
+    for line in lines:
+        # Go accepts a byte order mark at the start of a file.
+        text = line.removeprefix("\N{ZERO WIDTH NO-BREAK SPACE}").strip()
+        while in_comment or text.startswith("/*"):
+            _, closed, text = text.partition("*/")
+            in_comment = not closed
+            if in_comment:
+                break
+            text = text.lstrip()
+        if in_comment or not text or text.startswith("//"):
+            continue
+        clause = _GO_PACKAGE.match(text)
+        return clause.group(1) if clause else None
+    return None
+
+
+def _match_go(
+    candidate: Path, quoted: str, deadline: Deadline, note: Callable[[str], None]
+) -> _Launcher | None:
+    if not _is_marker(candidate, "go.mod", quoted, note):
+        return None
+    names = [
+        name
+        for name in _root_files(candidate, ".go", deadline, note)
+        if not name.endswith("_test.go")
+    ]
+    names.sort(key=lambda name: (name != "main.go", name))
+    if len(names) > MAX_GO_FILES:
+        note(f"{quoted}: only {MAX_GO_FILES} of its {len(names)} Go files were read")
+    launcher: _Launcher | None = None
+    for name in names[:MAX_GO_FILES]:
+        lines = _read_project_file(candidate, name, quoted, deadline, note)
+        if lines is None or _go_package(lines) != "main":
+            continue
+        port = _scan_source(name, lines, deadline=deadline, rules=_GO_RULES)
+        launcher = _Launcher(kind=LauncherKind.GO, argv=("go", "run", "."), port=port)
+        if port is not None:
+            break
+    return launcher
 
 
 # --------------------------------------------------------------------------
@@ -2000,10 +2290,22 @@ def _detect(
     deadline: Deadline,
     note: Callable[[str], None],
 ) -> _Launcher | None:
-    """§ 4.4's five rules, first match wins."""
+    """The launcher rules, first match wins, in LWSM-1023 § 4.2's order.
+
+    The framework rules come before `package.json` because a framework's own
+    entry file is stronger evidence of the server than a `dev` script, which in
+    a mixed project usually runs the asset watcher.
+    """
     return (
         _match_systemd(candidate, raw_name, quoted, units, note)
         or _match_shell(candidate, quoted, deadline, note)
+        or _match_laravel(candidate, quoted, deadline, note)
+        or _match_rails(candidate, quoted, deadline, note)
+        or _match_django(candidate, quoted, note)
+        or _match_hugo(candidate, quoted, note)
+        or _match_jekyll(candidate, quoted, deadline, note)
+        or _match_dotnet(candidate, quoted, deadline, note)
+        or _match_go(candidate, quoted, deadline, note)
         or _match_node_package(candidate, quoted, note)
         or _match_named_file(
             candidate,
@@ -2015,8 +2317,7 @@ def _detect(
             note,
             framework=True,
         )
-        # A `serve.mjs` identifies no framework, so a stray `manage.py` beside a
-        # Node server must not fabricate 8000 for it.
+        # A `serve.mjs` identifies no framework, so it takes no default port.
         or _match_named_file(
             candidate,
             quoted,

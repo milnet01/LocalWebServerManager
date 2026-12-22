@@ -2337,6 +2337,25 @@ def test_a_profile_round_trips_through_the_registry_loader(tmp_path: Path) -> No
     assert reloaded.rows_refused == 0
 
 
+def test_an_exported_profile_holds_only_kinds_0_7_reads(tmp_path: Path) -> None:
+    """INV-12 of LWSM-1023: 0.7.0's import refuses a whole profile over one field
+    it cannot read, and it knows four kinds."""
+    known = {"systemd", "shell", "node", "python"}
+    records = [
+        ProjectRecord(path=Path(f"/srv/{kind.value}"), name=kind.value, kind=kind)
+        for kind in LauncherKind
+    ]
+    profile = tmp_path / "saved.json"
+
+    registry.export_profile(profile, records, load=clean_load(records))
+
+    stored = json.loads(profile.read_text(encoding="utf-8"))["projects"]
+    assert {entry["name"]: entry["kind"] for entry in stored} == {
+        kind.value: kind.value if kind.value in known else None for kind in LauncherKind
+    }
+    assert load_projects(profile).reasons == []
+
+
 def test_an_export_is_refused_when_a_row_was_refused_at_load(tmp_path: Path) -> None:
     """The gate, and it is NOT `save_projects`' gate.
 
