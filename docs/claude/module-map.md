@@ -161,7 +161,9 @@ Added at P02 (LWSM-1005), contract in
   whose state can end a project's overlay, `_over_from` the first sent after
   its stop reported, which ends it whatever it shows. A new action sets both
   through `_set_overlay`, and a new kind of command that ends on a worker
-  reports through `_command_is_over`. Polls every
+  reports through `_command_is_over`. **The supervisor names a project by its
+  resolved folder**, a record by the path it was given, so its `running()`, and
+  what an upkeep pass reports, are read through `_running` and `_records_of`. Polls every
   1000 ms **on a `QThreadPool` worker** (design.md § State
   management requires it). **`QRunnable` is not a `QObject`**, so
   the task holds a composed `_SnapshotSignals(QObject)` — a

@@ -9091,3 +9091,141 @@ def test_a_script_that_ends_before_its_containers_are_up_has_not_failed_yet(
     else:
         assert FAILED in seen
         assert (world.status, stopped) == (PORT_BLOCKED, [("site",)])
+
+
+# --- LWSM-1635: a project listed through a link --------------------------------
+
+
+class ResolvingSupervisor(FakeSupervisor):
+    """Keyed as the real one is: by the project's resolved folder."""
+
+    def start(self, project, *args, **kwargs):
+        return super().start(Path(project).resolve(), *args, **kwargs)
+
+    def stop_async(self, project, **kwargs):
+        return super().stop_async(Path(project).resolve(), **kwargs)
+
+    def owns_pid(self, project, pid):
+        return super().owns_pid(Path(project).resolve(), pid)
+
+    def exited(self, project):
+        return super().exited(Path(project).resolve())
+
+
+@pytest.fixture
+def linked(controllers, tmp_path, monkeypatch):
+    """A project whose record goes through a link, its supervisor and probe."""
+    adopted(monkeypatch, RecordingDrive(), None)
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, project: False)
+    (tmp_path / "folder").mkdir()
+    link = tmp_path / "link"
+    link.symlink_to("folder")
+    supervisor = ResolvingSupervisor()
+    supervisor.child_pids[link.resolve()] = 1290
+    probe = HeldProbe({})
+    controller = supervised(
+        controllers, [replace(startable(), path=link)], probe, supervisor
+    )
+    return controller, supervisor, probe
+
+
+def test_a_project_listed_through_a_link_is_ours_to_stop(qtbot, linked) -> None:
+    """The supervisor names a project by its resolved folder and the record by the
+    path it was given, and the two were compared: the app's own server read as a
+    stranger's, and Stop refused it.
+
+    Dies on comparing them as they are."""
+    controller, supervisor, probe = linked
+    path = controller.records()[0].path
+    controller.start_project(path)
+    one_poll(qtbot, controller)
+    controller._drop_overlay(path)
+    assert controller.rows()[0].status is ProjectStatus.STARTING
+    assert controller.rows()[0].supervised
+
+    probe.holders = {8123: 1290}
+    one_poll(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.RUNNING, "its port not learned"
+    assert controller.records()[0].confirmed_port == 8123
+    assert [row.path for row in controller.stop_all_split()[0]] == [path]
+    assert controller._adopted_logs() == (), "its log is rotated twice"
+
+    controller.restart_project(path)
+    probe.holders = {}
+    supervisor.futures[0].set_result(StopOutcome(exit_code=0))
+    qtbot.waitUntil(lambda: len(supervisor.started) == 2, timeout=5000)
+    controller.stop_project(path)
+    assert supervisor.stopped == [path.resolve()] * 2
+
+
+@pytest.mark.parametrize("known_as", ["reaped", "gone"])
+def test_a_linked_project_s_exit_is_judged(qtbot, linked, known_as: str) -> None:
+    """Dies on taking the upkeep's paths for the records'."""
+    controller, supervisor, _probe = linked
+    path = controller.records()[0].path
+    ended: list[object] = []
+    controller.stopped_on_its_own.connect(ended.append)
+    controller.start_project(path)
+    one_poll(qtbot, controller)
+    key = path.resolve()
+    if known_as == "reaped":
+        supervisor._running.clear()
+        supervisor.reap_exited = lambda: {key: 0}
+    else:
+        supervisor.exited_projects = {key}
+        supervisor.group_alive = lambda project: False
+    one_poll(qtbot, controller)
+
+    assert controller._overlays == {}
+    if known_as == "reaped":
+        assert ended == [("a",)]
+
+
+def test_a_linked_project_is_offered_again(qtbot, linked) -> None:
+    """The record of started servers holds resolved folders too."""
+    controller, _supervisor, _probe = linked
+    path = controller.records()[0].path
+    offered: list[object] = []
+    controller.restore_offered.connect(offered.append)
+    controller.offer_restore([path.resolve()])
+    one_poll(qtbot, controller)
+    assert offered == [(path,)]
+
+
+def test_a_linked_script_that_runs_is_asked_about_as_one(
+    compose_world, monkeypatch, tmp_path
+) -> None:
+    """Of a script that no longer runs, Docker is asked twice about a held port."""
+    world = compose_world(argv=SCRIPT)
+    link = tmp_path / "link"
+    link.symlink_to("site")
+    world.controller.set_records(
+        [replace(world.controller.records()[0], path=link, name="site")]
+    )
+    world.supervisor._running[world.folder] = object()
+    world.has({"state": "created", "ports": ""}, held={8080})
+    for _ in range(4):
+        world.later()
+    assert len(world.asked("ps")) == 4
+
+
+def test_nothing_compares_the_supervisor_s_paths_with_the_records() -> None:
+    """Every question goes through `_running`, or a linked project is missed there.
+
+    `_do_upkeep` asks too: it hands those paths back to the supervisor, and its
+    answer goes through `_records_of`."""
+    source = Path(controller_module.__file__).read_text(encoding="utf-8")
+    code = [line for line in source.splitlines() if "*" not in line]
+    assert sum("upervisor.running()" in line for line in code) == 2
+
+
+def test_a_link_led_elsewhere_is_followed_after_a_rescan(linked, tmp_path) -> None:
+    controller, _supervisor, _probe = linked
+    path = controller.records()[0].path
+    assert controller._records_of([tmp_path / "folder"]) == {path}
+    (tmp_path / "next").mkdir()
+    path.unlink()
+    path.symlink_to("next")
+    controller.set_records(controller.records())
+    assert controller._records_of([tmp_path / "next"]) == {path}
+    assert controller._records_of([tmp_path / "folder"]) == set()

@@ -1624,6 +1624,8 @@ class ProjectController(QObject):
         # no supervisor polls and renders exactly as before, and its Start
         # reports rather than pretending.
         self._supervisor = supervisor
+        # The resolved folder of each record it was needed for (`_records_of`).
+        self._resolved: dict[Path, Path] = {}
         # The desktop's browsers, as the window scanned them once at start-up
         # (`set_browsers`). A start hands the project its chosen one as
         # `BROWSER` (LWSM-1586); empty means no project gets one.
@@ -1868,11 +1870,40 @@ class ProjectController(QObject):
         supervisor = self._supervisor
         if supervisor is None:
             return set()
-        return set(supervisor.running()) | {
+        return self._running() | {
             path
             for path in self._compose.paths()
             if self._compose.up(path) or supervisor.compose_up_running(path)
         }
+
+    def _running(self) -> set[Path]:
+        """The projects the supervisor holds a child for, as the records name them."""
+        if self._supervisor is None:
+            return set()
+        return self._records_of(self._supervisor.running())
+
+    def _records_of(self, keys: Iterable[Path]) -> set[Path]:
+        """The paths of the records that the supervisor's `keys` are about.
+
+        It names a project by its resolved folder, and a record keeps the path as
+        it was given, which may go through a link. Nothing it names is compared
+        with a record's path but here. Resolved only where some key is no record's
+        path, and kept until the records change.
+        """
+        found = set(keys)
+        named = {record.path for record in self._records}
+        others = found - named
+        found &= named
+        if others:
+            for path in named - found:
+                if path not in self._resolved:
+                    folder = boundedpath.resolve(path)
+                    if folder is None:
+                        continue
+                    self._resolved[path] = Path(folder)
+                if self._resolved[path] in others:
+                    found.add(path)
+        return found
 
     def _row_view(
         self, record: ProjectRecord, supervised: set[Path], now: float
@@ -2090,8 +2121,7 @@ class ProjectController(QObject):
         """
         if self._supervisor is None:
             return set()
-        live = self._supervisor.running()
-        return {path for path in live if not self._child_gone(path)}
+        return {path for path in self._running() if not self._child_gone(path)}
 
     def _child_gone(self, path: Path) -> bool:
         """Our child for `path` is gone: its launcher exited and, where the
@@ -2424,7 +2454,7 @@ class ProjectController(QObject):
         if self._stops_in_docker(record):
             self._stop_compose(record)
             return
-        if path not in self._supervisor.running():
+        if path not in self._running():
             self._restarting.discard(path)
             if self.holder_changed(path, disclosed_holder):
                 return
@@ -2486,7 +2516,7 @@ class ProjectController(QObject):
         """
         record = self._record(path)
         if self._supervisor is not None and (
-            path in self._supervisor.running()
+            path in self._running()
             or (record is not None and self._stops_in_docker(record))
         ):
             self._restarting.add(path)
@@ -2523,10 +2553,11 @@ class ProjectController(QObject):
     def _restorable(
         self, statuses: dict[Path, ProjectStatus], starting: tuple[Path, ...]
     ) -> tuple[Path, ...]:
+        pending = self._records_of(self._restore_pending)
         return tuple(
             record.path
             for record in self._records
-            if record.path in self._restore_pending
+            if record.path in pending
             and record.path not in starting
             and statuses.get(record.path) is ProjectStatus.STOPPED
         )
@@ -3259,6 +3290,7 @@ class ProjectController(QObject):
             if record.path in before and before[record.path] != record.endpoint
         }
         self._records = records
+        self._resolved.clear()
         self._statuses = {
             record.path: (
                 ProjectStatus.UNKNOWN
@@ -3512,14 +3544,18 @@ class ProjectController(QObject):
         """The rows the last poll saw running, for rotation by path.
 
         Only those, so an ordinary tick costs nothing for the stopped majority.
-        `_do_upkeep` drops the ones this session is running, whose logs it
-        holds.
+        Not the ones this session is running, whose logs it holds; `_do_upkeep`
+        drops one that began since.
         """
+        running = self._running()
         return tuple(
             (record.path, record.name)
             for record in self._records
-            if self._statuses.get(record.path) in RUNNING_STATES
-            or self._compose_writes_log(record)
+            if record.path not in running
+            and (
+                self._statuses.get(record.path) in RUNNING_STATES
+                or self._compose_writes_log(record)
+            )
         )
 
     def _on_upkeep(self, upkeep: object, snapshot_next: object) -> None:
@@ -3544,10 +3580,10 @@ class ProjectController(QObject):
             # Not for an overlay set while this pass was out (LWSM-1590).
             self._reaped_since.update(
                 path
-                for path in upkeep.reaped
+                for path in self._records_of(upkeep.reaped)
                 if self._overlay_upkeep.get(path) != self._upkeep_count
             )
-            self._gone = upkeep.gone
+            self._gone = frozenset(self._records_of(upkeep.gone))
             self._settle_start_unobserved()
 
     def _settle_start_unobserved(self) -> None:
@@ -3891,7 +3927,7 @@ class ProjectController(QObject):
             self._supervisor is None
             or record.unit is not None
             or self._adopted_unit(path) is not None
-            or path in self._supervisor.running()
+            or path in self._running()
         ):
             return False
         try:
@@ -4129,8 +4165,7 @@ class ProjectController(QObject):
             )
         for path in set(self._script_containers) - set(held):
             del self._script_containers[path]
-        running = () if self._supervisor is None else self._supervisor.running()
-        self._compose.observe(held, scripts.difference(running))
+        self._compose.observe(held, scripts - self._running())
         self._ask_docker()
         return frozenset(held)
 
@@ -4581,7 +4616,7 @@ class ProjectController(QObject):
         Only asked for a project we hold an entry for, so an ordinary tick
         costs one `owns_pid` per held port per supervised project.
         """
-        if self._supervisor is None or path not in self._supervisor.running():
+        if self._supervisor is None or path not in self._running():
             return frozenset()
         return frozenset(
             port
@@ -4596,7 +4631,7 @@ class ProjectController(QObject):
         port (LWSM-1038): a port Open cannot reach must not be learned as one.
         """
         supervisor = self._supervisor
-        if supervisor is None or path not in supervisor.running():
+        if supervisor is None or path not in self._running():
             return False
         return any(
             supervisor.owns_pid(path, pid)
