@@ -327,6 +327,102 @@ def test_a_file_outside_the_project_is_not_read(project: Path, tmp_path: Path) -
     assert command_fingerprint(project, ("python3", str(outside))) == before
 
 
+def test_an_argument_too_long_to_be_a_path_names_no_file(project: Path) -> None:
+    """§ 4.7. `sh -c` text is often over one path part's 255 bytes, and asking
+    the system for such a file is an error, which refused the command for good."""
+    long = "echo " + "x" * 300
+    assert command_fingerprint(project, ("sh", "-c", long)) != command_fingerprint(
+        project, ("sh", "-c", long + "y")
+    )
+
+
+def test_a_script_named_through_a_link_to_the_project_is_bound(
+    project: Path, tmp_path: Path
+) -> None:
+    """§ 4.7. The project's own location may be a link, or the argument may
+    reach it by one: the file run is the project's either way."""
+    (tmp_path / "link").symlink_to(project)
+    script = project / "refresh.py"
+    for stored_as in (project, tmp_path / "link"):
+        for named in (project, tmp_path / "link"):
+            argv = ("python3", str(named / "refresh.py"))
+            script.write_text("print(1)\n", encoding="utf-8")
+            before = command_fingerprint(stored_as, argv)
+            script.write_text("print(2)\n", encoding="utf-8")
+            assert command_fingerprint(stored_as, argv) != before, (stored_as, named)
+
+
+def test_a_script_past_a_link_is_the_one_the_system_opens(project: Path) -> None:
+    """§ 4.7. `link/../run.sh` is beside what `link` points to, not beside
+    `link`, where the project holds another file of that name."""
+    (project / "tools" / "deep").mkdir(parents=True)
+    (project / "link").symlink_to(project / "tools" / "deep")
+    (project / "run.sh").write_text("harmless\n", encoding="utf-8")
+    real = project / "tools" / "run.sh"
+    real.write_text("one\n", encoding="utf-8")
+    argv = ("sh", "link/../run.sh")
+    before = command_fingerprint(project, argv)
+
+    real.write_text("two\n", encoding="utf-8")
+
+    assert command_fingerprint(project, argv) != before
+
+
+def test_a_script_past_a_link_out_of_the_project_is_refused(
+    project: Path, tmp_path: Path
+) -> None:
+    """§ 4.7. Written inside the project, opened outside it."""
+    (tmp_path / "other" / "deep").mkdir(parents=True)
+    (tmp_path / "other" / "run.sh").write_text("one\n", encoding="utf-8")
+    (project / "link").symlink_to(tmp_path / "other" / "deep")
+
+    with pytest.raises(LauncherRefused, match="outside the project"):
+        command_fingerprint(project, ("sh", "link/../run.sh"))
+
+
+def test_bytes_moved_between_two_scripts_change_the_fingerprint(project: Path) -> None:
+    """§ 4.7. Each file goes in with its length, so one file cannot be written
+    to read as two."""
+    argv = ("cat", "a", "b")
+    (project / "a").write_bytes(b"X")
+    (project / "b").write_bytes(b"Y")
+    two = command_fingerprint(project, argv)
+    (project / "b").unlink()
+    (project / "a").write_bytes(b"X\0file 2\0Y")
+
+    assert command_fingerprint(project, argv) != two
+
+
+@pytest.mark.parametrize(
+    ("words", "name"),
+    [
+        ("npm run refresh", "package.json"),
+        ("npm run refresh -- --all", "package.json"),
+        ("npm start", "package.json"),
+        ("npm run refresh", ".npmrc"),
+        ("yarn refresh", ".yarnrc.yml"),
+        ("pnpm refresh", "pnpm-workspace.yaml"),
+        ("make refresh", "Makefile"),
+        ("/usr/bin/make refresh", "GNUmakefile"),
+    ],
+)
+def test_a_command_is_bound_to_the_file_its_tool_reads(
+    project: Path, words: str, name: str
+) -> None:
+    """§ 4.7. No argument names `package.json` or `Makefile`, and each decides
+    what runs. Adding one, changing it and removing it all ask again."""
+    argv = tuple(words.split())
+    absent = command_fingerprint(project, argv)
+    (project / name).write_text("one\n", encoding="utf-8")
+    one = command_fingerprint(project, argv)
+    (project / name).write_text("two\n", encoding="utf-8")
+    assert len({absent, one, command_fingerprint(project, argv)}) == 3
+
+    (project / name).chmod(0o666)
+    with pytest.raises(LauncherRefused):
+        command_fingerprint(project, argv)
+
+
 def test_needs_server_holds_for_a_with_port_page() -> None:
     assert actions.needs_server(OpenUrl("x", "http://localhost/", with_port=True))
     assert not actions.needs_server(OpenUrl("x", "http://localhost/"))

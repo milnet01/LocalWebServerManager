@@ -622,7 +622,8 @@ burden:
 - **A command not confirmed in this app asks once** before it
   runs, naming the project and the exact command. Saving it in the
   *Custom actions…* window confirms it; a command that arrived any
-  other way, or whose script changed since, asks. The confirmations
+  other way, or whose script changed since, asks. Which files count as its
+  script is in LWSM-1029 § 4.7. The confirmations
   live in `trust.json` (§ Persistence).
 - **`run_command` has a lifetime, not just a launch.** It runs in
   its own session and is stopped as a group after a fixed

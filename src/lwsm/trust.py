@@ -760,19 +760,17 @@ def compose_fingerprint(project: Path, command: tuple[str, ...]) -> str:
     digest.update(b"\0compose\0")
     for name in (names[0], names[1] if len(names) > 1 else None, compose.ENV_FILE):
         if name is None or not os.path.lexists(project / name):
-            digest.update(_framed(b"absent", b""))
+            digest.update(framed(b"absent", b""))
             continue
         content = _resolved_bytes(project / name)
         # `check_launcher` refuses an unreadable one before it is confirmed.
         digest.update(
-            _framed(b"unreadable", b"")
-            if content is None
-            else _framed(b"file", content)
+            framed(b"unreadable", b"") if content is None else framed(b"file", content)
         )
     return digest.hexdigest()
 
 
-def _framed(marker: bytes, content: bytes) -> bytes:
+def framed(marker: bytes, content: bytes) -> bytes:
     """`content` under a marker, with its length: it may hold `\0` and a marker's
     text, and without the length one file could be written to read as two."""
     return b"\0" + marker + b"\0" + str(len(content)).encode() + b":" + content
@@ -887,15 +885,15 @@ def _npm_material(parts: _NpmParts) -> bytes:
     material = b""
     for _, value in scripts:
         if value is None:
-            material += _framed(b"absent", b"")
+            material += framed(b"absent", b"")
         else:
-            material += _framed(b"script", value.encode("utf-8", "surrogatepass"))
+            material += framed(b"script", value.encode("utf-8", "surrogatepass"))
     for name, config in settings:
         marker = name.removeprefix(".").encode()
         if config is None:
-            material += _framed(b"no-" + marker, b"")
+            material += framed(b"no-" + marker, b"")
         else:
-            material += _framed(marker, config)
+            material += framed(marker, config)
     return material
 
 

@@ -15,6 +15,7 @@ a port moving — is checked when the entry is used, by `resolve_file` and
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -27,7 +28,13 @@ from pathlib import Path
 from PySide6.QtCore import QMimeDatabase, QUrl
 
 from lwsm.configfile import canonical_json, quoted
-from lwsm.trust import LauncherRefused, bounded_regular_bytes, validate_launcher
+from lwsm.trust import (
+    LauncherRefused,
+    bounded_regular_bytes,
+    deciding_files,
+    framed,
+    validate_launcher,
+)
 
 MAX_ACTIONS = 10
 # Fixed, not a setting (spec § 3): a command needing longer is not what this
@@ -312,31 +319,69 @@ def _is_desktop_entry(path: Path) -> bool:
 
 
 def command_fingerprint(project: Path, argv: tuple[str, ...]) -> str:
-    """What confirming a command binds to: the exact argv, plus the bytes of
-    every argument that names an existing file inside the project.
+    """What confirming a command binds to: the exact argv, the bytes of every
+    argument that names a file of the project, and those of the files its
+    program reads by a fixed name (`trust.deciding_files`).
 
-    Each such file meets `validate_launcher`'s refusals first, so a script
+    Those are taken whole, unlike a launcher's `package.json`: a command may be
+    `npm start` or `npm run x -- --all`, and a question more costs less than
+    reading npm's arguments wrongly.
+
+    Each file meets `validate_launcher`'s refusals first, so a script
     another account can rewrite is refused (`LauncherRefused`), never
     fingerprinted. `trust.launcher_confirmation` is not reused: it hashes a
     file only for `./script` and `<interpreter> <file>`, so
     `python3 refresh.py --all` would bind to its argv alone.
     """
-    root = Path(project).resolve()
     digest = hashlib.sha256()
     for argument in argv:
         digest.update(argument.encode("utf-8", "surrogateescape"))
         digest.update(b"\0")
     for index, argument in enumerate(argv):
-        candidate = Path(os.path.normpath(root / argument))
-        if not candidate.is_relative_to(root) or not candidate.is_file():
-            continue
-        target = validate_launcher(root, candidate)
-        content = bounded_regular_bytes(target)
-        if content is None:
-            raise LauncherRefused(
-                f"{target} is unreadable, so a change to it could not re-arm "
-                "the confirmation"
-            )
-        digest.update(f"\0file {index}\0".encode())
-        digest.update(content)
+        named = _own_file(project, argument)
+        if named is not None:
+            digest.update(framed(f"file {index}".encode(), _checked(project, named)))
+    for name in deciding_files(Path(argv[0]).name):
+        path = project / name
+        if os.path.lexists(path):
+            digest.update(framed(name.encode(), _checked(project, path)))
+        else:
+            digest.update(framed(b"no " + name.encode(), b""))
     return digest.hexdigest()
+
+
+def _own_file(project: Path, argument: str) -> Path | None:
+    """The regular file `argument` names from the project's folder, where it is
+    the project's: written inside it, or found inside it once links are
+    followed. As the system finds it, so a `..` is applied after a link."""
+    root = project.resolve()
+    named = root / argument
+    try:
+        if not stat.S_ISREG(os.stat(named).st_mode):
+            return None
+    except OSError as exc:
+        # Not a path, or the path of nothing. Long text is an argument like
+        # any other, and is over the limit of a path.
+        if exc.errno in (
+            errno.ENOENT,
+            errno.ENOTDIR,
+            errno.ELOOP,
+            errno.ENAMETOOLONG,
+        ):
+            return None
+        raise
+    written = Path(os.path.normpath(named))
+    places = ((written, root), (written, project), (named.resolve(), root))
+    return named if any(path.is_relative_to(base) for path, base in places) else None
+
+
+def _checked(project: Path, path: Path) -> bytes:
+    """The bytes of a file a confirmation covers; raises `LauncherRefused`."""
+    target = validate_launcher(project, path)
+    content = bounded_regular_bytes(target)
+    if content is None:
+        raise LauncherRefused(
+            f"{target} is unreadable, so a change to it could not re-arm "
+            "the confirmation"
+        )
+    return content

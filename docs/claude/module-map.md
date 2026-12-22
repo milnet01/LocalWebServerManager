@@ -888,7 +888,8 @@ every light test beside it.
   or `Broken`, and never raises; `store` writes an unedited entry back as it was
   read, so a save erases nothing. `resolve_file` and `build_url` check an entry
   when it is used, and `command_fingerprint` is what confirming a command binds
-  to. Its desktop-entry check reads the file's first line as well as asking
+  to: the argv, the project files it names, and those its program reads by a
+  fixed name (`trust.deciding_files`). Its desktop-entry check reads the file's first line as well as asking
   `QMimeDatabase`, which reads as plain text where shared-mime-info is hidden.
 - **`src/lwsm/actionsdialog.py`** — UI layer. `ActionsDialog`, the *Custom
   actions…* window, and `ActionForm`, its add and edit form, which accepts only

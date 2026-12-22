@@ -230,8 +230,25 @@ A running command never changes the row's state word.
 ### 4.7 Confirming a command — `stores.TrustStore`
 
 The fingerprint is `actions.command_fingerprint(project, argv)`: a SHA-256
-over the exact argv plus the bytes of every argument that, joined to the
-project, names an existing file inside it. Each such file first goes through
+over the exact argv plus two kinds of file, each with its length:
+
+- **every argument that names a regular file of the project**, found as the
+  system finds it from the project's folder. It is the project's when it is
+  written inside the folder or, with links followed, lies inside it, so
+  `python3 /link/to/site/refresh.py` is bound to `refresh.py`. An argument too
+  long to be a path names none.
+- **the files its program reads by a fixed name** (`trust.deciding_files`):
+  `package.json` and the tool's settings files for `npm`, `pnpm`, `yarn` and
+  `bun`, the makefiles for `make`. An absent one counts as absent, so adding it
+  asks again. The whole `package.json` counts, so a new dependency asks once
+  more; a launcher's confirmation (LWSM-1023 § 4.6) covers its script alone.
+
+**Left out**, so that a change to it does not ask: what those files run or
+include in turn; a file named inside an argument (`--config=x.py`, the text of
+`sh -c`) or by a module name (`python3 -m refresh`); a folder given to the
+program (`make -C sub`); and a program reached through another (`env npm …`).
+
+Each such file first goes through
 `trust.validate_launcher`, which resolves it and refuses what ADR-0003
 refuses for a launcher; a refusal starts nothing and becomes the status
 message. `trust.bounded_regular_bytes` then reads the resolved target. So a
@@ -375,6 +392,14 @@ with `shlex.join`); and *Only when the project is running*. The form refuses
   `tests/test_settingsdialog.py::test_every_control_can_be_reached_from_the_keyboard`.
   *Breaks when:* a control is skipped by Tab or has no name.
 
+- **INV-14** — A command's fingerprint changes with the bytes of each file
+  § 4.7 names, and a file `validate_launcher` refuses refuses the command.
+  *Test:* `tests/test_actions.py`, "the command fingerprint", with a script
+  named through a link to the project, one past a link (`link/../run.sh`), and
+  each tool's file.
+  *Breaks when:* `python3 /link/to/site/refresh.py` runs a changed
+  `refresh.py` unasked, or `npm run refresh` a changed `package.json`.
+
 ## 6. Failure modes
 
 | Assumption broken | What happens |
@@ -396,7 +421,7 @@ Every test in § 5 except INV-11's, which locks what already holds, is
 written before the code it locks and seen to fail against the code before
 this item (`testing-overrides.md`).
 
-- `tests/test_actions.py` (new): INV-1, INV-2, INV-3, INV-4.
+- `tests/test_actions.py` (new): INV-1, INV-2, INV-3, INV-4, INV-14.
 - `tests/test_supervisor.py`: INV-5, INV-6, INV-7.
 - `tests/test_controller.py`: INV-8.
 - `tests/test_mainwindow.py`: INV-4 (the opened path), INV-9, INV-12.
@@ -438,7 +463,7 @@ PID, never by pattern (`CLAUDE.md` § Hard rule).
 
 | Rule | What catches a breach |
 |------|----------------------|
-| INV-1, INV-2, INV-3, INV-4 | `tests/test_actions.py` |
+| INV-1, INV-2, INV-3, INV-4, INV-14 | `tests/test_actions.py` |
 | INV-5, INV-6, INV-7 | `tests/test_supervisor.py` |
 | INV-8 | `tests/test_controller.py` |
 | INV-9, INV-12 | `tests/test_mainwindow.py` |
