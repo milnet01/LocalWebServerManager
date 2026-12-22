@@ -67,9 +67,10 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
 - **A Rescan button** that goes and looks again, folding in new
   projects without losing anything you changed by hand.
 - **Stop all**, beside Rescan and in the tray icon's menu, stops
-  every server this app started in one go. It asks first and lists
-  each one. A server something else started keeps running; the
-  question names it, and its own Stop button still works.
+  every server this app runs itself in one go. It asks first and
+  lists each one. A server something else runs, such as systemd,
+  keeps running; the question names it, and its own Stop button
+  still works.
 - **It waits in the tray.** Where your desktop has a tray, closing
   the window hides it there instead of ending the app, and the
   first time a note says so. Click the icon to bring the window
