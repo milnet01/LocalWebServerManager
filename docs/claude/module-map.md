@@ -147,9 +147,10 @@ Added at P02 (LWSM-1005), contract in
   `usual_start_seconds`** (LWSM-1403): `_track_starting` times only a row
   whose clock began under a timed `_set_overlay`, and `_learn_start_times`
   folds the measurement in; `confirmed_ports_changed` then fires for the
-  window to save, as it does for a confirmed port. **An override the user
-  took back is not learned** from the server still running on it:
-  `_started_on` remembers it for the session (LWSM-1629). Since LWSM-1010
+  window to save, as it does for a confirmed port. **A port passed at a
+  start for a reason since gone** (an override taken back, a declared port
+  changed) **is not learned** from the server still running on it:
+  `_started_on` remembers it for the session (LWSM-1629, LWSM-1635). Since LWSM-1010
   it also drives the buttons: `start_project`, `stop_project`,
   `restart_project`, and the **optimistic overlay**. **The overlay
   settles on the state it was heading *for*** — `starting` on

@@ -4912,6 +4912,54 @@ def test_a_start_without_an_override_forgets_the_one_before_it(controllers) -> N
     assert controller.records()[0].confirmed_port == 5999
 
 
+@pytest.mark.parametrize("moved_to", [4000, None], ids=["another", "none named"])
+def test_a_port_the_project_s_files_moved_away_from_is_not_learned_again(
+    controllers, moved_to
+) -> None:
+    """LWSM-1635: a rescan clears the confirmed port when the declared one changes
+    (LWSM-1038 § 4.4). The server still running on the old one put it back at the
+    next poll, and it then outranked the new port at every start."""
+    supervisor, snapshot = ours_holding(3000)
+    controller = supervised(
+        controllers, [startable("a", 3000)], FakeProbe(), supervisor
+    )
+    assert controller.start_project(PROJECT_A)
+    controller._on_snapshot(snapshot)
+    assert controller.records()[0].confirmed_port == 3000
+    controller.set_records([replace(startable("a", moved_to), confirmed_port=None)])
+
+    controller._on_snapshot(snapshot)
+
+    assert controller.records()[0].confirmed_port is None
+    assert controller.rows()[0].status is ProjectStatus.RUNNING_WRONG_PORT
+
+    # A start that did not ask for it, and the server binds it all the same.
+    supervisor._running.clear()
+    assert controller.start_project(PROJECT_A)
+    controller._on_snapshot(snapshot)
+    assert controller.records()[0].confirmed_port == 3000
+
+
+def test_a_port_passed_with_the_declared_one_unmoved_is_still_learned(
+    controllers,
+) -> None:
+    """The user set an override and took it back while the server ran on the port
+    it was last seen on. Nothing in the project's files says that port is old."""
+    supervisor, snapshot = ours_holding(5002)
+    seen = replace(startable("a", 3000), confirmed_port=5002)
+    controller = supervised(controllers, [seen], FakeProbe(), supervisor)
+    assert controller.start_project(PROJECT_A)
+    for override in (6001, None):
+        controller.set_records(
+            [with_port_override(r, override) for r in controller.records()]
+        )
+    assert controller.records()[0].confirmed_port is None
+
+    controller._on_snapshot(snapshot)
+
+    assert controller.records()[0].confirmed_port == 5002
+
+
 def test_a_project_with_no_port_is_managed_in_the_poll_its_group_binds_one(
     controllers,
 ) -> None:
@@ -6463,6 +6511,40 @@ def test_a_start_of_ours_teaches_its_usual_time(controllers, monkeypatch) -> Non
     assert controller.records()[0].usual_start_seconds == 51
     assert controller.rows()[0].usual_start_seconds == 51
     assert drive.calls == [], "both starts were our own child's"
+
+
+@pytest.mark.parametrize(
+    ("change", "learned"),
+    [
+        ({"launcher_override": "npm run dev"}, None),
+        ({"argv": ("./serve.sh",)}, None),
+        ({"unit": "a.service"}, None),
+        ({"notes": "Site"}, 40),
+    ],
+    ids=[
+        "the user's command",
+        "a rescan's command",
+        "a rescan's unit",
+        "another field",
+    ],
+)
+def test_a_start_whose_command_changed_meanwhile_teaches_nothing(
+    controllers, monkeypatch, change, learned
+) -> None:
+    """LWSM-1635: the old command's time was saved against the new command."""
+    adopted(monkeypatch, RecordingDrive(), None)
+    now = [1000.0]
+    supervisor = FakeSupervisor()
+    supervisor.child_pids[PROJECT_A] = HOLDER_PID
+    controller = clocked(controllers, [startable()], FakeProbe(), supervisor, now)
+    controller.start_project(PROJECT_A)
+    now[0] += 40
+    controller.set_records([replace(r, **change) for r in controller.records()])
+
+    controller._on_snapshot(PortSnapshot(frozenset({5005}), {5005: HOLDER_PID}))
+
+    assert controller.rows()[0].status is ProjectStatus.RUNNING
+    assert controller.records()[0].usual_start_seconds == learned
 
 
 @pytest.mark.parametrize(

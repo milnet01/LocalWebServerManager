@@ -1522,6 +1522,19 @@ def _compose_stop(
         compose.stop(run, record.path, display_text(record.name))
 
 
+def _launched_by(record: ProjectRecord) -> tuple[object, ...]:
+    """What a start of `record` runs, for telling that it has changed."""
+    return record.argv, record.unit, record.launcher_override
+
+
+class _PassedPort(NamedTuple):
+    """The port a start passed as `PORT`, and why it was that one."""
+
+    port: int
+    declared: int | None
+    overridden: bool
+
+
 class _ScriptStopped(NamedTuple):
     """What came of a Stop on a start script. `in_docker`: containers of its
     counted, so `docker stop` was run too, and `error` may be Docker's."""
@@ -1740,10 +1753,10 @@ class ProjectController(QObject):
         # port holder PIDs from the same snapshot, so a foreign server can be
         # named. Cleared with `_managed` when a probe fails, for its reason.
         self._holders: dict[Path, int] = {}
-        # The override each project was last started on here, for
-        # `_on_withdrawn_override`. In memory only: a server adopted after a
-        # relaunch has no entry, so its port is learned as any other.
-        self._started_on: dict[Path, int] = {}
+        # The port each project was last started on here, for `_on_withdrawn_port`.
+        # In memory only: a server adopted after a relaunch has no entry, so its
+        # port is learned as any other.
+        self._started_on: dict[Path, _PassedPort] = {}
         # Each `running (wrong port)` row's `RowView.open_port`, rebuilt from
         # the same snapshot as the statuses on every tick.
         self._open_ports: dict[Path, int] = {}
@@ -2452,10 +2465,12 @@ class ProjectController(QObject):
             self._set_overlay(path, ProjectStatus.STARTING, service=True, timed=True)
             self._run_service_verb(path, "start", unit, adopted=unit != record.unit)
             return True
-        if override is None:
+        if record.effective_port is None:
             self._started_on.pop(path, None)
         else:
-            self._started_on[path] = override
+            self._started_on[path] = _PassedPort(
+                record.effective_port, record.port, override is not None
+            )
         # A Compose start may download for minutes, so its time teaches nothing,
         # and its Stop is needed from the first moment.
         self._set_overlay(
@@ -3346,6 +3361,7 @@ class ProjectController(QObject):
         socket moved, so that one alone goes back to `UNKNOWN`.
         """
         before = {record.path: record.endpoint for record in self._records}
+        launched_by = {record.path: _launched_by(record) for record in self._records}
         # A record whose endpoint moved keeps nothing found on the old one: its
         # status, ownership and holder were all read off one it no longer
         # uses (review-code 2026-10-08 L02-L4). The next poll reads the new one.
@@ -3367,6 +3383,13 @@ class ProjectController(QObject):
         self._managed -= moved
         for path in moved:
             self._holders.pop(path, None)
+        # A start at work on a command that has changed since teaches no time for
+        # the new one (LWSM-1403 § 4.4).
+        self._timed_starts -= {
+            record.path
+            for record in records
+            if launched_by.get(record.path) != _launched_by(record)
+        }
         # A record that left, turned its check off, or moved its endpoint or page
         # keeps no answer (LWSM-1034 § 4.2). `rows` would hide it anyway; this
         # stops it lingering in memory.
@@ -3814,7 +3837,7 @@ class ProjectController(QObject):
             if (
                 seen is not None
                 and seen != record.confirmed_port
-                and not self._on_withdrawn_override(record, seen)
+                and not self._on_withdrawn_port(record, seen)
             ):
                 record = records[index] = replace(record, confirmed_port=seen)
             status = (
@@ -4597,7 +4620,7 @@ class ProjectController(QObject):
             # Nobody could look, which is not evidence it stopped.
             return ProjectStatus.UNKNOWN
         if record.endpoint is None:
-            if any(self._on_withdrawn_override(record, held) for held in our_ports):
+            if any(self._on_withdrawn_port(record, held) for held in our_ports):
                 # Still up where the user last asked for it, so it must keep
                 # its Stop and Open; no port is known to call right.
                 return ProjectStatus.RUNNING_WRONG_PORT
@@ -4643,17 +4666,21 @@ class ProjectController(QObject):
         # Something unrelated is in the way.
         return ProjectStatus.FAILED if exited else ProjectStatus.PORT_BLOCKED
 
-    def _on_withdrawn_override(self, record: ProjectRecord, port: int) -> bool:
-        """Whether our server holds `port` only because it was started on an
-        override the user has since cleared or changed (LWSM-1629).
+    def _on_withdrawn_port(self, record: ProjectRecord, port: int) -> bool:
+        """Whether our server holds `port` only because it was started on it for a
+        reason since gone: an override the user cleared or changed (LWSM-1629), or
+        a declared port the project's files have changed (LWSM-1635).
 
         That port is the app's own request and says nothing about the project.
-        Learned as the confirmed port, it was asked for again at the next
-        start, where a server that ignores `PORT` then bound another.
+        Learned as the confirmed port, it was asked for again at every later
+        start, ahead of the declared one.
         """
-        return port == self._started_on.get(record.path) and port not in (
-            record.port_override,
-            record.port,
+        passed = self._started_on.get(record.path)
+        return (
+            passed is not None
+            and port == passed.port
+            and port not in (record.port_override, record.port)
+            and (passed.overridden or passed.declared != record.port)
         )
 
     def _held_by_own_unit(self, record: ProjectRecord) -> bool:

@@ -134,6 +134,8 @@ existing warning, and the value stays in memory for this session.
 | An import adds a record | `None` (`_detected_half_cleared`) |
 | An import changes an existing record | kept (detected fields are never imported) |
 | A start fails, is stopped, or no poll sees it | kept |
+| The user changes the start command | cleared |
+| The command, `argv` or `unit` changes while a start is at work | as above, and that start teaches nothing |
 
 `_detected_half_applied` adds the field to `_NOT_COPIED` and sets it by the
 first two rows, comparing the `argv` and `unit` it finally applies: a scan that
