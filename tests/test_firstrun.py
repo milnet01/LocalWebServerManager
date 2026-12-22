@@ -13,7 +13,7 @@ import pytest
 from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication, QDialog
 
-from capitals_translator import in_capitals
+from core_translator import in_capitals
 from lwsm import firstrun, scanner
 from lwsm.firstrun import FirstRunDialog, describe
 from lwsm.mainwindow import MIN_TARGET_PX

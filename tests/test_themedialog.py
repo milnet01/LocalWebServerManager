@@ -11,7 +11,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextOption
 from PySide6.QtWidgets import QApplication, QDialog, QPushButton
 
-from capitals_translator import in_capitals
+from core_translator import in_capitals
 from lwsm.contrast import Shortfall, shortfalls
 from lwsm.mainwindow import MIN_TARGET_PX
 from lwsm.message import Message

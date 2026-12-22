@@ -11,7 +11,7 @@ import pytest
 from PySide6.QtCore import QEvent, QLocale, Qt
 from PySide6.QtWidgets import QApplication, QDialogButtonBox, QPushButton
 
-from coretranslator import marked
+from core_translator import marked
 from lwsm.mainwindow import MIN_TARGET_PX
 from lwsm.message import Message
 from lwsm.portlookup import PortLookupDialog

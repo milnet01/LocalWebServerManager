@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from capitals_translator import in_capitals
+from core_translator import in_capitals
 from lwsm import configfile, settings, themefile
 from lwsm.configfile import ConfigFileError, ConfigFileNotDurable
 from lwsm.message import shown, why

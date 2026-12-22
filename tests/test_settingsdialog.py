@@ -22,7 +22,7 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication, QDialogButtonBox
 
-from capitals_translator import in_capitals
+from core_translator import in_capitals
 from lwsm.mainwindow import MIN_TARGET_PX
 from lwsm.settings import (
     DEFAULT_ERROR_MARKERS,

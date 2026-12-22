@@ -19,7 +19,7 @@ from lwsm import __version__, applog
 
 if TYPE_CHECKING:
     # Type-checking only: the runtime imports stay inside build_window so
-    # `--version` and `--help` need no Qt and therefore no display (INV-14).
+    # `--version` and `--help` need no Qt widgets and so no display (INV-14).
     from PySide6.QtNetwork import QLocalServer, QLocalSocket
     from PySide6.QtWidgets import QApplication
 
@@ -1336,7 +1336,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     # Imported here, not at module scope, so `--version` and `--help` — which
-    # argparse handles above — need no Qt and therefore no display (INV-14).
+    # argparse handles above — need no Qt widgets and so no display (INV-14).
     from PySide6.QtWidgets import QApplication
 
     # Qt permits one QApplication per process, and a test session already has
@@ -1421,8 +1421,7 @@ def main(argv: list[str] | None = None) -> int:
     # Printed before the window so a user who cannot see the window still
     # learns where to look.
     # Imported here, like every other import in `main`, so `--version` and
-    # `--help` need no more of the package than argparse (INV-14). `configfile`
-    # pulls in no Qt, so this costs nothing either way.
+    # `--help` load as little of the package as they can (INV-14).
     from lwsm.configfile import quoted
 
     # `quoted`, because this reaches a terminal (LWSM-1271). The path is

@@ -37,7 +37,7 @@ from PySide6.QtGui import QPalette, QShowEvent
 from PySide6.QtWidgets import QApplication, QDialog, QWidgetItem
 
 from banner import message_of
-from coretranslator import marked
+from core_translator import marked
 from fake_docker import FakeDocker, container
 from lwsm import (
     __version__,

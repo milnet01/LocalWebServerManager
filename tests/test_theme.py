@@ -21,7 +21,7 @@ import pytest
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QWidget
 
-from capitals_translator import in_capitals
+from core_translator import in_capitals
 from lwsm import themefile
 from lwsm.contrast import (
     HIGH_CONTRAST_FLOOR,

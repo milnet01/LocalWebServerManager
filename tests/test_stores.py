@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from capitals_translator import in_capitals
+from core_translator import in_capitals
 from lwsm import boundedpath, settings
 from lwsm.message import shown
 from lwsm.stores import StartedEntry, StartedStore, TrustNotWithdrawn, TrustStore

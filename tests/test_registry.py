@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from capitals_translator import in_capitals
+from core_translator import in_capitals
 from lwsm import configfile, registry, scanner
 from lwsm.message import Message, shown, why
 from lwsm.profile import extras_payload

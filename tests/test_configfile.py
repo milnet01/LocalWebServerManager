@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from capitals_translator import in_capitals
+from core_translator import in_capitals
 from lwsm.configfile import (
     MAX_FILE_BYTES,
     MAX_REASON_CHARS,

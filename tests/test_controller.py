@@ -27,7 +27,7 @@ from pathlib import Path
 import pytest
 from shiboken6 import isValid
 
-from coretranslator import marked, unmarked
+from core_translator import marked, unmarked
 from fake_docker import NO_DAEMON, NO_PERMISSION, FakeDocker, container
 from lwsm import compose, openlink
 from lwsm import controller as controller_module

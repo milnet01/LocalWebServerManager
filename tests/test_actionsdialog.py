@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from coretranslator import marked
+from core_translator import marked
 from lwsm import actionsdialog
 from lwsm.actions import MAX_ACTIONS, Broken, OpenFile, OpenUrl, RunCommand, parse
 from lwsm.actionsdialog import ActionForm, ActionsDialog

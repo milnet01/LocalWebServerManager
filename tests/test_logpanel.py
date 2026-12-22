@@ -17,7 +17,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QPlainTextEdit
 
-from coretranslator import marked
+from core_translator import marked
 from lwsm import controller as controller_module
 from lwsm.controller import (
     RUNNING_STATES,

@@ -12,7 +12,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLineEdit, QWidget
 
-from capitals_translator import in_capitals
+from core_translator import in_capitals
 from lwsm import trust
 from lwsm.mainwindow import MIN_TARGET_PX
 from lwsm.message import Message

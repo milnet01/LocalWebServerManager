@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 
 from banner import message_of
-from coretranslator import marked, unmarked
+from core_translator import marked, unmarked
 from lwsm import __main__ as entry
 from lwsm import __version__, applog, configfile, scanroots
 from lwsm.__main__ import build_window, main

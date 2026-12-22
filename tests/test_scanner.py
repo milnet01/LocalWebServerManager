@@ -29,7 +29,7 @@ from pathlib import Path
 import pytest
 
 import lwsm
-from capitals_translator import in_capitals
+from core_translator import in_capitals
 from lwsm import registry, scanner, trust
 from lwsm.configfile import quoted
 from lwsm.message import shown
