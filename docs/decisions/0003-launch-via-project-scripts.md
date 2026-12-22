@@ -199,6 +199,11 @@ sentence under it names that port.
   just after login say, would otherwise leave every later server
   unscoped, to die on Quit. A retry costs a failing
   `systemd-run` per start, up to its 2 s timeout while one hangs.
+  **A Stop clicked before the Quit is still carried out**: the exit
+  waits for the servers and foreign processes being stopped, as long
+  as the grace period and `SIGKILL` take, and begins each
+  `systemctl stop` still queued. A `systemctl` start or restart not
+  begun yet is dropped.
 
 ### Service-managed projects are the exception
 

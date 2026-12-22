@@ -58,6 +58,8 @@ from lwsm.service import (
 )
 from lwsm.settings import DEFAULT_POLL_INTERVAL_MS
 from lwsm.supervisor import (
+    GRACE_SECONDS,
+    KILL_TIMEOUT_SECONDS,
     ActionOutcome,
     ActionRun,
     AlreadyRunning,
@@ -138,6 +140,14 @@ HEALTH_THREADS = 4
 # How many Opens may ask at once whether their server speaks https (LWSM-1632).
 # Not the health pool: Open would wait behind a slow server's check.
 SCHEME_THREADS = 4
+
+# How many foreign stops may be at work at once, and how long a quit waits for them:
+# the grace before SIGKILL and the wait after it, as for a server of our own. The
+# user said yes to ending exactly those processes (ADR-0004).
+TREE_STOP_THREADS = 8
+TREE_STOP_WAIT_MS = int((GRACE_SECONDS + KILL_TIMEOUT_SECONDS + 1) * 1000)
+# Enough for every unit's Stop a user could have queued to begin at a quit.
+_QUIT_THREADS = 64
 
 # How many Compose projects may start or stop at once (LWSM-1628). Starting all
 # at login or stopping all queues the rest.
@@ -1224,6 +1234,7 @@ class _ServiceTask(QRunnable):
         port: int | None = None,
         bind_to: Path | None = None,
         action: int | None = None,
+        quitting: threading.Event | None = None,
     ) -> None:
         super().__init__()
         self._path = path
@@ -1234,6 +1245,7 @@ class _ServiceTask(QRunnable):
         self._bind_to = bind_to
         # Reported back, so that a result can be told from a later click's.
         self._action = action
+        self._quitting = quitting
         self._bound = False
 
     def _drive(self) -> UnitOutcome:
@@ -1324,6 +1336,13 @@ class _ServiceTask(QRunnable):
     def _report(self) -> None:
         try:
             with _unit_lock(self._unit):
+                # A Stop still queued at the quit is carried out; a start that has
+                # not begun is not wanted any more.
+                if self._verb != "stop" and (
+                    self._quitting is not None and self._quitting.is_set()
+                ):
+                    log.info("quit before systemctl %s %s", self._verb, self._unit)
+                    return
                 outcome = self._drive()
         except BaseException as exc:
             log.warning("systemctl %s %s raised", self._verb, self._unit, exc_info=True)
@@ -1518,14 +1537,15 @@ def _script_stop(
     record: ProjectRecord,
     lock: threading.Lock,
     known: frozenset[str],
-) -> _ScriptStopped:
+) -> Callable[[], _ScriptStopped]:
     """LWSM-1628 § 4.10: end the project's script, then its containers that are still
-    up. On a worker.
+    up. The script's end begins here; what is returned waits for it, on a worker.
 
     `known` names the Compose projects whose containers already count. Docker is
     asked for others before the script is told to end, which may end them. With none,
     or no answer, this is the ordinary Stop. The supervisor's own thread asks and
-    ends the script, so that a quit waits for it as for any other."""
+    ends the script, and is given it now, so that a quit waits for it as for any
+    other, however many stops are queued here."""
     names = set(known)
 
     def runs_containers() -> bool:
@@ -1535,17 +1555,25 @@ def _script_stop(
             names.update(compose.serving_projects(own, ports))
         return bool(names)
 
-    with lock:
+    try:
+        ending = supervisor.stop_async(record.path, runs_containers=runs_containers)
+    except Exception as exc:
+        # As `stop_project` catches: the executor refuses once it is shut down.
+        refusal = _ScriptStopped(bool(names), None, exc)
+        return lambda: refusal
+
+    def finish() -> _ScriptStopped:
         outcome: StopOutcome | None = None
-        try:
-            outcome = supervisor.stop_async(
-                record.path, runs_containers=runs_containers
-            ).result()
-            if names:
-                compose.stop(run, record.path, display_text(record.name), names)
-        except Exception as exc:
-            return _ScriptStopped(bool(names), outcome, exc)
-    return _ScriptStopped(bool(names), outcome)
+        with lock:
+            try:
+                outcome = ending.result()
+                if names:
+                    compose.stop(run, record.path, display_text(record.name), names)
+            except Exception as exc:
+                return _ScriptStopped(bool(names), outcome, exc)
+        return _ScriptStopped(bool(names), outcome)
+
+    return finish
 
 
 class ProjectController(QObject):
@@ -1792,6 +1820,12 @@ class ProjectController(QObject):
         self._unit_checks_in_flight: set[Path] = set()
         self._service_pool = QThreadPool(self)
         self._service_pool.setMaxThreadCount(2)
+        # What the workers can see of a quit.
+        self._quitting = threading.Event()
+        # Foreign stops, apart from the units': a quit waits longer for them, and
+        # none may wait behind a `systemctl stop`.
+        self._tree_pool = QThreadPool(self)
+        self._tree_pool.setMaxThreadCount(TREE_STOP_THREADS)
         # LWSM-1034: the last answer per project, keyed by the endpoint and page it
         # was asked for so a stale one is never shown, and the projects whose
         # check is still out. Its own timer and pool (see HEALTH_THREADS).
@@ -2518,7 +2552,7 @@ class ProjectController(QObject):
         if self.holder_changed(path, disclosed_holder):
             return
         self._set_overlay(path, ProjectStatus.STOPPING)
-        self._service_pool.start(
+        self._tree_pool.start(
             _TreeStopTask(
                 path, tree, self._service_signals, self._latest_action.get(path)
             )
@@ -2999,6 +3033,7 @@ class ProjectController(QObject):
                 port,
                 bind_to=path if adopted else None,
                 action=self._latest_action.get(path),
+                quitting=self._quitting,
             )
         )
 
@@ -3418,6 +3453,17 @@ class ProjectController(QObject):
         self._pool = self._join_or_abandon(
             self._pool, self._signals, "a port probe was", 1
         )
+        # Every queued Stop begins now, and no Start: once begun, systemd carries
+        # it out whether or not this app is still there.
+        self._quitting.set()
+        self._service_pool.setMaxThreadCount(_QUIT_THREADS)
+        self._tree_pool = self._join_or_abandon(
+            self._tree_pool,
+            self._service_signals,
+            "a foreign stop was",
+            TREE_STOP_THREADS,
+            TREE_STOP_WAIT_MS,
+        )
         # The service pool needs it more: a `systemctl stop` waits out the
         # unit's own shutdown, so this is the pool most likely to still be busy
         # at teardown.
@@ -3461,10 +3507,15 @@ class ProjectController(QObject):
         )
 
     def _join_or_abandon(
-        self, pool: QThreadPool, signals: QObject, what: str, threads: int
+        self,
+        pool: QThreadPool,
+        signals: QObject,
+        what: str,
+        threads: int,
+        wait_ms: int | None = None,
     ) -> QThreadPool:
-        """Wait `STOP_WAIT_MS` for `pool`; if its worker is still busy, abandon
-        it and return a fresh one, else return `pool` itself.
+        """Wait `wait_ms`, or `STOP_WAIT_MS`, for `pool`; if its worker is still
+        busy, abandon it and return a fresh one, else return `pool` itself.
 
         An unbounded wait would make a task that never returns into an app that
         cannot be quit, which `§ 6` does not promise — it promises only a stale
@@ -3472,12 +3523,13 @@ class ProjectController(QObject):
         `~QThreadPool` then runs the unbounded join anyway (LWSM-1139). Every
         pool `stop()` waits on goes through here, so none can miss a step.
         """
-        if pool.waitForDone(STOP_WAIT_MS):
+        wait_ms = STOP_WAIT_MS if wait_ms is None else wait_ms
+        if pool.waitForDone(wait_ms):
             return pool
         log.warning(
             "%s still running after %d ms; abandoning it so the app can quit",
             what,
-            STOP_WAIT_MS,
+            wait_ms,
         )
         abandon_pool(pool, signals)
         fresh = QThreadPool(self)
@@ -4045,10 +4097,12 @@ class ProjectController(QObject):
         number, lock = self._next_compose_action(path)
         self._set_overlay(path, ProjectStatus.STOPPING, in_docker=True)
         signals = self._compose_signals
-        stop = partial(_compose_stop, supervisor, self._docker, record, lock)
-        if not self._is_compose(record):
+        stop: Callable[[], object]
+        if self._is_compose(record):
+            stop = partial(_compose_stop, supervisor, self._docker, record, lock)
+        else:
             known = self._script_containers.get(path, frozenset())
-            stop = partial(_script_stop, supervisor, self._docker, record, lock, known)
+            stop = _script_stop(supervisor, self._docker, record, lock, known)
         self._compose_pool.start(
             _ComposeTask(
                 stop,

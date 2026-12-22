@@ -1238,6 +1238,7 @@ def test_stop_is_bounded_when_a_probe_never_returns(
     [
         ("_pool", "_signals", 1),
         ("_service_pool", "_service_signals", 2),
+        ("_tree_pool", "_service_signals", controller_module.TREE_STOP_THREADS),
         ("_health_pool", "_health_signals", controller_module.HEALTH_THREADS),
         ("_scheme_pool", "_scheme_signals", controller_module.SCHEME_THREADS),
         ("_upkeep_pool", "_upkeep_signals", 1),
@@ -1252,6 +1253,7 @@ def test_stop_abandons_each_busy_pool_and_leaves_a_fresh_one(
     from PySide6.QtCore import QRunnable
 
     monkeypatch.setattr(controller_module, "STOP_WAIT_MS", 100)
+    monkeypatch.setattr(controller_module, "TREE_STOP_WAIT_MS", 100)
     gate = threading.Event()
 
     class Blocker(QRunnable):
@@ -1547,6 +1549,7 @@ class FakeSupervisor:
         self.stopped_with: list[Path] = []
         self.stop_warning: str | None = None
         self.on_stopped = lambda: None
+        self.stops_asked: list[Path] = []
 
     def start(
         self,
@@ -1597,20 +1600,32 @@ class FakeSupervisor:
     def stop_async(self, project, *, runs_containers=None):
         if self.stop_refusal is not None:
             raise self.stop_refusal
-        if runs_containers is not None and runs_containers():
-            self.stopped_with.append(project)
-            self._running.pop(project, None)
-            self.on_stopped()
-            future = Future()
-            future.set_result(StopOutcome(exit_code=0, warning=self.stop_warning))
-            return future
-        self.stopped.append(project)
-        self._running.pop(project, None)
+        self.stops_asked.append(project)
         future: Future = Future()
+        if runs_containers is None:
+            self._stop(project, future)
+        else:
+            # Asked on the supervisor's own thread, as the real one does.
+            threading.Thread(
+                target=self._stop_script, args=(project, future, runs_containers)
+            ).start()
+        return future
+
+    def _stop_script(self, project, future: Future, runs_containers) -> None:
+        if not runs_containers():
+            self._stop(project, future)
+            return
+        self.stopped_with.append(project)
+        self._running.pop(project, None)
+        self.on_stopped()
+        future.set_result(StopOutcome(exit_code=0, warning=self.stop_warning))
+
+    def _stop(self, project, future: Future) -> None:
+        self._running.pop(project, None)
         self.futures.append(future)
+        self.stopped.append(project)
         if self.done_immediately:
             future.set_result(StopOutcome(exit_code=0))
-        return future
 
     def running(self):
         return dict(self._running)
@@ -9365,3 +9380,108 @@ def test_a_foreign_stop_names_its_project_in_the_log(monkeypatch, caplog) -> Non
     with caplog.at_level("INFO", logger="lwsm.controller"):
         controller_module._TreeStopTask(PROJECT_A, None, _QuietSignals()).run()
     assert "stopping what holds the port of a, not started here" in caplog.text
+
+
+# --- LWSM-1635: a quit while stops are at work ---------------------------------
+
+
+def test_every_script_told_to_stop_is_the_supervisor_s_at_once(
+    controllers, tmp_path
+) -> None:
+    """The supervisor's close waits for the stops it was given. A fifth script's was
+    still in a queue of the controller's, behind four that waited for Docker, so a
+    quit then left that script running with its row at `stopping`.
+
+    Dies on handing the stop over from the queue."""
+    docker, supervisor = FakeDocker(), FakeSupervisor()
+    docker.gate.clear()
+    names = [f"p{n}" for n in range(controller_module.COMPOSE_THREADS + 2)]
+    records = [
+        replace(startable(name, 6000 + n), path=tmp_path / name)
+        for n, name in enumerate(names)
+    ]
+    controller = ProjectController(records, FakeProbe(), supervisor, docker=docker)
+    controllers.append(controller)
+    try:
+        for one in records:
+            controller.start_project(one.path)
+            controller._script_containers[one.path] = frozenset({"site"})
+            controller.stop_project(one.path)
+        assert supervisor.stops_asked == [one.path for one in records]
+    finally:
+        docker.gate.set()
+        assert controller._compose_pool.waitForDone(5000)
+
+
+def test_a_script_stop_that_cannot_begin_is_told(compose_world) -> None:
+    """As an ordinary one is: the executor refuses once it is shut down."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.has(WEB, held={8080})
+    world.settle()
+    world.supervisor.stop_refusal = RuntimeError("cannot schedule new futures")
+    world.controller.stop_project(world.folder)
+    world.wait(lambda: bool(world.said))
+    assert "cannot schedule new futures" in world.said[0]
+    assert world.status is not ProjectStatus.STOPPING
+
+
+def test_a_quit_waits_for_every_foreign_stop(controllers, monkeypatch) -> None:
+    """The user said yes to ending those processes. A quit gave them two seconds,
+    less than the grace before SIGKILL, and a third had not begun.
+
+    Dies on the shared wait, and on the shared queue."""
+    monkeypatch.setattr(controller_module, "STOP_WAIT_MS", 50)
+    release, ended = threading.Event(), []
+
+    def stop_tree(tree):
+        assert release.wait(10)
+        ended.append(tree)
+        return controller_module.TreeOutcome()
+
+    monkeypatch.setattr(controller_module, "stop_tree", stop_tree)
+    names = ["a", "b", "c"]
+    controller = supervised(
+        controllers, [startable(name) for name in names], FakeProbe(), FakeSupervisor()
+    )
+    for name in names:
+        controller.stop_foreign_tree(Path(f"/srv/{name}"), name)
+    later = threading.Timer(0.3, release.set)
+    later.start()
+    try:
+        controller.stop()
+        assert sorted(ended) == names
+    finally:
+        later.cancel()
+        release.set()
+        controller_module.wait_for_abandoned_pools(5000)
+
+
+def test_a_quit_begins_the_queued_unit_stops_and_no_start(
+    controllers, monkeypatch
+) -> None:
+    """Two verbs at a time, so a third Stop waited and was lost with the app. A
+    Start or Restart that has not begun is no longer wanted.
+
+    Dies on leaving the queue as it is, and on beginning a start from it."""
+    monkeypatch.setattr(controller_module, "STOP_WAIT_MS", 200)
+    drive = HeldDrive(*[True] * 5)
+    adopted(monkeypatch, drive, None)
+    records = [
+        replace(startable(name), argv=(), unit=f"{name}.service") for name in "abcd"
+    ]
+    controller = supervised(controllers, records, FakeProbe(), FakeSupervisor())
+    for name in "abc":
+        controller.stop_project(Path(f"/srv/{name}"))
+    controller.start_project(Path("/srv/d"))
+    # Waits for the unit's Stop, which is at work.
+    controller._run_service_verb(Path("/srv/a"), "restart", "a.service")
+    try:
+        controller.stop()
+        begun = [("stop", f"{name}.service") for name in "abc"]
+        assert sorted(drive.calls) == begun
+        drive.release.set()
+        assert controller_module.wait_for_abandoned_pools(5000) == 0
+        assert sorted(drive.calls) == begun
+    finally:
+        drive.release.set()
