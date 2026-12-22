@@ -56,7 +56,7 @@ The words in bold are what the app calls that colour when it warns you.
 | Name in the file | What you see in it |
 |---|---|
 | `window` | **The window background**, also behind buttons and dialogs |
-| `base` | **The background of lists and text boxes**, and of menus and the small tips that pop up. Also the writing on selected text and on a button while you press it |
+| `base` | **The background of menus, lists and text boxes**, and of the small tips that pop up. Also the writing on selected text and on a button while you press it |
 | `alt_base` | **The striped-row background**. Nothing uses it yet, but the app checks your text against it, so keep it close to `base` |
 | `text` | **Ordinary text**, and the words on buttons and in menus |
 | `muted_text` | **Quiet text**, such as the hint in an empty filter box |
@@ -137,8 +137,9 @@ Correct the file, save it, and import it again.
 - **A typing mistake near a line.** Look at that line and the one above it. Every
   line in the list of colours ends in a comma, except the last. Quote marks must
   be the plain straight kind, `"`.
-- **“This is not a theme file.”** You may have picked another file. If not, check
-  that the line above the colours still says `"colours"`, spelled with a u.
+- **“This is not a theme file.”** You have picked another kind of file.
+- **`colours` is missing or spelled another way.** The line above the colours must
+  say `"colours"`, with a u.
 - **A colour is missing, given twice, or written wrongly.** The message names
   the colour. Put its line back, delete the extra one, or write the colour as
   shown [above](#how-to-write-a-colour).
@@ -160,7 +161,9 @@ If nothing helps, save a theme from the app again and copy your colours into it.
 - You can keep 20 imported themes. To add another, remove one first.
 - Capital letters make no difference in a name: “Harbour” and “harbour” are the
   same theme, and importing one replaces the other.
-- To remove a theme, choose it under **Settings > Theme > Remove a theme**.
+- To remove a theme, choose it under **Settings > Theme > Remove a theme**. A file
+  you put or changed in the app's own folder yourself goes to the desktop's bin,
+  where you can get it back.
 - The copies are normally in the hidden folder
   `~/.config/localwebservermanager/themes`, where `~` is your home folder. A
   theme file you put there yourself is not used. Import it instead.

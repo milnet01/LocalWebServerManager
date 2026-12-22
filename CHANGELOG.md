@@ -23,6 +23,8 @@ signaling per
 
 ### Added
 
+- **Make your own colour theme, import it and share it.** (LWSM-1630)
+  **Settings > Theme** can save a theme as a file, import one you changed or were sent, and remove it again. The app checks the file and says in plain words what is wrong with it. A theme that is hard to read gives a warning and is still allowed; **Ctrl+Shift+T** always brings Midnight back. A profile carries the imported theme you use. The guide is docs/making-a-theme.md.
 - **Find and run plain PHP projects.** (LWSM-1628)
   A folder whose composer.json has a start, serve or dev script that runs PHP's own test server (php -S) is now listed, started and stopped like any other project. A port you set replaces the one in the command.
 - **Track a project that listens on a unix socket instead of a port.** (LWSM-1020)

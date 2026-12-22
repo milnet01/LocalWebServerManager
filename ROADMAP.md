@@ -17549,7 +17549,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: user-decision-2026-12-07.
   Lanes: core.
 
-- 📋 [LWSM-1630] **Make your own colour theme and import it.**
+- ✅ [LWSM-1630] **Make your own colour theme and import it.**
   User idea 2026-12-22: people create their own themes and import them,
   with checks in place and a guide on how to do it.
   Today a profile carries only the chosen theme's name (LWSM-1558); no
@@ -17581,6 +17581,13 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   they will meet: Ctrl+Shift+T always returns to Midnight, and at most 20
   imported themes. The build also amends LWSM-1558 and writes
   docs/making-a-theme.md.
+  2026-12-22: built with the guide docs/making-a-theme.md. Two cold review
+  lanes; 9 findings and 5 wording points from the guide's writer closed
+  before merging. Ctrl+Shift+T was found not to work from the port lookup
+  window with the main window in the tray, and now does. Settled on the
+  coordinator's recommendation: a file that may be the user's only copy
+  goes to the desktop's bin, never deleted. Not tried on a real desktop:
+  the bin, and the shortcut (offscreen tests only).
   **Layman:** Write your own colour theme in a small file, load it into the app, and pick it from the Theme menu like the built-in ones.
   Kind: feature.
   Source: user-request-2026-12-22.
