@@ -1729,8 +1729,14 @@ class Supervisor:
 
         `foreign.stop_tree` runs the same escalation over a fixed set of
         processes; a change to the sequence or its timing belongs in both.
+
+        A grace beyond the usual one ends with `close`, which waits for every
+        stop: a quit then takes no longer than it does for any other server.
         """
-        self._wait_for(members, grace, _on_wait)
+        survivors = self._wait_for(members, min(grace, GRACE_SECONDS), _on_wait)
+        deadline = self._clock() + grace - GRACE_SECONDS
+        while survivors and not self._closing and self._clock() < deadline:
+            survivors = self._wait_for(survivors, POLL_INTERVAL_SECONDS, _on_wait)
 
         # Re-enumerated rather than reusing what `_wait_for` returned. A
         # process that joined the group since the SIGTERM went out — a trap
@@ -1778,10 +1784,18 @@ class Supervisor:
     def stop_async(
         self,
         project: Path,
-        grace: float = GRACE_SECONDS,
+        grace: float | None = None,
         _on_wait: Callable[[], None] | None = None,
+        *,
+        runs_containers: Callable[[], bool] | None = None,
     ) -> Future[StopOutcome]:
-        """`stop` on a worker thread. A 5-second wait on the UI thread freezes it."""
+        """`stop` on a worker thread. A 5-second wait on the UI thread freezes it.
+
+        `grace` None is the usual one. `runs_containers` is asked on the worker
+        first: True says the group may be running `docker compose up`, which then
+        gets as long as `docker stop` does, and whose containers may hold the port
+        after it. Not asked once the app is closing (LWSM-1628 § 4.10).
+        """
         key = Path(project).resolve()
         with self._registry.lock:
             self._registry.stops_queued.add(key)
@@ -1790,8 +1804,17 @@ class Supervisor:
             with self._registry.lock:
                 self._registry.stops_queued.discard(key)
 
+        def stop() -> StopOutcome:
+            if runs_containers is not None and not self._closing and runs_containers():
+                return self.stop(
+                    project, compose.COMPOSE_STOP_TIMEOUT, _on_wait, check_port=False
+                )
+            return self.stop(
+                project, GRACE_SECONDS if grace is None else grace, _on_wait
+            )
+
         try:
-            future = self._stoppers.submit(self.stop, project, grace, _on_wait)
+            future = self._stoppers.submit(stop)
         except Exception:
             finished()
             raise

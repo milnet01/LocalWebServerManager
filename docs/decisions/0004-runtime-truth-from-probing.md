@@ -96,8 +96,9 @@ table and the times it is asked are
 Such a row needs no disclosure: the label ties the server to the folder.
 
 **A project whose own start script runs `docker compose up`** (LWSM-1633)
-keeps the table above, with one row before the others: its own containers
-publish the effective port, so it reads `running (managed)`. Docker is asked
+keeps the table above until a container of its own serves on its port. While
+that container's Compose project is up, the row follows the Compose table
+instead. Docker is asked
 only while the holder of its port cannot be named and its folder holds a
 Compose file ([LWSM-1628](../specs/LWSM-1628-compose-and-plain-php.md) § 4.10).
 

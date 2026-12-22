@@ -37,6 +37,9 @@ class _Project:
     # Our last command has ended, and the last one was a Start.
     ended: bool = False
     started: bool = False
+    # Asked about when a held endpoint changes, and not for as long as it is held:
+    # a start script that no longer runs, whose port a stranger may keep for days.
+    once: bool = False
 
     @property
     def up(self) -> bool:
@@ -45,6 +48,16 @@ class _Project:
     @property
     def waiting(self) -> bool:
         return self.applied < max(self.since_held, self.since_ended)
+
+    @property
+    def due(self) -> bool:
+        """Whether there is something to ask Docker. `once` is asked twice, since a
+        port may be taken just before its container counts as up."""
+        return (
+            self.up
+            or self.waiting
+            or (bool(self.held) and not (self.once and self.applied > self.since_held))
+        )
 
 
 class ComposeWatch:
@@ -58,13 +71,19 @@ class ComposeWatch:
 
     # -- what happened -----------------------------------------------------
 
-    def observe(self, held: Mapping[Path, frozenset[Endpoint]]) -> None:
-        """One poll: every Compose project, with its endpoints that are held."""
+    def observe(
+        self, held: Mapping[Path, frozenset[Endpoint]], once: Collection[Path] = ()
+    ) -> None:
+        """One poll: every Compose project, with its endpoints that are held. For
+        those in `once`, one that stays held is no reason to go on asking; becoming
+        one of them, as when a script ends, is a reason to ask again."""
         for path in set(self._projects) - set(held):
             del self._projects[path]
         for path, endpoints in held.items():
             one = self._projects.setdefault(path, _Project())
-            if endpoints == one.held:
+            became_once = path in once and not one.once
+            one.once = path in once
+            if endpoints == one.held and not (became_once and endpoints):
                 continue
             one.held = endpoints
             # Free, and nothing of its own up: nothing left to ask Docker.
@@ -91,7 +110,7 @@ class ComposeWatch:
         while every project is stopped and its port free (INV-9): where systemd
         starts Docker on demand, asking would start it."""
         projects = self._projects.values()
-        if self._out or not any(one.held or one.up or one.waiting for one in projects):
+        if self._out or not any(one.due for one in projects):
             return None
         at_once = not self._timed_out and any(one.waiting for one in projects)
         now = self._clock()
@@ -120,10 +139,16 @@ class ComposeWatch:
                 gone.add(path)
         return frozenset(gone)
 
-    def timed_out(self) -> None:
-        """The reading out proves nothing: what is known, and waited for, stands."""
+    def timed_out(self, none_known: Collection[Path] = ()) -> None:
+        """The reading out proves nothing: what is known, and waited for, stands.
+        Except for `none_known`, which take it as an answer that shows none."""
         self._out = False
         self._timed_out = True
+        for path in none_known:
+            one = self._projects.get(path)
+            if one is not None:
+                one.containers = ()
+                one.applied = self._sent
 
     # -- what is known -----------------------------------------------------
 

@@ -221,7 +221,8 @@ app quits, and nothing the app runs ever removes one. The contract is
 [LWSM-1628](../specs/LWSM-1628-compose-and-plain-php.md) §§ 4.4 to 4.9.
 A process-managed project whose start script runs that command is stopped
 both ways: its group first, with `docker stop`'s time limit in place of the
-grace period, then its own containers still up (§ 4.10 there).
+grace period, then those of its containers that count as the script's (§ 4.10
+there).
 
 Which `<unit>`: for stop and restart, the unit of the port's
 holder when the holder can be named, and none when that process is

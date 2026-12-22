@@ -14,16 +14,19 @@ import os
 import signal
 import socket
 import sys
+import time
 from collections.abc import Collection
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from lwsm import controller as controller_module
+from lwsm import supervisor as supervisor_module
 from lwsm.controller import ProjectController, ProjectStatus
 from lwsm.ports import PortProbe, PortSnapshot
 from lwsm.registry import ProjectRecord
-from lwsm.supervisor import Supervisor
+from lwsm.supervisor import Supervisor, _alive
 from lwsm.trust import launcher_fingerprint
 
 pytestmark = pytest.mark.gui
@@ -131,6 +134,74 @@ class RootHeldProbe(PortProbe):
         return replace(found, holders=named)
 
 
+class Site:
+    """A project whose `start.sh` is `script`, under a real supervisor."""
+
+    def __init__(self, qtbot, tmp_path: Path, port: int, script: str) -> None:
+        self.docker = StandIn(tmp_path / "bin", port, seconds=0.2)
+        self.folder = tmp_path / "site"
+        self.folder.mkdir()
+        (self.folder / "compose.yaml").write_text("services: {}\n", encoding="utf-8")
+        start = self.folder / "start.sh"
+        start.write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
+        start.chmod(0o700)
+        argv = ("./start.sh",)
+        probe = RootHeldProbe(self.docker)
+        self.supervisor = Supervisor(probe=probe, log_dir=tmp_path / "logs")
+        self.supervisor.trust.confirm(
+            self.folder, launcher_fingerprint(self.folder.resolve(), argv)
+        )
+        self.controller = ProjectController(
+            [ProjectRecord(path=self.folder, name="site", port=port, argv=argv)],
+            probe,
+            self.supervisor,
+        )
+        self.controller.set_poll_interval_ms(50)
+        self.said: list[str] = []
+        self.controller.action_failed.connect(
+            lambda _path, text: self.said.append(text)
+        )
+        self._qtbot = qtbot
+
+    def reads(self, status: ProjectStatus) -> None:
+        self._qtbot.waitUntil(
+            lambda: self.controller.rows()[0].status is status, timeout=20000
+        )
+
+    def start(self) -> None:
+        self.controller.start_polling()
+        self.reads(ProjectStatus.STOPPED)
+        self.controller.start_project(self.folder)
+        self.reads(ProjectStatus.RUNNING)
+
+    def verbs(self) -> set[str]:
+        return {words[0] for words in self.docker.asked}
+
+    def close(self) -> None:
+        for path in self.supervisor.running():
+            self.supervisor.stop(path, grace=0.5)
+        self.controller.stop()
+        self.controller.close_supervisor()
+        controller_module.wait_for_abandoned_pools(20000)
+        self.docker.end()
+
+
+@pytest.fixture
+def site(qtbot, tmp_path: Path, monkeypatch):
+    built: list[Site] = []
+
+    def build(script: str) -> Site:
+        with socket.create_server(("127.0.0.1", 0)) as free:
+            port = free.getsockname()[1]
+        monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+        built.append(Site(qtbot, tmp_path, port, script))
+        return built[-1]
+
+    yield build
+    for one in built:
+        one.close()
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize(
     "script",
@@ -141,58 +212,63 @@ class RootHeldProbe(PortProbe):
         pytest.param("docker compose up -d; exec sleep 60", id="detached and stays"),
     ],
 )
-def test_a_script_that_runs_compose_is_followed_and_stopped(
-    qtbot, tmp_path: Path, monkeypatch, script: str
-) -> None:
+def test_a_script_that_runs_compose_is_followed_and_stopped(site, script: str) -> None:
     """INV-18 and INV-19 of LWSM-1628, with real processes: the row reads
     `running` while the container serves, and Stop leaves none up."""
-    with socket.create_server(("127.0.0.1", 0)) as free:
-        port = free.getsockname()[1]
-    docker = StandIn(tmp_path / "bin", port, seconds=0.2)
-    monkeypatch.setenv("PATH", f"{docker.folder}:{os.environ['PATH']}")
-    site = tmp_path / "site"
-    site.mkdir()
-    (site / "compose.yaml").write_text("services: {}\n", encoding="utf-8")
-    (site / "start.sh").write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
-    (site / "start.sh").chmod(0o700)
-    argv = ("./start.sh",)
-    probe = RootHeldProbe(docker)
-    supervisor = Supervisor(probe=probe, log_dir=tmp_path / "logs")
-    supervisor.trust.confirm(site, launcher_fingerprint(site.resolve(), argv))
-    controller = ProjectController(
-        [ProjectRecord(path=site, name="site", port=port, argv=argv)],
-        probe,
-        supervisor,
-    )
-    controller.set_poll_interval_ms(50)
-    said: list[str] = []
-    controller.action_failed.connect(lambda _path, text: said.append(text))
+    one = site(script)
     seen: list[ProjectStatus] = []
-    controller.projects_changed.connect(
-        lambda: seen.append(controller.rows()[0].status)
+    one.controller.projects_changed.connect(
+        lambda: seen.append(one.controller.rows()[0].status)
     )
+    one.start()
+    assert one.controller.rows()[0].managed
+    one.controller.stop_project(one.folder)
+    one.reads(ProjectStatus.STOPPED)
 
-    def reads(status: ProjectStatus) -> None:
-        qtbot.waitUntil(lambda: controller.rows()[0].status is status, timeout=20000)
+    assert one.docker.container is None, "a container was left up"
+    assert one.supervisor.running() == frozenset()
+    assert one.said == []
+    assert ProjectStatus.FAILED not in seen
+    assert ProjectStatus.PORT_BLOCKED not in seen
+    assert one.verbs() <= {"compose", "ps", "stop"}
 
+
+@pytest.mark.integration
+def test_a_script_gets_longer_than_the_usual_grace_to_stop_its_container(
+    site, monkeypatch
+) -> None:
+    """INV-19 of LWSM-1628: its `docker compose up` stops the container itself. Killed
+    at the usual grace it would leave that to the app's own `docker stop`."""
+    monkeypatch.setattr(supervisor_module, "GRACE_SECONDS", 0.3)
+    one = site("docker compose up")
+    (one.docker.folder / "seconds").write_text("1.5", encoding="utf-8")
+    one.start()
+    one.controller.stop_project(one.folder)
+    one.reads(ProjectStatus.STOPPED)
+    assert one.docker.container is None
+    assert one.verbs() == {"compose", "ps"}
+    assert one.said == []
+
+
+@pytest.mark.integration
+def test_quitting_while_a_script_is_stopped_still_ends_it(site, monkeypatch) -> None:
+    """INV-20 of LWSM-1628: it ignores the first signal. The quit waits for it no
+    longer than for any other server, and it is dead then."""
+    monkeypatch.setattr(supervisor_module, "GRACE_SECONDS", 0.5)
+    monkeypatch.setattr(controller_module, "STOP_WAIT_MS", 100)
+    one = site("trap '' TERM\ndocker compose up -d\nwhile :; do sleep 0.1; done")
+    one.start()
+    (script,) = one.supervisor._entries().values()
+    one.controller.stop_project(one.folder)
+    one._qtbot.waitUntil(lambda: one.supervisor.is_stopping(one.folder), timeout=20000)
+
+    began = time.monotonic()
     try:
-        controller.start_polling()
-        reads(ProjectStatus.STOPPED)
-        controller.start_project(site)
-        reads(ProjectStatus.RUNNING)
-        assert controller.rows()[0].managed
-        controller.stop_project(site)
-        reads(ProjectStatus.STOPPED)
-        assert docker.container is None, "a container was left up"
-        assert supervisor.running() == frozenset()
-        assert said == []
-        assert ProjectStatus.FAILED not in seen
-        assert ProjectStatus.PORT_BLOCKED not in seen
-        verbs = {words[0] for words in docker.asked}
-        assert verbs <= {"compose", "ps", "stop"}
+        one.controller.freeze_started_record()
+        one.controller.stop()
+        one.controller.close_supervisor()
+        assert not _alive(script.handle), "the script outlived the quit"
+        assert time.monotonic() - began < 10
     finally:
-        for path in supervisor.running():
-            supervisor.stop(path, grace=0.5)
-        controller.stop()
-        controller.close_supervisor()
-        docker.end()
+        if _alive(script.handle):
+            os.killpg(script.pid, signal.SIGKILL)

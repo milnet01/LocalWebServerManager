@@ -687,9 +687,9 @@ Added later, both core with no Qt at all:
   Start whose `up` has ended waits in `_compose_ending` until such a reading
   says what came of it (`_judge_compose_starts`). **A start script that runs
   `docker compose up` is watched here too** (LWSM-1633): `_may_hold_by_compose`,
-  on the snapshot's thread, decides whether to ask, `_claimed` drops its containers
-  unless one serves on the project's port, and `_script_stop` ends the script and
-  then those containers. `_is_compose` is False for it.
+  on the snapshot's thread, decides whether to ask, `_claimed` says which containers
+  count (`_script_containers`), and `_script_stop` asks again, ends the script and
+  then stops those. `_is_compose` is False for it.
 - **`src/lwsm/boundedpath.py`** — core, no Qt (LWSM-1589). `resolve`:
   `os.path.realpath` on its own thread with a time limit, so a path on a
   dead network mount cannot hang the poll or the window. A path whose last

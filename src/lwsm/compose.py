@@ -23,7 +23,7 @@ import selectors
 import signal
 import subprocess
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple, Protocol
@@ -750,6 +750,16 @@ def web_ports(containers: Iterable[Container]) -> frozenset[int]:
     )
 
 
+def serving_projects(
+    containers: Iterable[Container], ports: Collection[int | None]
+) -> frozenset[str]:
+    """The names of the Compose projects with a container that serves on one of
+    `ports` (§ 4.10)."""
+    return frozenset(
+        one.project for one in containers if web_ports((one,)).intersection(ports)
+    )
+
+
 def failing(containers: Sequence[Container], *, started: bool) -> bool:
     """§ 4.6's `failed`: a web container keeps restarting, or after a Start here
     one has ended while another is up."""
@@ -901,13 +911,20 @@ def _project_name(run: Run, project: Path, name: str, port: int | None) -> str:
     return found
 
 
-def stop(run: Run, project: Path, name: str) -> None:
-    """Stop the project's own running containers, and remove nothing.
+def stop(
+    run: Run, project: Path, name: str, among: Collection[str] | None = None
+) -> None:
+    """Stop the project's own running containers, and remove nothing. With `among`,
+    only those of the Compose projects it names (§ 4.10).
 
     By id, from a reading made now, and chosen by folder: another folder's
     containers may share the project's name. Raises `DockerError`.
     """
-    ids = tuple(one.id for one in own(read(run), resolved_project(project)) if one.up)
+    ids = tuple(
+        one.id
+        for one in own(read(run), resolved_project(project))
+        if one.up and (among is None or one.project in among)
+    )
     if not ids:
         return
     try:

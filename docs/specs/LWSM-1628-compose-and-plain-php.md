@@ -217,7 +217,7 @@ these labels whoever runs it. It is **up** when its state is `running`, `restart
 `paused`.
 
 **When.** Never at a scan. Otherwise a reading is *due* only while, for some
-Compose project:
+Compose project (§ 4.10 has a start script's):
 
 - its effective or declared port is held in the poll's snapshot; or
 - the last reading showed one of its containers up; or
@@ -381,27 +381,47 @@ does a Compose project's (LWSM-1633).
    can be named as the holder; and
 3. its folder holds one of `COMPOSE_FILES`.
 
-Then § 4.5's pace applies, and goes on while a container that serves the project is
-up or a Stop of ours works. A script that serves by itself is a holder that can be
+Then § 4.5's pace applies while the app's script runs, a container that counts is up
+or a Stop of ours works. For a script that does not run, a reading is due only when
+one of its ports becomes held or its script ends, and once more after that, since a
+port may be taken just before Docker calls its container up. A stranger may keep the
+port for days. A script that serves by itself is a holder that can be
 named, so it is never asked about.
 
-**Which containers count.** The project's own, where one that is up and is not a
-backing service publishes the effective or the declared port. Otherwise none of them
-do: a script may start only a database beside a server of its own, and its row and its
-Stop are then as if Docker had not been asked.
+**Which containers count.** Once an own container that is up and is not a backing
+service publishes the effective or the declared port, all the own containers of its
+Compose project count, until none of them is up or a Stop completes. So a database
+left up by its web server is still the script's. Until then none of them do: a
+database alone may be one the user started, or stand beside a server of the script's
+own, and the row and its Stop are as if Docker had not been asked.
 
-**The state.** `running` when they publish the effective port, `running (wrong port)`
-when they publish only the declared one, else ADR-0004's table as for any script.
-Until a reading waited for is back the row keeps its state, and the script's own end
-is remembered: a script that ends with `up --detach` never reads `failed` for it.
-`managed` and `supervised` are § 4.6's.
+**The state.** While a container that counts is up, § 4.6's table, with their having
+been seen to serve standing for the Start: a database left up by a web container that
+ended reads `failed`. Otherwise ADR-0004's table, as for any script.
+Until a reading waited for is back the row keeps its state, or has ADR-0004's where
+that was `unknown` or none. The script's own end is remembered: a script that ends
+with `up --detach` never reads `failed` for it. `managed` and `supervised` are
+§ 4.6's.
+
+**No answer.** Where none of a script's containers has counted, a reading that times
+out or fails means it has none, and its row, Stop, Restart and messages are any other
+script's. It waits for one reading at most. Where some have counted, § 4.5's failure
+rules hold.
 
 **Stop**, on a worker, while they count or a reading is waited for:
 
-1. End the script's process group as always, but with `COMPOSE_STOP_TIMEOUT` and not
-   five seconds before `SIGKILL`: a `docker compose up` in the foreground stops its
-   containers when it is told to end.
-2. `docker stop` on the project's own containers still up, as in § 4.7's Stop.
+1. Read once more which containers count, before the script is told to end, which may
+   end them. If none do, or Docker does not answer and none did before, this is the
+   ordinary Stop: five seconds, then the port check.
+2. End the script's process group, with `COMPOSE_STOP_TIMEOUT` and not five seconds
+   before `SIGKILL`: a `docker compose up` in the foreground stops its containers
+   when it is told to end.
+3. `docker stop` on the containers that count and are still up, as in § 4.7's Stop.
+   Where it fails and step 2 left a warning, one message says both.
+
+**Quitting during a Stop** cuts step 2 to the ordinary five seconds, and the app waits
+for the script's end, `SIGKILL` included, as for any server. Step 3 may be left undone
+(§ 6).
 
 **Restart** is Stop then Start. **The log** stays the project's log file, which holds
 the script's output.
@@ -492,16 +512,33 @@ labels; anyone who can forge a label already controls Docker.
   *Test:* `tests/test_controller.py::test_an_ordinary_project_asks_docker_nothing`,
   with Docker installed and not, and
   `::test_a_script_run_by_systemd_or_on_a_socket_asks_docker_nothing`.
-  *Breaks when:* any one of the conditions is dropped.
-- **INV-18** — A start script's containers are its server only where they publish its
-  port. *Test:* `tests/test_controller.py::test_a_start_script_s_containers_are_its_server`
+  A script that does not run is asked about twice for a port a stranger holds:
+  `::test_docker_is_not_asked_for_ever_about_a_stranger_s_port`.
+  *Breaks when:* any one of the conditions is dropped, or a held port is enough.
+- **INV-18** — A start script's containers are its server only from when one publishes
+  its port, and then until none is up. *Test:*
+  `tests/test_controller.py::test_a_script_s_database_left_up_is_still_its_own`,
+  `::test_a_start_script_s_containers_are_its_server`
   and `::test_a_held_port_that_is_not_the_script_s_reads_as_before`; with real
   processes, `tests/test_compose_scripts.py::test_a_script_that_runs_compose_is_followed_and_stopped`.
-  *Breaks when:* any own container that is up counts.
-- **INV-19** — Stop on such a script leaves none of its own containers up, and touches
-  no other's. *Test:*
-  `tests/test_controller.py::test_stopping_a_script_stops_its_own_containers` and
-  INV-18's last test. *Breaks when:* only the process group is stopped.
+  *Breaks when:* any own container that is up counts, or each reading decides afresh.
+- **INV-19** — Stop on such a script leaves none of the containers that count up, and
+  touches no other. *Test:*
+  `tests/test_controller.py::test_stopping_a_script_stops_its_own_containers`,
+  `::test_a_database_that_is_not_the_script_s_outlives_its_stop`,
+  `::test_a_script_that_ends_its_web_container_leaves_no_database` and INV-18's last
+  test; for the longer grace,
+  `tests/test_compose_scripts.py::test_a_script_gets_longer_than_the_usual_grace_to_stop_its_container`.
+  *Breaks when:* only the process group is stopped, or every own container is.
+- **INV-20** — Quitting during a Stop on such a script still ends the script. *Test:*
+  `tests/test_compose_scripts.py::test_quitting_while_a_script_is_stopped_still_ends_it`.
+  *Breaks when:* the longer grace is not cut short by the quit.
+- **INV-21** — Without an answer from Docker, a script none of whose containers has
+  counted is any other script. *Test:*
+  `tests/test_controller.py::test_a_script_that_crashes_while_docker_never_answers`,
+  `::test_stopping_a_script_while_docker_never_answers` and
+  `::test_a_script_starts_at_login_while_docker_never_answers`.
+  *Breaks when:* a timeout leaves such a project waiting.
 
 ## 6. Failure modes
 
@@ -516,7 +553,8 @@ labels; anyone who can forge a label already controls Docker.
   ports:** no reading is due, so the row reads `unknown` or `stopped` until a Start
   here.
 - **Quitting while a Stop works:** the app waits two seconds, then leaves it. The
-  desktop may end it there, and a container not yet stopped keeps running.
+  desktop may end it there, and a container not yet stopped keeps running. A start
+  script itself is always ended first (§ 4.10).
 - **A deployment folder that is a link moved from one release to the next:** the
   containers carry the folder the link led to at their start, so after the move they
   read as another folder's: Stop does not reach them, and a port they hold reads
@@ -535,6 +573,8 @@ labels; anyone who can forge a label already controls Docker.
 - **A Stop on a start script before its containers hold the port:** nothing shows
   Docker is in use, so the script gets the usual five seconds. If containers stay up,
   the row then reads `running` and a second Stop reaches them.
+- **A start script's web container ended before the app ever saw it serve:** nothing
+  ties the database it leaves up to the script, so Stop does not reach it.
 - **Docker on another computer, or a Compose file run from another folder:** the
   row never reads `running`; a held port reads `port blocked`. Not supported.
 
@@ -543,8 +583,9 @@ labels; anyone who can forge a label already controls Docker.
 § 5 names each test: INV-1 to INV-4 and INV-15 in `tests/test_scanner.py` and
 `tests/scanner_fixtures.py`'s `CORPUS`, holding no downloaded file; INV-5, INV-7, INV-8
 and INV-12 in a new `tests/test_compose.py`; INV-6 and INV-14 in `tests/test_trust.py`;
-INV-13 and INV-16 in `tests/test_supervisor.py`; INV-9 to INV-11, INV-17 to INV-19 and INV-8's
-second test in `tests/test_controller.py`. A test that passes before the build is seen red
+INV-13 and INV-16 in `tests/test_supervisor.py`; INV-9 to INV-11, INV-17 to INV-19, INV-21
+and INV-8's second test in `tests/test_controller.py`; INV-20 and the tests with real
+processes in `tests/test_compose_scripts.py`. A test that passes before the build is seen red
 under its *Breaks when* instead.
 
 **By hand, once, before release**, with Docker and a sample web server and
@@ -582,7 +623,7 @@ the database's data survives a Stop and a Start.
 
 | Rule | What catches a breach |
 |------|----------------------|
-| INV-1 to INV-19 | the test or corpus fixture each names in § 5 |
+| INV-1 to INV-21 | the test or corpus fixture each names in § 5 |
 | § 4.4 the dialog says what is not checked | `tests/test_mainwindow.py`: the text shows for a Compose project and no other |
 | § 4.5 Docker's labels and columns; § 4.7 a Stop keeps the data | **nothing** automatic — § 7's hand check |
 | § 4.3 the lists cover the common backing services | **nothing** — judgement; a gap is one added name |

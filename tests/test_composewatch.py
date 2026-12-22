@@ -116,3 +116,36 @@ def test_a_project_that_is_no_longer_compose_is_forgotten() -> None:
     now[0] += 60
     assert watch.next_reading() is None
     assert not watch.up(SITE)
+
+
+def test_a_held_port_to_ask_about_once_is_asked_about_twice() -> None:
+    """INV-17: a script that does not run, whose port a stranger may keep."""
+    watch, now = watched()
+
+    def readings() -> int:
+        sent = 0
+        for _ in range(4):
+            now[0] += 60
+            number = watch.next_reading()
+            if number is not None:
+                watch.answer(number, {SITE: ()})
+                sent += 1
+        return sent
+
+    watch.observe({SITE: HELD})
+    assert readings() == 4
+    watch.observe({SITE: HELD}, {SITE})
+    assert watch.undecided(SITE), "its script has just ended"
+    assert readings() == 2
+    watch.observe({SITE: HELD}, {SITE})
+    assert readings() == 0
+
+
+def test_a_timeout_settles_only_those_with_nothing_known() -> None:
+    """INV-21, and § 4.5 for the others."""
+    watch, _now = watched()
+    watch.observe({SITE: HELD, SHOP: HELD})
+    watch.next_reading()
+    watch.timed_out([SITE, Path("/srv/gone")])
+    assert not watch.undecided(SITE)
+    assert watch.undecided(SHOP)

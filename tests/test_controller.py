@@ -1541,9 +1541,11 @@ class FakeSupervisor:
         self.ups: dict[Path, object] = {}
         self.up_ports: list[int | None] = []
         self.ups_stopped: list[Path] = []
-        # Blocking stops, each with its grace, and what they warn of (LWSM-1633).
-        self.stopped_with: list[tuple[Path, float]] = []
+        # Scripts stopped as ones that run containers, what that warns of, and what
+        # their end does to the containers (LWSM-1633).
+        self.stopped_with: list[Path] = []
         self.stop_warning: str | None = None
+        self.on_stopped = lambda: None
 
     def start(
         self,
@@ -1591,17 +1593,16 @@ class FakeSupervisor:
         if self.launcher_refusal is not None:
             raise self.launcher_refusal
 
-    def stop(self, project, grace, *, check_port=True):
-        assert not check_port, "its containers may still hold the port"
+    def stop_async(self, project, *, runs_containers=None):
         if self.stop_refusal is not None:
             raise self.stop_refusal
-        self.stopped_with.append((project, grace))
-        self._running.pop(project, None)
-        return StopOutcome(exit_code=0, warning=self.stop_warning)
-
-    def stop_async(self, project):
-        if self.stop_refusal is not None:
-            raise self.stop_refusal
+        if runs_containers is not None and runs_containers():
+            self.stopped_with.append(project)
+            self._running.pop(project, None)
+            self.on_stopped()
+            future = Future()
+            future.set_result(StopOutcome(exit_code=0, warning=self.stop_warning))
+            return future
         self.stopped.append(project)
         self._running.pop(project, None)
         future: Future = Future()
@@ -7154,6 +7155,12 @@ class ComposeWorld:
     def wait(self, true) -> None:
         self.qtbot.waitUntil(true, timeout=5000)
 
+    def quiet(self) -> None:
+        """Wait until no worker of a Start or Stop has anything left to do."""
+        assert self.controller._compose_pool.waitForDone(5000)
+        self.qtbot.wait(1)
+        self.wait(self.idle)
+
     @property
     def status(self) -> ProjectStatus:
         return self.controller.rows()[0].status
@@ -8105,13 +8112,13 @@ def test_a_held_port_that_is_not_the_script_s_reads_as_before(
     world.has(*containers, held={8080})
     world.settle()
 
-    assert len(world.asked("ps")) == 1
     row = world.controller.rows()[0]
     assert row.status is (FAILED if live else PORT_BLOCKED)
     assert not row.managed
     assert row.supervised is live
 
     world.controller.stop_project(world.folder)
+    world.quiet()
     assert world.supervisor.stopped == ([world.folder] if live else [])
     assert world.asked("stop") == []
 
@@ -8154,13 +8161,14 @@ def test_a_script_that_ends_waits_for_docker_to_say_whose_port_it_is(
 
 @pytest.mark.parametrize("ends", [False, True], ids=["foreground", "detached"])
 def test_stopping_a_script_stops_its_own_containers(compose_world, ends) -> None:
-    """INV-19 of LWSM-1628: the script first, with `docker stop`'s time and not the
-    usual five seconds; then what is still up of its own, by id."""
+    """INV-19 of LWSM-1628: the script first, with `docker stop`'s time; then what
+    is still up of its own, by id. Not another Compose project of the folder."""
     world = compose_world(argv=SCRIPT)
     run_script(world)
     world.has(WEB, DATABASE, held={8080, 5432})
     others = container("/srv/other/site", 9)
-    world.docker.containers.append(others)
+    another = container(world.folder, 8, image="redis", ports="", project="tools")
+    world.docker.containers += [others, another]
     if ends:
         end_script(world)
     world.settle()
@@ -8171,10 +8179,10 @@ def test_stopping_a_script_stops_its_own_containers(compose_world, ends) -> None
     world.wait(world.idle)
     world.settle()
 
-    assert world.supervisor.stopped_with == [(world.folder, 60)]
+    assert world.supervisor.stopped_with == [world.folder]
     ids = [one[0] for one in world.docker.containers]
     assert world.asked("stop") == [("docker", "stop", *ids[:2])]
-    assert others[1] == "running"
+    assert others[1] == another[1] == "running"
     assert world.status is ProjectStatus.STOPPED
     assert world.said == []
 
@@ -8264,6 +8272,7 @@ def test_what_a_script_s_stop_could_not_do_is_told(compose_world) -> None:
     world.wait(world.idle)
 
     world.said.clear()
+    world.supervisor.stop_warning = None
     world.has(WEB, held={8080})
     world.later()
     world.docker.fails["stop"] = NO_DAEMON
@@ -8280,3 +8289,249 @@ def test_docker_not_installed_leaves_a_script_s_row_as_it_was(compose_world) -> 
     world.settle()
     assert world.status is PORT_BLOCKED
     assert world.said == []
+
+
+def stop_before_an_answer(world: ComposeWorld, *, restart: bool = False) -> None:
+    """Press Stop, or Restart, while the first reading is out."""
+    world.docker.gate.clear()
+    world.controller.poll_once()
+    world.wait(lambda: bool(world.asked("ps")))
+    if restart:
+        world.controller.restart_project(world.folder)
+    else:
+        world.controller.stop_project(world.folder)
+
+
+def test_a_database_that_is_not_the_script_s_outlives_its_stop(compose_world) -> None:
+    """INV-19 of LWSM-1628: the user started it by hand, and nothing of the folder
+    serves on the port. A Stop before the first reading is an ordinary one."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.has(DATABASE, held={8080, 5432})
+    stop_before_an_answer(world)
+    world.docker.gate.set()
+    world.wait(lambda: bool(world.supervisor.stopped or world.supervisor.stopped_with))
+    assert world.supervisor.stopped == [world.folder]
+    world.probe.listening = {8080, 5432}
+    world.supervisor.futures[-1].set_result(
+        StopOutcome(port_still_bound=True, warning="site stopped, but port 8080")
+    )
+    world.quiet()
+    world.later()
+
+    assert world.asked("stop") == []
+    assert world.said == ["site stopped, but port 8080"]
+    assert world.status is PORT_BLOCKED
+
+
+def test_a_script_that_ends_its_web_container_leaves_no_database(compose_world) -> None:
+    """INV-19 of LWSM-1628: whose they are is asked before the script is ended."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.has(WEB, DATABASE, held={8080, 5432})
+    database = world.docker.containers[1]
+
+    def web_ends() -> None:
+        world.docker.containers[0][1:4:2] = ["exited", ""]
+        world.probe.listening.discard(8080)
+
+    world.supervisor.on_stopped = web_ends
+    stop_before_an_answer(world)
+    world.docker.gate.set()
+    world.quiet()
+    world.settle()
+    assert world.asked("stop") == [("docker", "stop", database[0])]
+    assert world.status is ProjectStatus.STOPPED
+
+
+NEVER = subprocess.TimeoutExpired("docker", 5)
+
+
+def test_a_script_that_crashes_while_docker_never_answers(compose_world) -> None:
+    """LWSM-1628 § 4.10: no container of its ever counted, so no answer means none."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    stopped: list[object] = []
+    world.controller.stopped_on_its_own.connect(stopped.append)
+    seen: list[ProjectStatus] = []
+    world.controller.projects_changed.connect(lambda: seen.append(world.status))
+    world.docker.fails["ps"] = NEVER
+    world.has(held={8080})
+    end_script(world)
+    world.settle()
+    world.settle()
+    world.settle()
+
+    assert FAILED in seen
+    assert stopped == [("site",)]
+    assert world.status is PORT_BLOCKED
+
+
+@pytest.mark.parametrize("answered", [False, True], ids=["at once", "after a while"])
+@pytest.mark.parametrize("restart", [False, True], ids=["stop", "restart"])
+def test_stopping_a_script_while_docker_never_answers(
+    compose_world, restart, answered
+) -> None:
+    """The ordinary Stop, with nothing said of Docker; a Restart starts again."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.docker.fails["ps"] = NEVER
+    world.has(held={8080})
+    if answered:
+        world.settle()
+        world.settle()
+        assert world.status is FAILED
+    stop_before_an_answer(world, restart=restart)
+    world.docker.gate.set()
+    world.wait(lambda: bool(world.supervisor.stopped or world.supervisor.stopped_with))
+    assert world.supervisor.stopped == [world.folder]
+    world.probe.listening = set()
+    world.supervisor.futures[-1].set_result(StopOutcome(exit_code=0))
+    world.quiet()
+    world.later()
+
+    assert world.said == []
+    assert len(world.supervisor.started) == (2 if restart else 1)
+    expected = ProjectStatus.STARTING if restart else ProjectStatus.STOPPED
+    assert world.status is expected
+
+
+def test_a_script_starts_at_login_while_docker_never_answers(compose_world) -> None:
+    """A stranger on the detected port; the one the user set is free."""
+    world = compose_world(argv=SCRIPT, start_at_login=True, port_override=8123)
+    world.probe.listening = {8080}
+    world.docker.fails["ps"] = NEVER
+    world.controller.request_login_starts()
+    for _ in range(3):
+        world.later()
+    assert [port for _, _, port in world.supervisor.started] == [8123]
+    assert world.controller.login_missed == ()
+
+
+def test_docker_is_not_asked_for_ever_about_a_stranger_s_port(compose_world) -> None:
+    """INV-17 of LWSM-1628: twice, since a port may be taken just before its container
+    counts as up; then not until the port changes hands. The row never reads
+    `unknown` first."""
+    world = compose_world(argv=SCRIPT)
+    world.has(held={8080})
+    seen: list[ProjectStatus] = []
+    world.controller.projects_changed.connect(lambda: seen.append(world.status))
+    for _ in range(6):
+        world.later()
+    assert len(world.asked("ps")) == 2
+    assert set(seen) == {PORT_BLOCKED}
+
+    world.probe.listening = set()
+    world.later()
+    world.has(WEB, held={8080})
+    world.settle()
+    assert world.status is RUNNING
+
+
+def test_a_script_that_runs_is_asked_about_until_its_server_is_up(
+    compose_world,
+) -> None:
+    """A container's port may be held long before Docker calls it up."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.has({"state": "created", "ports": ""}, held={8080})
+    for _ in range(4):
+        world.later()
+    world.has(WEB, held={8080})
+    world.later()
+    assert world.status is RUNNING
+
+
+@pytest.mark.parametrize("ends", [False, True], ids=["foreground", "detached"])
+def test_a_script_s_database_left_up_is_still_its_own(compose_world, ends) -> None:
+    """LWSM-1628 § 4.10: its web server has ended and its database has not. The row
+    reads `failed`, as a Compose project's does, and Stop ends the database."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.has(WEB, DATABASE, held={8080, 5432})
+    if ends:
+        end_script(world)
+    world.settle()
+    world.has({"state": "exited", "ports": ""}, DATABASE, held={5432})
+    for _ in range(3):
+        world.later()
+    row = world.controller.rows()[0]
+    assert row.status is FAILED
+    assert row.supervised
+
+    # The Stop ends the claim: a database started again right after it is not the
+    # script's.
+    database = world.docker.containers[1]
+    world.docker.on_stop = lambda: database.__setitem__(1, "running")
+    world.controller.stop_project(world.folder)
+    world.quiet()
+    world.later()
+    assert world.asked("stop") == [("docker", "stop", database[0])]
+    assert world.status is ProjectStatus.STOPPED
+    assert not world.controller.rows()[0].supervised
+
+
+def test_a_failed_script_that_ends_is_named_once(compose_world) -> None:
+    """Its end is a reason to ask Docker again, and the row reads `failed` before
+    the answer and after it."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.has(held={8080})
+    world.settle()
+    assert world.status is FAILED
+    stopped: list[object] = []
+    world.controller.stopped_on_its_own.connect(stopped.append)
+    asked = len(world.asked("ps"))
+    end_script(world)
+    world.settle()
+    world.settle()
+    assert len(world.asked("ps")) == asked + 1
+    assert stopped == [("site",)]
+    assert world.status is PORT_BLOCKED
+
+
+def test_an_ordinary_stop_ends_where_a_stranger_keeps_the_port(compose_world) -> None:
+    """The port could not be checked after the Stop, so only a poll can say."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.has(held={8080})
+    stop_before_an_answer(world)
+    world.docker.gate.set()
+    world.wait(lambda: bool(world.supervisor.stopped))
+    world.supervisor.futures[-1].set_result(StopOutcome(exit_code=0))
+    world.quiet()
+    world.later()
+    world.later()
+    assert world.status is PORT_BLOCKED
+
+
+def test_docker_gone_since_a_script_s_containers_counted_is_told(
+    compose_world,
+) -> None:
+    """LWSM-1628 § 4.10: they may still be up, so this Stop is no ordinary one."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.has(WEB, held={8080})
+    world.settle()
+    world.docker.fails["ps"] = NO_DAEMON
+    world.later()
+    assert world.status is FAILED
+    world.controller.stop_project(world.folder)
+    world.quiet()
+    assert world.supervisor.stopped_with == [world.folder]
+    assert world.said == ["Docker is not running. Start it, then try again."]
+
+
+def test_a_warning_and_docker_s_refusal_are_both_told(compose_world) -> None:
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.has(WEB, held={8080})
+    world.settle()
+    world.supervisor.stop_warning = "site stopped, but one process would not"
+    world.docker.fails["stop"] = NO_DAEMON
+    world.controller.stop_project(world.folder)
+    world.quiet()
+    assert world.said == [
+        "site stopped, but one process would not. "
+        "Docker is not running. Start it, then try again."
+    ]

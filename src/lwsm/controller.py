@@ -8,6 +8,7 @@ so the whole poll loop is testable without a display. Contract:
 from __future__ import annotations
 
 import atexit
+import contextlib
 import logging
 import os
 import shutil
@@ -20,7 +21,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from functools import partial
 from pathlib import Path
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 
@@ -401,11 +402,9 @@ class SupportsSupervision(Protocol):
 
     def stop_compose_up(self, project: Path) -> None: ...
 
-    def stop(
-        self, project: Path, grace: float = ..., *, check_port: bool = True
-    ) -> StopOutcome: ...
-
-    def stop_async(self, project: Path) -> Future[StopOutcome]: ...
+    def stop_async(
+        self, project: Path, *, runs_containers: Callable[[], bool] | None = None
+    ) -> Future[StopOutcome]: ...
 
     def running(self) -> Collection[Path]: ...
 
@@ -1457,25 +1456,49 @@ def _compose_stop(
         compose.stop(run, record.path, display_text(record.name))
 
 
+class _ScriptStopped(NamedTuple):
+    """What came of a Stop on a start script. `in_docker`: containers of its
+    counted, so `docker stop` was run too, and `error` may be Docker's."""
+
+    in_docker: bool
+    outcome: StopOutcome | None
+    error: Exception | None = None
+
+
 def _script_stop(
     supervisor: SupportsSupervision,
     run: compose.Run,
     record: ProjectRecord,
     lock: threading.Lock,
-) -> str | None:
-    """LWSM-1628 § 4.10: end the project's script, then the own containers that are
-    still up. On a worker. Returns a warning for the user, or None.
+    known: frozenset[str],
+) -> _ScriptStopped:
+    """LWSM-1628 § 4.10: end the project's script, then its containers that are still
+    up. On a worker.
 
-    A `docker compose up` in the script stops its containers when it is told to
-    end, so the script gets as long as `docker stop` does. Whatever it leaves up,
-    or left up when it exited, is then stopped by id. The port is not checked in
-    between, since those containers may still hold it."""
+    `known` names the Compose projects whose containers already count. Docker is
+    asked for others before the script is told to end, which may end them. With none,
+    or no answer, this is the ordinary Stop. The supervisor's own thread asks and
+    ends the script, so that a quit waits for it as for any other."""
+    names = set(known)
+
+    def runs_containers() -> bool:
+        ports = (record.effective_port, record.port)
+        with contextlib.suppress(compose.DockerError):
+            own = compose.read_own(run, (record.path,))[record.path]
+            names.update(compose.serving_projects(own, ports))
+        return bool(names)
+
     with lock:
-        outcome = supervisor.stop(
-            record.path, compose.COMPOSE_STOP_TIMEOUT, check_port=False
-        )
-        compose.stop(run, record.path, display_text(record.name))
-    return outcome.warning
+        outcome: StopOutcome | None = None
+        try:
+            outcome = supervisor.stop_async(
+                record.path, runs_containers=runs_containers
+            ).result()
+            if names:
+                compose.stop(run, record.path, display_text(record.name), names)
+        except Exception as exc:
+            return _ScriptStopped(bool(names), outcome, exc)
+    return _ScriptStopped(bool(names), outcome)
 
 
 class ProjectController(QObject):
@@ -1738,6 +1761,9 @@ class ProjectController(QObject):
         # Projects with a start script that the last poll found may be Docker's
         # (`_may_hold_by_compose`, LWSM-1633).
         self._maybe_in_docker: frozenset[Path] = frozenset()
+        # For each of those with containers that count, the Compose projects they
+        # are of (`_claimed`).
+        self._script_containers: dict[Path, frozenset[str]] = {}
         # Why the last reading failed, so that a cause is logged once.
         self._compose_error: str | None = None
         # Each project's latest Start or Stop, by number. What an earlier one
@@ -3646,6 +3672,7 @@ class ProjectController(QObject):
             or (
                 record.path in self._reaped
                 and statuses.get(record.path) is ProjectStatus.FAILED
+                and not self._compose.undecided(record.path)
             )
         )
         # Kept while Docker has not said whether the script left a server.
@@ -3788,7 +3815,8 @@ class ProjectController(QObject):
         path = record.path
         if not self._is_compose(record):
             return self._compose.up(path) or (
-                path in self._supervised() and self._compose.undecided(path)
+                path in self._supervised()
+                and (path in self._script_containers or self._compose.undecided(path))
             )
         return path in self._supervised() or path in self._compose_overlays
 
@@ -3860,10 +3888,13 @@ class ProjectController(QObject):
         number, lock = self._next_compose_action(path)
         self._set_overlay(path, ProjectStatus.STOPPING, in_docker=True)
         signals = self._compose_signals
-        work = _compose_stop if self._is_compose(record) else _script_stop
+        stop = partial(_compose_stop, supervisor, self._docker, record, lock)
+        if not self._is_compose(record):
+            known = self._script_containers.get(path, frozenset())
+            stop = partial(_script_stop, supervisor, self._docker, record, lock, known)
         self._compose_pool.start(
             _ComposeTask(
-                partial(work, supervisor, self._docker, record, lock),
+                stop,
                 lambda why: signals.stopped.emit(path, number, why),
             )
         )
@@ -3906,17 +3937,26 @@ class ProjectController(QObject):
         if self._stopped or self._compose_actions.get(path) != number:
             return
         self._compose_stopping.discard(path)
+        warning = None
+        if isinstance(why, _ScriptStopped):
+            if not why.in_docker:
+                # An ordinary Stop after all, whose overlay any poll may end.
+                self._compose_overlays.discard(path)
+                self._on_stopped(path, why.error or why.outcome)
+                return
+            warning = None if why.outcome is None else why.outcome.warning
+            why = why.error
         restarting = path in self._restarting
         self._restarting.discard(path)
         self._compose.ended(path, start=False)
         try:
-            if isinstance(why, str):
-                # It did stop: `_script_stop`'s warning, not a failure.
-                self.action_failed.emit(path, clean_display_text(why))
-                why = None
+            if why is None:
+                self._script_containers.pop(path, None)
+                if warning is not None:
+                    self.action_failed.emit(path, clean_display_text(warning))
             if why is not None:
                 self._clear_overlay(path)
-                self._say_docker_problem(path, why)
+                self._say_docker_problem(path, why, warning)
             elif restarting:
                 self.start_project(path)
             elif self._last_error is not None:
@@ -3925,11 +3965,16 @@ class ProjectController(QObject):
             self._ask_docker()
             self.projects_changed.emit()
 
-    def _say_docker_problem(self, path: Path, why: object) -> None:
+    def _say_docker_problem(
+        self, path: Path, why: object, warning: str | None = None
+    ) -> None:
+        """`warning` is told first: a row shows only its latest message."""
         said = clean_display_text(str(why))
         if not isinstance(why, compose.DockerError):
             # That one is a whole sentence; any other names no project.
             said = f"{display_text(path.name)}: {said}"
+        if warning is not None:
+            said = f"{clean_display_text(warning)}. {said}"
         self.action_failed.emit(path, said)
 
     def _judge_compose_starts(self) -> None:
@@ -3978,9 +4023,12 @@ class ProjectController(QObject):
         is or may be a container of theirs."""
         self._apply_compose_answer()
         held: dict[Path, frozenset[Endpoint]] = {}
+        scripts: set[Path] = set()
         for record in self._records:
-            if not self._is_compose(record) and not self._script_in_docker(record):
-                continue
+            if not self._is_compose(record):
+                if not self._script_in_docker(record):
+                    continue
+                scripts.add(record.path)
             if record.socket_path is not None:
                 bound = snapshot.socket_bound(record.socket_path)
                 held[record.path] = frozenset({record.socket_path} if bound else ())
@@ -3990,7 +4038,10 @@ class ProjectController(QObject):
                 for port in (record.effective_port, record.port)
                 if port is not None and snapshot.is_bound(port)
             )
-        self._compose.observe(held)
+        for path in set(self._script_containers) - set(held):
+            del self._script_containers[path]
+        running = () if self._supervisor is None else self._supervisor.running()
+        self._compose.observe(held, scripts.difference(running))
         self._ask_docker()
         return frozenset(held)
 
@@ -4004,6 +4055,7 @@ class ProjectController(QObject):
             and _runs_a_script(record)
             and (
                 path in self._maybe_in_docker
+                or path in self._script_containers
                 or self._compose.up(path)
                 or path in self._compose_stopping
             )
@@ -4013,13 +4065,21 @@ class ProjectController(QObject):
         self, path: Path, containers: tuple[compose.Container, ...]
     ) -> tuple[compose.Container, ...]:
         """The own containers that count for `path`: all of a Compose project's.
-        A start script's only where one serves on the project's port, since a
-        script may also start just a database beside a server of its own."""
+        A start script's from when one serves on the project's port, with those of
+        its Compose project, until none of them is up: a database alone may be the
+        user's own, and one left behind by its web server is the script's."""
         record = self._record(path)
         if record is None or self._is_compose(record):
             return containers
-        ports = {record.effective_port, record.port}
-        return containers if ports & compose.web_ports(containers) else ()
+        names = self._script_containers.pop(path, frozenset())
+        names |= compose.serving_projects(
+            containers, (record.effective_port, record.port)
+        )
+        counted = tuple(one for one in containers if one.project in names)
+        if not any(one.up for one in counted):
+            return ()
+        self._script_containers[path] = names
+        return counted
 
     def _ask_docker(self) -> None:
         """Send a reading to the pool, if one is due."""
@@ -4047,7 +4107,16 @@ class ProjectController(QObject):
             else:
                 log.warning("the Compose projects could not be read: %s", said)
         if isinstance(result, compose.DockerError) and result.timed_out:
-            self._compose.timed_out()
+            # A start script none of whose containers ever counted is any other
+            # script until Docker says more.
+            self._compose.timed_out(
+                [
+                    record.path
+                    for record in self._records
+                    if _runs_a_script(record)
+                    and record.path not in self._script_containers
+                ]
+            )
             return
         self._compose_answer = (number, result)
         self.poll_once()
@@ -4086,14 +4155,16 @@ class ProjectController(QObject):
         spawning: bool,
         ours: frozenset[int],
     ) -> ProjectStatus:
-        """`_classify`, except that a server which is a container of the
-        project's own start script is its own (LWSM-1628 § 4.10). `ours` then
-        holds the ports of both."""
+        """`_classify`, except for a project whose start script has containers that
+        count (LWSM-1628 § 4.10). `ours` then holds the ports of both."""
         path = record.path
         if self._compose.undecided(path):
-            return self._statuses.get(path, ProjectStatus.UNKNOWN)
-        if self._compose.up(path) and record.effective_port in ours:
-            return ProjectStatus.RUNNING
+            previous = self._statuses.get(path, ProjectStatus.UNKNOWN)
+            if spawning or previous is not ProjectStatus.UNKNOWN:
+                return previous
+        elif self._compose.up(path):
+            # Seen to serve in this session, which stands for a Start.
+            return self._state_in_docker(record, snapshot, ours, started=True)
         return self._classify(record, snapshot, spawning, ours)
 
     def _classify_compose(
@@ -4101,7 +4172,8 @@ class ProjectController(QObject):
     ) -> ProjectStatus:
         """LWSM-1628 § 4.6: `_state_in_docker`, except that a project whose `up`
         still works is starting for as long as it does not run."""
-        state = self._state_in_docker(record, snapshot, ours)
+        started = self._compose.started(record.path)
+        state = self._state_in_docker(record, snapshot, ours, started=started)
         if (
             state not in _CONTAINED_STATES
             and self._supervisor is not None
@@ -4111,9 +4183,15 @@ class ProjectController(QObject):
         return state
 
     def _state_in_docker(
-        self, record: ProjectRecord, snapshot: PortSnapshot, ours: frozenset[int]
+        self,
+        record: ProjectRecord,
+        snapshot: PortSnapshot,
+        ours: frozenset[int],
+        *,
+        started: bool,
     ) -> ProjectStatus:
-        """§ 4.6's table, the own containers standing for the child."""
+        """§ 4.6's table, the own containers standing for the child. `started`: the
+        app's last action on the project was a Start."""
         path = record.path
         if self._compose.undecided(path):
             return self._statuses.get(path, ProjectStatus.UNKNOWN)
@@ -4128,11 +4206,11 @@ class ProjectController(QObject):
                 return ProjectStatus.RUNNING
         elif record.effective_port in ours:
             return ProjectStatus.RUNNING
-        if compose.web_ports(containers):
+        if ours or compose.web_ports(containers):
             return ProjectStatus.RUNNING_WRONG_PORT
-        if compose.failing(containers, started=self._compose.started(path)):
+        if compose.failing(containers, started=started):
             return ProjectStatus.FAILED
-        if self._compose.started(path) and self._compose.up(path):
+        if started and self._compose.up(path):
             # Up since our Start, and nothing published to find a server by.
             return ProjectStatus.UNKNOWN
         return self._classify(record, snapshot)
