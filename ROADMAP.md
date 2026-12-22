@@ -17842,7 +17842,7 @@ on it.
   Source: user-request-2026-11-14.
   Blocked-by: LWSM-1554.
 
-- 🚧 [LWSM-1554] **The app loads a translation, follows the system language, and lets you pick one in Settings.**
+- ✅ [LWSM-1554] **The app loads a translation, follows the system language, and lets you pick one in Settings.**
   User request 2026-11-14: translate the app into multiple languages.
   This item is the machinery: a QTranslator installed at start-up, Qt's
   own translations loaded beside it, the translation files built and
@@ -17855,6 +17855,10 @@ on it.
   when the language changes, and some registry.py sentences are
   fragments placed after a project's name, so they need notes for
   translators.
+  Shipped 2026-12-23 (638283d). A test AppImage passed its smoke test on
+  Debian 12 and 13 and holds Qt's own translations. That it carries this
+  app's own .qm files is checked by the build but not yet exercised: no
+  language exists. Left over: LWSM-1651, LWSM-1652, LWSM-1653.
   **Layman:** The app can show itself in another language, chosen by your system or by you.
   Kind: feature.
   Source: user-request-2026-11-14.
