@@ -180,7 +180,11 @@ class StartCommandDialog(QDialog):
         try:
             argv = registry.parse_start_command(text)
         except ValueError as exc:
-            self._refuse(self._unusable(str(exc)))
+            self._refuse(
+                QCoreApplication.translate(
+                    "StartCommandDialog", "The command cannot be used: %1."
+                ).replace("%1", str(exc))
+            )
             return
         # The shapes `Supervisor.check_launcher` can vouch for; any other is
         # refused at every Start, so it is refused here, where it can be fixed.
@@ -205,16 +209,15 @@ class StartCommandDialog(QDialog):
             return
         reason = _file_refusal(self._project, argv)
         if reason is not None:
-            self._refuse(self._unusable(reason))
+            # No full stop: the reason can end in a command to copy.
+            self._refuse(
+                QCoreApplication.translate(
+                    "StartCommandDialog", "The command cannot be used: %1"
+                ).replace("%1", reason)
+            )
             return
         self._chosen = text
         self.accept()
-
-    @staticmethod
-    def _unusable(reason: str) -> str:
-        return QCoreApplication.translate(
-            "StartCommandDialog", "The command cannot be used: %1."
-        ).replace("%1", reason)
 
     def use_detected(self) -> None:
         self._chosen = ""

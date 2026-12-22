@@ -242,6 +242,20 @@ def test_ok_refuses_a_file_every_start_would_refuse(
     assert dialog.chosen() == "./serve.sh"
 
 
+def test_a_refusal_that_ends_in_a_command_can_be_copied(qtbot, tmp_path: Path) -> None:
+    """The reason says what to run; a full stop after it became part of the path."""
+    script = tmp_path / "serve.sh"
+    script.touch()
+    script.chmod(0o775)
+    dialog = _in_folder(qtbot, tmp_path)
+    dialog.command_edit.setText("./serve.sh")
+
+    dialog.try_accept()
+
+    assert dialog.chosen() is None
+    assert dialog.error_label.text().endswith(f"chmod go-w {script}")
+
+
 def test_every_control_clears_the_target_floor(qtbot) -> None:
     app = QApplication.instance()
     assert app is not None
