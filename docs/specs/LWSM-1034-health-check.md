@@ -113,7 +113,10 @@ A second one follows over TLS only when the first ended as a TLS server ends it:
 the connection closed with no reply, a TLS alert record, or a `400`
 (`health._answer` names the servers and their sources). If the handshake
 succeeds, the server speaks https, and its code is the answer. If it fails, the
-first answer stands. One `deadline` covers both requests.
+first code stands. The server is then taken for an http one only when it
+answered the handshake with something that is no TLS record. A timeout, a closed
+connection or a TLS alert is no clear answer, and is not remembered. One
+`deadline` covers both requests.
 
 The certificate is not checked, because a server on this computer usually has a
 self-signed one, and the request carries no cookie, password or other secret.
@@ -392,11 +395,14 @@ the page going through `configfile.display_text`.
 - **INV-14** — `health.ask` reports the code of a server that speaks only https,
   whichever way it refuses plain http, and sends a server that speaks http
   nothing but its one plain request. A `400` is the exception: a server not yet
-  known to speak http is then offered one handshake (LWSM-1632).
+  known to speak http is then offered a handshake, and only a reply that is no
+  TLS record makes it known (LWSM-1632).
   *Test:* `tests/test_health.py`, against a real TLS server refusing in each of
   the three ways, and an `http.server` that records how each connection began.
-  *Breaks when:* one of the three refusals is not recognised, or TLS is tried
-  after an ordinary answer.
+  A TLS server that leaves a handshake unanswered is not taken for http, and
+  then answers; a raw socket answers the handshake in each way a server may.
+  *Breaks when:* one of the three refusals is not recognised, TLS is tried
+  after an ordinary answer, or any failed handshake reads as http.
 
 - **INV-15** — The unchecked certificate is accepted from a loopback address
   only, and no request carries a cookie or password (LWSM-1632).
@@ -422,11 +428,14 @@ the page going through `configfile.display_text`.
   project's check waits: the in-flight mark skips it, and `stop()` abandons a
   call that outlives `STOP_WAIT_MS`.
 - **One process changes its port from http to https without restarting**, as
-  a proxy reloading its settings may: the same holder is remembered as an http
-  server, so a server that then answers plain http with a `400` shows that until
-  it is restarted. One that closes the connection is asked afresh.
+  a proxy reloading its settings may: Open goes on using `http://` until the
+  server's process ends, because only another process on the port is asked again.
+  A health check, off by default, corrects this where the server answers plain
+  http by closing the connection or with a TLS alert, but not with a `400`.
+- **A holder that cannot be named is replaced while Open waits for its answer.**
+  Neither server has a name to compare, so the page opens on the new one.
 - **A server speaks https but wants a certificate from the client** and refuses
-  the handshake without one: it reads as having given no https answer.
+  the handshake without one: that is no clear answer, so Open uses `http://`.
 - **More than `HEALTH_THREADS` projects are checked.** The pool queues the rest
   for that tick. The in-flight mark stops a project being asked twice.
 - **A check is turned on.** The first answer appears at the next tick, within
@@ -486,8 +495,8 @@ on port 0 on a thread, per `testing-overrides.md` § T3.
 | INV-5 to INV-8 | `tests/test_controller.py::test_only_a_running_project_with_its_check_on_is_asked`, `::test_only_the_derived_running_state_is_asked`, `::test_a_running_project_under_a_stopping_overlay_is_still_asked`, `::test_a_project_still_waiting_is_not_asked_again`, `::test_an_answer_for_an_old_port_or_page_is_not_shown`, `::test_an_answer_is_dropped_once_a_poll_says_the_project_stopped`, `::test_an_answer_is_hidden_under_an_overlay_and_shown_after_it`, `::test_no_answer_is_delivered_after_stop`, `::test_stop_is_bounded_when_a_health_check_never_returns`, `::test_the_process_exits_promptly_when_a_health_check_hangs`, `::test_a_defect_inside_ask_leaves_the_project_checkable` |
 | INV-9 to INV-12 | `tests/test_mainwindow.py::test_the_answer_is_the_port_cells_last_line`, `::test_the_widest_port_wording_with_an_answer_still_fits_one_lens_view`, `::test_the_menu_turns_the_health_check_on_and_off`, `::test_the_menu_changes_the_page_it_checks`, `::test_a_hostile_page_reaches_the_detail_as_plain_text` |
 | INV-13 | `tests/test_layering.py` |
-| INV-14, INV-15 | `tests/test_health.py::test_a_tls_server_is_asked_again_over_tls`, `::test_an_ordinary_server_sees_one_plain_request`, `::test_a_400_from_an_http_server_stays_its_answer`, `::test_a_server_that_stalls_the_handshake_is_cut_off`, `::test_the_unchecked_certificate_is_for_loopback_only`, `::test_over_tls_a_redirect_is_not_followed_and_no_cookie_is_kept` |
-| INV-16 | `tests/test_controller.py::test_a_server_that_speaks_only_https_is_asked_over_https`, `::test_another_server_on_the_port_is_asked_again`, `::test_a_server_that_cannot_be_named_is_not_remembered` |
+| INV-14, INV-15 | `tests/test_health.py::test_a_tls_server_is_asked_again_over_tls`, `::test_an_ordinary_server_sees_one_plain_request`, `::test_a_400_from_an_http_server_stays_its_answer`, `::test_a_tls_server_that_stalled_once_is_not_taken_for_http`, `::test_only_a_reply_that_is_not_tls_shows_an_http_server`, `::test_a_server_that_stalls_the_handshake_is_cut_off`, `::test_the_unchecked_certificate_is_for_loopback_only`, `::test_over_tls_a_redirect_is_not_followed_and_no_cookie_is_kept` |
+| INV-16 | `tests/test_controller.py::test_a_server_that_speaks_only_https_is_asked_over_https`, `::test_another_server_on_the_port_is_asked_again`, `::test_a_server_that_cannot_be_named_is_not_remembered`, `::test_a_server_that_gave_no_clear_answer_is_asked_again` |
 | § 4.3 both fields are USER | `tests/test_registry.py::test_every_record_field_is_classified`, and `::test_a_bad_health_field_loses_only_itself`, which asserts `user_fields_refused == frozenset({key})`, a set only USER fields enter |
 | § 4.2 the ten-second interval | `tests/test_controller.py::test_polling_arms_the_health_check_every_ten_seconds` |
 | § 4.4 the wording | **nothing** — copy, reviewed by reading |

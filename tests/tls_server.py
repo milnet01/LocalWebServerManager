@@ -64,6 +64,7 @@ class TlsServer(http.server.ThreadingHTTPServer):
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.load_cert_chain(certificate)
         self.refusal = REFUSALS[refusal]
+        self.stalls = 0  # how many handshakes to leave unanswered first
         self.plain = 0
         self.handshakes = 0
         self.pages: list[str] = []
@@ -78,6 +79,11 @@ class TlsServer(http.server.ThreadingHTTPServer):
 
     def finish_request(self, request, client_address) -> None:
         first = request.recv(1, socket.MSG_PEEK)
+        if first == b"\x16" and self.stalls > 0:
+            self.stalls -= 1
+            while request.recv(4096):
+                pass  # until the client gives up
+            return
         if first == b"\x16":  # a TLS handshake record
             with self.context.wrap_socket(request, server_side=True) as secure:
                 self.handshakes += 1

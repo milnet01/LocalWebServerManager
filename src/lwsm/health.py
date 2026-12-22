@@ -35,6 +35,10 @@ OPEN_TIMEOUT_SECONDS = 0.5
 # How a TLS alert record begins: its type, 21, then the major version (RFC 8446
 # §§ 5.1 and 6). `http.client` hands the line over as latin-1 text.
 _TLS_ALERT = "\x15\x03"
+# OpenSSL's reason when the first bytes sent back to a ClientHello are no TLS
+# record: "Doesn't look like TLS" in ssl/record/methods/tlsany_meth.c (3.5, read
+# 2026-12-22). A closed connection and a TLS alert each have a reason of their own.
+_NOT_TLS = "WRONG_VERSION_NUMBER"
 
 _USER_AGENT = f"LocalWebServerManager/{__version__} health check"
 
@@ -60,7 +64,8 @@ def ask(
     `https` is what this server is already known to speak. When it is None the
     request goes in plain http, and only a reply that a TLS server gives
     (`_answer`) is followed by a second one over TLS, so an ordinary server sees
-    one plain request. `deadline` bounds both together.
+    one plain request. If the handshake then fails, the first answer's code
+    stands. `deadline` bounds both together.
     """
     ends = time.monotonic() + deadline
     code: int | None = None
@@ -70,12 +75,11 @@ def ask(
         if https is False or not wants_tls:
             return Reply(code, None if code is None else False)
     left = ends - time.monotonic()
-    if left > 0:
-        secure = _TlsConnection(port, timeout)
-        secure_code, _ = _answer(secure, path, left)
-        if secure.secured:
-            return Reply(secure_code, True)
-    return Reply(code, None if code is None else False)
+    if left <= 0:
+        return Reply(code, None)
+    secure = _TlsConnection(port, timeout)
+    secure_code, _ = _answer(secure, path, left)
+    return Reply(secure_code if secure.https else code, secure.https)
 
 
 def speaks_https(port: int, *, timeout: float = OPEN_TIMEOUT_SECONDS) -> bool | None:
@@ -90,11 +94,11 @@ def speaks_https(port: int, *, timeout: float = OPEN_TIMEOUT_SECONDS) -> bool | 
         secure = _TlsConnection(port, timeout)
         try:
             secure.connect()
-            return True
         except OSError:
-            pass
+            pass  # `https` says what the failure showed
         finally:
             secure.close()
+        return secure.https
     return None if code is None else False
 
 
@@ -108,7 +112,10 @@ class _TlsConnection(http.client.HTTPConnection):
     handshake, wherever the name `localhost` led.
     """
 
-    secured = False  # the handshake succeeded, so the server speaks https
+    # What the handshake showed. True: it succeeded. False: the reply was no TLS
+    # record. None: anything else, such as a server too busy to finish it, which
+    # must not be taken for an http server.
+    https: bool | None = None
 
     def __init__(self, port: int, timeout: float) -> None:
         super().__init__("localhost", port, timeout=timeout)
@@ -124,8 +131,13 @@ class _TlsConnection(http.client.HTTPConnection):
         self.sock = secure = context.wrap_socket(
             self.sock, server_hostname="localhost", do_handshake_on_connect=False
         )
-        secure.do_handshake()
-        self.secured = True
+        try:
+            secure.do_handshake()
+        except ssl.SSLError as exc:
+            if exc.reason == _NOT_TLS:
+                self.https = False
+            raise
+        self.https = True
 
 
 def _is_loopback(address: str) -> bool:

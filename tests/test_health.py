@@ -375,7 +375,7 @@ def test_a_server_known_to_speak_https_is_sent_no_plain_request(tls_server) -> N
 def test_an_ordinary_server_sees_one_plain_request(plain_server) -> None:
     """LWSM-1632: asking about https must cost an http server nothing."""
     assert ask(_port(plain_server), "/broken") == Reply(500, False)
-    assert speaks_https(_port(plain_server)) is False
+    assert speaks_https(_port(plain_server), timeout=5) is False
     assert plain_server.first_bytes == [b"GET", b"GET"]
 
 
@@ -388,6 +388,50 @@ def test_a_400_from_an_http_server_stays_its_answer(plain_server) -> None:
     assert ask(_port(plain_server), "/bad", https=False) == Reply(400, False)
     assert len(plain_server.first_bytes) == 3
     assert plain_server.first_bytes[0] == plain_server.first_bytes[2] == b"GET"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("tls_server", ["400"], indirect=True)
+def test_a_tls_server_that_stalled_once_is_not_taken_for_http(tls_server) -> None:
+    """LWSM-1632: its 400 and one busy moment read as "speaks http", which was
+    then remembered until its process ended."""
+    tls_server.stalls = 2
+    assert ask(tls_server.port, "/up", timeout=0.3) == Reply(400, None)
+    assert speaks_https(tls_server.port, timeout=0.3) is None
+    assert speaks_https(tls_server.port, timeout=5) is True
+    assert ask(tls_server.port, "/up") == Reply(200, True)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("to_the_handshake", "https"),
+    [
+        (b"HTTP/1.1 400 Bad Request\r\n\r\n", False),
+        (b"<html>400</html>", False),  # HTTP/0.9, as Python's own server replies
+        (b"", None),  # closed: a TLS server that gave up looks the same
+        (bytes((21, 3, 3, 0, 2, 2, 40)), None),  # a TLS alert: handshake_failure
+    ],
+)
+def test_only_a_reply_that_is_not_tls_shows_an_http_server(
+    to_the_handshake, https
+) -> None:
+    """LWSM-1632: after a 400, what the ClientHello is answered with decides."""
+    replies = [b"HTTP/1.1 400 Bad Request\r\n\r\n", to_the_handshake] * 2
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        port = listener.getsockname()[1]
+
+        def serve() -> None:
+            for reply in replies:
+                conn, _ = listener.accept()
+                with conn:
+                    conn.recv(65536)
+                    conn.sendall(reply)
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        answers = ask(port, "/"), speaks_https(port, timeout=5)
+        thread.join(timeout=5)
+    assert answers == (Reply(400, https), https)
 
 
 @pytest.mark.integration
@@ -431,7 +475,7 @@ def test_which_addresses_are_loopback(address, loopback) -> None:
 @pytest.mark.parametrize("tls_server", ["closed", "alert", "400"], indirect=True)
 def test_open_s_question_needs_no_page_over_tls(tls_server) -> None:
     """LWSM-1632: the handshake is the answer."""
-    assert speaks_https(tls_server.port) is True
+    assert speaks_https(tls_server.port, timeout=5) is True
     assert tls_server.pages == []
 
 

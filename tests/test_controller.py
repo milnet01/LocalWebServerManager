@@ -5390,6 +5390,26 @@ def test_a_server_that_cannot_be_named_is_not_remembered(
     assert controller.known_https(Path("/srv/a"), tls_server.port) is None
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize("tls_server", ["400"], indirect=True)
+def test_a_server_that_gave_no_clear_answer_is_asked_again(
+    qtbot, controllers, monkeypatch, asks_the_server, tls_server
+) -> None:
+    """LWSM-1632: a server busy at the first Open was remembered as http, and
+    every later Open showed its 400 page."""
+    tls_server.stalls = 1
+    port, path = tls_server.port, Path("/srv/a")
+    controller, _ = https_project(qtbot, controllers, monkeypatch, port, os.getpid())
+
+    with qtbot.waitSignal(controller.scheme_found, timeout=5000):
+        controller.ask_https(path, port)
+    assert controller.known_https(path, port) is None
+
+    with qtbot.waitSignal(controller.scheme_found, timeout=5000):
+        controller.ask_https(path, port)
+    assert controller.known_https(path, port) is True
+
+
 def test_a_defect_while_asking_for_https_still_answers_open(
     qtbot, controllers, monkeypatch, asks_the_server
 ) -> None:
