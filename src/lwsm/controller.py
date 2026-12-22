@@ -431,7 +431,10 @@ RUNNING_STATES = frozenset(
 #
 # A start settles on any derived state that says it has ended, one way or
 # another: a server answering (ours, on the wrong port, or someone else's), a
-# blocked port, or a failure. A stop settles once the port is ours no longer.
+# blocked port, or a failure. A stop settles once the port is free. `port blocked`
+# is not that: the supervisor lets go of its child before it signals it, so a
+# server still shutting down reads as a stranger on the port (LWSM-1648). Who
+# holds it once the stop has reported is `_over_from`'s to end.
 _OVERLAY_SETTLES_ON = {
     ProjectStatus.STARTING: frozenset(
         {
@@ -442,9 +445,7 @@ _OVERLAY_SETTLES_ON = {
             ProjectStatus.FAILED,
         }
     ),
-    ProjectStatus.STOPPING: frozenset(
-        {ProjectStatus.STOPPED, ProjectStatus.PORT_BLOCKED}
-    ),
+    ProjectStatus.STOPPING: frozenset({ProjectStatus.STOPPED}),
 }
 
 # The number of a snapshot that will never be sent: no evidence until it is known

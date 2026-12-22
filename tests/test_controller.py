@@ -2357,6 +2357,37 @@ def test_a_stop_whose_port_check_failed_still_waits_for_a_poll(
     assert controller.rows()[0].status is ProjectStatus.STOPPED
 
 
+def test_a_poll_during_a_stop_does_not_say_port_blocked(qtbot, controllers) -> None:
+    """LWSM-1648. The supervisor lets go of its entry before the first signal, so
+    a poll taken while the server is still shutting down sees its port held by
+    nobody of ours. That read `port blocked` for a tick, a stranger in the way,
+    and the wider word moved the columns.
+
+    Dies on `PORT_BLOCKED` ending a `stopping` whose stop has not reported."""
+    probe = UnnamedHolderProbe({5005})
+    supervisor = FakeSupervisor()
+    controller = supervised(controllers, [startable()], probe, supervisor)
+    path = Path("/srv/a")
+    controller.start_project(path)
+    controller.stop_project(path)
+
+    controller.poll_once()
+    qtbot.waitUntil(
+        lambda: controller._statuses.get(path) is ProjectStatus.PORT_BLOCKED,
+        timeout=2000,
+    )
+    assert controller.rows()[0].status is ProjectStatus.STOPPING
+
+    # Once the stop has reported, the next poll says who holds the port.
+    supervisor.futures[0].set_result(StopOutcome(exit_code=0))
+    qtbot.waitUntil(lambda: path in controller._over_from, timeout=2000)
+    controller.poll_once()
+    qtbot.waitUntil(
+        lambda: controller.rows()[0].status is ProjectStatus.PORT_BLOCKED,
+        timeout=2000,
+    )
+
+
 def test_a_stopping_overlay_holds_while_the_dying_child_still_holds_the_port(
     qtbot, controllers
 ) -> None:
