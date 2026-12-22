@@ -23,7 +23,16 @@ from collections.abc import Callable, Collection, Iterator, Mapping
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer
+from PySide6.QtCore import (
+    QEvent,
+    QObject,
+    QPoint,
+    QRect,
+    QSize,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import QPalette, QShowEvent
 from PySide6.QtWidgets import QApplication, QDialog, QWidgetItem
 
@@ -16737,6 +16746,217 @@ def test_the_log_panel_s_own_room_is_kept_when_the_floor_falls(
     assert window.height() == opened
 
 
+def with_log(monkeypatch, window: MainWindow) -> Path:
+    """The first row's path, whose log panel opens on a file that is not read."""
+    monkeypatch.setattr(
+        window._controller,
+        "log_source",
+        lambda path: controller_module.LogSource(file=Path("/srv/x.log")),
+    )
+    monkeypatch.setattr("lwsm.logbuffer.LogFeed.start", lambda self: None)
+    return window._controller.rows()[0].path
+
+
+def test_closing_the_log_panel_gives_its_room_back(
+    qtbot, built, monkeypatch, big_screen
+) -> None:
+    """Each opening made the window taller, up to the whole screen, and that was
+    saved as the user's size."""
+    saved: list[Rect] = []
+    window = geometry_window(
+        qtbot,
+        built,
+        [record("a", 5005)],
+        size=(900, 500),
+        save_geometry=lambda rect, *_rest: saved.append(rect),
+    )
+    path = with_log(monkeypatch, window)
+
+    for _ in range(3):
+        window.show_output(path)
+        assert window.height() > 500
+        window._log_panel.close_panel()
+        assert window.size() == QSize(900, 500)
+
+    window.show_output(path)
+    window.close()
+    assert (saved[-1].width, saved[-1].height) == (900, 500)
+
+
+def test_the_log_panel_takes_nothing_from_a_size_the_user_gave_it(
+    qtbot, built, monkeypatch, big_screen
+) -> None:
+    """Each side by itself: a wider window still gives the panel's height back."""
+    window = geometry_window(qtbot, built, [record("a", 5005)], size=(900, 500))
+    path = with_log(monkeypatch, window)
+
+    window.show_output(path)
+    window.resize(window.width(), window.height() + 60)
+    chosen = window.size()
+    window._apply_size_floor()
+    assert window.size() == chosen, "the panel's room was added twice"
+    window._log_panel.close_panel()
+    assert window.size() == chosen
+
+    window.show_output(path)
+    window.resize(1000, window.height())
+    window._log_panel.close_panel()
+    assert window.size() == QSize(1000, chosen.height())
+
+
+def test_a_window_tiled_with_its_log_open_gives_the_room_back_later(
+    qtbot, built, monkeypatch
+) -> None:
+    from PySide6.QtGui import QScreen
+
+    room = QRect(0, 0, 1900, 1000)
+    monkeypatch.setattr(QScreen, "availableGeometry", lambda _screen: room)
+    window = geometry_window(qtbot, built, [record("a", 5005)], size=(900, 500))
+    path = with_log(monkeypatch, window)
+    window.show_output(path)
+    opened = window.size()
+
+    window.resize(950, 990)
+    window._log_panel.close_panel()
+    assert window.size() == QSize(950, 990)
+    # Let go of, a tiled window goes back to the size it had.
+    window.resize(opened)
+    qtbot.wait(30)
+
+    assert window.size() == QSize(900, 500)
+
+
+@pytest.mark.parametrize("held", ["untouched", "sized", "maximised"])
+def test_the_first_project_leaves_a_window_the_user_sized(
+    qtbot, built, big_screen, held
+) -> None:
+    window = geometry_window(qtbot, built, [])
+    if held == "sized":
+        window.resize(1100, 700)
+    elif held == "maximised":
+        window.setWindowState(Qt.WindowState.WindowMaximized)
+    qtbot.wait(30)
+    was = window.size()
+
+    found = [record(name, 5005 + n) for n, name in enumerate("abcdefgh")]
+    window._controller.set_records(found)
+    qtbot.wait(30)
+
+    assert rows_of(window)
+    if held == "untouched":
+        was = geometry_window(qtbot, built, found).size()
+        assert was.height() > window.minimumHeight()
+    assert window.size() == was
+    assert window.minimumWidth() > 300, "the floor was left out"
+
+
+def test_a_window_that_starts_maximised_is_bounded_by_its_own_screen(
+    qtbot, built, app_font, monkeypatch
+) -> None:
+    """It is never placed, so the screen its position names stayed the one that
+    bounded it, all session."""
+
+    class Big:
+        def availableGeometry(self) -> QRect:
+            return QRect(1920, 0, 3840, 2160)
+
+    monkeypatch.setattr(
+        mainwindow.QApplication, "screenAt", staticmethod(lambda _point: Big())
+    )
+    controller = build_controller(built, [record("a", 5005)], FakeProbe(5005))
+    window = MainWindow(
+        controller,
+        Theme.default(),
+        [],
+        text_scale=200,
+        position=(2000, 100),
+        size=(905, 505),
+        maximized=True,
+    )
+    qtbot.addWidget(window)
+    # Started in the tray, it is measured before it is shown.
+    qtbot.wait(30)
+    assert window.minimumWidth() > 800
+
+    window.show()
+    qtbot.wait(30)
+
+    room = window.screen().availableGeometry()
+    assert window._bounded_to_screen(QSize(3000, 1800)) == room.size()
+    assert window.minimumWidth() <= room.width()
+
+
+@pytest.mark.parametrize("rows", ["none", "at the start", "later"])
+def test_a_size_too_big_for_this_screen_is_still_the_users(qtbot, built, rows) -> None:
+    """One start on a laptop, with the big monitor away, wrote the laptop's size
+    over it."""
+    saved: list[Rect] = []
+    window = geometry_window(
+        qtbot,
+        built,
+        [record("a", 5005)] if rows == "at the start" else [],
+        size=oversized(),
+        save_geometry=lambda rect, *_rest: saved.append(rect),
+    )
+    if rows == "later":
+        window._controller.set_records([record("a", 5005)])
+    qtbot.wait(30)
+    room = window.screen().availableGeometry()
+    assert window.height() <= room.height()
+
+    window.close()
+    assert (saved[-1].width, saved[-1].height) == oversized()
+
+    window.show()
+    window.resize(room.width() - 1, room.height() - 60)
+    window.close()
+    assert (saved[-1].width, saved[-1].height) == window.size().toTuple()
+
+
+def test_a_window_bigger_than_its_screen_is_not_cut_to_it(
+    qtbot, built, monkeypatch, big_screen
+) -> None:
+    """The user made it so, or moved it there: neither the move nor the log
+    panel makes it smaller."""
+    from PySide6.QtGui import QScreen
+
+    window = geometry_window(qtbot, built, [record("a", 5005)], size=(1000, 600))
+    path = with_log(monkeypatch, window)
+    small = QRect(0, 0, 800, 420)
+    monkeypatch.setattr(QScreen, "availableGeometry", lambda _screen: small)
+    window.windowHandle().screenChanged.emit(window.screen())
+    qtbot.wait(30)
+    assert window.size() == QSize(1000, 600)
+
+    window.show_output(path)
+
+    assert window.size() == QSize(1000, 600)
+
+
+def test_only_the_screen_the_window_is_on_is_followed(
+    qtbot, built, monkeypatch
+) -> None:
+    class Screen(QObject):
+        availableGeometryChanged = Signal(QRect)
+
+    window = geometry_window(qtbot, built, [record("a", 5005)])
+    qtbot.wait(30)
+    measured: list[str] = []
+    monkeypatch.setattr(window, "_apply_size_floor", lambda: measured.append("floor"))
+    before, now = Screen(), Screen()
+    window._on_screen_changed(before)
+    window._on_screen_changed(now)
+    qtbot.wait(5)
+    measured.clear()
+
+    before.availableGeometryChanged.emit(QRect(0, 0, 9, 9))
+    qtbot.wait(5)
+    assert not measured
+    now.availableGeometryChanged.emit(QRect(0, 0, 9, 9))
+    qtbot.wait(5)
+    assert measured
+
+
 def test_the_smallest_height_is_measured_from_a_plain_row(
     qtbot, built, monkeypatch, big_screen
 ) -> None:
@@ -16872,9 +17092,11 @@ def test_a_window_the_text_size_grew_to_the_whole_screen_still_goes_back(
     assert window.size() == QSize(850, 500)
 
 
-def test_a_move_to_a_smaller_screen_brings_the_floor_inside_it(
-    qtbot, built, monkeypatch, big_screen
+@pytest.mark.parametrize("how", ["moved", "resolution", "resolution there"])
+def test_a_smaller_screen_brings_the_floor_inside_it(
+    qtbot, built, monkeypatch, big_screen, how
 ) -> None:
+    """Another screen, or this one with less room: a new resolution, or a panel."""
     from PySide6.QtGui import QScreen
 
     window = geometry_window(qtbot, built, [record("a", 5005)])
@@ -16883,8 +17105,14 @@ def test_a_move_to_a_smaller_screen_brings_the_floor_inside_it(
     assert window.minimumWidth() > small.width()
     monkeypatch.setattr(QScreen, "availableGeometry", lambda _screen: small)
 
-    window.windowHandle().screenChanged.emit(window.screen())
-    qtbot.wait(30)
+    if how != "resolution":
+        window.windowHandle().screenChanged.emit(window.screen())
+        qtbot.wait(30)
+    if how == "resolution there":
+        small = QRect(0, 0, 500, 320)
+    if how != "moved":
+        window.screen().availableGeometryChanged.emit(small)
+        qtbot.wait(30)
 
     assert window.minimumWidth() <= small.width()
     assert window.minimumHeight() <= small.height()

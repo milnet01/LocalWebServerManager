@@ -399,11 +399,12 @@ Added at P02 (LWSM-1005), contract in
   **The size floor (`_apply_size_floor`) follows only the set of rows, their
   names, the language, the text size and the screen** (LWSM-1637). It is
   measured from `ProjectRow.plain_size`, which counts the state and port
-  cells at their widest, so a poll cannot move it. `_users_size` gives the
-  size the user had where the floor made the window bigger, and that is what
-  `closeEvent` saves. **The state column does not keep that widest width at
-  rest**: it would put the buttons past the 600 px lens view, so it widens
-  once as a start begins (`_starting_width`). Qt never says a window is
+  cells at their widest, so a poll cannot move it. `_fit_window` is the one
+  place that makes the window bigger, for the floor or the open log panel, or
+  smaller again. `_users_size` gives the size the user had before it, or before
+  the screen cut that short, and that is what `closeEvent` saves. **The state
+  column does not keep that widest width at rest**: it would put the buttons
+  past the 600 px lens view, so it widens once as a start begins (`_starting_width`). Qt never says a window is
   tiled; `_size_is_the_desktops` tells it by size.
   Since LWSM-1031 it also owns the **theme picker** — `_build_theme_menu`,
   `set_theme` and `ProjectRow.apply_theme`. **The swap goes to the

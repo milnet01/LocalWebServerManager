@@ -61,6 +61,7 @@ from PySide6.QtGui import (
     QPalette,
     QPen,
     QResizeEvent,
+    QScreen,
     QShowEvent,
 )
 from PySide6.QtGui import Qt as GuiQt
@@ -3583,11 +3584,15 @@ class MainWindow(QMainWindow):
         self._rows: dict[Path, ProjectRow] = {}
         self._load_error: QLabel | None = None
         self._geometry_applied = False
-        # The size the user had, and the size the floor then made of it, side
-        # by side. A side still at the second is one the app made bigger. No
-        # window is -1 wide, so at first neither side matches.
+        # The size the user had, and the size the app then made of it. A side
+        # still at the second is not one the user has changed since. No window
+        # is -1 wide, so at first neither side matches.
         self._size_before_growth = QSize(-1, -1)
         self._size_grown_to = QSize(-1, -1)
+        # The height the open log panel has the window grown by.
+        self._panel_room = 0
+        # Lets go of the last screen's `availableGeometryChanged`.
+        self._leave_screen: Callable[[], object] | None = None
         # What the floor was last measured for: each row's name.
         self._floor_names: dict[Path, str] = {}
         # Whether a floor waits for the window to stop being tiled.
@@ -7344,7 +7349,8 @@ class MainWindow(QMainWindow):
 
         The window grows to make room, once per opening and within the
         screen, rather than squeezing the list: a list crushed to one row
-        would hide the row the output belongs to.
+        would hide the row the output belongs to. `_on_log_closed` gives the
+        room back.
         """
         source = self._controller.log_source(path)
         if source is None:
@@ -7352,16 +7358,10 @@ class MainWindow(QMainWindow):
         was_hidden = self._log_panel.isHidden()
         self._log_path = path
         self._log_panel.open_for(display_text(self._name_at(path)), source)
-        if was_hidden and not self._size_is_the_desktops():
-            grown = self._bounded_to_screen(
-                QSize(
-                    self.width(),
-                    self.height()
-                    + self._log_panel.sizeHint().height()
-                    + self._outer.spacing(),
-                )
+        if was_hidden:
+            self._fit_window(
+                self._log_panel.sizeHint().height() + self._outer.spacing()
             )
-            self.resize(grown)
         self._place_bottom_in_tab_order()
         self._log_panel.view.setFocus(Qt.FocusReason.OtherFocusReason)
 
@@ -7397,6 +7397,7 @@ class MainWindow(QMainWindow):
 
     def _on_log_closed(self) -> None:
         path, self._log_path = self._log_path, None
+        self._fit_window(0)
         row = None if path is None else self._rows.get(path)
         if row is not None and row.isVisible():
             row.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -8152,13 +8153,16 @@ class MainWindow(QMainWindow):
         self._restore_size_and_state()
         shown = self.windowHandle()
         if shown is not None:
-            # The floor is bounded by the screen, and the next may be smaller.
-            shown.screenChanged.connect(self._schedule_size_floor)
+            shown.screenChanged.connect(self._on_screen_changed)
+            self._watch_screen_room(self.screen())
         # A maximised window is not placed at all — its position is the
         # screen's, and asking KWin for the stored coordinates would
         # un-maximise it to honour them. With nothing to place there is nothing
         # to wait for, so no filter is installed and no timer armed.
         if self._remembered_maximized or self._remembered_pos is None:
+            # So the screen it is on bounds it, not the one its position names.
+            self._placement_tick_done = True
+            self._schedule_size_floor()
             return
         handle = self.windowHandle()
         # Two different cases, separated by LWSM-1283 — they were one branch
@@ -8230,7 +8234,12 @@ class MainWindow(QMainWindow):
             # Bounded, because a size is restored on every platform while
             # placement can be refused — so this is the only guard ADR-0007's
             # "sized larger than the current display" case ever gets.
-            self.resize(self._bounded_to_screen(QSize(*self._remembered_size)))
+            users = QSize(*self._remembered_size)
+            self.resize(self._bounded_to_screen(users))
+            # The whole of it, or one start on a small screen shrank it for good.
+            self._note_growth(users)
+        elif not self._geometry_applied:
+            self._note_growth(self.size())
         if self._remembered_maximized:
             self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
 
@@ -8453,7 +8462,8 @@ class MainWindow(QMainWindow):
         Applied once. It runs from `_sync_rows` rather than only from
         `__init__` because a first run has no records yet and the rows arrive
         with the first scan — but a second application would fight a window the
-        user had already resized.
+        user had already resized. So would the first, where the user sized or
+        maximised the empty window: only the floor is applied to that one.
         """
         if self._geometry_applied:
             return
@@ -8461,14 +8471,18 @@ class MainWindow(QMainWindow):
         if not rows:
             return
         self._geometry_applied = True
+        if self._geometry_restored and self.size() != self._size_grown_to:
+            return
 
         width, chrome, row_height = self._content_metrics(rows)
         # The two sizes are clamped differently, which is LWSM-1283: a size the
         # user chose is bounded only by ADR-0007's guard — the whole available
         # area — while the size WE choose keeps `SCREEN_FRACTION`'s margin, so a
         # first run does not open filling the screen.
+        users = None
         if self._remembered_size is not None:
-            want = self._bounded_to_screen(QSize(*self._remembered_size))
+            users = QSize(*self._remembered_size)
+            want = self._bounded_to_screen(users)
         else:
             want = self._bounded_to_screen(
                 QSize(
@@ -8480,7 +8494,7 @@ class MainWindow(QMainWindow):
         self._apply_size_floor()
         self.resize(want)
         # A size this app chose is the user's once it is on the screen.
-        self._note_growth(self.size() if self._remembered_size is None else want)
+        self._note_growth(self.size() if users is None else users)
 
     def _content_metrics(self, rows: list[ProjectRow]) -> tuple[int, int, int]:
         """The width the list needs, the height everything else takes, one row.
@@ -8586,25 +8600,65 @@ class MainWindow(QMainWindow):
         floor = self._bounded_to_screen(
             QSize(width, chrome + MIN_VISIBLE_ROWS * row_height)
         )
+        self._fit_window(floor=floor)
+
+    def _fit_window(
+        self, panel_room: int | None = None, *, floor: QSize | None = None
+    ) -> None:
+        """Give the window the user's size, and what the app must add to it: the
+        floor, and `panel_room` while the log panel is open (LWSM-1637).
+
+        Within the screen, except where the user's own size is not. A maximised
+        or tiled window waits for `resizeEvent`.
+        """
+        floor = self.minimumSize() if floor is None else floor
+        # Before the new floor, which resizes a window smaller than itself.
+        shown = self.size()
+        if panel_room is not None:
+            self._panel_room = panel_room
+        elif shown.height() != self._size_grown_to.height():
+            # The user has given it a height since, with the panel in it.
+            self._panel_room = 0
         self._floor_held_back = self._size_is_the_desktops()
         if self._floor_held_back:
-            self.setMinimumSize(floor.boundedTo(self.size()))
+            self.setMinimumSize(floor.boundedTo(shown))
             return
-        users = self._users_size(self.size())
+        users = self._users_size(shown)
         self.setMinimumSize(floor)
-        self.resize(users.expandedTo(floor))
+        grown = users.expandedTo(floor)
+        grown.setHeight(grown.height() + self._panel_room)
+        self.resize(self._bounded_to_screen(grown).expandedTo(users.boundedTo(shown)))
         self._note_growth(users)
 
-    def _users_size(self, shown: QSize) -> QSize:
-        """`shown` with each side the floor made bigger put back.
+    def _on_screen_changed(self, screen: QScreen | None) -> None:
+        """Measure the floor again: the screen bounds it."""
+        self._watch_screen_room(screen)
+        self._schedule_size_floor()
 
-        A side that is no longer the size the floor made it is the user's own.
+    def _watch_screen_room(self, screen: QScreen | None) -> None:
+        """Have the floor follow `screen`, whose room a new resolution or a panel
+        changes, and no longer the one before."""
+        if self._leave_screen is not None:
+            self._leave_screen()
+            self._leave_screen = None
+        if screen is not None:
+            link = screen.availableGeometryChanged.connect(self._schedule_size_floor)
+            self._leave_screen = lambda: QObject.disconnect(link)
+
+    def _users_size(self, shown: QSize) -> QSize:
+        """`shown` with each side the app changed put back.
+
+        A side that is no longer the size the app made it is the user's own. Or a
+        window manager's that gave less or more than was asked: Qt tells the two
+        apart nowhere.
         """
         users, grown = self._size_before_growth, self._size_grown_to
-        return QSize(
+        size = QSize(
             users.width() if shown.width() == grown.width() else shown.width(),
             users.height() if shown.height() == grown.height() else shown.height(),
         )
+        # A size the screen cut short ends whole with either side resized.
+        return size if shown == grown else size.boundedTo(shown)
 
     def _note_growth(self, users: QSize) -> None:
         """Remember that the window as it is now stands for the user's `users`."""

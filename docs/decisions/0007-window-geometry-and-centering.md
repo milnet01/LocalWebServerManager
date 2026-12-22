@@ -58,7 +58,8 @@ hand-editable (`docs/design.md § Persistence`). On restore:
 - **Size and maximised state** are applied directly on every
   platform — `resize()` is honoured under Wayland; only placement
   is refused. The size stored is the one the user gave the window,
-  not one its smallest size made bigger (LWSM-1637).
+  not one its smallest size or the open log panel made bigger, nor
+  one a smaller screen cut short (LWSM-1637).
 - A restored geometry is **validated against the current
   screens** before use: a window remembered on a monitor that is
   no longer attached, or sized larger than the current display,
