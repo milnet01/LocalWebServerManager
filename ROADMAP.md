@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1633 -->
+<!-- ants-roadmap-id-high-water: LWSM=1634 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17994,6 +17994,17 @@ open DS01 debt-sweep items, and the open FP02 review items.
   Kind: security.
   Source: review-code 2026-09-01 lane 11, queued from LWSM-1281 on 2026-10-01.
   Lanes: core.
+
+- 📋 [LWSM-1634] **Run Compose projects with Podman as well as Docker.**
+  Priority: 3.
+  LWSM-1628 § 9 leaves Podman out: podman compose hands over to
+  docker-compose or podman-compose, so its labels, ports and error texts
+  need measuring with containers running. podman ps accepts § 4.5's
+  template (Podman 6.2.1, no containers). Until then a user with only
+  Podman is told this version cannot use it.
+  **Layman:** Projects that run in containers work for people who use Podman instead of Docker.
+  Kind: feature.
+  Source: LWSM-1628-spec-2026-12-22.
 
 ## 💭 Considered — not scheduled
 
