@@ -38,12 +38,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
 
-from contrast import (
+from lwsm.contrast import (
     HIGH_CONTRAST_FLOOR,
     INDICATOR_FLOOR,
     STATE_SEPARATION,
+    SURFACES,
     TEXT_FLOOR,
     contrast_ratio,
     delta_e2000,
@@ -62,10 +62,6 @@ STATES: dict[str, tuple[float, float]] = {
     "state_stopped": (0.60, 0.06),
     "state_unknown": (0.13, 0.65),
 }
-
-# Every surface a token can land on. `alt_base` is included although no widget
-# paints it yet: the day one does is not the day to discover the pair fails.
-SURFACES = ("window", "base", "alt_base")
 
 
 def hex_of(hue: float, lightness: float, saturation: float) -> str:

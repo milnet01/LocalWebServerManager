@@ -18,6 +18,7 @@ and the divergence recorded beside it: finbreak tuned `muted_text` against
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from PySide6.QtGui import QColor, QPalette
@@ -25,6 +26,7 @@ from PySide6.QtGui import QColor, QPalette
 from lwsm import applog
 from lwsm.controller import ProjectStatus
 from lwsm.settings import DEFAULT_THEME as _SETTINGS_DEFAULT_THEME
+from lwsm.themefile import TOKENS, ThemeFile
 
 log = applog.get_logger(__name__)
 
@@ -121,6 +123,10 @@ class Theme:
         below is tuned by the same arithmetic against its own surfaces.
         """
         return THEMES[DEFAULT_THEME]
+
+    def colours(self) -> dict[str, str]:
+        """Every colour token and its value, in `themefile.TOKENS`' order."""
+        return {token: getattr(self, token) for token in TOKENS}
 
     def focus_ring_color(self) -> QColor:
         """The focus ring is the accent, expanded here rather than in the widget.
@@ -535,8 +541,48 @@ THEMES: dict[str, Theme] = {
 DEFAULT_THEME = _SETTINGS_DEFAULT_THEME
 
 
-def theme_for_id(theme_id: str) -> Theme:
+def imported_theme(file: ThemeFile) -> Theme:
+    """The theme an imported file describes (LWSM-1630).
+
+    Never `high_contrast`: that promises 7:1, which the build proves for the
+    built-in palettes and nothing proves for this one.
+    """
+    return Theme(
+        label=file.name,
+        is_dark=file.is_dark,
+        high_contrast=False,
+        **file.colours,
+    )
+
+
+def imported_themes(files: Mapping[str, ThemeFile]) -> dict[str, Theme]:
+    """`ThemeStore.themes` as themes, by id, for the lookups beside `THEMES`.
+
+    `THEMES` itself never gains one: everything that reads it means the
+    built-in themes, whose contrast is proved.
+    """
+    return {theme_id: imported_theme(file) for theme_id, file in files.items()}
+
+
+def is_builtin_name(name: str) -> bool:
+    """Whether `name` is a built-in theme's label, in any letter case."""
+    return name.casefold() in {theme.label.casefold() for theme in THEMES.values()}
+
+
+def theme_file(theme: Theme) -> ThemeFile:
+    """`theme` as a file to save and edit.
+
+    A built-in one is renamed, because an import refuses a built-in name. Not
+    translated, as the labels are not (finbreak's INV-13).
+    """
+    name = f"My {theme.label}" if is_builtin_name(theme.label) else theme.label
+    return ThemeFile(name, theme.is_dark, theme.colours())
+
+
+def theme_for_id(theme_id: str, imported: Mapping[str, Theme] | None = None) -> Theme:
     """The theme `theme_id` names, or the default when it names nothing.
+
+    `imported` holds the user's own themes, looked in after `THEMES`.
 
     Falling back rather than raising, and this is the layer that owns the
     decision: `settings.py` stores the id as an opaque bounded string because
@@ -554,11 +600,14 @@ def theme_for_id(theme_id: str) -> Theme:
     cannot load, and an id it loaded that names nothing is the same fact one
     layer later — silent, the user's chosen palette just never appears.
     """
-    if theme_id not in THEMES and theme_id != FOLLOW_SYSTEM:
+    found = THEMES.get(theme_id) or (imported or {}).get(theme_id)
+    if found is not None:
+        return found
+    if theme_id != FOLLOW_SYSTEM:
         log.warning(
             "unknown theme id %r; using the default, %s", theme_id, DEFAULT_THEME
         )
-    return THEMES.get(theme_id, THEMES[DEFAULT_THEME])
+    return THEMES[DEFAULT_THEME]
 
 
 # Not a palette but a rule for choosing one, so it is deliberately absent from

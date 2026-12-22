@@ -9,6 +9,8 @@ its acceptance criterion is met: **every** theme, **every** text token,
 
 from __future__ import annotations
 
+import dataclasses
+import itertools
 import logging
 import re
 from pathlib import Path
@@ -19,16 +21,18 @@ import pytest
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QWidget
 
-# tests/ has no __init__.py, so pytest puts it on sys.path itself and this is a
-# flat import rather than `tests.contrast`.
-from contrast import (
+from lwsm import themefile
+from lwsm.contrast import (
     HIGH_CONTRAST_FLOOR,
     INDICATOR_FLOOR,
     STATE_SEPARATION,
+    SURFACES,
     TEXT_FLOOR,
+    TEXT_TOKENS,
     contrast_ratio,
     delta_e2000,
     relative_luminance,
+    shortfalls,
 )
 from lwsm.controller import ProjectStatus
 from lwsm.outline import OutlineStyle, install_outline_style
@@ -36,10 +40,15 @@ from lwsm.theme import (
     DEFAULT_THEME,
     FOLLOW_SYSTEM,
     Theme,
+    imported_theme,
+    imported_themes,
+    is_builtin_name,
     resolve_theme_id,
+    theme_file,
     theme_for_id,
 )
 from lwsm.theme import THEMES as PALETTES
+from theme_samples import harbour, theme_of
 
 # Derived from the registry, never listed: a palette added to `theme.py` and
 # forgotten here would be a theme with no contrast test at all, which is the
@@ -424,28 +433,6 @@ def test_the_outline_on_screen_is_the_border_token(
 
 # --- LWSM-1075: every token that renders as TEXT clears the text floor --------
 
-# The state tokens colour the state *word*, not just the glyph, so they are
-# text pairs and take § T8's 4.5:1 rather than the 3:1 an indicator gets.
-TEXT_TOKENS = [
-    "text",
-    "muted_text",
-    "attention",
-    "state_running",
-    "state_starting",
-    "state_wrong_port",
-    "state_foreign",
-    "state_blocked",
-    "state_failed",
-    "state_stopped",
-    "state_unknown",
-]
-
-# `window` is not the only background a token lands on. `base` and `alt_base`
-# are what LWSM-1007's list view, P05's inputs and any alternating row will
-# paint under — no widget paints `alt_base` today, and it is held to the floor
-# anyway, because the day one does is not the day to discover the pair fails.
-SURFACES = ["window", "base", "alt_base"]
-
 
 @pytest.mark.parametrize("surface", SURFACES)
 @pytest.mark.parametrize("token", TEXT_TOKENS)
@@ -537,8 +524,6 @@ def test_every_pair_of_state_tokens_is_clearly_different(theme: Theme) -> None:
     the floor, so they all shared one luminance and differed by hue alone;
     `wrong_port` and `unknown` were 6 to 10 CIEDE2000 apart. All seven states
     can sit in one list now (LWSM-1011), so every pair is held apart."""
-    import itertools
-
     tokens = [t for t in TEXT_TOKENS if t.startswith("state_")]
     close = [
         (
@@ -988,3 +973,133 @@ def test_an_unknown_theme_id_is_logged_and_follow_system_is_not(caplog) -> None:
         theme_for_id(FOLLOW_SYSTEM)
         theme_for_id(DEFAULT_THEME)
     assert not caplog.records, caplog.text
+
+
+# --- LWSM-1630: the user's own themes ----------------------------------------
+
+
+# The first version's colours, frozen: a theme file written then must be read
+# by every later version, so this list never changes.
+FIRST_VERSION_TOKENS = (
+    "window",
+    "base",
+    "alt_base",
+    "text",
+    "muted_text",
+    "accent",
+    "accent_soft",
+    "attention",
+    "border",
+    "state_running",
+    "state_starting",
+    "state_wrong_port",
+    "state_foreign",
+    "state_blocked",
+    "state_failed",
+    "state_stopped",
+    "state_unknown",
+)
+
+
+def test_a_theme_files_colours_are_the_themes_own_fields() -> None:
+    """LWSM-1630 INV-4. Dies on a colour field added to `Theme` alone, and on a
+    new token with no fallback, which would refuse every file already made."""
+    not_colours = {"label", "is_dark", "high_contrast"}
+    fields = tuple(
+        f.name for f in dataclasses.fields(Theme) if f.name not in not_colours
+    )
+
+    assert themefile.TOKENS == fields
+    added = set(themefile.TOKENS) - set(FIRST_VERSION_TOKENS)
+    assert set(themefile.FALLBACKS) == added
+    assert set(themefile.FALLBACKS.values()) <= set(FIRST_VERSION_TOKENS)
+    assert set(FIRST_VERSION_TOKENS) <= set(themefile.TOKENS)
+
+
+def test_a_themes_name_never_reaches_its_style_sheet() -> None:
+    """LWSM-1630 INV-1."""
+    plain = imported_theme(theme_of(harbour()))
+    hostile = imported_theme(theme_of(harbour(name="} QLabel { color: red")))
+
+    assert hostile.label == "} QLabel { color: red"
+    assert hostile.style_sheet() == plain.style_sheet()
+
+
+def test_an_imported_theme_never_claims_high_contrast() -> None:
+    """LWSM-1630 INV-5: the flag promises 7:1, which nothing proves here."""
+    theme = imported_theme(theme_of(harbour(high_contrast=True, is_dark=False)))
+
+    assert theme.high_contrast is False
+    assert theme.is_dark is False
+    assert theme.colours() == harbour()["colours"]
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_the_app_judges_every_built_in_theme_readable(theme: Theme) -> None:
+    """LWSM-1630 INV-6: the import warning and the tests above agree."""
+    assert shortfalls(theme.colours(), floor_for(theme)) == ()
+
+
+def _judged_pairs() -> list[tuple[str, str, str]]:
+    """LWSM-1630 § 4.6's table, written out rather than read from `contrast`:
+    a surface or a token dropped there must fail here."""
+    surfaces = ["window", "base", "alt_base"]
+    states = [t for t in FIRST_VERSION_TOKENS if t.startswith("state_")]
+    text = ["text", "muted_text", "attention", *states]
+    return [
+        *(("text", token, surface) for token in text for surface in surfaces),
+        ("selected", "base", "accent"),
+        *(("focus", "accent", surface) for surface in surfaces),
+        *(("outline", "border", surface) for surface in surfaces),
+        *(("alike", *pair) for pair in itertools.combinations(states, 2)),
+        *(("alike", state, "text") for state in states),
+    ]
+
+
+@pytest.mark.parametrize(("kind", "first", "second"), _judged_pairs())
+def test_every_unreadable_pair_is_reported(kind: str, first: str, second: str) -> None:
+    """LWSM-1630 INV-6. Dies on a pair left out of `shortfalls`."""
+    colours = PALETTES[DEFAULT_THEME].colours()
+    colours[first] = colours[second]
+
+    found = [(s.kind, s.first, s.second) for s in shortfalls(colours)]
+
+    assert (kind, first, second) in found
+
+
+def test_the_pairs_are_reported_in_the_tables_order() -> None:
+    same = dict.fromkeys(themefile.TOKENS, "#808080")
+
+    assert [(s.kind, s.first, s.second) for s in shortfalls(same)] == _judged_pairs()
+
+
+def test_an_imported_id_is_looked_up_beside_the_built_in_ones() -> None:
+    """And `THEMES` never gains it: everything reading that means built-in."""
+    file = theme_of(harbour())
+    before = dict(PALETTES)
+    imported = imported_themes({file.theme_id: file})
+
+    assert theme_for_id(file.theme_id, imported) is imported[file.theme_id]
+    assert theme_for_id("graphite", imported) is PALETTES["graphite"]
+    assert theme_for_id(file.theme_id) is PALETTES[DEFAULT_THEME]
+    assert PALETTES == before
+    assert not any(theme_id.startswith("user-") for theme_id in PALETTES)
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_a_built_in_theme_saves_as_a_file_that_imports(theme: Theme) -> None:
+    """LWSM-1630 § 4.12: under its own name, an import would refuse it."""
+    assert is_builtin_name(theme.label.upper())
+
+    file = theme_file(theme)
+
+    assert file.name == f"My {theme.label}"
+    assert not is_builtin_name(file.name)
+    assert themefile.parse_theme(themefile.theme_payload(file)) == (file, ())
+    assert file.colours == theme.colours()
+
+
+def test_an_imported_theme_saves_under_its_own_name() -> None:
+    file = theme_of(harbour())
+
+    assert theme_file(imported_theme(file)) == file

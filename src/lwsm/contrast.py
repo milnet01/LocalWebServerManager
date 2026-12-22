@@ -1,11 +1,12 @@
-"""WCAG 2.1 contrast arithmetic for `docs/standards/testing-overrides.md § T8`.
+"""How readable a theme's colours are: WCAG 2.1 contrast, and CIEDE2000.
 
-Not named `test_*`, so pytest imports it rather than collecting it.
+Core module — no Qt at all (`docs/standards/coding-overrides.md § O1`).
 
-§ T8 requires contrast to be *computed* over every theme rather than eyeballed,
-which is what makes "adding a theme that fails is a failing build" true. It is
-shared because two invariants need the same arithmetic: the focus ring's
-visibility (LWSM-1070) and the state tokens' legibility (LWSM-1075).
+One home for the arithmetic, because two things judge a theme by it and must
+agree: `tests/test_theme.py` holds every built-in theme to `shortfalls` being
+empty (`docs/standards/testing-overrides.md § T8`), and the app warns with the
+same list when a theme is imported (LWSM-1630 § 4.6).
+`scripts/derive_state_tokens.py` solves the built-in state colours with it.
 
 The formula is WCAG 2.1's, transcribed from the specification rather than
 recalled: relative luminance is the sRGB channel linearised at the 0.03928
@@ -14,6 +15,12 @@ threshold and weighted 0.2126 / 0.7152 / 0.0722, and contrast is
 """
 
 from __future__ import annotations
+
+import itertools
+import math
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+from typing import Literal
 
 # § T8's two floors. Text is the stricter one because a state word is read, not
 # merely noticed; a focus ring is a non-text indicator (WCAG 1.4.11 / 2.4.11).
@@ -72,8 +79,6 @@ def _lab(hex_colour: str) -> tuple[float, float, float]:
 
 def delta_e2000(first: str, second: str) -> float:
     """CIEDE2000 colour difference (Sharma, Wu and Dalal's formulation)."""
-    import math
-
     l1, a1, b1 = _lab(first)
     l2, a2, b2 = _lab(second)
     c_bar = (math.hypot(a1, b1) + math.hypot(a2, b2)) / 2
@@ -117,3 +122,88 @@ def delta_e2000(first: str, second: str) -> float:
         + (dhp / sh) ** 2
         + rt * (dcp / sc) * (dhp / sh)
     )
+
+
+# The tokens drawn as text. The state tokens colour the state *word*, not just
+# the glyph, so they are text pairs and take § T8's 4.5:1 rather than the 3:1
+# an indicator gets.
+TEXT_TOKENS = (
+    "text",
+    "muted_text",
+    "attention",
+    "state_running",
+    "state_starting",
+    "state_wrong_port",
+    "state_foreign",
+    "state_blocked",
+    "state_failed",
+    "state_stopped",
+    "state_unknown",
+)
+
+# `window` is not the only background a token lands on: lists and text boxes
+# are drawn on `base`. No widget paints `alt_base` today, and it is held to the
+# floor anyway, because the day one does is not the day to discover the pair
+# fails.
+SURFACES = ("window", "base", "alt_base")
+
+STATE_TOKENS = tuple(token for token in TEXT_TOKENS if token.startswith("state_"))
+
+
+@dataclass(frozen=True)
+class Shortfall:
+    """Two colours of a theme that are too hard to tell apart."""
+
+    kind: Literal["text", "selected", "focus", "outline", "alike"]
+    first: str  # a token
+    second: str  # a token
+    # A contrast ratio, or for `alike` a CIEDE2000 difference.
+    measured: float
+    needed: float
+
+
+def shortfalls(
+    colours: Mapping[str, str], text_floor: float = TEXT_FLOOR
+) -> tuple[Shortfall, ...]:
+    """Every pair of `colours` below its floor, in `_measured_pairs`' order.
+
+    `colours` maps every theme token to "#rrggbb". `text_floor` is
+    `HIGH_CONTRAST_FLOOR` for the two assistive themes.
+    """
+    return tuple(
+        pair
+        for pair in _measured_pairs(colours, text_floor)
+        if pair.measured < pair.needed
+    )
+
+
+def _measured_pairs(
+    colours: Mapping[str, str], text_floor: float
+) -> Iterator[Shortfall]:
+    """Every pair a theme is judged by (LWSM-1630 § 4.6), measured."""
+
+    def contrast(
+        kind: Literal["text", "selected", "focus", "outline"],
+        first: str,
+        second: str,
+        needed: float,
+    ) -> Shortfall:
+        ratio = contrast_ratio(colours[first], colours[second])
+        return Shortfall(kind, first, second, ratio, needed)
+
+    for token, surface in itertools.product(TEXT_TOKENS, SURFACES):
+        yield contrast("text", token, surface, text_floor)
+    # A selection, and a pressed button, draw `base` text on `accent`.
+    yield contrast("selected", "base", "accent", text_floor)
+    for surface in SURFACES:
+        yield contrast("focus", "accent", surface, INDICATOR_FLOOR)
+    for surface in SURFACES:
+        yield contrast("outline", "border", surface, INDICATOR_FLOOR)
+    for first, second in itertools.combinations(STATE_TOKENS, 2):
+        difference = delta_e2000(colours[first], colours[second])
+        yield Shortfall("alike", first, second, difference, STATE_SEPARATION)
+    # Only an EQUAL colour counts here: a state word near the text colour still
+    # reads as itself, one drawn in it carries no state at all.
+    for token in STATE_TOKENS:
+        if colours[token] == colours["text"]:
+            yield Shortfall("alike", token, "text", 0.0, STATE_SEPARATION)
