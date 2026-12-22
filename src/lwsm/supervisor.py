@@ -2166,7 +2166,14 @@ class Supervisor:
                 # deleted from under it (review-code 2026-11-15, 05.2).
                 self.started.remove(project)
                 del self._registry.processes[project]
-            collected[project] = self._reap(managed)
+                # Held as `stop()` holds it: the reap removes the project's link
+                # directory, and a start let in before that would lose its own.
+                self._registry.stopping.add(project)
+            try:
+                collected[project] = self._reap(managed)
+            finally:
+                with self._registry.lock:
+                    self._registry.stopping.discard(project)
             log.info(
                 "%s exited on its own (exit %s); releasing its slot",
                 display_text(managed.name),

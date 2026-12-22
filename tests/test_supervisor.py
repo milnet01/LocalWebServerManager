@@ -4551,6 +4551,47 @@ def test_reap_exited_removes_the_record_before_it_frees_the_slot(
     assert seen == [True]
 
 
+def test_a_start_cannot_land_while_an_exited_server_is_reaped(
+    supervisor: Supervisor, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LWSM-1635: the reap's last step removes the project's Open link directory. A
+    Start let in after the slot was freed had made its own there, and lost it."""
+    argv = ("./start.sh",)
+    write_launcher(project, "exit 0\n")
+    supervisor.trust.confirm(project, launcher_fingerprint(project, argv))
+
+    def start() -> ManagedProcess:
+        return supervisor.start(project, name="demo", argv=list(argv), port=None)
+
+    start()
+    refused: list[str] = []
+    real_discard = openlink.discard
+
+    def a_start_first(which: Path) -> None:
+        with pytest.raises(AlreadyRunning) as refusal:
+            start()
+        refused.append(str(refusal.value))
+        real_discard(which)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(openlink, "discard", a_start_first)
+        assert wait_until(lambda: bool(supervisor.reap_exited()))
+    assert len(refused) == 1
+
+    # Let go of once it is over, and where it raised.
+    start()
+
+    def boom(_which: Path) -> None:
+        raise OSError("no such directory")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(openlink, "discard", boom)
+        assert wait_until(lambda: supervisor.exited(project))
+        with pytest.raises(OSError, match="no such directory"):
+            supervisor.reap_exited()
+    assert not supervisor.is_stopping(project)
+
+
 def test_closing_a_descriptor_twice_is_logged_not_silent(
     tmp_path: Path, caplog
 ) -> None:
