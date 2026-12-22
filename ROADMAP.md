@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1646 -->
+<!-- ants-roadmap-id-high-water: LWSM=1649 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17929,6 +17929,46 @@ on it.
   Kind: chore.
   Source: 0.8.0 release pre-flight, 2026-12-22.
   Lanes: ci.
+
+- 📋 [LWSM-1647] **The README's pictures and the script that takes them are out of date.**
+  docs/screenshots/ dates from 2026-09-25: no Stop all, no notifications
+  area, no CPU and memory figures. scripts/take-screenshots.sh cannot take
+  true ones as it stands: its sample servers run outside their projects'
+  folders, so 0.8.0 shows those rows as "port blocked" (seen 2026-12-22).
+
+  New pictures of 0.8.0 went to the website session that day. The working
+  recipe, where the app itself starts the sample servers, is kept in
+  docs/private/evidence/site-shots-0.8.0/. Take the README's set after the
+  right-to-left and language work, so it is done once for 0.9.0.
+  **Layman:** The project page's pictures show an old version of the window; take new ones that match the app.
+  Kind: doc.
+  Source: website-session request, 2026-12-22.
+  Lanes: docs, scripts.
+
+- 📋 [LWSM-1648] **A project you stop reads "port blocked" for up to a second.**
+  Seen in the released 0.8.0 (2026-12-22): Stop on a running row showed
+  "port blocked" for about a second, then "stopped". The wider word also
+  moves the columns, so the buttons jump sideways and back. Stop all in the
+  same setup went from "stopping" straight to "stopped".
+
+  Likely cause, not proven: the last port reading is older than the stop,
+  so it still shows the port held.
+  Picture: docs/private/evidence/stop-flash-and-port-window-0.8.0/.
+  **Layman:** Pressing Stop briefly shows an orange "port blocked" warning, although nothing is wrong.
+  Kind: fix.
+  Source: trailer recording, 2026-12-22.
+  Lanes: controller.
+
+- 📋 [LWSM-1649] **The port lookup cuts off its answer at large text sizes.**
+  Seen in the released 0.8.0 at text size 200% (2026-12-22): asking about
+  port 3000 gives an answer longer than two lines, but the window is too
+  small for it. The third line is cut in half. The window should grow to fit
+  the answer.
+  Picture: docs/private/evidence/stop-flash-and-port-window-0.8.0/.
+  **Layman:** At 200% text, the "What's using a port" window is too small to show its whole answer.
+  Kind: accessibility.
+  Source: trailer recording, 2026-12-22.
+  Lanes: portlookup.
 
 ## 1.0.0 — In your language
 
