@@ -4811,3 +4811,93 @@ def test_a_rescan_mentions_an_override_only_where_it_is_in_force(
     assert result.records[0].port == 4000
     said = any("stays in force" in reason for reason in result.reasons)
     assert said is (socket_path is None), result.reasons
+
+
+# --- LWSM-1638: damaged records and what a rescan could not ask -------------
+
+
+@pytest.mark.parametrize("found_port", [None, 5000])
+def test_a_scan_that_could_not_ask_systemd_keeps_a_unit_project_s_port(
+    tmp_path: Path, found_port: int | None
+) -> None:
+    """One `systemctl` timeout cleared the unit's port, or put a project file's
+    in its place, and took the confirmed port with it. A unit project's port is
+    the unit's or none (INV-17 of LWSM-1006), so the scan saw neither."""
+    root = a_root(tmp_path)
+    project = root / "site"
+    project.mkdir()
+    port_from = registry.PortFinding(4321, registry.PortRule.EXPLICIT, "the unit")
+    stored = ProjectRecord(
+        path=project,
+        name="site",
+        kind=LauncherKind.SYSTEMD,
+        unit="site.service",
+        port=4321,
+        port_from=port_from,
+        confirmed_port=4322,
+    )
+    scanned = FakeProject(
+        project,
+        "site",
+        LauncherKind.SHELL,
+        port=None if found_port is None else FakeFinding(found_port),
+        read_cleanly=True,
+    )
+
+    result = registry.merge(
+        [stored], FakeScan((scanned,), units_unavailable=True), (root,), stamp
+    )
+
+    assert result.records == [stored]
+    assert result.counts[registry.UNCHANGED] == 1
+
+
+def test_a_project_without_a_unit_takes_what_such_a_scan_found(tmp_path: Path) -> None:
+    root = a_root(tmp_path)
+    project = root / "site"
+    project.mkdir()
+    stored = ProjectRecord(path=project, name="site", argv=("old",), port=3000)
+    scanned = FakeProject(project, "site", LauncherKind.SHELL, port=FakeFinding(5000))
+
+    (after,) = registry.merge(
+        [stored], FakeScan((scanned,), units_unavailable=True), (root,), stamp
+    ).records
+
+    assert (after.port, after.argv) == (5000, tuple(scanned.argv))
+
+
+def test_a_unit_read_before_systemd_stopped_answering_is_applied(
+    tmp_path: Path,
+) -> None:
+    """The scan is one, and systemd may fail part way through it."""
+    root = a_root(tmp_path)
+    project = root / "site"
+    project.mkdir()
+    stored = ProjectRecord(
+        path=project, name="site", kind=LauncherKind.SYSTEMD, unit="old.service"
+    )
+    scanned = FakeProject(
+        project, "site", LauncherKind.SYSTEMD, (), "new.service", FakeFinding(4321)
+    )
+
+    (after,) = registry.merge(
+        [stored], FakeScan((scanned,), units_unavailable=True), (root,), stamp
+    ).records
+
+    assert (after.unit, after.port) == ("new.service", 4321)
+
+
+@pytest.mark.parametrize(("unit", "missing"), [("site.service", 0), (None, 1)])
+def test_a_unit_project_is_not_missing_from_a_scan_that_could_not_ask_systemd(
+    tmp_path: Path, unit: str | None, missing: int
+) -> None:
+    """ADR-0005: missing means absent from a scan that could have seen it. A
+    project whose only launcher is its unit could not be seen."""
+    root = a_root(tmp_path)
+    (root / "site").mkdir()
+    stored = ProjectRecord(path=root / "site", name="site", unit=unit)
+
+    result = registry.merge([stored], FakeScan(units_unavailable=True), (root,), stamp)
+
+    assert result.counts[registry.MISSING] == missing
+    assert any("systemd could not be asked" in r for r in result.reasons) is bool(unit)

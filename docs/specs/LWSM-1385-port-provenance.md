@@ -149,8 +149,9 @@ would raise.
 | `found.port` is set | `found.port.port` | `found.port` | `found.port_conflicts` |
 | `found.port` is `None`, `read_cleanly` | `None` | `None` | `()` |
 | `found.port` is `None`, not `read_cleanly` | kept | kept | kept |
+| systemd could not be asked, for a record with a unit (LWSM-1131 § 4.1) | kept | kept | kept |
 
-The third row keeps the old provenance with the old port, so the pair still
+The last two rows keep the old provenance with the old port, so the pair still
 describes each other. The new-project branch of `registry.merge` takes the
 first row's values. Each value stored is a `registry.PortFinding` built from
 the scan's three fields, so a fake scan in a test cannot leave a foreign type

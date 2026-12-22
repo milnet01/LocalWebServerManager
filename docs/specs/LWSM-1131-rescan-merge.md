@@ -138,10 +138,10 @@ an observation and wins:
 
 | Field | Is there an "unknown"? | On a completed scan |
 |---|---|---|
-| `port` | **yes** — `DetectedProject.port is None` means *could not tell*, unless `read_cleanly` | the rule below |
+| `port` | **yes** — `DetectedProject.port is None` means *could not tell*, unless `read_cleanly` | the rule below, except as `unit`'s row |
 | `kind` | no — a detected project always has a launcher kind | overwrite, except as `unit`'s row |
 | `argv` | no — `()` is a real value, and is what every `SYSTEMD` project has | overwrite, except as `unit`'s row |
-| `unit` | only when `units_unavailable` — then a project was not seen to leave systemd | overwrite; but under `units_unavailable` a record with a stored unit keeps `kind`, `argv` and `unit` |
+| `unit` | only when `units_unavailable` — then a project was not seen to leave systemd | overwrite; but under `units_unavailable` a record with a stored unit, which the scan gave none, keeps `kind`, `argv`, `unit`, and its port with all that belongs to it: what the scan found is a file's port, never the unit's (LWSM-1638) |
 
 The distinction matters most for `unit`. Treating its `None` as *unknown* would
 keep a stale unit name forever on a project that stopped being a systemd
@@ -380,6 +380,10 @@ run, which is the one branch this field exists for.
 Every other root is still checked. A per-entry skip suppresses nothing. This is
 a change to `scanner.py`, listed in § 11; the alternative — leaving the merge to
 parse reason strings — is rejected in § 8.
+
+**A scan that could not ask systemd marks no record with a unit missing**
+(LWSM-1638): where the unit is the project's only launcher, that scan could not
+have found it. The report says so.
 
 **A timed-out scan marks nothing missing.** When `ScanResult.timed_out` is true,
 `projects` is partial by its own definition, so absence carries no information.
@@ -756,6 +760,7 @@ scratch. Both are honest limits of a unit suite.
 | § 4.3 scope of *missing* | `test_registry.py::test_a_project_outside_every_scan_root_is_not_missing` |
 | § 4.3 containment resolves BOTH sides | `test_registry.py::test_a_symlinked_scan_root_still_scopes_missing` — a root symlinked to the directory the records resolve under; unresolved-vs-resolved makes *missing* unreachable |
 | § 4.3 only an unlistable root suppresses *missing* | `test_registry.py::test_an_ordinary_skip_does_not_suppress_the_missing_check`, `::test_an_unlistable_root_marks_nothing_missing_under_it` |
+| § 4.1 and § 4.3, a scan that could not ask systemd | `test_registry.py::test_a_scan_that_could_not_ask_systemd_keeps_a_unit_project_s_port`, `::test_a_unit_read_before_systemd_stopped_answering_is_applied`, `::test_a_unit_project_is_not_missing_from_a_scan_that_could_not_ask_systemd` |
 | § 4.3 *new*-record seeding | `test_registry.py::test_a_new_project_is_seeded_with_a_name_and_a_stamp`, `::test_a_new_project_takes_every_other_user_field_at_its_default` |
 | § 4.3 *changed* on a first detection | `test_registry.py::test_a_first_detection_is_changed_not_silent` |
 | § 4.2 an unresolvable path does not abort the merge | **nothing** — measured: non-strict `Path.resolve()` returns normally even where `exists()` raises `PermissionError`, so no fixture here produces the raise. The per-record handler stays as defence-in-depth; the test is not written rather than written green against a branch that never runs |

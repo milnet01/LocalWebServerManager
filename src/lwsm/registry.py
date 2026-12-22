@@ -1826,14 +1826,14 @@ def _detected_half_applied(
     non-systemd project has — and treating it as unknown would keep a stale
     unit name forever on a project that stopped being a service, which is this
     rule's own mirror image. Only a scan that could not ask (`units_seen`
-    False) makes it unknown; the branch at the end says why.
+    False) makes it unknown; `unit_unknown` says why.
 
     Derived from the set, not listed by hand (known-issue-044, LWSM-1322):
     listed, a fifth detected field would be classified correctly, keep INV-1
     green, and never be refreshed by a rescan. The port with its provenance
-    and its confirmed port, `argv`'s tuple, and the launch fields (`kind`,
-    `argv`, `unit`) held together when `units_seen` is False, are the only
-    per-field knowledge.
+    and its confirmed port, `argv`'s tuple, and the port and launch fields
+    (`kind`, `argv`, `unit`) held together when `units_seen` is False, are the
+    only per-field knowledge.
 
     A `None` from a scan that read every file cleanly is the exception: that is
     an observation that the project declares no port, so it clears the stored
@@ -1841,7 +1841,16 @@ def _detected_half_applied(
     that scanner for ever (LWSM-1309).
     """
     changes = {name: getattr(found, name) for name in DETECTED_FIELDS - _NOT_COPIED}
-    if found.port is not None:
+    # A scan that could not ask systemd has not seen the project leave it.
+    # Applying its launcher made Start spawn a second copy of a server systemd
+    # already runs, which ADR-0003 exists to prevent (review-code 2026-10-08
+    # L04-M5), and its port is a file's, never the unit's. So here `unit`'s
+    # None is unknown, as `port`'s is for an unclean read, and everything the
+    # unit gave stays together.
+    unit_unknown = not units_seen and record.unit is not None and found.unit is None
+    if unit_unknown:
+        changes["port"] = record.port
+    elif found.port is not None:
         changes["port"] = found.port.port
         changes["port_from"] = _finding(found.port)
         changes["port_conflicts"] = tuple(_finding(c) for c in found.port_conflicts)
@@ -1858,12 +1867,7 @@ def _detected_half_applied(
         record.confirmed_port if changes["port"] == record.port else None
     )
     changes["argv"] = tuple(found.argv)
-    if not units_seen and record.unit is not None:
-        # A scan that could not ask systemd has not seen the project leave it.
-        # Applying its launcher made Start spawn a second copy of a server
-        # systemd already runs, which ADR-0003 exists to prevent (review-code
-        # 2026-10-08 L04-M5). So here `unit`'s None is unknown, as `port`'s is
-        # for an unclean read, and the launch fields stay together.
+    if unit_unknown:
         changes.update(kind=record.kind, argv=record.argv, unit=record.unit)
     # Kept while the launcher is: a changed one is a different start, so the
     # old time no longer describes it (LWSM-1403 § 4.4). Compared on what is
@@ -2140,12 +2144,14 @@ def _note_if_missing(
     outside every scan root is present on disk and absent from every scan, so
     the literal reading flags it missing on the first rescan and every one after.
 
-    Two conditions suppress the check, and they are the same distinction § 4.1
+    Three conditions suppress the check, and they are the same distinction § 4.1
     draws between an observation of absence and the absence of an observation,
     applied to roots instead of ports: a **timed-out** scan, whose `projects` is
-    partial by definition, and a root that could not be **listed**, which hid an
-    unknown number of projects. An ordinary per-entry skip suppresses nothing —
-    the scanner looked at that entry and rejected it, which is evidence.
+    partial by definition; a root that could not be **listed**, which hid an
+    unknown number of projects; and a scan that could not ask **systemd**, for a
+    record with a unit, since nothing else may match such a project. An ordinary
+    per-entry skip suppresses nothing — the scanner looked at that entry and
+    rejected it, which is evidence.
     """
     if scan.timed_out:
         note(
@@ -2161,6 +2167,12 @@ def _note_if_missing(
         return
     if not any(resolved.is_relative_to(root) for root in resolved_roots):
         # Out of scope for this scan, not missing from it.
+        return
+    if scan.units_unavailable and record.unit is not None:
+        note(
+            f"{quoted(record.name)}: systemd could not be asked, so it was not "
+            "checked for being missing"
+        )
         return
     flag(MISSING, f"{quoted(record.name)}: no longer found by a scan")
 

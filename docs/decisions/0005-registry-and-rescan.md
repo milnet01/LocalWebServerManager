@@ -65,7 +65,7 @@ disagreement is reported.**
     unknown when the launcher could not be read cleanly, and
     `unit` when the scan could not ask systemd
     (`units_unavailable`, LWSM-1131 § 4.1). An unknown `unit` keeps
-    the stored launch fields together. For the other detected
+    the stored launch fields and port together. For the other detected
     fields a completed scan's value always wins (amended
     2026-11-05, LWSM-1435).
   - **Missing:** in the registry, absent from disk → marked
@@ -75,7 +75,8 @@ disagreement is reported.**
     (LWSM-1131 § 4.3). Only a record under one of the scanned roots
     can be missing. Nothing is marked missing after a scan that
     timed out, or under a root that could not be listed: both hid
-    an unknown number of projects. An ordinary skipped entry
+    an unknown number of projects. Nor is a record with a systemd
+    unit, after a scan that could not ask systemd. An ordinary skipped entry
     suppresses nothing, because the scanner looked at it.
 - **Duplicate ports are flagged at merge time**, not at launch
   time, naming both projects. ADR-0004 cannot distinguish two
