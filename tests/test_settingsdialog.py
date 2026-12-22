@@ -25,8 +25,18 @@ from lwsm.settings import (
     MIN_POLL_INTERVAL_MS,
 )
 from lwsm.settingsdialog import SettingsDialog, keyboard_focus_order
+from lwsm.themedialog import ThemeDialog
 
 pytestmark = pytest.mark.gui
+
+
+@pytest.fixture(autouse=True)
+def _leaving_never_waits_for_an_answer(monkeypatch) -> None:
+    """pytest-qt closes each window it was given, and one with changes in it
+    would then ask, with nobody to answer."""
+    monkeypatch.setattr(
+        ThemeDialog, "exec", lambda self: ThemeDialog.DialogCode.Accepted
+    )
 
 
 def build(
@@ -553,3 +563,28 @@ def test_the_wheel_changes_no_number(qtbot, turn_wheel) -> None:
         turn_wheel(box)
 
     assert dialog.values()[1:] == (1000, 5)
+
+
+def test_leaving_asks_once_more_than_one_setting_changed(qtbot, monkeypatch) -> None:
+    """LWSM-1637: Escape threw away every change with no way back."""
+    asked: list[ThemeDialog] = []
+
+    def keep(question: ThemeDialog) -> int:
+        asked.append(question)
+        return ThemeDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(ThemeDialog, "exec", keep)
+    dialog = SettingsDialog(roots=[], poll_interval_ms=1000, log_max_mib=5)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    dialog._log.setValue(6)
+    dialog._poll.setValue(2000)
+
+    dialog.reject()
+    assert len(asked) == 1
+    assert dialog.isVisible()
+
+    dialog._poll.setValue(1000)
+    dialog.reject()
+    assert len(asked) == 1
+    assert not dialog.isVisible()

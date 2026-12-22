@@ -46,6 +46,7 @@ from lwsm.configfile import clean_display_text, display_text
 from lwsm.controls import (
     FocusTrueList,
     WheelProofComboBox,
+    act_once_on_enter,
     announce,
     hold_target_floor,
 )
@@ -93,6 +94,7 @@ class ActionsDialog(QDialog):
         super().__init__(parent)
         self._project = project
         self._actions: list[Action | Broken] = list(current)
+        self._opened_with = tuple(current)
         self.setModal(True)
         self.setWindowTitle(
             QCoreApplication.translate(
@@ -171,6 +173,16 @@ class ActionsDialog(QDialog):
             *self._box.buttons(),
         )
         self._refresh(0 if self._actions else None)
+        act_once_on_enter(self)
+
+    def reject(self) -> None:
+        """Cancel, Escape and the window's own close button all come here."""
+        # Here, not above: `themedialog` imports `mainwindow`, which imports
+        # this module.
+        from lwsm.themedialog import discards_changes
+
+        if self.edited_entries() == self._opened_with or discards_changes(self):
+            super().reject()
 
     def edited_entries(self) -> tuple[Action | Broken, ...]:
         """The list as it stands, in order: what Save writes."""
@@ -426,6 +438,27 @@ class ActionForm(QDialog):
             *self._box.buttons(),
         )
         self._fill(current)
+        self._opened_with = self._fields()
+        act_once_on_enter(self)
+
+    def _fields(self) -> tuple[object, ...]:
+        """Every field as it stands, those of the kinds not chosen too."""
+        return (
+            self.label_edit.text(),
+            self.kind_box.currentData(),
+            *(edit.text() for edit in self._page_edits),
+            self.with_port_box.isChecked(),
+            self.needs_server_box.isChecked(),
+        )
+
+    def reject(self) -> None:
+        # Here for `ActionsDialog.reject`'s reason.
+        from lwsm.themedialog import discards_changes, leaves_without_asking
+
+        if leaves_without_asking(self._opened_with, self._fields()) or discards_changes(
+            self
+        ):
+            super().reject()
 
     def _fill(self, current: Action | None) -> None:
         if current is None:

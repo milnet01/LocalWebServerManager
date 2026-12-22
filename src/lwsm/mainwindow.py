@@ -118,7 +118,12 @@ from lwsm.controller import (
     RowView,
     abandon_pool,
 )
-from lwsm.controls import MIN_TARGET_PX, WheelProofComboBox, announce
+from lwsm.controls import (
+    MIN_TARGET_PX,
+    WheelProofComboBox,
+    announce,
+    is_held_enter,
+)
 from lwsm.foreign import HolderIdentity, Tree, TreeRefused, enumerate_tree
 from lwsm.logpanel import LogPanel
 from lwsm.outline import focus_ring_width, install_outline_style
@@ -2243,7 +2248,7 @@ class ProjectRow(QFrame):
             and not starting
             and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
         ):
-            if event.isAutoRepeat():
+            if is_held_enter(event):
                 event.accept()
                 return
             for button in (self.start_button, self.stop_button):

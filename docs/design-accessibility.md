@@ -107,6 +107,10 @@ pans it. Everything below follows from that one fact:
   is taken off again when it can be, and is never saved as the user's
   size. A maximised or tiled window is left alone, and where the rows
   do not fit the screen the list scrolls sideways instead (LWSM-1637).
+- **One key never throws work away.** Escape asks before it drops the
+  changes in the Custom actions window, or more than one in its form
+  or in Preferences, with *Keep editing* the default; a held Enter
+  acts once (LWSM-1637).
 - **Nothing important is hover-only, so nothing is icon-only.**
   Hover states are easy to miss at magnification and impossible to
   discover by keyboard. Every affordance is visible at rest — which
@@ -293,6 +297,7 @@ LWSM-1032 landed them alongside the four:
 | Feedback appears next to its control | assert an error's rect overlaps the row that raised it |
 | The wheel never changes a value | turn the wheel, through the window system, over the browser picker, the custom action form's kind box and each Preferences number box: no value changes, and over the picker the list scrolls. And no module but `controls.py` builds or subclasses a Qt control the wheel changes, read from the source, so a new box cannot arrive without it |
 | The window does not change size under the user | take a project through every state text, at 100 % and 200 % text: the window and its smallest size stay the same, nothing is cut off, and the buttons stay put while the count grows. A project with a long name widens the window, and taking it away gives back the user's size, which is also what is saved; a size the user chose since, a maximised window and a tiled one stay as they are. On a small screen the smallest size stays inside it, and moving to a row shows where the row starts |
+| One key never throws work away | leave the Custom actions window by Escape, Cancel and its close button with a change made: one question, *Keep editing* its default. The same for its form and Preferences with two fields changed. A repeated Enter, sent to each kind of button, presses none |
 | A message away from the focus is said | assert one announcement holding the text shown, for each way the Custom actions and Start command windows refuse **OK**, each failed update, and an update found at start-up; and that a refusal leaves the focus in the field it is about |
 | Nothing important is hover-only, so nothing is icon-only | assert every clickable widget says what it is at rest — visible text or a non-empty accessible name, with no pointer over it — and that every menu entry has text. Stated as what the check RUNS: it was described here as a hover-free *reachability* assertion until 2026-09-02, which is a different test and would have duplicated T8's keyboard row while deleting the only window-wide naming check. This is also where the accessible-name half of the icon-only floor is met; the tooltip half has no assertion because there is nothing to drive — measured 2026-09-02, the only text-less clickable widget is the filter box, an input rather than a button |
 | Focus is never stolen | drive a poll cycle during editing; assert focus did not move |

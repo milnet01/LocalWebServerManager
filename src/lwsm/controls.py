@@ -3,16 +3,24 @@
 UI module (LWSM-1637). Each rule here comes from
 `docs/design-accessibility.md`: the wheel scrolls and never changes a value, a
 target is never too small to hit, a list reports the focus only while it has
-it, and a message that appears away from the focus is also said.
+it, a message that appears away from the focus is also said, and a held Enter
+acts once.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QItemSelectionModel, QPersistentModelIndex
+from PySide6.QtCore import (
+    QEvent,
+    QItemSelectionModel,
+    QObject,
+    QPersistentModelIndex,
+    Qt,
+)
 from PySide6.QtGui import (
     QAccessible,
     QAccessibleAnnouncementEvent,
     QFocusEvent,
+    QKeyEvent,
     QWheelEvent,
 )
 from PySide6.QtWidgets import QComboBox, QListWidget, QSpinBox, QWidget
@@ -33,6 +41,38 @@ def hold_target_floor(*targets: QWidget) -> None:
 def announce(widget: QWidget, text: str) -> None:
     """Say `text` to a screen reader now, whatever has focus."""
     QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(widget, text))
+
+
+def is_held_enter(event: QKeyEvent) -> bool:
+    """Whether `event` is a repeat of an Enter still held down.
+
+    The repeats outlast what the first press did, and would then act on
+    whatever came of it.
+    """
+    return event.isAutoRepeat() and event.key() in (
+        Qt.Key.Key_Return,
+        Qt.Key.Key_Enter,
+    )
+
+
+class _HeldEnterFilter(QObject):
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        return (
+            event.type() == QEvent.Type.KeyPress
+            and isinstance(event, QKeyEvent)
+            and is_held_enter(event)
+        )
+
+
+def act_once_on_enter(window: QWidget) -> None:
+    """Have a held Enter act once in `window`, whichever control has it.
+
+    Called once every control is made. Each one is watched, not the window
+    alone: a button takes the key before its window is asked.
+    """
+    repeats = _HeldEnterFilter(window)
+    for widget in (window, *window.findChildren(QWidget)):
+        widget.installEventFilter(repeats)
 
 
 class WheelProofComboBox(QComboBox):

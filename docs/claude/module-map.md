@@ -333,7 +333,9 @@ Added at P02 (LWSM-1005), contract in
   Midnight when one of the user's own themes is in use. `ThemeDialog` also
   asks before a launcher or a command runs (`MainWindow._ask_before_running`),
   since its text scrolls. A theme action that
-  fails is said the same way, never in the banner.
+  fails is said the same way, never in the banner. `discards_changes` asks
+  before a window with unsaved changes closes. **A test that leaves such a
+  window open hangs**: pytest-qt closes it, and nobody answers.
 - **`src/lwsm/outline.py`** — UI layer, names no colour. **`OutlineStyle`**
   (LWSM-1337, LWSM-1349), a proxy over Fusion that paints each control's
   outline in `Mid` and a thick focus ring in `Highlight` after Fusion has
@@ -676,7 +678,9 @@ Added for LWSM-1637. **No spec** — build-first, per § Review cadence:
   that item was removed, focus resumes on the one now in its row, or on the
   last. **So read the selection, never `currentRow`**, for what a button beside
   it acts on. `MIN_TARGET_PX` and `hold_target_floor` keep targets big enough,
-  and `announce` says a message away from the focus.
+  and `announce` says a message away from the focus. `is_held_enter` is the
+  one rule for a repeated Enter; `act_once_on_enter` applies it to a dialog
+  and every control in it, since a button takes the key before its window.
 
 Added for LWSM-1008. **No spec** — build-first, per § Review cadence:
 

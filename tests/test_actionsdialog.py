@@ -9,17 +9,33 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QAccessible
-from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QWidget
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QAccessible, QKeyEvent
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QApplication,
+    QFileDialog,
+    QLabel,
+    QWidget,
+)
 
 from lwsm.actions import MAX_ACTIONS, Broken, OpenFile, OpenUrl, RunCommand, parse
 from lwsm.actionsdialog import ActionForm, ActionsDialog
 from lwsm.mainwindow import MIN_TARGET_PX
+from lwsm.themedialog import ThemeDialog
 
 pytestmark = pytest.mark.gui
 
 PROJECT = Path("/srv/a")
+
+
+@pytest.fixture(autouse=True)
+def _leaving_never_waits_for_an_answer(monkeypatch) -> None:
+    """pytest-qt closes each window it was given, and one with changes in it
+    would then ask, with nobody to answer."""
+    monkeypatch.setattr(
+        ThemeDialog, "exec", lambda self: ThemeDialog.DialogCode.Accepted
+    )
 
 
 def _walk(start: QWidget) -> list[QWidget]:
@@ -408,3 +424,141 @@ def test_the_wheel_does_not_change_what_an_action_does(qtbot, turn_wheel) -> Non
     turn_wheel(form.kind_box)
 
     assert form.kind_box.currentIndex() == 0
+
+
+# --- LWSM-1637: leaving with unsaved changes, and a held Enter ---------------
+
+
+def _answer(monkeypatch, *, discard: bool) -> list[ThemeDialog]:
+    """Answer the question without showing it; what was asked is returned."""
+    asked: list[ThemeDialog] = []
+
+    def answer(dialog: ThemeDialog) -> int:
+        asked.append(dialog)
+        code = ThemeDialog.DialogCode
+        return code.Accepted if discard else code.Rejected
+
+    monkeypatch.setattr(ThemeDialog, "exec", answer)
+    return asked
+
+
+@pytest.mark.parametrize("way", ["escape", "cancel", "close"])
+@pytest.mark.parametrize("discard", [False, True], ids=["keep", "discard"])
+def test_leaving_with_unsaved_changes_asks_first(
+    qtbot, monkeypatch, way: str, discard: bool
+) -> None:
+    """Escape threw away every change to the list, with no way back."""
+    asked = _answer(monkeypatch, discard=discard)
+    dialog = ActionsDialog(PROJECT, "a", (FAR, RUN, PAGE))
+    _shown(qtbot, dialog)
+    dialog._list.choose_row(0)
+    dialog.remove_selected()
+
+    if way == "escape":
+        qtbot.keyClick(dialog._list, Qt.Key.Key_Escape)
+    elif way == "cancel":
+        dialog._box.button(dialog._box.StandardButton.Cancel).click()
+    else:
+        dialog.close()
+
+    assert len(asked) == 1
+    assert asked[0].reject_button.text() == "Keep editing"
+    assert asked[0].reject_button.isDefault()
+    assert dialog.isVisible() is not discard
+    assert dialog.edited_entries() == (RUN, PAGE)
+
+
+def test_leaving_with_nothing_changed_does_not_ask(qtbot, monkeypatch) -> None:
+    asked = _answer(monkeypatch, discard=False)
+    dialog = ActionsDialog(PROJECT, "a", (FAR, RUN))
+    _shown(qtbot, dialog)
+    dialog._list.choose_row(0)
+    dialog.move_selected(1)
+    dialog.move_selected(-1)
+
+    dialog.reject()
+
+    assert not asked
+    assert not dialog.isVisible()
+
+
+def test_leaving_the_form_asks_once_more_than_one_field_changed(
+    qtbot, monkeypatch
+) -> None:
+    asked = _answer(monkeypatch, discard=False)
+    form = ActionForm(PROJECT, RUN)
+    _shown(qtbot, form)
+    form.label_edit.setText("Other")
+    form.needs_server_box.toggle()
+
+    form.reject()
+    assert len(asked) == 1
+    assert form.isVisible()
+
+    form.needs_server_box.toggle()
+    form.reject()
+    assert len(asked) == 1, "one field is quicker typed again than asked about"
+    assert not form.isVisible()
+
+
+@pytest.mark.parametrize("button", ["add_button", "down_button", "remove_button", "ok"])
+def test_a_held_enter_does_nothing_on_the_windows_buttons(
+    qtbot, monkeypatch, button: str
+) -> None:
+    """Its repeats pressed the button again: Remove emptied the list, and Add
+    opened a form each time the last one closed."""
+    opened: list[object] = []
+    dialog = ActionsDialog(PROJECT, "a", (FAR, RUN, PAGE))
+    monkeypatch.setattr(dialog, "open_form", opened.append)
+    _shown(qtbot, dialog)
+    dialog._list.choose_row(0)
+    target = (
+        dialog._box.button(dialog._box.StandardButton.Save)
+        if button == "ok"
+        else getattr(dialog, button)
+    )
+    target.setFocus()
+
+    for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+        for where in (target, dialog):
+            QApplication.sendEvent(
+                where,
+                QKeyEvent(
+                    QEvent.Type.KeyPress,
+                    key,
+                    Qt.KeyboardModifier.NoModifier,
+                    "\r",
+                    True,
+                ),
+            )
+
+    assert not opened
+    assert dialog.isVisible()
+    assert dialog.edited_entries() == (FAR, RUN, PAGE)
+
+
+def test_a_held_enter_does_not_answer_the_form_it_opened(qtbot, monkeypatch) -> None:
+    chosen: list[object] = []
+
+    def choose(*_args) -> tuple[str, str]:
+        chosen.append(_args)
+        return "", ""
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", choose)
+    form = ActionForm(PROJECT, RUN)
+    _shown(qtbot, form)
+
+    for where in (form.label_edit, form, form.browse_button):
+        QApplication.sendEvent(
+            where,
+            QKeyEvent(
+                QEvent.Type.KeyPress,
+                Qt.Key.Key_Return,
+                Qt.KeyboardModifier.NoModifier,
+                "\r",
+                True,
+            ),
+        )
+
+    assert form.isVisible()
+    assert not chosen

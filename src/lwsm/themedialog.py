@@ -443,3 +443,35 @@ class ThemeDialog(QDialog):
         if screen is not None:
             want = want.boundedTo(screen.availableGeometry().size() * SCREEN_SHARE)
         self.resize(want)
+
+
+def discards_changes(parent: QWidget) -> bool:
+    """Ask whether to leave `parent` without saving what was changed in it.
+
+    Escape is one key, and it threw the changes away with no way back
+    (LWSM-1637). Enter and Escape here both keep editing.
+    """
+    dialog = ThemeDialog(
+        Question(
+            title=QCoreApplication.translate("ThemeDialog", "Unsaved changes"),
+            heading=QCoreApplication.translate("ThemeDialog", "Leave without saving?"),
+            lines=(
+                QCoreApplication.translate(
+                    "ThemeDialog", "What you changed in this window will be lost."
+                ),
+            ),
+            accept=QCoreApplication.translate("ThemeDialog", "Discard changes"),
+            reject=QCoreApplication.translate("ThemeDialog", "Keep editing"),
+        ),
+        parent,
+    )
+    try:
+        return dialog.exec() == QDialog.DialogCode.Accepted
+    finally:
+        dialog.deleteLater()
+
+
+def leaves_without_asking(before: Sequence[object], now: Sequence[object]) -> bool:
+    """Whether at most one field of a form differs: that one is typed again
+    sooner than a question is answered."""
+    return sum(old != new for old, new in zip(before, now, strict=True)) <= 1

@@ -249,6 +249,28 @@ class SettingsDialog(QDialog):
         # Set here rather than at construction, so `changeEvent` has one place
         # to go on a language change — the rule `_retranslate_menus` follows.
         self._retranslate()
+        self._opened_with = self._chosen()
+
+    def _chosen(self) -> tuple[object, ...]:
+        """Every setting as it stands in the window."""
+        return (
+            *self.values(),
+            self.single_key_shortcuts(),
+            self.error_markers(),
+            self.update_check(),
+            self.start_at_login(),
+        )
+
+    def reject(self) -> None:
+        """Cancel, Escape and the window's own close button all come here."""
+        # Here, not above: the question is drawn with `mainwindow`, which this
+        # module otherwise does not load.
+        from lwsm.themedialog import discards_changes, leaves_without_asking
+
+        if leaves_without_asking(self._opened_with, self._chosen()) or discards_changes(
+            self
+        ):
+            super().reject()
 
     def _retranslate(self) -> None:
         """Every user-visible string, in one method (`§ O8` clause 1).

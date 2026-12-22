@@ -305,7 +305,9 @@ goes dead, such as **Move up** at the top, leaves focus in the list.
 
 **Save** writes through `MainWindow._write_records` with
 `replace(record, actions=actions.store(...))`, then confirms the new commands (§ 4.7).
-**Cancel** writes nothing. Every control is reachable by keyboard and follows
+**Cancel**, **Escape** and the window's close button write nothing, and ask
+first when the list has changed, with *Keep editing* the default; the form asks
+when more than one of its fields has. A held **Enter** acts once. Every control is reachable by keyboard and follows
 `design-accessibility.md`'s check table.
 
 ## 5. Invariants
