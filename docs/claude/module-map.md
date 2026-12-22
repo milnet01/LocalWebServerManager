@@ -639,7 +639,9 @@ Added at P04 (LWSM-1018). **No spec** — build-first, per § Review cadence:
   objects are in reach, which is what the `open_settings` seam was left for
   (LWSM-1146). `choose_directory` is an injected seam, for `confirm`'s
   reason: a real `QFileDialog` in a test hangs the run.
-  The scan-roots list is a `controls.FocusTrueList`.
+  The scan-roots list is a `controls.FocusTrueList`. `build_window` writes the
+  `scan-roots` file only when OK changed the list, or when an earlier save of
+  it failed, so an edit made by hand while the app runs is kept (LWSM-1637).
   **Both numbers apply without a restart** — `QTimer.setInterval` is honoured
   on a live timer, and `rotate_if_needed` re-reads `Supervisor.max_log_bytes`
   each poll. `settings.py` owns both defaults and `controller.POLL_INTERVAL_MS`

@@ -4208,3 +4208,50 @@ def test_a_profile_theme_with_a_built_in_name_changes_no_theme(
     stored = load_settings(default_settings_path()).settings
     assert (stored.theme, stored.text_scale) == ("graphite", 125)
     assert not (tmp_path / "to" / "localwebservermanager" / "themes").exists()
+
+
+@pytest.mark.gui
+def test_ok_leaves_a_hand_edited_scan_roots_file_alone_unless_the_list_changed(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1637: every OK wrote the list the app loaded at start over the file,
+    so a folder or comment added by hand while it ran was erased."""
+    from lwsm.scanroots import default_scan_roots, scan_roots_path
+    from lwsm.settingsdialog import SettingsDialog
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    path = scan_roots_path()
+    path.parent.mkdir(parents=True, mode=0o700)
+    path.write_text("/srv/one\n", encoding="utf-8")
+    chosen: list[Path] = []
+    real = SettingsDialog.values
+
+    def values(self):
+        roots, *numbers = real(self)
+        return (tuple(chosen) or roots, *numbers)
+
+    monkeypatch.setattr(SettingsDialog, "values", values)
+    monkeypatch.setattr(
+        SettingsDialog, "exec", lambda self: SettingsDialog.DialogCode.Accepted
+    )
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        edited = "/srv/one\n# the work drive\n~/two\n"
+        path.write_text(edited, encoding="utf-8")
+
+        window._open_settings()
+        assert path.read_text(encoding="utf-8") == edited
+
+        # Not saved the first time, so asked again it is written, though the
+        # list no longer differs from the one in force.
+        chosen.append(Path("/srv/three"))
+        path.unlink()
+        path.mkdir()
+        window._open_settings()
+        assert "scan-roots" in message_of(window)
+        path.rmdir()
+        window._open_settings()
+        assert default_scan_roots() == (Path("/srv/three"),)
+    finally:
+        controller.stop()

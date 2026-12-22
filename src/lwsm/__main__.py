@@ -339,12 +339,13 @@ def build_window(
 
         nonlocal update_check
 
+        opened_with = window.scan_roots()
         # Seeded from what is running, not from a re-read of the file. A save
         # refused by one bad field leaves the applied values only in memory,
         # and a re-read offered the file's (or the defaults) instead: pressing
         # OK to change the roots alone then reset the live interval and cap.
         dialog = SettingsDialog(
-            roots=window.scan_roots(),
+            roots=opened_with,
             poll_interval_ms=controller.poll_interval_ms,
             log_max_mib=supervisor.max_log_bytes // (1024 * 1024),
             single_key_shortcuts=window.single_key_shortcuts(),
@@ -388,11 +389,31 @@ def build_window(
         # Read at the next start; nothing to apply now.
         if chosen_update_check is not None:
             values["update_check"] = chosen_update_check
+        # An unchanged list is not written: the file is hand-editable, and
+        # writing the list this app loaded would erase an edit made since. One a
+        # save has failed to write is asked for again (LWSM-1637).
+        changed = tuple(roots) != tuple(opened_with) or roots_unsaved
         message = apply_preferences(
-            values, roots, also=(lambda: change_login_entry(chosen_login),)
+            values,
+            roots if changed else None,
+            also=(lambda: change_login_entry(chosen_login),),
         )
         if message:
             window.set_status_message(message)
+
+    # Whether the folders in use are ones a save could not write.
+    roots_unsaved = False
+
+    def write_scan_roots(roots: Sequence[Path]) -> None:
+        nonlocal roots_unsaved
+        roots_unsaved = True
+        try:
+            save_scan_roots(roots)
+        except ConfigFileNotDurable:
+            # Written; only its survival of a crash is in doubt.
+            roots_unsaved = False
+            raise
+        roots_unsaved = False
 
     def apply_preferences(
         values: Mapping[str, object] | None,
@@ -490,7 +511,7 @@ def build_window(
         if changes:
             writes.append(lambda: save_field(**changes))
         if roots is not None:
-            writes.append(lambda: save_scan_roots(roots))
+            writes.append(lambda: write_scan_roots(roots))
         writes.extend(also)
         failures: list[str] = []
         not_durable: list[str] = []
