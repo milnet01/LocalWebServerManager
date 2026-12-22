@@ -17529,6 +17529,13 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Decided 2026-12-22 (the user deferred to the recommendation): a theme
   that misses the contrast floors is imported with a warning naming the
   colour pairs that are too close; it is not refused.
+  2026-12-22: spec docs/specs/LWSM-1630-custom-themes.md ACCEPTED after
+  review-contract's 2-loop cap (6 findings, all fixed; loop 2's two fixes
+  are read by no lane, the build is their reader). Ready to build. Its
+  § 3 lists the recommendations the user deferred to; tell them the two
+  they will meet: Ctrl+Shift+T always returns to Midnight, and at most 20
+  imported themes. The build also amends LWSM-1558 and writes
+  docs/making-a-theme.md.
   **Layman:** Write your own colour theme in a small file, load it into the app, and pick it from the Theme menu like the built-in ones.
   Kind: feature.
   Source: user-request-2026-12-22.
