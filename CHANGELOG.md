@@ -23,6 +23,8 @@ signaling per
 
 ### Added
 
+- **Track a project that listens on a unix socket instead of a port.** (LWSM-1020)
+  Some servers listen on a special file, a unix socket, rather than a port. Right-click the project, choose **Unix socket…** and type the file's full path; the row then shows running, stopped or blocked as it does for a port, and the health check asks over the socket. Open is greyed out for such a project, because a browser cannot open a socket. Leave the box empty to go back to the port.
 - **Changing a project's port now works for more frameworks.** (LWSM-1629)
   Django, Laravel, Hugo, Jekyll, ASP.NET Core, Astro and Vite ignore the usual way of being told which port to use, so a port you set left them on their old one. The app now adds the port to their start command, in the form each one expects. It does this only for a port you set yourself, and only when the command is simple enough to be sure; a command that already names a port is left as it is. With a port you set, an ASP.NET Core project answers only on this computer and without HTTPS. Going back to the detected port while the server runs no longer makes the app remember the old one.
 - **The app finds many more kinds of web project.** (LWSM-1023)

@@ -16983,7 +16983,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   match, §§ 4.1, 4.3, 4.6 and 6. Leftovers are filed as their own item.
   Lanes: core.
 
-- 📋 [LWSM-1020] **Unix-socket servers.**
+- ✅ [LWSM-1020] **Unix-socket servers.**
   ADR-0004 probes TCP
   listeners only, so a project serving over a unix socket would
   be invisible. None of the seven does today; recorded as a known
@@ -17006,6 +17006,13 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   2026-12-07: spec ACCEPTED after review-contract's 2-loop cap (17
   found, 13 fixed, 4 declined; loop 2's fixes read by no lane). Open:
   status wording (§ 15, drafts stand). Builds after LWSM-1023.
+  2026-12-22: built 8954fd7; cold review lane S1-S6 closed in 071e05d
+  (record docs/private/reviews/2026-12-22-LWSM-1020-review.md). S1 was
+  HIGH, never released: /proc/net/unix can be forged by any local
+  account, so the probe now asks the kernel over netlink sock_diag
+  (src/lwsm/sockdiag.py); spec § 4.3 and ADR-0004 amended. A poll with a
+  running socket project costs about 25 ms more. Not tried with a real
+  gunicorn or uvicorn. Limits in the spec's § 6.
   Lanes: core.
 
 - ✅ [LWSM-1314] **`launcher_override` is stored and round-tripped, and no item builds the feature that would read it.**
@@ -17394,6 +17401,18 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   2026-11-30: 15 rounds of tests/test_mainwindow.py (-n 4, gc
   threshold 20) gave no hang. Left open for the next real sighting,
   which the per-test deadline will now name.
+  2026-12-22, third sighting, the first with stacks from every thread
+  (LWSM-1020's fix gate, --randomly-seed=3123137278; the rerun with the
+  same order passed). tests/test_main.py::
+  test_a_settings_file_with_a_typo_is_not_overwritten_with_defaults. Main
+  thread: MainWindow.set_theme, in self.setStyleSheet(...). A poll pool
+  thread: controller._do_upkeep -> Supervisor.running. The rest is
+  xdist's idle receiver. As in the first sighting the main thread is in a
+  Qt call that restyles a widget tree; here it is not garbage collecting,
+  which weakens the finalizer lead. Python stacks cannot say what each
+  waits on, so the next step is native stacks. set_theme beside a running
+  poll is what the real app does, so this may freeze the app too.
+  Log kept: docs/private/evidence/2026-12-22-LWSM-1580-hang.log.
   **Layman:** Once, a test stopped forever instead of passing or failing, which froze a push until it was stopped by hand.
   Kind: investigate.
   Source: pre-push-hang-2026-11-18.
