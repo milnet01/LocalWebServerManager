@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1629 -->
+<!-- ants-roadmap-id-high-water: LWSM=1630 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17494,6 +17494,31 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: feature.
   Source: user-decision-2026-12-07.
   Lanes: core.
+
+- 📋 [LWSM-1630] **Make your own colour theme and import it.**
+  User idea 2026-12-22: people create their own themes and import them,
+  with checks in place and a guide on how to do it.
+  Today a profile carries only the chosen theme's name (LWSM-1558); no
+  theme can be added without changing theme.py.
+  The theme file is a new on-disk format, so this is spec-first (CLAUDE.md
+  review cadence rule 2). The spec settles:
+  - The file: data only, the colour tokens theme.Theme defines plus a
+    name and a format version. No style sheet, code, path or link.
+  - The checks: size cap, exact colour syntax, every token present, no
+    clash with a built-in id, a cleaned display name.
+  - Readability: the contrast floors tests/test_theme.py holds the
+    built-in themes to, run in the app at import, naming each failing
+    pair. Whether a failing theme is refused or warned about is the
+    user's to decide.
+  - Where imported themes live, how one is replaced or removed, and what
+    shows when a chosen theme's file is gone.
+  - Whether an exported profile carries an imported theme.
+  - The guide: a page on writing a theme, with a starter file.
+  Proposed for 0.8.0, last in order, because it adds wording and 0.9.0
+  freezes the wording.
+  **Layman:** Write your own colour theme in a small file, load it into the app, and pick it from the Theme menu like the built-in ones.
+  Kind: feature.
+  Source: user-request-2026-12-22.
 
 ## 0.9.0 — Ready to translate
 
