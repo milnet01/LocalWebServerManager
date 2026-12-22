@@ -17,7 +17,12 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from lwsm.compose import COMPOSE_READ_SECONDS, Container
+from lwsm.compose import (
+    COMPOSE_READ_SECONDS,
+    COMPOSE_SETTLE_PACE,
+    COMPOSE_SETTLE_SECONDS,
+    Container,
+)
 
 # What a project listens on: a port, or a unix socket's path.
 Endpoint = int | str
@@ -40,6 +45,10 @@ class _Project:
     # Asked about when a held endpoint changes, and not for as long as it is held:
     # a start script that no longer runs, whose port a stranger may keep for days.
     once: bool = False
+    # Soon after a start, when a reading first showed no server or one that may be
+    # going, and whether to ask again shortly for that (`settling`).
+    doubted_at: float | None = None
+    again: bool = False
 
     @property
     def up(self) -> bool:
@@ -56,6 +65,7 @@ class _Project:
         return (
             self.up
             or self.waiting
+            or self.again
             or (bool(self.held) and not (self.once and self.applied > self.since_held))
         )
 
@@ -101,20 +111,42 @@ class ComposeWatch:
         one.since_ended = self._sent + 1
         one.ended = True
         one.started = start
+        one.doubted_at = None
+
+    def settling(self, path: Path) -> bool:
+        """Whether to wait for another reading before a start is said to have come
+        to nothing: for `COMPOSE_SETTLE_SECONDS` from the first that shows so, and
+        meanwhile Docker is asked every `COMPOSE_SETTLE_PACE`."""
+        one = self._projects.setdefault(path, _Project())
+        now = self._clock()
+        if one.doubted_at is None:
+            one.doubted_at = now
+        one.again = now - one.doubted_at < COMPOSE_SETTLE_SECONDS
+        return one.again
+
+    def settled(self, path: Path) -> None:
+        """The last reading is believed."""
+        one = self._projects.get(path)
+        if one is not None:
+            one.doubted_at = None
+            one.again = False
 
     def next_reading(self) -> int | None:
         """The number of the reading to send now, or None while none is due.
 
         At once when something waits for one, else every `COMPOSE_READ_SECONDS`,
-        which is also the pace after a reading that timed out. None at all
+        which is also the pace after a reading that timed out, and sooner while a
+        start is `settling`. None at all
         while every project is stopped and its port free (INV-9): where systemd
         starts Docker on demand, asking would start it."""
         projects = self._projects.values()
         if self._out or not any(one.due for one in projects):
             return None
         at_once = not self._timed_out and any(one.waiting for one in projects)
+        soon = not self._timed_out and any(one.again for one in projects)
+        pace = COMPOSE_SETTLE_PACE if soon else COMPOSE_READ_SECONDS
         now = self._clock()
-        if not at_once and self._sent and now - self._sent_at < COMPOSE_READ_SECONDS:
+        if not at_once and self._sent and now - self._sent_at < pace:
             return None
         self._sent += 1
         self._sent_at = now

@@ -704,7 +704,8 @@ Added later, both core with no Qt at all:
   command ended cannot settle the row. The controller applies an answer
   together with a snapshot taken after it (`_compose_ready`), never before. A
   Start whose `up` has ended waits in `_compose_ending` until such a reading
-  says what came of it (`_judge_compose_starts`). **A start script that runs
+  says what came of it (`_judge_compose_starts`). A reading that shows a start came
+  to nothing is doubted for a few seconds first (`_once_settled`, `settling`). **A start script that runs
   `docker compose up` is watched here too** (LWSM-1633): `_may_hold_by_compose`,
   on the snapshot's thread, decides whether to ask, `_claimed` says which containers
   count (`_script_containers`), and `_script_stop` asks again, ends the script and

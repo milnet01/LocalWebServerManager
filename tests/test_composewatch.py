@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from lwsm.compose import Container
+from lwsm.compose import COMPOSE_SETTLE_SECONDS, Container
 from lwsm.composewatch import ComposeWatch
 
 SITE = Path("/srv/site")
@@ -149,3 +149,26 @@ def test_a_timeout_settles_only_those_with_nothing_known() -> None:
     watch.timed_out([SITE, Path("/srv/gone")])
     assert not watch.undecided(SITE)
     assert watch.undecided(SHOP)
+
+
+def test_a_start_that_has_not_settled_is_asked_about_sooner_for_a_while() -> None:
+    """INV-22. A Docker that hangs keeps the usual pace, and a start after that has
+    its own few seconds."""
+    watch, now = watched()
+    watch.observe({SITE: HELD})
+    watch.ended(SITE, start=True)
+    watch.answer(watch.next_reading() or 0, {SITE: ()})
+    assert watch.settling(SITE)
+    assert watch.next_reading() is None
+    now[0] += 1
+    assert watch.next_reading() is not None
+
+    watch.timed_out()
+    now[0] += 1
+    assert watch.settling(SITE)
+    assert watch.next_reading() is None
+
+    now[0] += COMPOSE_SETTLE_SECONDS
+    assert not watch.settling(SITE)
+    watch.ended(SITE, start=True)
+    assert watch.settling(SITE)

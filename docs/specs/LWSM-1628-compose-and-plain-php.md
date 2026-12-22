@@ -239,7 +239,8 @@ Compose project (§ 4.10 has a start script's):
 - a Start or Stop of ours has ended since the last reading.
 
 A due reading runs at once when a held port changed or our command ended, else
-every `COMPOSE_READ_SECONDS = 5`. While every Compose project is stopped and its
+every `COMPOSE_READ_SECONDS = 5`; about every second while a start is not settled
+(§ 4.6). While every Compose project is stopped and its
 port free, no docker command runs. That is not only cost: where systemd starts
 Docker on demand, asking would start it. One reading took 40 ms, 27 ms of it
 processor time (`time`, 2026-12-22). It has its own one-thread pool, is skipped
@@ -268,6 +269,13 @@ is true for; *ours* is those of them the snapshot's `answers_localhost` is true 
 | an own container is up, and the app's last action on the project was a Start | `unknown`: whether a server answers cannot be told |
 | otherwise | the existing rows, as with no child |
 
+- **A start that looks as if it came to nothing is asked about again** before the row
+  says so. A container that exits at once was read as up with its port let go already
+  (seen 2026-12-22), and a port may be held before Docker calls its container up. So a
+  row that reads `starting` stays `starting` while a reading would
+  make it `failed`, or `running (wrong port)` with no published port held by anyone:
+  for `COMPOSE_SETTLE_SECONDS = 4` from the first such reading, then it is believed.
+  Any other reading is believed at once.
 - **While our `up` runs**, a row that would be in neither running state reads
   `starting`, so Stop stays offered and a second Start is refused.
 - **On an `unknown` row Stop is offered**, and Start is not, while an own container
@@ -415,7 +423,9 @@ own, and the row and its Stop are as if Docker had not been asked.
 
 **The state.** While a container that counts is up, § 4.6's table, with their having
 been seen to serve standing for the Start: a database left up by a web container that
-ended reads `failed`. Otherwise ADR-0004's table, as for any script.
+ended reads `failed`. Otherwise ADR-0004's table, as for any script. § 4.6's wait
+for a start to settle holds where Docker has any container of the folder: until the
+new one is up, the port is held by nobody who can be named beside a live script.
 Until a reading waited for is back the row keeps its state, or has ADR-0004's where
 that was `unknown` or none. The script's own end is remembered: a script that ends
 with `up --detach` never reads `failed` for it. `managed` and `supervised` are
@@ -557,6 +567,14 @@ labels; anyone who can forge a label already controls Docker.
   `::test_stopping_a_script_while_docker_never_answers` and
   `::test_a_script_starts_at_login_while_docker_never_answers`.
   *Breaks when:* a timeout leaves such a project waiting.
+- **INV-22** — A start is not said to have come to nothing by a passing reading, and is
+  within a few seconds where it has. *Test:*
+  `tests/test_controller.py::test_a_web_container_that_exits_at_once_never_reads_running`,
+  `::test_a_script_whose_containers_are_not_up_yet_is_not_failed`,
+  `::test_a_start_that_does_not_settle_is_told_after_a_few_seconds` and
+  `::test_a_server_on_another_port_it_holds_is_believed_at_once`; for the pace,
+  `tests/test_composewatch.py::test_a_start_that_has_not_settled_is_asked_about_sooner_for_a_while`.
+  *Breaks when:* the first reading is believed, or the wait has no end.
 
 ## 6. Failure modes
 
@@ -601,7 +619,7 @@ labels; anyone who can forge a label already controls Docker.
 § 5 names each test: INV-1 to INV-4 and INV-15 in `tests/test_scanner.py` and
 `tests/scanner_fixtures.py`'s `CORPUS`, holding no downloaded file; INV-5, INV-7, INV-8
 and INV-12 in a new `tests/test_compose.py`; INV-6 and INV-14 in `tests/test_trust.py`;
-INV-13 and INV-16 in `tests/test_supervisor.py`; INV-9 to INV-11, INV-17 to INV-19, INV-21
+INV-13 and INV-16 in `tests/test_supervisor.py`; INV-9 to INV-11, INV-17 to INV-19, INV-21, INV-22
 and INV-8's second test in `tests/test_controller.py`; INV-20 and the tests with real
 processes in `tests/test_compose_scripts.py`. A test that passes before the build is seen red
 under its *Breaks when* instead.

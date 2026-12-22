@@ -28,8 +28,8 @@ import pytest
 from shiboken6 import isValid
 
 from fake_docker import NO_DAEMON, NO_PERMISSION, FakeDocker, container
+from lwsm import compose, openlink
 from lwsm import controller as controller_module
-from lwsm import openlink
 from lwsm.actions import command_fingerprint
 from lwsm.browsers import Browser
 from lwsm.compose import UP
@@ -7375,6 +7375,7 @@ def test_a_compose_project_whose_web_container_ended_failed_only_after_a_start(
 
     world.start()
     world.finish()
+    world.later()
 
     assert world.status is ProjectStatus.FAILED
     assert world.said == ["site did not stay up: its log says why"]
@@ -8151,6 +8152,7 @@ def test_a_held_port_that_is_not_the_script_s_reads_as_before(
         run_script(world)
     world.has(*containers, held={8080})
     world.settle()
+    world.later()
 
     row = world.controller.rows()[0]
     assert row.status is (FAILED if live else PORT_BLOCKED)
@@ -8953,3 +8955,139 @@ def test_a_docker_restart_whose_start_is_refused_in_an_outage_ends(
     world.wait(lambda: bool(world.said))
 
     assert world.controller._overlays == {}
+
+
+# --- LWSM-1628 § 4.6: a start that has just ended may not have settled ---------
+
+GONE = {"state": "exited", "ports": ""}
+
+
+def soon(world: ComposeWorld) -> None:
+    """The next poll, a second on."""
+    world.now[0] += 1
+    world.settle()
+
+
+def test_a_web_container_that_exits_at_once_never_reads_running(compose_world) -> None:
+    """INV-22 of LWSM-1628. The reading after `up` caught it alive with its port
+    let go already: `running (wrong port)`, with Open enabled, for five seconds.
+
+    Dies on believing that reading."""
+    world = compose_world()
+    ended: list[object] = []
+    world.controller.stopped_on_its_own.connect(ended.append)
+    world.start()
+    world.has(WEB)
+    world.finish()
+    assert world.status is ProjectStatus.STARTING
+    assert not world.controller.rows()[0].managed
+    assert world.said == []
+
+    world.has(GONE)
+    soon(world)
+
+    assert world.status is ProjectStatus.STOPPED
+    assert world.said == ["site did not stay up: its log says why"]
+    assert ended == [], "told twice"
+
+
+@pytest.mark.parametrize(
+    ("containers", "expected"),
+    [([WEB], WRONG_PORT), ([GONE, DATABASE], ProjectStatus.FAILED)],
+    ids=["its port never held", "its web container ended"],
+)
+def test_a_start_that_does_not_settle_is_told_after_a_few_seconds(
+    compose_world, containers, expected
+) -> None:
+    """INV-22 of LWSM-1628: `starting` is not for ever, and nor is the faster
+    pace. Dies on doubting without end, and on doubting anew each time."""
+    world = compose_world()
+    world.start()
+    world.has(*containers)
+    world.finish()
+    asked = len(world.asked("ps"))
+    for second in range(1, compose.COMPOSE_SETTLE_SECONDS):
+        soon(world)
+        assert world.status is ProjectStatus.STARTING, second
+        assert len(world.asked("ps")) == asked + second
+    soon(world)
+    assert world.status is expected
+    assert world.said == (
+        [] if expected is WRONG_PORT else ["site did not stay up: its log says why"]
+    )
+
+    asked = len(world.asked("ps"))
+    for _ in range(4):
+        soon(world)
+        assert world.status is expected
+    assert len(world.asked("ps")) <= asked + 1, "still asked every second"
+
+
+def test_a_server_on_another_port_it_holds_is_believed_at_once(compose_world) -> None:
+    """INV-22 of LWSM-1628: nothing passing there, so nothing is waited for."""
+    world = compose_world(port_override=8123)
+    world.start()
+    world.has(WEB, held={8080})
+    world.finish()
+    assert world.status is WRONG_PORT
+
+
+@pytest.mark.parametrize("comes_up", [True, False], ids=["comes up", "does not"])
+def test_a_script_whose_containers_are_not_up_yet_is_not_failed(
+    compose_world, comes_up: bool
+) -> None:
+    """INV-22 of LWSM-1628. Docker takes the port before it calls the container up,
+    and until then the ones from last time read `exited`: the port was held, by
+    nobody that could be named, beside a live script. That read `failed` until the
+    next reading, five seconds on, of a start that was well.
+
+    Dies on believing that reading."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    world.has(GONE, GONE | {"image": "postgres:17"}, held={8080})
+    world.settle()
+    assert world.status is ProjectStatus.STARTING
+
+    if comes_up:
+        world.has(WEB, DATABASE, held={8080, 5432})
+        soon(world)
+        assert world.status is RUNNING
+        asked = len(world.asked("ps"))
+        for _ in range(4):
+            soon(world)
+        assert len(world.asked("ps")) == asked, "still asked every second"
+        return
+    for _ in range(compose.COMPOSE_SETTLE_SECONDS):
+        soon(world)
+    assert world.status is FAILED
+
+
+@pytest.mark.parametrize("comes_up", [True, False], ids=["comes up", "does not"])
+def test_a_script_that_ends_before_its_containers_are_up_has_not_failed_yet(
+    compose_world, comes_up: bool
+) -> None:
+    """INV-22 of LWSM-1628, for `up --detach`: its end is kept in mind while the
+    start settles, and Docker is asked for as long as that, not twice."""
+    world = compose_world(argv=SCRIPT)
+    run_script(world)
+    stopped: list[object] = []
+    world.controller.stopped_on_its_own.connect(stopped.append)
+    seen: list[ProjectStatus] = []
+    world.controller.projects_changed.connect(lambda: seen.append(world.status))
+    world.has(GONE, held={8080})
+    end_script(world)
+    world.settle()
+    for second in range(compose.COMPOSE_SETTLE_SECONDS):
+        assert world.status is ProjectStatus.STARTING
+        if comes_up and second == 2:
+            world.has(WEB, held={8080})
+            soon(world)
+            break
+        soon(world)
+
+    if comes_up:
+        assert set(seen) <= {ProjectStatus.STARTING, RUNNING}
+        assert (world.status, stopped) == (RUNNING, [])
+    else:
+        assert FAILED in seen
+        assert (world.status, stopped) == (PORT_BLOCKED, [("site",)])

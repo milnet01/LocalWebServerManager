@@ -551,6 +551,11 @@ def _without_variables(text: str) -> str:
 # --------------------------------------------------------------------------
 
 COMPOSE_READ_SECONDS = 5
+# How long a start whose reading shows no server may be a passing moment, and how
+# often Docker is asked for that long. The pace is under the poll's second, so that
+# a timer a little early does not skip one.
+COMPOSE_SETTLE_SECONDS = 4
+COMPOSE_SETTLE_PACE = 0.8
 COMPOSE_READ_TIMEOUT = 5
 COMPOSE_STOP_TIMEOUT = 60
 # `config` may read files over a network, so it is given longer than a reading.

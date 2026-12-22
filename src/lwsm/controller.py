@@ -1824,6 +1824,10 @@ class ProjectController(QObject):
         self._compose_ending: set[Path] = set()
         self._compose_down: list[Path] = []
         self._compose_gone: set[Path] = set()
+        # Projects Docker has containers of, whether or not they count, at the
+        # last reading; and those whose start the last poll found not settled.
+        self._compose_found: frozenset[Path] = frozenset()
+        self._unsettled: set[Path] = set()
         # How often each project was seen to begin running (`LogSource.run`).
         self._compose_runs: dict[Path, int] = {}
         # Login starts waiting for Docker to say who holds a port, and until when.
@@ -3659,6 +3663,7 @@ class ProjectController(QObject):
         previous = self._statuses
         in_docker = self._observe_compose(snapshot)
         spawning = self._spawning_paths()
+        self._unsettled.clear()
         records = list(self._records)
         statuses: dict[Path, ProjectStatus] = {}
         open_ports: dict[Path, int] = {}
@@ -3701,6 +3706,8 @@ class ProjectController(QObject):
                     record, snapshot, record.path in spawning, ours
                 )
             )
+            if path_in_docker:
+                status = self._once_settled(record.path, snapshot, status)
             if status is ProjectStatus.RUNNING_WRONG_PORT:
                 bound = _port_seen_by_our_group(record, ours)
                 if bound is not None:
@@ -3767,7 +3774,11 @@ class ProjectController(QObject):
             )
         )
         # Kept while Docker has not said whether the script left a server.
-        self._reaped = {p for p in self._reaped if self._compose.undecided(p)}
+        self._reaped = {
+            p
+            for p in self._reaped
+            if self._compose.undecided(p) or p in self._unsettled
+        }
         self._compose_gone.clear()
         if stopped:
             self.stopped_on_its_own.emit(stopped)
@@ -4058,8 +4069,10 @@ class ProjectController(QObject):
         `up` ended is in. Containers that are up are no failure, whatever they
         publish."""
         for path in list(self._compose_ending):
-            if not self._compose.seen_since_ended(path) or self._compose.undecided(
-                path
+            if (
+                not self._compose.seen_since_ended(path)
+                or self._compose.undecided(path)
+                or path in self._unsettled
             ):
                 continue
             self._compose_ending.discard(path)
@@ -4201,6 +4214,11 @@ class ProjectController(QObject):
         if self._compose_ready is None:
             return
         (number, result), self._compose_ready = self._compose_ready, None
+        self._compose_found = frozenset(
+            path
+            for path, found in (result if isinstance(result, dict) else {}).items()
+            if found
+        )
         if not isinstance(result, dict):
             # Any failure but a timeout: no containers are known (§ 4.5), which is
             # not that they ended.
@@ -4214,6 +4232,31 @@ class ProjectController(QObject):
                 and path not in self._compose_ending
             ):
                 self._compose_gone.add(path)
+
+    def _once_settled(
+        self, path: Path, snapshot: PortSnapshot, status: ProjectStatus
+    ) -> ProjectStatus:
+        """`status`, or `starting` for a few seconds more where a start may only
+        look as if it came to nothing (LWSM-1628 § 4.6).
+
+        A container that exits at once is caught alive with its port let go
+        already. And Docker takes the port before it calls the container up, while
+        the ones from last time still read `exited`."""
+        doubtful = (status is ProjectStatus.FAILED and path in self._compose_found) or (
+            status is ProjectStatus.RUNNING_WRONG_PORT
+            and self._compose.up(path)
+            and not any(
+                snapshot.is_bound(port)
+                for port in compose.web_ports(self._compose.containers(path))
+            )
+        )
+        was = self._overlays.get(path) or self._statuses.get(path)
+        if doubtful and was is ProjectStatus.STARTING and self._compose.settling(path):
+            self._unsettled.add(path)
+            return ProjectStatus.STARTING
+        if status is not ProjectStatus.STARTING:
+            self._compose.settled(path)
+        return status
 
     def _container_ports(self, path: Path, snapshot: PortSnapshot) -> frozenset[int]:
         """`_our_ports` for a Compose project: what its containers publish for a
