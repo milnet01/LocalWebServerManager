@@ -242,6 +242,15 @@ class UpdateDialog(QDialog):
 
     def _on_installed(self, target: object) -> None:
         self._installer = None
+        self._cancel.hide()
+        self._progress.hide()
+        self._message.setText(
+            QCoreApplication.translate(
+                "UpdateDialog",
+                "The update is installed. The app is about to reopen.",
+            )
+        )
+        self._message.show()
         self.installed.emit(target)
 
     def _on_progress(self, received: int, _expected: int) -> None:

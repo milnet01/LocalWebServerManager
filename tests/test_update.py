@@ -9,10 +9,11 @@ from __future__ import annotations
 import ast
 import base64
 import os
+import select
 import stat
 import subprocess
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -397,14 +398,13 @@ def test_relaunch_starts_the_waiter_in_its_own_scope(monkeypatch) -> None:
     class Recorder:
         def __init__(self, argv, **kwargs) -> None:
             seen.append((argv, kwargs))
-            os.write(kwargs["stdout"], b"ready\n")
 
     monkeypatch.setattr(update.subprocess, "Popen", Recorder)
     calls: list[str] = []
     for name in ("execv", "execve", "execl", "execvp"):
         monkeypatch.setattr(update.os, name, lambda *a, n=name: calls.append(n))
 
-    update.relaunch(Path("/home/u/app.AppImage"))
+    update.relaunch(Path("/home/u/app.AppImage")).close()
 
     [(argv, kwargs)] = seen
     assert argv == [
@@ -443,13 +443,28 @@ def started(monkeypatch) -> Iterator[list[subprocess.Popen]]:
         child.wait(timeout=10)
 
 
+@pytest.fixture
+def listening() -> Iterator[Callable[[update.Relaunch], update.Relaunch]]:
+    """Closes each relaunch it is given, at the end."""
+    held: list[update.Relaunch] = []
+
+    def listen(relaunch: update.Relaunch) -> update.Relaunch:
+        held.append(relaunch)
+        return relaunch
+
+    yield listen
+    for relaunch in held:
+        relaunch.close()
+
+
 @pytest.mark.integration
-def test_relaunch_returns_only_once_the_waiter_runs(
-    monkeypatch, tmp_path: Path, started
+def test_a_relaunch_says_when_the_waiter_runs(
+    monkeypatch, tmp_path: Path, started, listening
 ) -> None:
     """LWSM-1638. Until `systemd-run` has moved into its scope it is in the app's
     own unit, so an app that quit first ended it and never reopened. The prefix
-    here is one that takes its time and says when it is done."""
+    here is one that takes its time and says when it is done. Starting it holds
+    nobody: the window listens."""
     moved, ran = tmp_path / "moved", tmp_path / "ran"
     slow = ("/bin/sh", "-c", f"sleep 0.5; : > '{moved}'; exec \"$@\"", "sh")
     monkeypatch.setattr(supervisor, "scope_prefix", lambda _env: slow)
@@ -457,8 +472,11 @@ def test_relaunch_returns_only_once_the_waiter_runs(
     target.write_text(f"#!/bin/sh\nexec 3>&1\nreadlink /proc/$$/fd/3 > '{ran}'\n")
     target.chmod(0o755)
 
-    update.relaunch(target)
+    relaunch = listening(update.relaunch(target))
 
+    assert not moved.exists(), "the window's thread waited"
+    assert select.select([relaunch], [], [], 0) == ([], [], [])
+    assert relaunch.runs()
     assert moved.exists(), "the app would quit with the relaunch still in its unit"
     assert started[0].wait(timeout=10) == 0
     assert ran.exists(), "the target did not run"
@@ -467,31 +485,28 @@ def test_relaunch_returns_only_once_the_waiter_runs(
 
 @pytest.mark.integration
 @pytest.mark.usefixtures("started")
-def test_a_relaunch_that_ends_at_once_is_an_error(monkeypatch) -> None:
+def test_a_relaunch_that_ends_at_once_does_not_run(monkeypatch, listening) -> None:
     """The window then tells the user to open the app again by hand."""
     monkeypatch.setattr(supervisor, "scope_prefix", lambda _env: ("/bin/false",))
-    with pytest.raises(OSError, match="ended before"):
-        update.relaunch(Path("/nowhere"))
+
+    assert not listening(update.relaunch(Path("/nowhere"))).runs()
 
 
 @pytest.mark.integration
-def test_a_relaunch_that_says_nothing_does_not_hold_the_quit(
-    monkeypatch, tmp_path: Path, started, caplog
+def test_the_waiter_runs_on_when_nobody_listens(
+    monkeypatch, tmp_path: Path, started
 ) -> None:
-    """Quitting anyway is what it did before. The waiter still runs, although
-    nobody listens when it speaks."""
+    """The window quits when it has heard nothing for too long, or is closed. Its
+    word then goes to a closed pipe, which must not end it."""
     ran = tmp_path / "ran"
     slow = ("/bin/sh", "-c", 'sleep 0.5; exec "$@"', "sh")
     monkeypatch.setattr(supervisor, "scope_prefix", lambda _env: slow)
-    monkeypatch.setattr(update, "RELAUNCH_READY_SECONDS", 0.05, raising=False)
     target = tmp_path / "target.sh"
     target.write_text(f"#!/bin/sh\n: > '{ran}'\n")
     target.chmod(0o755)
 
-    with caplog.at_level("WARNING", logger="lwsm.update"):
-        update.relaunch(target)
+    update.relaunch(target).close()
 
-    assert "quitting anyway" in caplog.text
     assert started[0].wait(timeout=10) == 0
     assert ran.exists()
 

@@ -14067,11 +14067,62 @@ def test_closing_the_app_saves_an_open_update_window_size(
     assert sizes == [(530, 320)]
 
 
+class Waiter:
+    """Stands in for the relaunch `update.relaunch` starts: a real pipe, on which
+    a test says the waiter runs, or that it ended without a word."""
+
+    def __init__(self) -> None:
+        self.targets: list[Path] = []
+        heard, self._said = os.pipe()
+        self.relaunch = update.Relaunch(heard)
+
+    def start(self, target: Path) -> update.Relaunch:
+        self.targets.append(target)
+        return self.relaunch
+
+    def runs(self) -> None:
+        os.write(self._said, b"ready\n")
+
+    def ends(self) -> None:
+        if self._said >= 0:
+            os.close(self._said)
+            self._said = -1
+
+    def listened_to(self) -> bool:
+        """Whether the window still holds its end open."""
+        try:
+            os.fstat(self.relaunch.fileno())
+        except OSError:
+            return False
+        return True
+
+
+@pytest.fixture
+def waiter(monkeypatch) -> Iterator[Waiter]:
+    standing_in = Waiter()
+    monkeypatch.setattr(update, "relaunch", standing_in.start)
+    yield standing_in
+    standing_in.ends()
+
+
+@pytest.fixture
+def told(monkeypatch) -> list[str]:
+    """What a message box said, none of them shown."""
+    from PySide6.QtWidgets import QMessageBox
+
+    texts: list[str] = []
+
+    def capture(box: QMessageBox) -> int:
+        texts.append(box.text())
+        return QMessageBox.StandardButton.Ok
+
+    monkeypatch.setattr(QMessageBox, "exec", capture)
+    return texts
+
+
 def test_an_installed_update_relaunches_and_closes(
-    qtbot, built, release_key, monkeypatch
+    qtbot, built, release_key, waiter: Waiter, told: list[str]
 ) -> None:
-    relaunched: list[Path] = []
-    monkeypatch.setattr(update, "relaunch", relaunched.append)
     window = _update_window(qtbot, built, check_on_start=False)
     window.show()
     qtbot.waitExposed(window)
@@ -14081,9 +14132,86 @@ def test_an_installed_update_relaunches_and_closes(
     assert dialog is not None
 
     dialog.installed.emit(Path("/apps/LocalWebServerManager.AppImage"))
+    waiter.runs()
+    qtbot.waitUntil(lambda: not window.isVisible(), timeout=3000)
 
-    assert relaunched == [Path("/apps/LocalWebServerManager.AppImage")]
-    assert not window.isVisible()
+    assert waiter.targets == [Path("/apps/LocalWebServerManager.AppImage")]
+    assert told == []
+    assert not waiter.listened_to()
+
+
+def test_the_window_works_while_the_relaunch_starts(
+    qtbot, built, waiter: Waiter, told: list[str]
+) -> None:
+    """LWSM-1638. It waited up to ten seconds on its own thread, frozen. Now it
+    says what is about to happen, and does not quit before it can."""
+    window = _update_window(qtbot, built, check_on_start=False)
+    window.show()
+    qtbot.waitExposed(window)
+
+    window._on_update_installed(Path("/apps/x.AppImage"))
+    qtbot.wait(50)
+
+    assert window.isVisible(), "it quit with the relaunch still in its own unit"
+    assert "about to reopen" in message_of(window)
+    waiter.runs()
+    qtbot.waitUntil(lambda: not window.isVisible(), timeout=3000)
+    assert told == []
+
+
+@pytest.mark.parametrize("how", ["ended", "silent"])
+def test_a_relaunch_nobody_heard_tells_the_user_to_open_the_app(
+    qtbot, built, waiter: Waiter, monkeypatch, caplog, how: str
+) -> None:
+    """LWSM-1638. The app closes all the same, and may not come back: with
+    nothing heard it only wrote that to its log."""
+    from PySide6.QtWidgets import QMessageBox
+
+    shown: list[tuple[str, bool]] = []
+
+    def capture(box: QMessageBox) -> int:
+        shown.append((box.text(), window.isVisible()))
+        return QMessageBox.StandardButton.Ok
+
+    monkeypatch.setattr(QMessageBox, "exec", capture)
+    if how == "silent":
+        monkeypatch.setattr(update, "RELAUNCH_READY_SECONDS", 0.05)
+    window = _update_window(qtbot, built, check_on_start=False)
+    window.show()
+    qtbot.waitExposed(window)
+
+    window._on_update_installed(Path("/apps/x.AppImage"))
+    if how == "ended":
+        waiter.ends()
+    qtbot.waitUntil(lambda: not window.isVisible(), timeout=3000)
+
+    assert len(shown) == 1, "nobody was told"
+    text, still_open = shown[0]
+    assert "Open Local Web Server Manager again" in text
+    assert still_open, "the message was raised with the window already gone"
+    assert not waiter.listened_to()
+
+
+@pytest.mark.parametrize("how", ["close", "shutdown"])
+def test_closing_while_the_relaunch_starts_ends_the_wait(
+    qtbot, built, waiter: Waiter, told: list[str], monkeypatch, how: str
+) -> None:
+    """Nothing is said, or done, by a window that has gone."""
+    monkeypatch.setattr(update, "RELAUNCH_READY_SECONDS", 0.05)
+    window = _update_window(qtbot, built, check_on_start=False)
+    window.show()
+    qtbot.waitExposed(window)
+    quits: list[None] = []
+
+    window._on_update_installed(Path("/apps/x.AppImage"))
+    getattr(window, how)()
+    window.quit_requested.connect(lambda: quits.append(None))
+    waiter.ends()
+    qtbot.wait(150)
+
+    assert told == []
+    assert quits == []
+    assert not waiter.listened_to()
 
 
 def test_a_relaunch_that_cannot_start_says_so_and_still_closes(
@@ -14118,27 +14246,12 @@ def test_a_relaunch_that_cannot_start_says_so_and_still_closes(
     assert not window.isVisible()
 
 
-def test_a_relaunch_that_starts_says_nothing(
-    qtbot, built, release_key, monkeypatch
+def test_an_installed_update_quits_even_with_a_tray(
+    qtbot, built, waiter: Waiter
 ) -> None:
-    from PySide6.QtWidgets import QMessageBox
-
-    monkeypatch.setattr(update, "relaunch", lambda _target: None)
-    told: list[str] = []
-    monkeypatch.setattr(QMessageBox, "exec", lambda box: told.append(box.text()) or 0)
-    window = _update_window(qtbot, built, check_on_start=False)
-    window.show()
-    qtbot.waitExposed(window)
-    window._on_update_installed(Path("/apps/x.AppImage"))
-
-    assert told == []
-
-
-def test_an_installed_update_quits_even_with_a_tray(qtbot, built, monkeypatch) -> None:
     """Hidden in the tray, this copy would answer the relaunch's single-instance
     check, and the new copy would exit (LWSM-1017). Not visible is not enough:
     a hidden window is not visible either."""
-    monkeypatch.setattr(update, "relaunch", lambda _target: None)
     window = _update_window(qtbot, built, check_on_start=False)
     window.set_hides_to_tray(True)
     window.show()
@@ -14146,6 +14259,7 @@ def test_an_installed_update_quits_even_with_a_tray(qtbot, built, monkeypatch) -
 
     with qtbot.waitSignal(window.quit_requested, timeout=1000):
         window._on_update_installed(Path("/apps/x.AppImage"))
+        waiter.runs()
 
 
 # --- LWSM-1017: closing hides to the tray; Quit quits -------------------------

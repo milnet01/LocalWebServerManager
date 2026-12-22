@@ -35,6 +35,7 @@ from PySide6.QtCore import (
     QRunnable,
     QSignalBlocker,
     QSize,
+    QSocketNotifier,
     QStandardPaths,
     Qt,
     QThreadPool,
@@ -3042,6 +3043,8 @@ class MainWindow(QMainWindow):
         self._updates = updates
         self._update_skipped = updates.skipped if updates is not None else None
         self._update_releases: list[update.Release] = []
+        # Set while an installed update's waiter has not yet said it runs.
+        self._relaunch: tuple[update.Relaunch, QSocketNotifier, QTimer] | None = None
         self._update_offer: update.Release | None = None
         self._update_check: QObject | None = None
         self._update_dialog: QDialog | None = None
@@ -5500,18 +5503,64 @@ class MainWindow(QMainWindow):
         )
 
     def _on_update_installed(self, target: Path) -> None:
-        """Start the waiter, then close through the normal path.
+        """Start the waiter, and quit once it says it runs (`update.relaunch`).
 
-        Closed even when the waiter cannot start: the file is already new, so
-        the next launch runs it (spec § 6). The user is told so first, or the
-        app would simply vanish (LWSM-1603).
+        Not waited for here, on the window's own thread: a busy computer can
+        take seconds to start it, and the window goes on working meanwhile.
         """
+        self._forget_relaunch()
         self._update_offer = None
         self._show_update_offer()
         try:
-            update.relaunch(target)
+            relaunch = update.relaunch(target)
         except OSError:
             log.exception("the updated app could not be relaunched")
+            self._quit_for_update(reopens=False)
+            return
+        self.set_status_message(
+            QCoreApplication.translate(
+                "ProjectRow", "The update is installed. The app is about to reopen."
+            )
+        )
+        heard = QSocketNotifier(relaunch.fileno(), QSocketNotifier.Type.Read, self)
+        heard.activated.connect(self._on_relaunch_answered)
+        limit = QTimer(self)
+        limit.setSingleShot(True)
+        limit.timeout.connect(self._on_relaunch_silent)
+        limit.start(round(update.RELAUNCH_READY_SECONDS * 1000))
+        self._relaunch = (relaunch, heard, limit)
+
+    def _on_relaunch_answered(self) -> None:
+        if self._relaunch is None:
+            return
+        reopens = self._relaunch[0].runs()
+        if not reopens:
+            log.warning("the relaunch ended before it began to wait")
+        self._quit_for_update(reopens=reopens)
+
+    def _on_relaunch_silent(self) -> None:
+        if self._relaunch is None:
+            return
+        log.warning("the relaunch has not said it is waiting; quitting anyway")
+        self._quit_for_update(reopens=False)
+
+    def _forget_relaunch(self) -> None:
+        """Stop listening for the waiter, which carries on by itself."""
+        if self._relaunch is None:
+            return
+        (relaunch, heard, limit), self._relaunch = self._relaunch, None
+        limit.stop()
+        heard.setEnabled(False)
+        relaunch.close()
+        for child in (heard, limit):
+            child.deleteLater()
+
+    def _quit_for_update(self, *, reopens: bool) -> None:
+        """Quit even where the app will not reopen: the file is already new, so
+        the next launch runs it (spec § 6). The user is told so first, or the app
+        would simply vanish (LWSM-1603)."""
+        self._forget_relaunch()
+        if not reopens:
             self._tell_reopen_by_hand()
         # A quit, not a close: hidden in the tray, this copy would answer the
         # relaunch's single-instance check and the new one would exit.
@@ -5533,7 +5582,7 @@ class MainWindow(QMainWindow):
         box.setText(
             QCoreApplication.translate(
                 "ProjectRow",
-                "The update is installed, but the app could not reopen itself. "
+                "The update is installed, but the app may not reopen by itself. "
                 "It will close now. Open Local Web Server Manager again to use "
                 "the new version.",
             )
@@ -7050,6 +7099,7 @@ class MainWindow(QMainWindow):
         """
         self._stopped = True
         self._rescan_in_flight = False
+        self._forget_relaunch()
         self._merge_watchdog.stop()
         self._log_panel.shutdown()
         pool, self._rescan_pool = self._rescan_pool, None
@@ -8057,6 +8107,7 @@ class MainWindow(QMainWindow):
             if not self._tray_notice_shown:
                 self._first_hide_to_tray()
             return
+        self._forget_relaunch()
         super().closeEvent(event)
 
     def _first_hide_to_tray(self) -> None:

@@ -222,6 +222,10 @@ def test_a_finished_install_is_passed_on(dialog: UpdateDialog, qtbot, made) -> N
     with qtbot.waitSignal(dialog.installed) as blocker:
         made[0].installed.emit(Path("/apps/lwsm.AppImage"))
     assert blocker.args == [Path("/apps/lwsm.AppImage")]
+    # The window goes on until the relaunch waits; there is nothing to cancel.
+    assert "about to reopen" in dialog._message.text()
+    assert dialog._message.isVisible()
+    assert not dialog._cancel.isVisible()
 
 
 # --- LWSM-1582: opening size and place, and the size remembered --------------

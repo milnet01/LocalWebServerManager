@@ -12,7 +12,6 @@ behind it is ADR-0008.
 from __future__ import annotations
 
 import os
-import select
 import stat
 import subprocess
 import tempfile
@@ -307,7 +306,7 @@ def sweep_leftovers(appimage: str, *, now: float | None = None) -> list[Path]:
 # copy own the single-instance socket instead of handing itself back to us.
 # The state is the field after the last ')' of /proc/<pid>/stat, because the
 # command name before it may hold spaces.
-# First it says it is running, which `relaunch` waits to hear. In a subshell
+# First it says it is running, which the window waits to hear. In a subshell
 # that ignores SIGPIPE, so nobody listening any more cannot end the waiter.
 WAITER = """\
 (trap '' PIPE; echo ready)
@@ -323,21 +322,43 @@ exec "$2"
 """
 
 
-# How long `relaunch` waits to hear from the waiter. Starting it takes well
-# under a second; a loaded machine may need more, and nothing else is left to do.
+# How long the window waits to hear from the waiter. Starting it takes well
+# under a second; a loaded machine may need more.
 RELAUNCH_READY_SECONDS = 10.0
 
 
-def relaunch(target: Path) -> None:
+class Relaunch:
+    """A relaunch that was started, until its waiter says it runs.
+
+    `fileno` becomes readable then, or when the waiter has ended without a word:
+    `runs` says which. The app must not quit before (`relaunch`).
+    """
+
+    def __init__(self, heard: int) -> None:
+        self._heard = heard
+
+    def fileno(self) -> int:
+        return self._heard
+
+    def runs(self) -> bool:
+        """Whether it is running. Waits, unless `fileno` is readable."""
+        return bool(os.read(self._heard, 16))
+
+    def close(self) -> None:
+        """Stop listening. The waiter carries on."""
+        os.close(self._heard)
+
+
+def relaunch(target: Path) -> Relaunch:
     """subprocess.Popen([*supervisor.scope_prefix(os.environ), '/bin/sh',
     '-c', WAITER, 'sh', str(os.getpid()), str(target)],
     start_new_session=True, env=dict(os.environ),
-    stdin/stderr=DEVNULL, stdout=a pipe), and return once the waiter has said on
-    the pipe that it is running. The caller then closes the main window through
-    its normal close path. Raises `OSError` if the waiter could not start.
+    stdin/stderr=DEVNULL, stdout=a pipe). The caller closes the main window
+    through its normal close path once the waiter says on the pipe that it is
+    running. Raises `OSError` if it could not be started.
 
-    The wait is what makes the scope hold: `systemd-run` starts in the app's own
-    unit and runs the waiter only once it is in the new scope, so an app that
+    Hearing it is what makes the scope hold: `systemd-run` starts in the app's
+    own unit and runs the waiter only once it is in the new scope, so an app that
     quit first took it along and never reopened.
 
     In a systemd scope of its own, as each server is: a desktop launch runs
@@ -351,29 +372,25 @@ def relaunch(target: Path) -> None:
 
     heard, said = os.pipe()
     try:
-        try:
-            subprocess.Popen(  # noqa: S603 — a fixed argv; no shell parses the target
-                [
-                    *supervisor.scope_prefix(os.environ),
-                    "/bin/sh",
-                    "-c",
-                    WAITER,
-                    "sh",
-                    str(os.getpid()),
-                    str(target),
-                ],
-                start_new_session=True,
-                env=dict(os.environ),
-                stdin=subprocess.DEVNULL,
-                stdout=said,
-                stderr=subprocess.DEVNULL,
-            )
-        finally:
-            os.close(said)
-        ready, _, _ = select.select([heard], [], [], RELAUNCH_READY_SECONDS)
-        if not ready:
-            log.warning("the relaunch has not said it is waiting; quitting anyway")
-        elif not os.read(heard, 16):
-            raise OSError("the relaunch ended before it began to wait")
-    finally:
+        subprocess.Popen(  # noqa: S603 — a fixed argv; no shell parses the target
+            [
+                *supervisor.scope_prefix(os.environ),
+                "/bin/sh",
+                "-c",
+                WAITER,
+                "sh",
+                str(os.getpid()),
+                str(target),
+            ],
+            start_new_session=True,
+            env=dict(os.environ),
+            stdin=subprocess.DEVNULL,
+            stdout=said,
+            stderr=subprocess.DEVNULL,
+        )
+    except BaseException:
         os.close(heard)
+        raise
+    finally:
+        os.close(said)
+    return Relaunch(heard)

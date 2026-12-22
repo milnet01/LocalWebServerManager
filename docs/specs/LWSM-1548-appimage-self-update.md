@@ -305,14 +305,13 @@ ten minutes (`update.sweep_leftovers`, LWSM-1615).
 ### 4.7 The relaunch
 
 ```python
-def relaunch(target: Path) -> None:  # update.py
+def relaunch(target: Path) -> Relaunch:  # update.py
     """subprocess.Popen([*supervisor.scope_prefix(os.environ), '/bin/sh',
     '-c', WAITER, 'sh', str(os.getpid()), str(target)],
     start_new_session=True, env=dict(os.environ),
-    stdin/stderr=DEVNULL, stdout=a pipe), and return once the waiter has said
-    on the pipe that it is running. The caller then closes the main window
-    through its normal close path. Raises OSError if the waiter could not
-    start."""
+    stdin/stderr=DEVNULL, stdout=a pipe). The caller closes the main window
+    through its normal close path once the waiter says on the pipe that it is
+    running. Raises OSError if it could not be started."""
 ```
 
 - **`WAITER` polls every 0.1 s, for at most 60 s, until the pid has gone**,
@@ -327,9 +326,10 @@ def relaunch(target: Path) -> None:  # update.py
 - **The app quits only once the waiter runs** (LWSM-1638). `systemd-run` starts
   in the app's own cgroup and runs the waiter from the new scope, so an app
   that quit first ended the relaunch with itself. `WAITER` says so on a pipe.
-  `relaunch` waits `RELAUNCH_READY_SECONDS` at most and then lets the app quit
-  as before, with a line in the log. A pipe that closes unheard is an
-  `OSError`, and the window asks the user to open the app by hand.
+  The window listens to it without waiting, says that the app is about to
+  reopen, and can be closed meanwhile. A pipe that closes unheard, or says
+  nothing for `RELAUNCH_READY_SECONDS`, ends in a message asking the user to
+  open the app by hand; the app then quits.
 - **One pid**, because `AppRun` `exec`s the frozen app and `--onedir` has no
   bootloader parent (§2).
 - **The environment is `os.environ` as the app holds it**: `run` and `main`
@@ -472,14 +472,16 @@ cannot verify is never released.
 
 - **INV-9** — `relaunch` starts `/bin/sh` behind `scope_prefix`'s argv, in a
   new session, with the waiter, this pid and the target, in the app's current
-  environment, returns only once that waiter runs, and never calls
-  `os.exec*`; the waiter execs once the pid has gone, or at its 60 s limit.
+  environment, and never calls `os.exec*`; the app quits only once that waiter
+  runs, or after telling the user it may not reopen; the waiter execs once the pid has gone, or at its 60 s limit.
   *Test:* `tests/test_update.py` — `subprocess.Popen` patched to record: argv
   and `start_new_session=True` as specified, `env` equal to `os.environ`; the
   waiter run for real against a child `sleep 0.5` → it exits after the child,
-  not before; `relaunch` run for real behind a prefix that takes 0.5 s → it
-  returns after the prefix is done
-  (`::test_relaunch_returns_only_once_the_waiter_runs`). The relaunch inside a
+  not before; `relaunch` run for real behind a prefix that takes 0.5 s → its
+  word comes after the prefix is done
+  (`::test_a_relaunch_says_when_the_waiter_runs`). `tests/test_mainwindow.py`:
+  the window quits on that word
+  (`::test_the_window_works_while_the_relaunch_starts`). The relaunch inside a
   real AppImage is §7's manual recipe.
   *Breaks when:* the relaunch is an `execv`, the waiter stays in the app's
   cgroup and dies with it, or the new copy starts while the old one still
@@ -588,7 +590,7 @@ cannot verify is never released.
 | Folder not writable | "The app can't replace itself in {folder}." | no root (INV-8) |
 | Disk full during the write | the `OSError` reported; the old AppImage runs on | INV-7 |
 | The old copy does not exit within 60 s | the new copy starts, finds the old one and hands over to it | the file is already new; the next start runs it |
-| `/bin/sh` cannot start | "The update is installed, but the app could not reopen itself…"; the app then closes | the next launch runs the new file |
+| `/bin/sh` cannot start, or the waiter is not heard from | "The update is installed, but the app may not reopen by itself…"; the app then closes | the next launch runs the new file |
 | The signing key is lost | releases ship unsigned; no AppImage is offered them | users download one by hand once (§4.9) |
 | A GitHub account compromise swaps the AppImage, or re-attaches an older signed one to a newer tag | the asset fails verification | the key is not on GitHub (§3 item 5); the signature covers the version (§4.6) |
 | The CI build itself is compromised before signing | **not defended**: this PC signs what CI built | residual risk of §3 item 5; the build's inputs are pinned (`uv.lock`, SHA-pinned actions) |
@@ -597,7 +599,7 @@ cannot verify is never released.
 
 | Invariant | Where |
 | --- | --- |
-| INV-1, INV-2, INV-3, INV-4, INV-5, INV-7, INV-8, INV-9 | `tests/test_update.py` (new), no Qt, no network, a throwaway key |
+| INV-1, INV-2, INV-3, INV-4, INV-5, INV-7, INV-8, INV-9 | `tests/test_update.py` (new), no Qt, no network, a throwaway key; INV-9's window half in `tests/test_mainwindow.py` |
 | INV-1's `main` half | `tests/test_main.py` |
 | INV-6, INV-10, INV-11 | `tests/test_update_fetch.py` (new): the reply handlers driven with injected status, final URL and byte chunks; no request leaves the machine |
 | INV-12 | `tests/test_layering.py` |
