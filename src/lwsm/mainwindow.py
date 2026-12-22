@@ -2255,13 +2255,10 @@ class ProjectRow(QFrame):
         # stopped, but nothing of ours would start in its place (ADR-0004).
         foreign_only = status is ProjectStatus.RUNNING_FOREIGN and not row.supervised
         can_restart = (running and not foreign_only) or failed_ours
-        # Our own child, on a unix socket nobody can look at (LWSM-1020), or
-        # containers that publish nothing to find a server by (LWSM-1628).
-        ours_unseen = (
-            status is ProjectStatus.UNKNOWN
-            and row.supervised
-            and (row.socket_path is not None or row.in_docker)
-        )
+        # Our own child or containers, with nothing to find a server by: no port
+        # known, or a socket nobody can look at (LWSM-1020, LWSM-1628). A Start
+        # would only be refused as already running.
+        ours_unseen = status is ProjectStatus.UNKNOWN and row.supervised
         # A start of our own child can be stopped before it binds: that needs
         # no socket table, so it is the way out when none can be read, and it
         # cancels a slow start (LWSM-1372). So can a start through a unit: it

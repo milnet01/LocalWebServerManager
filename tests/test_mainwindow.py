@@ -16012,6 +16012,14 @@ def test_our_own_server_can_be_stopped_while_its_socket_cannot_be_read(qtbot) ->
     assert row.start_button.isEnabled()
 
 
+def test_our_own_server_can_be_stopped_while_nothing_is_known_of_it(qtbot) -> None:
+    """LWSM-1635: with no port known, or before the first look, the row reads
+    `unknown`. It offered a Start that was refused, and no Stop."""
+    row = _row_with((), status=ProjectStatus.UNKNOWN, supervised=True)
+    qtbot.addWidget(row)
+    assert row.stop_button.isEnabled() and not row.start_button.isEnabled()
+
+
 # --- LWSM-1628: a Docker Compose project's row --------------------------------
 
 

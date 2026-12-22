@@ -5525,9 +5525,7 @@ def test_no_question_about_a_project_resolves_its_folder_under_the_lock(
     monkeypatch.setattr(
         Path, "resolve", lambda *_a, **_k: pytest.fail("resolved with no limit")
     )
-    assert not supervisor.is_stopping(project)
     assert not supervisor.exited(project)
-    assert not supervisor.compose_up_running(project)
     assert not supervisor.action_running(project)
     assert asked
 
@@ -5571,3 +5569,49 @@ def test_a_quit_does_not_look_at_the_port_after_a_stop(
 
     supervisor._closing = False
     assert asked == ([] if closing else [True])
+
+
+def test_the_window_s_question_for_each_row_never_looks_at_the_disk(
+    supervisor: Supervisor, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It asks at every redraw, for every row, on its own thread. With one stop at
+    work, each folder on a share that is down cost it two seconds.
+
+    Dies on resolving the folder, within a time limit or not."""
+    held = project.resolve()
+    supervisor._registry.stopping.add(held)
+    monkeypatch.setattr(
+        supervisor_module.boundedpath,
+        "resolve",
+        lambda *_a: pytest.fail("asked the disk"),
+    )
+    assert supervisor.is_stopping(held)
+    assert not supervisor.is_stopping(project / "other")
+    assert not supervisor.compose_up_running(project / "other")
+    supervisor._registry.stopping.discard(held)
+
+
+@pytest.mark.integration
+def test_a_compose_start_is_found_by_the_link_it_was_asked_through(
+    supervisor: Supervisor, composed: Path, tmp_path: Path
+) -> None:
+    """Led to another folder since, the link named no `up`: the row lost its Stop
+    and the start ran on. The folder itself still starts nothing twice.
+
+    Dies on looking the `up` up by what the link names now."""
+    confirmed(supervisor, composed)
+    link, other = tmp_path / "link", tmp_path / "elsewhere"
+    other.mkdir()
+    link.symlink_to(composed)
+    done = _Done()
+    supervisor.compose_up(link, "demo", UP, None, done)
+    with pytest.raises(AlreadyRunning):
+        supervisor.compose_up(composed, "demo", UP, None, done)
+    link.unlink()
+    link.symlink_to(other)
+
+    assert supervisor.compose_up_running(link)
+    supervisor.stop_compose_up(link)
+
+    assert done.event.wait(20) and done.outcome.stopped
+    assert not supervisor.compose_up_running(link)

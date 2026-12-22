@@ -1198,16 +1198,20 @@ class Supervisor:
         Asks the trust gate itself, since the caller's checks take time and the
         files may have changed since. `port` is the port the user set, or None.
         A watcher thread calls `on_done`. Blocks for as long as a spawn takes,
-        so it is called on a worker, one call at a time for a project.
+        so it is called on a worker, one call at a time for a project. `project` is
+        what the two questions about it below name it by, wherever a link leads then.
 
         Raises what `check_launcher` does, `AlreadyRunning`, `SupervisorError`
         once closing, and `OSError` as `start` does.
         """
-        resolved = Path(project).resolve()
+        given = Path(project)
+        resolved = given.resolve()
         if not compose.is_compose_up(argv):
             raise SupervisorError("not a Compose project's command")
-        if self.compose_up_running(resolved):
-            raise AlreadyRunning(f"{name} is already being started")
+        with self._actions_lock:
+            folders = {run.managed.project for run in self._ups.values()}
+            if given in self._ups or resolved in folders:
+                raise AlreadyRunning(f"{name} is already being started")
         command = self._checked_compose_command(resolved, argv)
         log_path = self.log_path_for(resolved, name)
         fd = self._open_log(log_path)
@@ -1232,12 +1236,15 @@ class Supervisor:
             on_done=on_done,
         )
         run.watcher = threading.Thread(
-            target=self._watch_compose_up, args=(run,), name="lwsm-compose", daemon=True
+            target=self._watch_compose_up,
+            args=(given, run),
+            name="lwsm-compose",
+            daemon=True,
         )
         with self._actions_lock:
             # Closing while the spawn ran: let go of it as `close` would.
             run.leave = self._closing
-            self._ups[resolved] = run
+            self._ups[given] = run
             run.watcher.start()
         log.info(
             "starting %s as pid %d (argv %r)", display_text(name), popen.pid, command
@@ -1245,25 +1252,23 @@ class Supervisor:
 
     def compose_up_running(self, project: Path) -> bool:
         """Whether `compose_up`'s command is still at work for `project`."""
-        key = self._key(project)
         with self._actions_lock:
-            return key in self._ups
+            return Path(project) in self._ups
 
     def stop_compose_up(self, project: Path) -> None:
         """End the project's `up`, if one is at work, and wait until it is gone.
 
         Through its watcher, which alone signals and reaps it. Docker's own
         processes are not in its group and are never signalled."""
-        key = self._key(project)
         with self._actions_lock:
-            run = self._ups.get(key)
+            run = self._ups.get(Path(project))
         if run is None or run.watcher is None:
             return
         run.wake.set()
         # `close`'s bound for a command's watcher, for its reasons.
         run.watcher.join(timeout=GRACE_SECONDS + 2 * KILL_TIMEOUT_SECONDS + 1)
 
-    def _watch_compose_up(self, run: ComposeUp) -> None:
+    def _watch_compose_up(self, given: Path, run: ComposeUp) -> None:
         """Wait for `up` to end, or end it when a Stop asks, then report."""
         managed = run.managed
         exit_code: int | None = None
@@ -1291,7 +1296,7 @@ class Supervisor:
             )
         finally:
             with self._actions_lock:
-                self._ups.pop(managed.project, None)
+                self._ups.pop(given, None)
             _close_quietly(managed.log_fd)
         if run.leave:
             return
@@ -2237,13 +2242,12 @@ class Supervisor:
 
         Neither `running()` nor `exited()` answers it: the entry is popped
         before the sequence begins, so a stopping project is in neither map.
+
+        `project` is the folder as `running()` named it. The window asks for every
+        row it draws, so a link is not followed here: a dead mount may never answer.
         """
         with self._registry.lock:
-            if not self._registry.stopping:
-                return False
-        key = self._key(project)
-        with self._registry.lock:
-            return key in self._registry.stopping
+            return Path(project) in self._registry.stopping
 
     def exited(self, project: Path) -> bool:
         """Whether a child we spawned is gone — asked WITHOUT reaping it.
