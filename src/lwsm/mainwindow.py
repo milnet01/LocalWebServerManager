@@ -7753,6 +7753,9 @@ class MainWindow(QMainWindow):
         self._apply_filter()
         self._align_columns()
         self._apply_default_geometry()
+        # A rescan can bring a longer name, or take the longest away
+        # (LWSM-1637).
+        self._schedule_size_floor()
 
     def _screen_area(self) -> Rect | None:
         """The usable area of the screen this window is on, panels excluded."""
@@ -8250,6 +8253,13 @@ class MainWindow(QMainWindow):
         Split out of `_apply_default_geometry` by LWSM-1200 so the floor can be
         re-measured without the resize beside it running a second time.
         """
+        # Qt passes a cell's new width up one layout at a time, an event for
+        # each, so a zero-timer could still read the list's old width.
+        for row in rows:
+            layout = row.layout()
+            if layout is not None:
+                layout.activate()
+        self._rows_layout.activate()
         outer = self._outer
         margins = outer.contentsMargins()
         row_height = rows[0].sizeHint().height() + max(self._rows_layout.spacing(), 0)

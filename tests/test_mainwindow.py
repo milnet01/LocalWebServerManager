@@ -8205,6 +8205,11 @@ def wayland_place(applied: list[Rect]):
     )
 
 
+# Wider than the list needs, which is as narrow as the window goes, and small
+# enough for the offscreen platform's 800 px screen (LWSM-1556, LWSM-1637).
+REMEMBERED_WIDTH = 680
+
+
 def test_the_window_reopens_at_the_remembered_position_off_wayland(
     qtbot, built
 ) -> None:
@@ -8219,15 +8224,15 @@ def test_the_window_reopens_at_the_remembered_position_off_wayland(
         qtbot,
         built,
         two_rows(),
-        position=(137, 219),
-        size=(640, 480),
+        position=(97, 219),
+        size=(REMEMBERED_WIDTH, 480),
         place=functools.partial(
             placement.place_window, environ={"XDG_SESSION_TYPE": "x11"}
         ),
     )
 
-    assert (window.pos().x(), window.pos().y()) == (137, 219)
-    assert (window.width(), window.height()) == (640, 480)
+    assert (window.pos().x(), window.pos().y()) == (97, 219)
+    assert (window.width(), window.height()) == (REMEMBERED_WIDTH, 480)
 
 
 def test_a_placement_that_clamped_the_size_is_applied_to_the_window(
@@ -8235,23 +8240,19 @@ def test_a_placement_that_clamped_the_size_is_applied_to_the_window(
 ) -> None:
     """`place_window` hands back the CLAMPED client size and, on X11, only
     moves. The window applies that size itself, so the position computed for the
-    smaller rectangle is not paired with the size it was not computed for.
-
-    Clamped to 640 px, above the window's own minimum width, which the CPU
-    and memory figure's room raised past the 540 px this used to clamp to
-    (LWSM-1556)."""
+    smaller rectangle is not paired with the size it was not computed for."""
     window = geometry_window(
         qtbot,
         built,
         two_rows(),
         position=(37, 219),
-        size=(740, 480),
+        size=(REMEMBERED_WIDTH + 100, 480),
         place=lambda target, **_kw: Rect(
             target.x, target.y, target.width - 100, target.height - 60
         ),
     )
 
-    assert (window.width(), window.height()) == (640, 420)
+    assert (window.width(), window.height()) == (REMEMBERED_WIDTH, 420)
 
 
 def test_centre_on_a_maximised_window_says_it_did_not_move(qtbot, built) -> None:
@@ -8292,13 +8293,13 @@ def test_the_window_reopens_at_the_remembered_position_on_wayland(qtbot, built) 
         built,
         two_rows(),
         position=(100, 200),
-        size=(640, 480),
+        size=(REMEMBERED_WIDTH, 480),
         place=wayland_place(asked),
     )
 
     assert [(rect.x, rect.y) for rect in asked] == [(100, 200)]
     # The size is Qt's on every platform, so it lands whichever branch ran.
-    assert (window.width(), window.height()) == (640, 480)
+    assert (window.width(), window.height()) == (REMEMBERED_WIDTH, 480)
 
 
 def test_a_remembered_size_survives_an_empty_project_list(qtbot, built) -> None:
@@ -8725,7 +8726,7 @@ def test_a_maximised_window_is_maximised_before_any_tick(qtbot, built) -> None:
         Theme.default(),
         [],
         position=(300, 400),
-        size=(640, 480),
+        size=(REMEMBERED_WIDTH, 480),
         maximized=True,
         place=wayland_place([]),
     )
@@ -8737,9 +8738,9 @@ def test_a_maximised_window_is_maximised_before_any_tick(qtbot, built) -> None:
         "the window was not maximised when showEvent returned, so the state is "
         "still being applied on the deferred placement path"
     )
-    assert window.normalGeometry().size().toTuple() == (640, 480), (
+    assert window.normalGeometry().size().toTuple() == (REMEMBERED_WIDTH, 480), (
         f"the normal size is {window.normalGeometry().size().toTuple()}, not "
-        "the remembered 640x480, so un-maximising would not give back the "
+        "the remembered one, so un-maximising would not give back the "
         "window the user had"
     )
 
@@ -8783,7 +8784,7 @@ def test_a_position_from_an_unplugged_monitor_lands_on_a_screen(qtbot, built) ->
         built,
         two_rows(),
         position=(room.x() + room.width() + 4000, 0),
-        size=(640, 480),
+        size=(REMEMBERED_WIDTH, 480),
         place=functools.partial(
             placement.place_window, environ={"XDG_SESSION_TYPE": "x11"}
         ),
@@ -16305,6 +16306,24 @@ def test_an_import_being_applied_is_not_given_up_on(
     window._on_import_done(types.SimpleNamespace(counts={}))
 
     assert spoken == ["imported"]
+
+
+def test_the_smallest_window_follows_the_rows_a_rescan_brings(qtbot, built) -> None:
+    """A long name found by a rescan made the row wider than the window, with
+    its buttons cut off and no way to scroll to them."""
+    window = geometry_window(qtbot, built, [record("a", 5005)])
+    before = window.minimumWidth()
+
+    window._controller.set_records(
+        [record("a", 5005), record("customer-dashboard-frontend-v2", 5006)]
+    )
+    qtbot.waitUntil(lambda: window.minimumWidth() > before, timeout=2000)
+    QApplication.processEvents()
+    room = window._scroll.viewport().width()
+    assert window._rows_host.sizeHint().width() <= room, "the row is still cut off"
+
+    window._controller.set_records([record("a", 5005)])
+    qtbot.waitUntil(lambda: window.minimumWidth() <= before, timeout=2000)
 
 
 def test_an_abandoned_signaller_is_never_freed_on_its_worker(
