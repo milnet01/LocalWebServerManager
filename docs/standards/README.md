@@ -23,6 +23,9 @@ The table below is the list; no prose in this folder states its length.
 | [roadmap-format-overrides.md](roadmap-format-overrides.md) | `roadmap-format.md`, `changelog-format.md` | `ROADMAP.md` and `CHANGELOG.md` |
 | [versioning-overrides.md](versioning-overrides.md) | `versioning.md` | this project's breaking surfaces, and what would make it `1.0` |
 
+[agent-notes.md](agent-notes.md) overrides no standard: it holds this
+project's commands for the author's helper agents.
+
 Specs and plans start from the shared skeletons in
 `~/.claude/standards/skeletons/`, which `/write-spec` copies.
 
