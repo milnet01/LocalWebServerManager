@@ -21,6 +21,11 @@ signaling per
 
 ## [Unreleased]
 
+### Added
+
+- **The app can show itself in other languages, once they are translated.** (LWSM-1554)
+  It follows your system's language, or the one you choose in **Preferences**, and changes at once without a restart. Only English exists so far, so the choice stays hidden until the first translation arrives. CONTRIBUTING.md says how to make one.
+
 ### Changed
 
 - **The messages the app writes can now be translated.** (LWSM-1478)
