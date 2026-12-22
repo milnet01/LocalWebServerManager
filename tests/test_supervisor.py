@@ -1867,8 +1867,45 @@ def test_a_scope_is_used_when_the_user_manager_can_run_one() -> None:
 
     prefix = scope_prefix({}, run=run, which=lambda name: SYSTEMD_RUN)
 
-    assert prefix == (SYSTEMD_RUN, "--user", "--scope", "--quiet", "--collect", "--")
+    assert prefix == (
+        SYSTEMD_RUN,
+        "--user",
+        "--scope",
+        "--quiet",
+        "--collect",
+        "--expand-environment=no",
+        "--",
+    )
     assert seen == [[*prefix, "true"]]
+
+
+@pytest.mark.parametrize(
+    ("version", "scoped"),
+    [
+        (b"systemd 253 (253.5)\n+PAM", True),
+        (b"systemd 254 (254.1)\n+PAM", False),
+        (b"", False),
+    ],
+    ids=["too-old", "new-enough", "unreadable"],
+)
+def test_only_a_systemd_that_expands_nothing_goes_without_the_option(
+    version: bytes, scoped: bool
+) -> None:
+    """LWSM-1636. A `${NAME}` in a command was replaced before the program saw
+    it, so what ran differed from what was confirmed. The option that stops it
+    came in systemd 254; an older one expands nothing in a scope and refuses
+    the option. A newer one that refuses the check has another reason, and is
+    never used without it."""
+
+    def run(argv, **_kwargs):
+        if argv[1:] == ["--version"]:
+            return subprocess.CompletedProcess(argv, 0, stdout=version)
+        return subprocess.CompletedProcess(argv, int("--expand-environment=no" in argv))
+
+    prefix = scope_prefix({}, run=run, which=lambda name: SYSTEMD_RUN)
+
+    old = (SYSTEMD_RUN, "--user", "--scope", "--quiet", "--collect", "--")
+    assert prefix == (old if scoped else ())
 
 
 def test_systemd_run_is_found_on_the_child_path(tmp_path: Path) -> None:

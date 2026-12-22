@@ -180,9 +180,14 @@ sentence under it names that port.
   service with `KillMode=control-group`. When the manager exits,
   systemd kills everything left in that cgroup, and a new session
   does not leave the cgroup. So each server is spawned through
-  `systemd-run --user --scope --quiet --collect --`, which moves
+  `systemd-run --user --scope --quiet --collect
+  --expand-environment=no --`, which moves
   it into its own scope and execs it in place: the PID, process
-  group and psutil handle stay the server's. `scope_prefix`
+  group and psutil handle stay the server's. Without
+  `--expand-environment=no`, systemd 258 and later replace a `${NAME}` in
+  the command, so what runs is not what was confirmed; the option is left
+  out only for a systemd older than 254, which does not know it and
+  replaces nothing. `scope_prefix`
   checks by running `true` that way. Where that fails, the server
   launches plainly, as before, and the cause is logged at
   WARNING. Only a successful check is remembered for the

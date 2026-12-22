@@ -98,6 +98,9 @@ ENV_ALLOW_PREFIXES = ("LC_",)
 # How long the once-per-supervisor check that the user manager can run a scope
 # may take. It runs on the first start, on the thread that asked for it.
 SCOPE_PROBE_TIMEOUT_SECONDS = 2.0
+# The systemd that brought `--expand-environment`; an older one refuses the
+# option, and expands nothing in a scope (systemd's NEWS, 254 and 258).
+EXPAND_OPTION_SINCE = 254
 
 # ADR-0003 § Decision: five seconds between SIGTERM and SIGKILL.
 GRACE_SECONDS = 5.0
@@ -359,6 +362,10 @@ def scope_prefix(
     and then execs it in place, so the PID `Popen` holds, the process group
     and the psutil handle are all still the server's.
 
+    `--expand-environment=no`, because `systemd-run` otherwise replaces a
+    `${NAME}` in the command, and what runs is no longer what was confirmed
+    (on by default for a scope since systemd 258).
+
     Checked by running `true` the same way, rather than assumed from
     `systemd-run` existing: with no user manager to talk to it fails before
     the exec, and every start would then fail with it. `()` means a plain
@@ -378,8 +385,30 @@ def scope_prefix(
     if not executable or not os.path.isabs(executable):
         log.info("no absolute systemd-run on PATH; launching without a scope")
         return ()
-    prefix = (executable, "--user", "--scope", "--quiet", "--collect", "--")
     runner = run if run is not None else subprocess.run
+    options = (executable, "--user", "--scope", "--quiet", "--collect")
+    prefix = (*options, "--expand-environment=no", "--")
+    answer = _scope_answer(prefix, env, runner)
+    if type(answer) is int and answer != 0:
+        # Left out only where the version is known to expand nothing: without
+        # it a newer one would run a command other than the confirmed one.
+        version = _systemd_version(executable, env, runner)
+        if version is not None and version < EXPAND_OPTION_SINCE:
+            prefix = (*options, "--")
+            answer = _scope_answer(prefix, env, runner)
+    if answer == 0:
+        return prefix
+    log.warning(
+        "launching without a systemd scope: the check %s",
+        f"exited with status {answer}" if type(answer) is int else f"failed: {answer}",
+    )
+    return ()
+
+
+def _scope_answer(
+    prefix: tuple[str, ...], env: Mapping[str, str], runner: object
+) -> int | Exception:
+    """`true`'s exit status when run under `prefix`, or why it was not run."""
     try:
         completed = runner(  # type: ignore[operator]
             [*prefix, "true"],
@@ -391,16 +420,28 @@ def scope_prefix(
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
-        log.warning("launching without a systemd scope: the check failed: %s", exc)
-        return ()
-    status = getattr(completed, "returncode", 1)
-    if status != 0:
-        log.warning(
-            "launching without a systemd scope: the check exited with status %s",
-            status,
+        return exc
+    return getattr(completed, "returncode", 1)
+
+
+def _systemd_version(
+    executable: str, env: Mapping[str, str], runner: object
+) -> int | None:
+    """The number in `systemd-run --version`'s first line, or None."""
+    try:
+        completed = runner(  # type: ignore[operator]
+            [executable, "--version"],
+            env=dict(env),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=SCOPE_PROBE_TIMEOUT_SECONDS,
+            check=False,
         )
-        return ()
-    return prefix
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    found = re.match(rb"systemd (\d+)", getattr(completed, "stdout", None) or b"")
+    return None if found is None else int(found[1])
 
 
 # --------------------------------------------------------------------------
