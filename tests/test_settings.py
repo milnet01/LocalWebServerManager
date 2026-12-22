@@ -495,6 +495,8 @@ def test_the_saved_document_carries_its_schema_version(tmp_path: Path) -> None:
         "update_window_height": None,
         # LWSM-1017. False until the first close hides the window in the tray.
         "tray_notice_shown": False,
+        # LWSM-1554. `null` follows the system's language.
+        "language": None,
     }
 
 
@@ -1201,6 +1203,36 @@ def test_a_tray_notice_flag_that_is_not_a_boolean_is_refused(tmp_path: Path) -> 
     assert any("tray_notice_shown" in reason for reason in result.reasons)
 
 
+# --- LWSM-1554: the language ---------------------------------------------------
+
+
+def test_a_language_this_build_does_not_have_is_kept(tmp_path: Path) -> None:
+    """A newer build may have written it, so it is neither refused nor dropped."""
+    path = write(
+        tmp_path / "settings.json",
+        {"schema_version": settings.SCHEMA_VERSION, "language": "zh_Hant_TW"},
+    )
+
+    read = settings.load(path)
+    settings.save(path, replace(read.settings, theme="graphite"))
+
+    assert read.reasons == []
+    assert json.loads(path.read_text(encoding="utf-8"))["language"] == "zh_Hant_TW"
+
+
+@pytest.mark.parametrize("document", [{}, {"language": None}], ids=["absent", "null"])
+def test_a_file_with_no_language_follows_the_system(tmp_path: Path, document) -> None:
+    path = write(
+        tmp_path / "settings.json",
+        {"schema_version": settings.SCHEMA_VERSION, **document},
+    )
+
+    result = settings.load(path)
+
+    assert result.settings.language is None
+    assert result.reasons == []
+
+
 # --- LWSM-1558: one validator for settings.json and a profile ----------------
 
 # The refused values the `load` tests above use, one or more per portable key.
@@ -1224,6 +1256,12 @@ REFUSED_PORTABLE_VALUES = [
     ("error_markers", ["ERROR", "two\nlines"]),
     ("update_check", 1),
     ("update_check", "true"),
+    ("language", 7),
+    ("language", ""),
+    ("language", "German"),
+    ("language", "de-DE"),
+    ("language", "de\n"),
+    ("language", "../../de"),
 ]
 
 
@@ -1268,6 +1306,7 @@ def test_a_profile_refuses_what_settings_json_refuses(
         ("single_key_shortcuts", False),
         ("error_markers", ["panic:"]),
         ("update_check", False),
+        ("language", "pt_BR"),
     ],
     ids=repr,
 )

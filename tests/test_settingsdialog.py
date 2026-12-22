@@ -55,6 +55,8 @@ def build(
     shortcuts=True,
     markers=None,
     update_check=None,
+    language=None,
+    languages=("en",),
 ) -> SettingsDialog:
     dialog = SettingsDialog(
         roots=[Path(root) for root in roots],
@@ -63,6 +65,8 @@ def build(
         single_key_shortcuts=shortcuts,
         error_markers=markers if markers is not None else DEFAULT_ERROR_MARKERS,
         update_check=update_check,
+        language=language,
+        languages=languages,
         choose_directory=chooser if chooser is not None else (lambda: None),
     )
     qtbot.addWidget(dialog)
@@ -101,11 +105,12 @@ def test_every_control_in_the_dialog_clears_the_target_floor(
         font.setPointSizeF(base_point_size)
         app.setFont(font)
 
-    dialog = build(qtbot, roots=("/srv/one",))
+    dialog = build(qtbot, roots=("/srv/one",), languages=("en", "de"))
     with qtbot.waitExposed(dialog):
         dialog.show()
 
     targets = {
+        "language": dialog._language,
         "Add": dialog._add,
         "Remove": dialog._remove,
         "poll interval": dialog._poll,
@@ -390,15 +395,21 @@ def test_every_control_can_be_reached_from_the_keyboard(qtbot) -> None:
     """
     from PySide6.QtCore import Qt
 
-    for policy in keyboard_focus_order(build(qtbot)):
-        assert policy != Qt.FocusPolicy.NoFocus
+    for languages in (("en",), ("en", "de")):
+        for policy in keyboard_focus_order(build(qtbot, languages=languages)):
+            assert policy != Qt.FocusPolicy.NoFocus
 
 
 def test_every_label_carries_a_mnemonic(qtbot) -> None:
     """A buddy label with no `&` is a label the keyboard cannot jump to."""
-    dialog = build(qtbot)
+    dialog = build(qtbot, languages=("en", "de"))
 
-    for label in (dialog._roots_label, dialog._poll_label, dialog._log_label):
+    for label in (
+        dialog._language_label,
+        dialog._roots_label,
+        dialog._poll_label,
+        dialog._log_label,
+    ):
         assert "&" in label.text(), f"{label.text()!r} has no mnemonic"
         assert label.buddy() is not None, f"{label.text()!r} has no buddy"
 
@@ -713,3 +724,84 @@ def test_why_a_folder_was_not_added_is_translated(qtbot) -> None:
         "'/srv/bad ' was not added: A SCAN ROOT CANNOT START OR END WITH "
         "WHITESPACE, OR CONTAIN A LINE BREAK."
     )
+
+
+# --- LWSM-1554: the language --------------------------------------------------
+
+
+def _languages_shown(dialog: SettingsDialog) -> list[str]:
+    box = dialog._language
+    return [] if box is None else [box.itemText(i) for i in range(box.count())]
+
+
+def test_no_language_is_offered_while_there_is_only_english(qtbot) -> None:
+    """And the stored one comes back, so OK does not lose it."""
+    dialog = build(qtbot, language="de", languages=("en",))
+
+    assert dialog._language is None
+    assert not dialog._language_label.isVisibleTo(dialog)
+    assert dialog.language() == "de"
+
+
+def test_the_languages_are_named_in_themselves_after_the_system_s(qtbot) -> None:
+    dialog = build(qtbot, languages=("en", "de", "pt_BR"))
+
+    assert _languages_shown(dialog) == [
+        "Follow system",
+        "English",
+        "Deutsch",
+        "português",
+    ]
+    assert dialog.language() is None
+
+
+@pytest.mark.parametrize("stored", [None, "en", "de", "fr"])
+def test_the_language_comes_back_as_it_went_in(qtbot, stored) -> None:
+    """`fr` is not in this build: another build wrote it, and OK must not
+    replace it."""
+    dialog = build(qtbot, language=stored, languages=("en", "de"))
+
+    assert dialog.language() == stored
+    if stored == "fr":
+        assert _languages_shown(dialog)[-1] == "français (not in this version)"
+
+
+def test_the_language_is_chosen_by_keyboard(qtbot) -> None:
+    dialog = build(qtbot, languages=("en", "de"))
+    with qtbot.waitExposed(dialog):
+        dialog.show()
+
+    qtbot.keyClick(dialog, Qt.Key.Key_N, Qt.KeyboardModifier.AltModifier)
+    assert dialog._language is not None
+    assert dialog._language.hasFocus()
+    qtbot.keyClick(dialog._language, Qt.Key.Key_Down)
+    qtbot.keyClick(dialog._language, Qt.Key.Key_Down)
+
+    assert dialog.language() == "de"
+
+
+def test_a_screen_reader_is_told_what_the_language_box_is(qtbot) -> None:
+    from PySide6.QtGui import QAccessible
+
+    dialog = build(qtbot, languages=("en", "de"))
+    told = QAccessible.queryAccessibleInterface(dialog._language)
+
+    # On Linux a combo box's name is its current entry, and its label is a relation.
+    assert told.text(QAccessible.Text.Name) == "Follow system"
+    assert [
+        label.text(QAccessible.Text.Name)
+        for label, _ in told.relations(QAccessible.RelationFlag.Label)
+    ] == ["Language:"]
+    assert told.text(QAccessible.Text.Description) == "Language of the app"
+
+
+def test_leaving_counts_a_changed_language_as_a_change(qtbot) -> None:
+    dialog = build(qtbot, languages=("en", "de"))
+    before = dialog._chosen()
+    assert dialog._language is not None
+
+    dialog._language.setCurrentIndex(2)
+
+    assert [a != b for a, b in zip(before, dialog._chosen(), strict=True)].count(
+        True
+    ) == 1

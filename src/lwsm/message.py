@@ -16,6 +16,9 @@ Mark every template where it is written, or `pyside6-lupdate` cannot see it:
 `.join()`, any `str` method, `str(exc)` and a `Signal(str)`. Nest one message as
 another's value, use `joined()`, `mapped()` and `why()`, and declare the signal
 argument `object`.
+
+A sentence whose wording follows a number is marked with `counted` instead, so
+that a translation can have each of its language's plural forms.
 """
 
 from __future__ import annotations
@@ -46,13 +49,36 @@ def filled(template: str, *values: str) -> str:
     )
 
 
+class _Counted(str):
+    """A template and the number that chooses its plural form."""
+
+    __slots__ = ("number",)
+
+    number: int
+
+
+def counted(context: str, source: str, disambiguation: None, count: int) -> _Counted:
+    """`QT_TRANSLATE_NOOP` for a sentence that depends on `count`.
+
+    `scripts/translations.sh` tells `pyside6-lupdate` to read it as it reads
+    `translate`, whose arguments these are: given four, it asks a translator for
+    the plural forms. Write the number as `%1` or `%2`, never `%n`, which Qt fills
+    in ASCII digits.
+    """
+    marked = _Counted(source)
+    marked.number = count
+    return marked
+
+
 class Message(str):
     """English text that can still be shown in the user's language."""
 
-    __slots__ = ("source", "values")
+    __slots__ = ("number", "source", "values")
 
     source: str
     values: tuple[str, ...]
+    # Which plural form a translation uses; -1, Qt's own, for a sentence with none.
+    number: int
 
     # `object`, because PySide6's stubs give that as QT_TRANSLATE_NOOP's result.
     def __new__(cls, source: object, *values: object) -> Message:
@@ -61,6 +87,7 @@ class Message(str):
         self = super().__new__(cls, filled(template, *kept))
         self.source = template
         self.values = kept
+        self.number = source.number if isinstance(source, _Counted) else -1
         return self
 
     def mapped(self, change: Callable[[str], str]) -> Message:
@@ -68,13 +95,15 @@ class Message(str):
 
         For cleaning untrusted text: the template is the app's own.
         """
-        return type(self)(
+        changed = type(self)(
             self.source,
             *(
                 v.mapped(change) if isinstance(v, Message) else change(v)
                 for v in self.values
             ),
         )
+        changed.number = self.number
+        return changed
 
 
 def shown(text: str) -> str:
@@ -82,7 +111,7 @@ def shown(text: str) -> str:
     if not isinstance(text, Message):
         return text
     # lint: the literal is at the Message's own QT_TRANSLATE_NOOP.
-    template = QCoreApplication.translate("Core", text.source)
+    template = QCoreApplication.translate("Core", text.source, None, text.number)
     return filled(template, *(shown(value) for value in text.values))
 
 

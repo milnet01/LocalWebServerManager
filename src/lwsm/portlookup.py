@@ -55,7 +55,8 @@ class PortLookupDialog(QDialog):
         self._lookup = lookup
 
         self._port = QLineEdit()
-        self._port.setValidator(QIntValidator(MIN_PORT, MAX_PORT, self._port))
+        self._validator = QIntValidator(MIN_PORT, MAX_PORT, self._port)
+        self._port.setValidator(self._validator)
         self._port.setMinimumHeight(MIN_TARGET_PX)
         # Answered as the user types, so the box needs no button of its own.
         self._port.textChanged.connect(self._answer)
@@ -196,6 +197,9 @@ class PortLookupDialog(QDialog):
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:
+            # The box reads digits as they are written in the new language.
+            self._port.setLocale(QLocale())
+            self._validator.setLocale(QLocale())
             self._retranslate()
             # The hint under an empty box is translated too.
             self._answer()

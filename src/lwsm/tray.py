@@ -173,10 +173,11 @@ class Tray(QObject):
         if running == 0:
             status = QCoreApplication.translate("ProjectRow", "No projects running")
         elif running == 1:
+            # Its own sentence, because English loads no plural forms.
             status = QCoreApplication.translate("ProjectRow", "1 project running")
         else:
             status = QCoreApplication.translate(
-                "ProjectRow", "%1 projects running"
+                "ProjectRow", "%1 projects running", None, running
             ).replace("%1", QLocale().toString(running))
         self.icon.setToolTip(f"{QCoreApplication.applicationName()}\n{status}")
 

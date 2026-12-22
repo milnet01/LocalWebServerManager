@@ -218,6 +218,7 @@ class _QuotedMessage(Message):
     def __new__(cls, said: Message) -> _QuotedMessage:
         self = str.__new__(cls, _escaped_and_clipped(said))
         self.source = "%1"
+        self.number = -1
         self._said = said
         return self
 

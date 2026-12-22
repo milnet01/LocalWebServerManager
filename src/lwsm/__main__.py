@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from PySide6.QtWidgets import QApplication
 
     from lwsm.controller import ProjectController
+    from lwsm.language import Translations
     from lwsm.mainwindow import MainWindow
     from lwsm.placement import Rect
     from lwsm.themefile import ThemeStore
@@ -34,6 +35,7 @@ def build_window(
     *,
     ask_restore: Callable[[datetime], bool] | None = None,
     appimage: str | None = None,
+    translations: Translations | None = None,
 ) -> tuple[MainWindow, ProjectController]:
     """Load, construct and connect; ends before the application's event loop.
 
@@ -67,12 +69,17 @@ def build_window(
     `appimage` is the running AppImage's path, and `None` for a checkout
     (LWSM-1548): only an AppImage is offered updates. `main` decides it, from
     `APPIMAGE` read before the scrub, through `update.install_kind`.
+
+    `translations` is what a language is loaded through (LWSM-1554). It changes
+    the whole process, so `main` gives one and a test that does not stays in
+    English.
     """
-    from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication
+    from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QLocale
 
     from lwsm import autostart, scanroots
     from lwsm.configfile import ConfigFileError, ConfigFileNotDurable, quoted
     from lwsm.controller import ProjectController
+    from lwsm.language import ENGLISH
     from lwsm.mainwindow import MainWindow, RescanContext, UpdateContext, _filled
     from lwsm.message import Message, joined, why
     from lwsm.message import shown as _shown
@@ -96,6 +103,7 @@ def build_window(
         restore_backup,
     )
     from lwsm.scanroots import default_scan_roots, scan_root_fallback, with_hand_edit
+    from lwsm.settings import LoadResult as SettingsRead
     from lwsm.settings import (
         Settings,
         SettingsError,
@@ -117,6 +125,33 @@ def build_window(
     from lwsm.update import parse_version
 
     log = applog.get_logger(__name__)
+    # The settings come first, for the language: the restore question below is
+    # already in it.
+    #
+    # READING them needs no handler: `settings.load` returns a usable `Settings`
+    # on every path — missing, unreadable, hostile — precisely so a preference
+    # cannot cost the user a window. RESOLVING THE PATH does, and that is what
+    # the try below is for: it derives from `default_projects_path`, which
+    # raises on a machine with no home directory. LWSM-1116 is the record of
+    # what happens when such a guard sits outside its own catch — it is there
+    # and unreachable, and the app dies with a traceback and no window.
+    # Caught here, the app opens with the default theme and no persistence,
+    # which is the same answer it already gives for the log and the project
+    # list on that machine.
+    settings_path: Path | None = None
+    read_settings = SettingsRead(Settings(), [])
+    try:
+        settings_path = default_settings_path()
+    except RegistryError as exc:
+        log.warning("no settings file: %s", exc)
+    else:
+        read_settings = load_settings(settings_path)
+    stored = read_settings.settings
+    # The choice as this session holds it, for Preferences and an export.
+    language = stored.language
+    if translations is not None:
+        _speak(translations, language)
+
     notices: list[str] = []
     error: str | None = None
     load: LoadResult | RegistryError
@@ -172,38 +207,15 @@ def build_window(
         # The message banner gets a summary; the log gets the record.
         log.warning("project list: %s", notice)
 
-    # The theme, before the window, because the window is built with it.
-    #
-    # READING it needs no handler: `settings.load` returns a usable `Settings`
-    # on every path — missing, unreadable, hostile — precisely so a preference
-    # cannot cost the user a window. RESOLVING THE PATH does, and that is what
-    # the try below is for: it derives from `default_projects_path`, which
-    # raises on a machine with no home directory. LWSM-1116 is the record of
-    # what happens when such a guard sits outside its own catch — it is there
-    # and unreachable, and the app dies with a traceback and no window.
-    # Caught here, the app opens with the default theme and no persistence,
-    # which is the same answer it already gives for the log and the project
-    # list on that machine.
-    settings_path: Path | None = None
-    # Defaulted BEFORE the try, not inside the `else`: the branch that raises
-    # must still leave every setting bound, or a machine with no home directory
-    # trades a caught RegistryError for a NameError.
-    stored = Settings()
-    try:
-        settings_path = default_settings_path()
-    except RegistryError as exc:
-        log.warning("no settings file: %s", exc)
-    else:
-        chosen = load_settings(settings_path)
-        stored = chosen.settings
-        for reason in chosen.reasons:
-            log.warning("settings: %s", reason)
-            notices.append(reason)
-        for note in chosen.notes:
-            log.info("settings: %s", note)
-            notices.append(note)
+    for reason in read_settings.reasons:
+        log.warning("settings: %s", reason)
+        notices.append(reason)
+    for note in read_settings.notes:
+        log.info("settings: %s", note)
+        notices.append(note)
 
-    # The user's own themes (LWSM-1630), before the window for the same reason.
+    # The user's own themes (LWSM-1630), before the window, which is built with
+    # the one in use.
     # With no home directory there is nowhere to keep any, so none is offered.
     theme_store: ThemeStore | None = None
     try:
@@ -358,6 +370,7 @@ def build_window(
 
         nonlocal update_check
 
+        languages = (ENGLISH,) if translations is None else translations.available()
         opened_with = window.scan_roots()
         # Seeded from what is running, not from a re-read of the file. A save
         # refused by one bad field leaves the applied values only in memory,
@@ -376,6 +389,8 @@ def build_window(
             start_at_login=(
                 None if login_entry is None else autostart.is_enabled(login_entry)
             ),
+            language=language,
+            languages=languages,
             parent=window,
         )
         # `deleteLater`, on BOTH paths (LWSM-1276). The dialog is parented to
@@ -396,6 +411,7 @@ def build_window(
             markers = dialog.error_markers()
             chosen_update_check = dialog.update_check()
             chosen_login = None if login_entry is None else dialog.start_at_login()
+            chosen_language = dialog.language() if len(languages) > 1 else language
         finally:
             dialog.deleteLater()
 
@@ -405,6 +421,9 @@ def build_window(
             "single_key_shortcuts": shortcuts,
             "error_markers": markers,
         }
+        # Not offered means not chosen, so nothing is written.
+        if len(languages) > 1:
+            values["language"] = chosen_language
         # Read at the next start; nothing to apply now.
         if chosen_update_check is not None:
             values["update_check"] = chosen_update_check
@@ -469,11 +488,19 @@ def build_window(
             nonlocal update_check
             update_check = chosen.update_check
 
-        # One entry per setting, in the order they apply. The theme and text
+        def set_language() -> None:
+            nonlocal language
+            language = chosen.language
+            if translations is not None:
+                _speak(translations, language)
+
+        # One entry per setting, in the order they apply. The language first, so
+        # that what the others say is in it. The theme and text
         # size save through the one `save_field` below, not on their own. A key
         # with no entry is refused, not saved unapplied, where it would take
         # effect only at the next start (review 2026-12-07 F9).
         appliers: dict[str, Callable[[], object]] = {
+            "language": set_language,
             "theme": lambda: window.set_theme(chosen.theme, save=False),
             "text_scale": lambda: window.set_text_scale(
                 chosen.text_scale, remember=False
@@ -637,7 +664,7 @@ def build_window(
             parts.append(
                 QCoreApplication.translate(
                     "Startup", "Scan folders added: %1."
-                ).replace("%1", str(len(merged.added)))
+                ).replace("%1", QLocale().toString(len(merged.added)))
             )
         if merged.skipped:
             parts.append(
@@ -655,9 +682,12 @@ def build_window(
             parts.append(
                 _filled(
                     QCoreApplication.translate(
-                        "Startup", "Not added, past the limit of %1 scan folders: %2."
+                        "Startup",
+                        "Not added, past the limit of %1 scan folders: %2.",
+                        None,
+                        MAX_PROFILE_SCAN_ROOTS,
                     ),
-                    str(MAX_PROFILE_SCAN_ROOTS),
+                    QLocale().toString(MAX_PROFILE_SCAN_ROOTS),
                     folders(merged.over_limit),
                 )
             )
@@ -678,6 +708,7 @@ def build_window(
             single_key_shortcuts=window.single_key_shortcuts(),
             error_markers=window.error_markers(),
             update_check=update_check,
+            language=language,
         )
         return extras_payload(live, window.scan_roots(), window.own_theme())
 
@@ -988,6 +1019,19 @@ def _ask_restore_dialog(saved_at: datetime) -> bool:
         QMessageBox.StandardButton.No,
     )
     return answer == QMessageBox.StandardButton.Yes
+
+
+def _speak(translations: Translations, choice: str | None) -> None:
+    """Have every window speak `choice`, and lay it out the way it is read.
+
+    The direction is set here because Qt takes it from its own translation, and
+    it has none for some right-to-left languages.
+    """
+    from PySide6.QtCore import QLocale
+    from PySide6.QtGui import QGuiApplication
+
+    code = translations.apply(choice)
+    QGuiApplication.setLayoutDirection(QLocale(code).textDirection())
 
 
 def _identify(app: QApplication) -> None:
@@ -1470,7 +1514,9 @@ def main(argv: list[str] | None = None) -> int:
     _identify(app)
     # No argument: resolving the default path is itself fallible, so it happens
     # inside build_window's RegistryError catch rather than out here (LWSM-1116).
-    window, controller = build_window(appimage=appimage)
+    from lwsm.language import Translations
+
+    window, controller = build_window(appimage=appimage, translations=Translations())
     shown.append(window)
     window.quit_requested.connect(app.quit)
     window.set_bring_forward(lambda: _bring_to_front(window))

@@ -49,7 +49,7 @@ from lwsm.applog import (
     prepare_state_dir,
 )
 from lwsm.configfile import display_text
-from lwsm.message import Message, joined, why
+from lwsm.message import Message, counted, joined, why
 from lwsm.ports import ProbeError, SupportsSnapshot
 from lwsm.settings import DEFAULT_LOG_MAX_MIB
 from lwsm.stores import StartedEntry, StartedStore, TrustStore
@@ -933,10 +933,12 @@ class Supervisor:
                 pids = ", ".join(str(proc.pid) for proc in left)
                 raise AlreadyRunning(
                     Message(
-                        QT_TRANSLATE_NOOP(
+                        counted(
                             "Core",
                             "%1: %2 process(es) survived the last stop and "
                             "are still running: %3",
+                            None,
+                            len(left),
                         ),
                         name,
                         len(left),
@@ -1788,9 +1790,11 @@ class Supervisor:
             refused = ", ".join(str(pid) for pid in sorted(set(unsignalled)))
             warnings.append(
                 Message(
-                    QT_TRANSLATE_NOOP(
+                    counted(
                         "Core",
                         "%1 stopped, but %2 process(es) could not be signalled: %3",
+                        None,
+                        len(set(unsignalled)),
                     ),
                     shown,
                     len(set(unsignalled)),
@@ -1800,10 +1804,12 @@ class Supervisor:
         if stragglers:
             warnings.append(
                 Message(
-                    QT_TRANSLATE_NOOP(
+                    counted(
                         "Core",
                         "%1 stopped, but %2 process(es) in its group were still "
                         "running afterwards: %3",
+                        None,
+                        len(stragglers),
                     ),
                     shown,
                     len(stragglers),

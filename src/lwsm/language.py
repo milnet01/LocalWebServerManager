@@ -15,7 +15,7 @@ import re
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QLibraryInfo, QLocale, QTranslator
+from PySide6.QtCore import QCoreApplication, QEvent, QLibraryInfo, QLocale, QTranslator
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +34,16 @@ def available(directory: Path = TRANSLATIONS_DIR) -> tuple[str, ...]:
         file.stem.removeprefix(_PREFIX) for file in directory.glob(f"{_PREFIX}*.qm")
     )
     return (ENGLISH, *sorted(code for code in codes if LANGUAGE_CODE.match(code)))
+
+
+def own_name(code: str) -> str:
+    """The language's name as its readers write it, so they can find it in a list.
+
+    English is named here: Qt calls it "American English".
+    """
+    if code == ENGLISH:
+        return "English"
+    return QLocale(code).nativeLanguageName() or code
 
 
 def best_match(wanted: Sequence[str], offered: Collection[str]) -> str:
@@ -107,6 +117,11 @@ class Translations:
             qt = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
             self._install(f"qtbase_{code}", qt)
             self._install(f"{_PREFIX}{code}", str(self._directory))
+        # Two choices can both read as English and still write numbers
+        # differently. Then no translator changed and Qt sends nothing.
+        app = QCoreApplication.instance()
+        if app is not None:
+            QCoreApplication.sendEvent(app, QEvent(QEvent.Type.LanguageChange))
         return code
 
     def _install(self, name: str, directory: str) -> None:

@@ -6,8 +6,9 @@ UI layer — imports QtWidgets, so no core module may import it back
 **LWSM-1018 gave it three fields, not the four its roadmap bullet filed**, and
 both absences were settled with the user on 2026-08-21 rather than dropped
 quietly (LWSM-1475 later added the single-key shortcuts switch, LWSM-1036 the
-error markers and LWSM-1548 the start-up update check, offered only to an
-installed copy):
+error markers, LWSM-1548 the start-up update check, offered only to an
+installed copy, and LWSM-1554 the language, offered only once there is a
+translation to choose):
 
 - *Scan roots* are not moved into `settings.json`. They live in the `scan-roots`
   file (LWSM-1144), whose own docstring says this dialog owns the UI while that
@@ -60,9 +61,11 @@ from PySide6.QtWidgets import (
 from lwsm.controls import (
     MIN_TARGET_PX,
     FocusTrueList,
+    WheelProofComboBox,
     WheelProofSpinBox,
     act_once_on_enter,
 )
+from lwsm.language import ENGLISH, own_name
 from lwsm.message import shown
 from lwsm.scanroots import scan_root_problem
 from lwsm.settings import (
@@ -92,8 +95,9 @@ MARKER_LINES = 5
 
 
 class SettingsDialog(QDialog):
-    """Scan roots, poll interval, log cap, single-key shortcuts, update check
-    and start at login (where offered), error markers."""
+    """Language (where there is a choice), scan roots, poll interval, log cap,
+    single-key shortcuts, update check and start at login (where offered), error
+    markers."""
 
     def __init__(
         self,
@@ -105,6 +109,8 @@ class SettingsDialog(QDialog):
         error_markers: Sequence[str] = DEFAULT_ERROR_MARKERS,
         update_check: bool | None = None,
         start_at_login: bool | None = None,
+        language: str | None = None,
+        languages: Sequence[str] = (ENGLISH,),
         choose_directory: Callable[[], str | None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
@@ -113,6 +119,24 @@ class SettingsDialog(QDialog):
             choose_directory if choose_directory is not None else self._pick_directory
         )
         self.setModal(True)
+
+        # LWSM-1554: `language` is the choice in use, None for the system's, and
+        # `languages` those this build can show. With English alone there is
+        # nothing to choose. First, because someone who cannot read the rest of
+        # the window has to find it.
+        self._language_in_use = language
+        # In use, but not one this build can show.
+        self._language_missing = language is not None and language not in languages
+        self._language: WheelProofComboBox | None = None
+        if len(languages) > 1:
+            self._language = WheelProofComboBox()
+            self._language.addItem("", "")
+            for code in languages:
+                self._language.addItem(own_name(code), code)
+            if self._language_missing:
+                # Kept as a choice, so that OK does not change it unasked.
+                self._language.addItem("", language)
+            self._language.setCurrentIndex(self._language.findData(language or ""))
 
         self._roots = FocusTrueList()
         # The list is the one control here that can be empty and still be
@@ -208,12 +232,16 @@ class SettingsDialog(QDialog):
             self._buttons.button(QDialogButtonBox.StandardButton.Cancel),
             *((self._update_check,) if self._update_check is not None else ()),
             *((self._start_at_login,) if self._start_at_login is not None else ()),
+            *((self._language,) if self._language is not None else ()),
         ):
             target.setMinimumHeight(MIN_TARGET_PX)
             target.setMinimumWidth(MIN_TARGET_PX)
         self._buttons.accepted.connect(self.accept)
         self._buttons.rejected.connect(self.reject)
 
+        self._language_label = QLabel()
+        if self._language is not None:
+            self._language_label.setBuddy(self._language)
         self._roots_label = QLabel()
         self._roots_label.setBuddy(self._roots)
         self._poll_label = QLabel()
@@ -235,6 +263,8 @@ class SettingsDialog(QDialog):
         roots_column.addLayout(buttons)
 
         form = QFormLayout()
+        if self._language is not None:
+            form.addRow(self._language_label, self._language)
         form.addRow(self._roots_label, roots_column)
         form.addRow(self._poll_label, self._poll)
         form.addRow(self._log_label, self._log)
@@ -266,6 +296,7 @@ class SettingsDialog(QDialog):
             self.error_markers(),
             self.update_check(),
             self.start_at_login(),
+            self.language(),
         )
 
     def reject(self) -> None:
@@ -287,6 +318,8 @@ class SettingsDialog(QDialog):
         Alt+L in the two spinboxes, Alt+E in the error markers.
         """
         self.setWindowTitle(QCoreApplication.translate("SettingsDialog", "Preferences"))
+        if self._language is not None:
+            self._retranslate_language(self._language)
         self._roots_label.setText(
             QCoreApplication.translate("SettingsDialog", "&Scan these folders:")
         )
@@ -337,6 +370,26 @@ class SettingsDialog(QDialog):
                 "typed, counts as an error; so does a non-zero exit.",
             )
         )
+
+    def _retranslate_language(self, box: WheelProofComboBox) -> None:
+        """Its label and the entries that are not a language's own name."""
+        self._language_label.setText(
+            QCoreApplication.translate("SettingsDialog", "La&nguage:")
+        )
+        # The description: a combo box announces its current entry as its name.
+        box.setAccessibleDescription(
+            QCoreApplication.translate("SettingsDialog", "Language of the app")
+        )
+        box.setItemText(
+            0, QCoreApplication.translate("SettingsDialog", "Follow system")
+        )
+        if self._language_missing and self._language_in_use is not None:
+            box.setItemText(
+                box.count() - 1,
+                QCoreApplication.translate(
+                    "SettingsDialog", "%1 (not in this version)"
+                ).replace("%1", own_name(self._language_in_use)),
+            )
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:
@@ -421,11 +474,17 @@ class SettingsDialog(QDialog):
             return
         if problem == "too-many":
             text = QCoreApplication.translate(
-                "SettingsDialog", "Keep it to %1 lines or fewer."
+                "SettingsDialog",
+                "Keep it to %1 lines or fewer.",
+                None,
+                MAX_ERROR_MARKERS,
             ).replace("%1", QLocale().toString(MAX_ERROR_MARKERS))
         elif problem == "too-long":
             text = QCoreApplication.translate(
-                "SettingsDialog", "Keep each line to %1 characters or fewer."
+                "SettingsDialog",
+                "Keep each line to %1 characters or fewer.",
+                None,
+                MAX_ERROR_MARKER_CHARS,
             ).replace("%1", QLocale().toString(MAX_ERROR_MARKER_CHARS))
         else:
             text = QCoreApplication.translate(
@@ -444,6 +503,12 @@ class SettingsDialog(QDialog):
     def error_markers(self) -> tuple[str, ...]:
         """The markers as typed, trimmed, without blanks or repeats (LWSM-1036)."""
         return clean_error_markers(self._markers.toPlainText().split("\n"))
+
+    def language(self) -> str | None:
+        """The language chosen, None to follow the system (LWSM-1554)."""
+        if self._language is None:
+            return self._language_in_use
+        return self._language.currentData() or None
 
     def single_key_shortcuts(self) -> bool:
         """Whether `/` and the number keys stay on (LWSM-1475).
@@ -480,6 +545,7 @@ def keyboard_focus_order(dialog: SettingsDialog) -> tuple[Qt.FocusPolicy, ...]:
     return tuple(
         widget.focusPolicy()
         for widget in (
+            *((dialog._language,) if dialog._language is not None else ()),
             dialog._roots,
             dialog._add,
             dialog._remove,

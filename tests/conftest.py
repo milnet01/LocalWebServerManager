@@ -489,9 +489,10 @@ def _pinned_test_font(qapp):
 
 @pytest.fixture(autouse=True)
 def _restore_application_appearance():
-    """Undo per-test writes to the application palette and font.
+    """Undo per-test writes to the application's palette, font, language and
+    layout direction.
 
-    A `QApplication` is created once per session, so both outlive the window
+    A `QApplication` is created once per session, so all outlive the window
     that set them:
 
     - `MainWindow` sets the application **palette** (LWSM-1118), so the one
@@ -501,14 +502,23 @@ def _restore_application_appearance():
     - The LWSM-1119 test sets the application **font**, which would leave every
       later render at double size and silently change every text metric the
       suite measures.
+    - `main()` sets the number **locale** and the **layout direction** of the
+      language it speaks (LWSM-1554), and both change how later windows draw.
 
     A no-op until a `QApplication` exists, which is the non-GUI tests.
     """
+    from PySide6.QtCore import QLocale
     from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance()
     before = (app.palette(), app.font()) if app is not None else None
+    numbers = QLocale()
+    direction = QApplication.layoutDirection()
     yield
+    if QLocale() != numbers:
+        QLocale.setDefault(numbers)
+    if QApplication.layoutDirection() != direction:
+        QApplication.setLayoutDirection(direction)
     app = QApplication.instance()
     if app is not None and before is not None:
         app.setPalette(before[0])

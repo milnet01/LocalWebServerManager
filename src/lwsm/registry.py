@@ -49,7 +49,7 @@ from lwsm.configfile import (
     refuse_existing_target,
     write_atomically,
 )
-from lwsm.message import Message, joined, why
+from lwsm.message import Message, counted, joined, why
 
 log = applog.get_logger(__name__)
 
@@ -762,6 +762,8 @@ def _finding_or_reason(value: object) -> tuple[PortFinding | None, str | None]:
     """
     if not isinstance(value, dict) or set(value) != _FINDING_KEYS:
         return None, Message(
+            #: Goes after a project and one of its fields, as in "blog: port_from is
+            #: not an object holding exactly port, rule and source".
             QT_TRANSLATE_NOOP(
                 "Core", "is not an object holding exactly port, rule and source"
             )
@@ -770,6 +772,8 @@ def _finding_or_reason(value: object) -> tuple[PortFinding | None, str | None]:
     low, high = DECLARED_PORT_RANGE
     if not _is_int(port) or not low <= port <= high:
         return None, Message(
+            #: Goes after a project and one of its fields, as in "blog: port_from
+            #: port 0 is not an integer 1-65535".
             QT_TRANSLATE_NOOP("Core", "port %1 is not an integer %2-%3"),
             quoted(port),
             low,
@@ -780,7 +784,10 @@ def _finding_or_reason(value: object) -> tuple[PortFinding | None, str | None]:
     member = PortRule.__members__.get(rule.upper()) if isinstance(rule, str) else None
     if member is None or rule != member.name.lower():
         return None, Message(
-            QT_TRANSLATE_NOOP("Core", "rule %1 is not a known rule"), quoted(rule)
+            #: Goes after a project and one of its fields, as in "blog: port_from
+            #: rule 'x' is not a known rule".
+            QT_TRANSLATE_NOOP("Core", "rule %1 is not a known rule"),
+            quoted(rule),
         )
     source = value["source"]
     if (
@@ -790,6 +797,8 @@ def _finding_or_reason(value: object) -> tuple[PortFinding | None, str | None]:
     ):
         return None, (
             Message(
+                #: Goes after a project and one of its fields, as in "blog: port_from
+                #: source '' is not text of 1-120 characters".
                 QT_TRANSLATE_NOOP("Core", "source %1 is not text of 1-%2 characters"),
                 quoted(source),
                 MAX_DISPLAY_NAME_CHARS,
@@ -816,6 +825,8 @@ def _provenance_or_reason(
             port_from, why = (
                 None,
                 Message(
+                    #: Goes after a project and one of its fields, as in "blog:
+                    #: port_from names port 8000, not the stored port".
                     QT_TRANSLATE_NOOP("Core", "names port %1, not the stored port"),
                     port_from.port,
                 ),
@@ -825,7 +836,14 @@ def _provenance_or_reason(
                 None,
                 (),
                 "port_from",
-                Message(QT_TRANSLATE_NOOP("Core", "%1: port_from %2"), name, why),
+                Message(
+                    #: %1 is a project's name, and %2 a sentence without its start, such
+                    #: as "names port 8000, not the stored port". port_from is the
+                    #: name of a field in a file: leave it as it is.
+                    QT_TRANSLATE_NOOP("Core", "%1: port_from %2"),
+                    name,
+                    why,
+                ),
             )
     if raw_conflicts is None or raw_conflicts == []:
         return port_from, (), "port_conflicts", None
@@ -872,7 +890,12 @@ def _provenance_or_reason(
                 (),
                 "port_conflicts",
                 Message(
-                    QT_TRANSLATE_NOOP("Core", "%1: port_conflicts entry %2"), name, why
+                    #: %1 is a project's name, and %2 a sentence without its start, such
+                    #: as "rule 'x' is not a known rule". port_conflicts is the name
+                    #: of a field in a file: leave it as it is.
+                    QT_TRANSLATE_NOOP("Core", "%1: port_conflicts entry %2"),
+                    name,
+                    why,
                 ),
             )
         if finding.port == port_from.port:
@@ -1150,8 +1173,11 @@ def load_projects(path: Path) -> LoadResult:
         rows_refused += over
         note(
             Message(
-                QT_TRANSLATE_NOOP(
-                    "Core", "%1 project(s) past the first %2 were not loaded"
+                counted(
+                    "Core",
+                    "%1 project(s) past the first %2 were not loaded",
+                    None,
+                    over,
                 ),
                 over,
                 MAX_RECORDS,
@@ -1634,10 +1660,12 @@ def _refuse_unwritable_load(path: Path, load: LoadResult | RegistryError) -> Non
     if load.rows_refused:
         raise RegistryError(
             Message(
-                QT_TRANSLATE_NOOP(
+                counted(
                     "Core",
                     "%1: not writing; %2 row(s) were refused at load and "
                     "would be deleted by a write",
+                    None,
+                    load.rows_refused,
                 ),
                 quoted(str(path)),
                 load.rows_refused,
@@ -2768,10 +2796,12 @@ def export_profile(
     if isinstance(load, LoadResult) and load.rows_refused:
         raise RegistryError(
             Message(
-                QT_TRANSLATE_NOOP(
+                counted(
                     "Core",
                     "%1: not exporting; %2 row(s) were refused at load and "
                     "the profile would be incomplete",
+                    None,
+                    load.rows_refused,
                 ),
                 quoted(str(path)),
                 load.rows_refused,

@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pytest
 
+import pseudo_translation
+
 REPO = Path(__file__).resolve().parents[1]
 SOURCES = sorted((REPO / "src" / "lwsm").glob("*.py"))
 # `shown()` translates a template held in a variable, on purpose: each one is
@@ -32,7 +34,14 @@ def extracted(tmp_path_factory) -> dict[str, set[str]]:
     """Every source string lupdate finds, keyed by the context it found it in."""
     out = tmp_path_factory.mktemp("ts") / "lwsm.ts"
     done = subprocess.run(
-        ["pyside6-lupdate", *[str(p) for p in SOURCES], "-ts", str(out)],
+        [
+            "pyside6-lupdate",
+            "-tr-function-alias",
+            "translate+=counted",
+            *[str(p) for p in SOURCES],
+            "-ts",
+            str(out),
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -310,14 +319,15 @@ def _called(node: ast.AST) -> str:
 
 
 def _is_marked(node: ast.AST) -> bool:
-    """Whether `node` is `QT_TRANSLATE_NOOP("Core", <literal>)`."""
+    """Whether `node` is `QT_TRANSLATE_NOOP("Core", <literal>)`, or
+    `counted("Core", <literal>, None, <number>)`, all by position."""
     return (
         isinstance(node, ast.Call)
-        and _called(node) == "QT_TRANSLATE_NOOP"
-        and len(node.args) == 2
+        and (_called(node), len(node.args))
+        in (("QT_TRANSLATE_NOOP", 2), ("counted", 4))
         and all(
             isinstance(arg, ast.Constant) and isinstance(arg.value, str)
-            for arg in node.args
+            for arg in node.args[:2]
         )
         and ast.literal_eval(node.args[0]) == "Core"
     )
@@ -389,6 +399,8 @@ MARKED = 'QT_TRANSLATE_NOOP("Core", "no %1")'
         'Message(QT_TRANSLATE_NOOP("Core", template), x)',
         'Message(QT_TRANSLATE_NOOP("Core", "a" if x else "b"))',
         'Message(QT_TRANSLATE_NOOP("Core", f"no {x}"))',
+        'Message(counted("Core", template, None, x), x)',
+        'Message(counted("Core", "no %1", None, count=x), x)',
         "message.Message(template, x)",
         'f\'{QCoreApplication.translate("Ctx", "no")} {x}\'',
         f"f'{{x}}: {{{MARKED}}}'",
@@ -409,6 +421,7 @@ def test_the_message_guard_sees_a_planted_offence(expression: str) -> None:
         f"Message({MARKED}, x)",
         f'Message({MARKED}, f"{{x}}")',
         'Message(QT_TRANSLATE_NOOP("Core", "no " "%1"), x)',
+        'Message(counted("Core", "no %1", None, x), x)',
         f"self.action_failed.emit(path, Message({MARKED}, x + y))",
         'log.info(f"no {x}")',
     ],
@@ -467,3 +480,51 @@ def test_the_exception_guard_sees_a_planted_offence() -> None:
         "    log.info('%s', str(exc))\n    show(str(exc))\n"
     )
     assert _flattened(planted) == ["5: str(exc)"]
+
+
+# --- LWSM-1554: what a translator is given, from `scripts/translations.sh` ----
+
+
+@pytest.fixture(scope="module")
+def for_a_translator(tmp_path_factory) -> list[ET.Element]:
+    """Each message of the file the script starts a new language with."""
+    path = pseudo_translation.sources(tmp_path_factory.mktemp("tree"))
+    return list(ET.parse(path).getroot().iter("message"))  # noqa: S314
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "%1 projects running",
+        "%1 (+%2 more)",
+        "Saved %1 of %2 projects",
+        "%1 project(s) past the first %2 were not loaded",
+        "%1 stopped, but %2 process(es) could not be signalled: %3",
+    ],
+)
+def test_a_sentence_with_a_number_has_a_wording_for_each_plural_form(
+    for_a_translator, source
+) -> None:
+    """German has two. Dies too on the script no longer naming `counted`."""
+    (message,) = [m for m in for_a_translator if m.findtext("source") == source]
+    assert len(message.findall("translation/numerusform")) == 2
+
+
+# Each is only part of a sentence, which its own words do not say.
+FRAGMENTS = [
+    "is not an object holding exactly port, rule and source",
+    "port %1 is not an integer %2-%3",
+    "rule %1 is not a known rule",
+    "source %1 is not text of 1-%2 characters",
+    "names port %1, not the stored port",
+    "%1: port_from %2",
+    "%1: port_conflicts entry %2",
+]
+
+
+@pytest.mark.parametrize("source", FRAGMENTS)
+def test_a_part_of_a_sentence_comes_with_a_note_that_says_so(
+    for_a_translator, source
+) -> None:
+    (message,) = [m for m in for_a_translator if m.findtext("source") == source]
+    assert "project" in (message.findtext("extracomment") or "")

@@ -650,7 +650,10 @@ def state_spoken(row: RowView) -> str:
         return QCoreApplication.translate("ProjectRow", "starting (slow)")
     if row.usual_start_seconds is not None:
         return QCoreApplication.translate(
-            "ProjectRow", "starting, usually about %1 seconds"
+            "ProjectRow",
+            "starting, usually about %1 seconds",
+            None,
+            row.usual_start_seconds,
         ).replace("%1", QLocale().toString(row.usual_start_seconds))
     return state_word(row.status)
 
@@ -1047,27 +1050,46 @@ def _merge_parts(counts: dict[str, int]) -> list[str]:
     extracts literals and an interpolated one is a string no translator sees.
     """
 
+    new = counts.get(registry.NEW, 0)
+    changed = counts.get(registry.CHANGED, 0)
+    lost_port = counts.get(registry.NOT_REOBSERVED, 0)
+    differs = counts.get(registry.OVERRIDE_DIFFERS, 0)
+    duplicate = counts.get(registry.DUPLICATE_IDENTITY, 0)
+    missing = counts.get(registry.MISSING, 0)
+    # The count goes to `translate` as well: `_notice_summary` says why.
     parts = [
         # The user's digits, not always ASCII ones (known-issue-056, LWSM-1323).
         text.replace("%1", QLocale().toString(count))
-        for outcome, text in (
-            (registry.NEW, QCoreApplication.translate("ProjectRow", "%1 new")),
-            (registry.CHANGED, QCoreApplication.translate("ProjectRow", "%1 changed")),
+        for count, text in (
+            (new, QCoreApplication.translate("ProjectRow", "%1 new", None, new)),
             (
-                registry.NOT_REOBSERVED,
-                QCoreApplication.translate("ProjectRow", "%1 port no longer detected"),
+                changed,
+                QCoreApplication.translate("ProjectRow", "%1 changed", None, changed),
             ),
             (
-                registry.OVERRIDE_DIFFERS,
-                QCoreApplication.translate("ProjectRow", "%1 override differs"),
+                lost_port,
+                QCoreApplication.translate(
+                    "ProjectRow", "%1 port no longer detected", None, lost_port
+                ),
             ),
             (
-                registry.DUPLICATE_IDENTITY,
-                QCoreApplication.translate("ProjectRow", "%1 duplicate"),
+                differs,
+                QCoreApplication.translate(
+                    "ProjectRow", "%1 override differs", None, differs
+                ),
             ),
-            (registry.MISSING, QCoreApplication.translate("ProjectRow", "%1 missing")),
+            (
+                duplicate,
+                QCoreApplication.translate(
+                    "ProjectRow", "%1 duplicate", None, duplicate
+                ),
+            ),
+            (
+                missing,
+                QCoreApplication.translate("ProjectRow", "%1 missing", None, missing),
+            ),
         )
-        if (count := counts.get(outcome, 0))
+        if count
     ]
     return parts
 
@@ -1612,6 +1634,7 @@ class ProjectRow(QFrame):
         # horizontal-sprawl problem turned vertical, on a list read one row at
         # a time.
         self._error: QLabel | None = None
+        self._error_said = ""
         # "Change port…" under a port-conflict warning (LWSM-1014). Created and
         # destroyed with that warning, for the reason the label is above.
         self._port_button: QPushButton | None = None
@@ -1764,6 +1787,7 @@ class ProjectRow(QFrame):
         is — a row failure replaces the status message, and without this it
         reached a screen reader as nothing at all (L1-M1).
         """
+        self._error_said = message
         message = _shown(message)
         if not message:
             # An empty label would sit in the accessibility tree unnamed
@@ -2540,6 +2564,8 @@ class ProjectRow(QFrame):
         """
         self._apply_text_metrics()
         self._rerender()
+        if self._error is not None:
+            self._error.setText(_shown(self._error_said))
 
     def _rerender(self) -> None:
         """Re-run `update_from` past its own equality guard.
@@ -3567,6 +3593,9 @@ class MainWindow(QMainWindow):
 
         self._rows: dict[Path, ProjectRow] = {}
         self._load_error: QLabel | None = None
+        self._load_error_said = ""
+        # What writes the banner's text, asked again in a new language.
+        self._banner_says: Callable[[], str] = str
         self._geometry_applied = False
         # The size the user had, and the size the app then made of it. A side
         # still at the second is not one the user has changed since. No window
@@ -3592,7 +3621,7 @@ class MainWindow(QMainWindow):
         # counted in the opening height (LWSM-1579), so their place here is
         # free.
         if notices:
-            self.set_status_message(self._notice_summary(notices))
+            self.set_status_message(lambda: self._notice_summary(notices))
         self.set_text_scale(text_scale, remember=False)
         self._sync_rows()
         controller.projects_changed.connect(self._sync_rows)
@@ -3620,12 +3649,12 @@ class MainWindow(QMainWindow):
     def _say_login_missed(self, names: object) -> None:
         """Name in the banner what a login launch did not start (LWSM-1027)."""
         if isinstance(names, tuple) and names:
-            self.set_status_message(login_missed_text(names))
+            self.set_status_message(lambda: login_missed_text(names))
 
     def _say_stopped(self, names: object) -> None:
         """Name in the banner what stopped on its own (LWSM-1555)."""
         if isinstance(names, tuple) and names:
-            self.set_status_message(stopped_text(names))
+            self.set_status_message(lambda: stopped_text(names))
 
     def _build_menus(self) -> None:
         """The bar every later item hangs off (LWSM-1146).
@@ -5312,14 +5341,17 @@ class MainWindow(QMainWindow):
 
         One template holds the notice and the count (LWSM-1531), so a translator
         can reorder them. The count is `%2`, not `%n`: Qt writes `%n` in ASCII
-        digits, and this window's numbers use the locale's. So there is no
-        plural form, which is a decision for when a translation exists.
+        digits, and this window's numbers use the locale's. It is given to
+        `translate` as well, which is what gives a translator a wording for each
+        plural form of their language; English shows the one written here.
         """
         first = _shown(notices[0])
         if len(notices) == 1:
             return first
         return _filled(
-            QCoreApplication.translate("ProjectRow", "%1 (+%2 more)"),
+            QCoreApplication.translate(
+                "ProjectRow", "%1 (+%2 more)", None, len(notices) - 1
+            ),
             first,
             QLocale().toString(len(notices) - 1),
         )
@@ -5333,13 +5365,13 @@ class MainWindow(QMainWindow):
             # `retranslateUi`, and the column alignment below then measures
             # every row's new text. `ProjectRow.changeEvent` handles only
             # FontChange, so no row is retranslated twice.
-            #
-            # The banner message is deliberately not re-derived: `build_window`
-            # may have replaced the notice summary with a RegistryError, and
-            # re-applying the summary here would silently overwrite it.
             self.setWindowTitle(self._window_title())
             self._retranslate_menus()
             self._retranslate_strip()
+            # Not announced again: the user has heard it.
+            self._banner_text.setText(self._banner_says())
+            if self._load_error is not None:
+                self._load_error.setText(_shown(self._load_error_said))
             for row in self._rows.values():
                 row.retranslate()
             # A translated cell is a different width (LWSM-1145), and a wider
@@ -5439,8 +5471,6 @@ class MainWindow(QMainWindow):
         is as unseen (LWSM-1637): the banner says it, naming the project since
         no row does, and the row keeps it for when it is back.
         """
-        # Drawn first, so that the name is looked for in what the user reads.
-        message = _shown(message)
         row = self._rows.get(path)
         if row is None:
             self.set_status_message(message)
@@ -5451,8 +5481,14 @@ class MainWindow(QMainWindow):
         row.show_error(message, say=not hidden)
         if hidden:
             name = self._name_at(path)
-            named = re.search(rf"(?<!\w){re.escape(name)}(?!\w)", message)
-            self.set_status_message(message if named else f"{name}: {message}")
+
+            def naming_it() -> str:
+                # Looked for in what the user reads.
+                text = _shown(message)
+                named = re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text)
+                return text if named else f"{name}: {text}"
+
+            self.set_status_message(naming_it)
 
     def _offer_port_change(self, path: Path) -> None:
         """Offer "Change port…" under the conflict warning `_report_failure` just
@@ -5481,6 +5517,7 @@ class MainWindow(QMainWindow):
             )
             self._rows_layout.insertWidget(0, label)
             self._load_error = label
+        self._load_error_said = text
         self._load_error.setText(_shown(text))
         self.set_status_message(text)
 
@@ -5794,13 +5831,17 @@ class MainWindow(QMainWindow):
         box.setStandardButtons(QMessageBox.StandardButton.Ok)
         _answered(box)
 
-    def set_status_message(self, text: str) -> None:
-        """Show `text` in the notice strip, or take it away when empty.
+    def set_status_message(self, said: str | Callable[[], str]) -> None:
+        """Show `said` in the notice strip, or take it away when empty.
 
         The name is kept from when this was the status bar, so its callers
         did not change (LWSM-1345).
+
+        A change of language draws it again. That translates a `Message`, and
+        what a function returns; text already translated stays as it was said.
         """
-        text = _shown(text)
+        self._banner_says = said if callable(said) else lambda: _shown(said)
+        text = self._banner_says()
         self._banner_text.setText(text)
         if text:
             self._banner.setVisible(True)
@@ -7107,7 +7148,10 @@ class MainWindow(QMainWindow):
         if outcome.timed_out:
             text = _filled(
                 QCoreApplication.translate(
-                    "ProjectRow", "%1 was stopped after %2 seconds"
+                    "ProjectRow",
+                    "%1 was stopped after %2 seconds",
+                    None,
+                    int(project_actions.ACTION_TIMEOUT_SECONDS),
                 ),
                 shown,
                 str(int(project_actions.ACTION_TIMEOUT_SECONDS)),
@@ -7619,7 +7663,12 @@ class MainWindow(QMainWindow):
             return self._apply_merge(
                 replace(merged, records=chosen),
                 _filled(
-                    QCoreApplication.translate("ProjectRow", "Saved %1 of %2 projects"),
+                    QCoreApplication.translate(
+                        "ProjectRow",
+                        "Saved %1 of %2 projects",
+                        None,
+                        len(merged.records),
+                    ),
                     QLocale().toString(len(chosen)),
                     QLocale().toString(len(merged.records)),
                 ),

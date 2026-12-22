@@ -56,6 +56,7 @@ def every_key_set() -> Settings:
         update_window_width=500,
         update_window_height=400,
         tray_notice_shown=True,
+        language="pt_BR",
     )
 
 
@@ -83,6 +84,7 @@ def test_export_writes_exactly_the_portable_preferences_and_the_folders(
         "single_key_shortcuts": False,
         "error_markers": ["panic:"],
         "update_check": False,
+        "language": "pt_BR",
     }
     assert document["scan_roots"] == ["/home/user/Projects", "/srv/sites"]
     assert not NEVER_EXPORTED & set(document)

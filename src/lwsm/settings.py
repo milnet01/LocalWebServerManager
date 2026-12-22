@@ -48,6 +48,7 @@ from lwsm.configfile import (
     quoted_error,
     write_atomically,
 )
+from lwsm.language import LANGUAGE_CODE
 from lwsm.message import Message, joined, why
 from lwsm.registry import default_projects_path
 from lwsm.update import parse_version
@@ -219,6 +220,10 @@ class Settings:
     # Whether the "still running in the tray" notice has been shown
     # (LWSM-1017). It is shown once, the first time a close hides the window.
     tray_notice_shown: bool = False
+    # The language the app speaks (LWSM-1554), a `language.LANGUAGE_CODE`.
+    # `None` follows the system. A code this build has no translation for is
+    # kept: a newer build may have written it.
+    language: str | None = None
     # Keys this build does not write, as sorted (key, canonical JSON) pairs,
     # handed back unchanged on save (LWSM-1289). `registry.ProjectRecord.unknown`
     # has the same job for the same reason: a preference added inside schema v1
@@ -368,6 +373,23 @@ def _skip_or_reason(value: object) -> tuple[str | None, str | None]:
     return value, None
 
 
+def _language_or_reason(value: object) -> tuple[str | None, str | None]:
+    """A language code, or the reason it was ignored; `null` follows the system.
+
+    Its shape only: which translations exist is `language.available`'s answer.
+    """
+    if value is None:
+        return None, None
+    if type(value) is not str or not LANGUAGE_CODE.match(value):
+        return None, Message(
+            QT_TRANSLATE_NOOP(
+                "Core", "language: %1 is not a language code such as de or pt_BR"
+            ),
+            quoted(value),
+        )
+    return value, None
+
+
 def error_marker_problem(markers: tuple[str, ...] | list[str]) -> str | None:
     """What makes `markers` unusable, as a fact, or None when they are fine.
 
@@ -463,6 +485,7 @@ PORTABLE_KEYS: tuple[str, ...] = (
     "single_key_shortcuts",
     "error_markers",
     "update_check",
+    "language",
 )
 
 _NOT_WHOLE_PIXELS = str(
@@ -591,6 +614,8 @@ def read_fields(
 
     if "error_markers" in wanted:
         take("error_markers", *_markers_or_reason(document.get("error_markers")))
+    if "language" in wanted:
+        take("language", *_language_or_reason(document.get("language")))
     if "update_skip" in wanted:
         take(
             "update_skip",
@@ -774,6 +799,8 @@ def _payload(settings: Settings) -> dict[str, object]:
         "update_window_width": settings.update_window_width,
         "update_window_height": settings.update_window_height,
         "tray_notice_shown": settings.tray_notice_shown,
+        # `null` follows the system.
+        "language": settings.language,
     }
 
 

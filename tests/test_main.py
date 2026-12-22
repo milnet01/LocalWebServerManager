@@ -3712,6 +3712,7 @@ PROFILE_VALUES = {
     "single_key_shortcuts": False,
     "error_markers": ("panic:",),
     "update_check": False,
+    "language": "de",
 }
 
 

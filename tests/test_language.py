@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QLocale
+from PySide6.QtCore import QCoreApplication, QEvent, QLocale, QObject
 
 from lwsm import language
 
@@ -115,3 +115,37 @@ def test_a_file_that_is_no_language_is_not_offered(tmp_path) -> None:
 
     assert language.available(tmp_path) == ("en", "de")
     assert language.available(tmp_path / "missing") == ("en",)
+
+
+def test_a_language_is_named_as_its_readers_write_it() -> None:
+    names = [language.own_name(code) for code in ("en", "de", "pt_BR")]
+    assert names == ["English", "Deutsch", "português"]
+
+
+def test_windows_are_told_when_only_the_numbers_change(speaking, monkeypatch) -> None:
+    """A German system and a chosen English both read as English here, and write
+    1.000 and 1,000. No translator changes, so Qt itself says nothing."""
+
+    class Listener(QObject):
+        numbers: list[str]
+
+        def eventFilter(self, _watched, event) -> bool:
+            if event.type() == QEvent.Type.LanguageChange:
+                self.numbers.append(QLocale().toString(1000))
+            return False
+
+    app = QCoreApplication.instance()
+    assert app is not None
+    only_english = language.Translations(Path("/nowhere"))
+    monkeypatch.setattr(QLocale, "system", lambda: QLocale("de_DE"))
+    only_english.apply("en")
+    listener = Listener()
+    listener.numbers = []
+    app.installEventFilter(listener)
+    try:
+        only_english.apply(None)
+        only_english.apply("en")
+    finally:
+        app.removeEventFilter(listener)
+
+    assert listener.numbers == ["1.000", "1,000"]
