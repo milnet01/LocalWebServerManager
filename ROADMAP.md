@@ -17516,6 +17516,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   - The guide: a page on writing a theme, with a starter file.
   Proposed for 0.8.0, last in order, because it adds wording and 0.9.0
   freezes the wording.
+  Priority: 3.
   **Layman:** Write your own colour theme in a small file, load it into the app, and pick it from the Theme menu like the built-in ones.
   Kind: feature.
   Source: user-request-2026-12-22.
