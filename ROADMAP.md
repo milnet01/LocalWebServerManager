@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1649 -->
+<!-- ants-roadmap-id-high-water: LWSM=1650 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17775,7 +17775,7 @@ once.
 Order: LWSM-1478 first; the language loading and the right-to-left layout build
 on it.
 
-- 📋 [LWSM-1478] **User-facing sentences are built in core modules and in __main__, out of the translator's reach.**
+- ✅ [LWSM-1478] **User-facing sentences are built in core modules and in __main__, out of the translator's reach.**
   Priority: 4.
   Seven review lanes (02, 04, 05, 07, 09, 10, 11) found English
   sentences built outside the translator's reach: controller
@@ -17818,6 +17818,8 @@ on it.
   2026-12-07: also startcommanddialog.try_accept splices
   registry.parse_start_command's English reason into a translated
   sentence (LWSM-1314 readability read, finding 5).
+  Shipped 2026-12-22, pushed at f3e3d27. src/lwsm/message.py holds the
+  mechanism. Three cold review lanes; what is left is LWSM-1650.
   **Layman:** Some messages the app shows are written in parts of the code that a future translation would never see, so they would stay in English.
   Kind: review-fix.
   Source: review-code-2026-11-04.
@@ -17849,6 +17851,10 @@ on it.
   It also adds a pseudo-translation used by the tests, so a sentence
   the translator cannot reach, or a layout that cannot hold longer
   text, fails a test.
+  From LWSM-1478, 2026-12-22: messages already on screen are not redrawn
+  when the language changes, and some registry.py sentences are
+  fragments placed after a project's name, so they need notes for
+  translators.
   **Layman:** The app can show itself in another language, chosen by your system or by you.
   Kind: feature.
   Source: user-request-2026-11-14.
@@ -17940,6 +17946,9 @@ on it.
   recipe, where the app itself starts the sample servers, is kept in
   docs/private/evidence/site-shots-0.8.0/. Take the README's set after the
   right-to-left and language work, so it is done once for 0.9.0.
+  2026-12-22: docs/screenshots/ now holds pictures of 0.8.0 and the
+  README shows one (f3e3d27). What is left is
+  scripts/take-screenshots.sh.
   **Layman:** The project page's pictures show an old version of the window; take new ones that match the app.
   Kind: doc.
   Source: website-session request, 2026-12-22.
@@ -17969,6 +17978,18 @@ on it.
   Kind: accessibility.
   Source: trailer recording, 2026-12-22.
   Lanes: portlookup.
+
+- 📋 [LWSM-1650] **Two kinds of message still show in English after LWSM-1478.**
+  - A reason past the 120-character limit is cut, and a cut sentence falls
+    back to plain English. "the server runs inside ..., so it was left
+    alone" is nearly always cut, in English too. The limit is for text from
+    outside, so apply it to the values, not to the app's own sentence.
+  - A port's source, such as "the site.service unit", is saved in the
+    project list, so rows and the first-run list show it in English.
+  **Layman:** A few long messages, and where a port number came from, would stay in English in a translated app.
+  Kind: fix.
+  Source: LWSM-1478 build, 2026-12-22.
+  Lanes: controller, scanner.
 
 ## 1.0.0 — In your language
 
