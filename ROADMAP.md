@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1641 -->
+<!-- ants-roadmap-id-high-water: LWSM=1642 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17841,6 +17841,19 @@ on it.
   **Layman:** Your own start command always wins, and Start at login survives changing it.
   Kind: enhancement.
   Source: review-code-2026-12-22.
+
+- 📋 [LWSM-1642] **Closing the app within seconds of a Restart leaves that server stopped.**
+  The quit finishes the stop half of the Restart and the start half never
+  happens (`_on_stopped` in `src/lwsm/controller.py` returns once the
+  controller is stopped). Nothing says so, and the next launch makes no
+  offer.
+
+  Proposal: keep the project's started record when a stop is half of a
+  restart, so the next launch offers to start it. Left out of 0.8.0 because
+  it changes what that record means.
+  **Layman:** If you close the app just after pressing Restart, the project stays stopped and the app does not offer to start it again.
+  Kind: fix.
+  Source: review-code-2026-12-22 finding 22.8.
 
 ## 1.0.0 — In your language
 
