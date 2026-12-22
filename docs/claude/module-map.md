@@ -827,7 +827,8 @@ Added for LWSM-1015, the live log panel. **No spec** — build-first, per
   own unit, and flags a `running (foreign)` server's output as unavailable.
   The open panel moves between those two as the running server does, and keeps
   the last output of one that has gone (`follows`, LWSM-1637). It moves only
-  while the holder is known: after a failed port reading `log_source` guesses.
+  while the holder is known, or a start through the unit is under way: after a
+  failed port reading `log_source` guesses.
   **Follows unless scrolled up**, judged by the scroll bar before each
   append. **Escape is filtered on the view**, because the window's own Escape
   clears the filter box. `MainWindow.show_output` opens it under the list,

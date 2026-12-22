@@ -996,6 +996,31 @@ def test_the_panel_follows_the_server_between_our_file_and_its_journal(
     assert ("the last words" in panel.view.toPlainText()) is not moves
 
 
+def test_the_panel_follows_a_start_through_the_projects_unit(
+    qtbot, windows, tmp_path, monkeypatch
+) -> None:
+    """Nobody holds the port yet, and the app runs no child of its own, so the
+    panel stayed on old output while the unit wrote the new."""
+    window, controller, log = log_window(qtbot, windows, tmp_path, {5005: OUR_PID})
+    monkeypatch.setattr("lwsm.logbuffer.LogFeed.start", lambda self: None)
+    source = LogSource(file=log)
+    monkeypatch.setattr(controller, "log_source", lambda path: source)
+    window.show_output(Path("/srv/web"))
+    row = dataclasses.replace(
+        controller.row(Path("/srv/web")),
+        status=ProjectStatus.STARTING,
+        holder_pid=None,
+        supervised=False,
+        service_start=True,
+    )
+    monkeypatch.setattr(controller, "row", lambda path: row)
+    source = LogSource(unit="web.service")
+
+    window._refresh_log_notice()
+
+    assert window._log_panel._source == source
+
+
 def test_errors_only_keeps_the_readers_place_as_the_last_line_grows(
     qtbot, windows, tmp_path, heard
 ) -> None:

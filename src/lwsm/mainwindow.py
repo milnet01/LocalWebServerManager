@@ -7423,7 +7423,10 @@ class MainWindow(QMainWindow):
         # Whose output it is follows from who holds the port. After a reading
         # that failed nobody is known to, and `source` is a guess: the panel
         # went to it and back, losing the reader's place.
-        known = row is not None and (row.supervised or row.holder_pid is not None)
+        # A start through the project's unit is known, with no holder yet.
+        known = row is not None and (
+            row.supervised or row.service_start or row.holder_pid is not None
+        )
         if serving and not known and not self._log_panel.shows(source):
             return
         if not self._log_panel.follows(source, serving=serving):
