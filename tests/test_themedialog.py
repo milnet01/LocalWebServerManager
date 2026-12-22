@@ -11,8 +11,10 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextOption
 from PySide6.QtWidgets import QApplication, QDialog, QPushButton
 
+from capitals_translator import in_capitals
 from lwsm.contrast import Shortfall, shortfalls
 from lwsm.mainwindow import MIN_TARGET_PX
+from lwsm.message import Message
 from lwsm.themedialog import (
     Question,
     QuestionDialog,
@@ -260,3 +262,17 @@ def test_removing_what_may_be_the_only_copy_says_it_goes_to_the_bin() -> None:
     said = " ".join(question.lines)
     assert "may be your only copy" in said and "bin" in said
     assert "deletes" not in said and "stays where it is" not in said
+
+
+# --- LWSM-1478: what the window shows is translated -------------------------
+
+
+def test_why_a_theme_is_refused_is_translated() -> None:
+    reason = Message("The colour “%1” is missing.", "text")
+
+    with in_capitals():
+        refused = refusal([reason, "/srv/plain"])
+        removing = remove_question("a.json", reason, in_use=False, only_copy=True)
+
+    assert refused.lines == ("THE COLOUR “text” IS MISSING.", "/srv/plain")
+    assert removing.lines[0] == "THE COLOUR “text” IS MISSING."

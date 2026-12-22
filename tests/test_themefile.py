@@ -12,8 +12,10 @@ from pathlib import Path
 
 import pytest
 
+from capitals_translator import in_capitals
 from lwsm import configfile, settings, themefile
 from lwsm.configfile import ConfigFileError, ConfigFileNotDurable
+from lwsm.message import shown, why
 from lwsm.themefile import (
     MAX_STORED_THEMES,
     TOKENS,
@@ -568,3 +570,80 @@ def test_the_folder_sits_beside_the_project_list(monkeypatch, tmp_path: Path) ->
     assert themefile.default_themes_path() == (
         tmp_path / "localwebservermanager" / "themes"
     )
+
+
+# --- LWSM-1478: what the window shows is translated -------------------------
+
+
+@pytest.mark.gui
+def test_every_problem_in_a_theme_file_is_translated(qapp) -> None:
+    broken = {**harbour(), "is_dark": "yes"}
+    broken["colours"] = {**harbour()["colours"], "window": "red", "text": 5}
+
+    reasons = refusal(broken)
+
+    assert reasons[0] == "“is_dark” must be true or false, without quote marks."
+    with in_capitals():
+        assert [shown(reason) for reason in reasons] == [
+            "“IS_DARK” MUST BE TRUE OR FALSE, WITHOUT QUOTE MARKS.",
+            "THE COLOUR “window” IS 'red'; WRITE IT AS # AND SIX DIGITS OR "
+            'LETTERS A TO F, IN QUOTE MARKS, SUCH AS "#1B2A44".',
+            "THE COLOUR “text” IS NOT TEXT; WRITE IT AS # AND SIX DIGITS OR "
+            'LETTERS A TO F, IN QUOTE MARKS, SUCH AS "#1B2A44".',
+        ]
+
+
+@pytest.mark.gui
+def test_a_note_names_the_ignored_key_cleaned_and_translated(qapp) -> None:
+    _theme, [note] = parse_theme({**harbour(), "a\n%1": 1})
+
+    assert note == f"“a{REPLACED}%1” is not part of a theme and was ignored."
+    with in_capitals():
+        assert shown(note) == (
+            f"“a{REPLACED}%1” IS NOT PART OF A THEME AND WAS IGNORED."
+        )
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("{oops}", "THE FILE HAS A TYPING MISTAKE NEAR LINE 1, OFTEN A MISSING"),
+        (
+            '{"a": 1\n"b": 2}',
+            "THE FILE HAS A TYPING MISTAKE NEAR LINE 2, OR THE LINE ABOVE IT, OFTEN",
+        ),
+    ],
+)
+def test_a_typing_mistake_is_one_whole_sentence(
+    tmp_path: Path, qapp, text: str, said: str
+) -> None:
+    path = tmp_path / "t.json"
+    path.write_text(text, encoding="utf-8")
+
+    with pytest.raises(ThemeRefused) as caught:
+        read_theme(path)
+
+    with in_capitals():
+        assert shown(caught.value.reasons[0]).startswith(said)
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(("extra", "how_many"), [(0, "one"), (2, "3")])
+def test_a_full_themes_folder_says_how_many_to_remove(
+    tmp_path: Path, qapp, extra: int, how_many: str
+) -> None:
+    for index in range(MAX_STORED_THEMES + extra):
+        (tmp_path / f"{index}.json").write_text("{}", encoding="utf-8")
+
+    with pytest.raises(ConfigFileError) as caught:
+        ThemeStore(tmp_path).save(theme_of(harbour()))
+
+    said = (
+        f"The app keeps at most {MAX_STORED_THEMES} theme files, and there are "
+        f"{MAX_STORED_THEMES + extra}. Remove {how_many} first, under Settings > "
+        "Theme > Remove a theme."
+    )
+    assert str(caught.value) == said
+    with in_capitals():
+        assert shown(why(caught.value)) == said.upper()

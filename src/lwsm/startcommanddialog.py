@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 from lwsm import compose, registry, trust
 from lwsm.configfile import display_text
 from lwsm.controls import announce, hold_target_floor
+from lwsm.message import shown, why
 
 
 def _file_refusal(project: Path, argv: tuple[str, ...]) -> str | None:
@@ -43,13 +44,13 @@ def _file_refusal(project: Path, argv: tuple[str, ...]) -> str | None:
         trust.refuse_two_readings(project, argv)
         if trust.is_script_run(argv):
             trust.validate_launcher(project, project / "package.json")
-            _fingerprint, shown = trust.launcher_confirmation(project.resolve(), argv)
-            if not shown:
+            _fingerprint, scripts = trust.launcher_confirmation(project.resolve(), argv)
+            if not scripts:
                 return trust.no_script_reason(argv)
         elif (launcher := trust.launcher_path(project, argv)) is not None:
             trust.validate_launcher(project, launcher)
     except trust.LauncherRefused as exc:
-        return str(exc)
+        return why(exc)
     return None
 
 
@@ -188,7 +189,7 @@ class StartCommandDialog(QDialog):
             self._refuse(
                 QCoreApplication.translate(
                     "StartCommandDialog", "The command cannot be used: %1."
-                ).replace("%1", str(exc))
+                ).replace("%1", shown(why(exc)))
             )
             return
         # The shapes `Supervisor.check_launcher` can vouch for; any other is
@@ -218,7 +219,7 @@ class StartCommandDialog(QDialog):
             self._refuse(
                 QCoreApplication.translate(
                     "StartCommandDialog", "The command cannot be used: %1"
-                ).replace("%1", reason)
+                ).replace("%1", shown(reason))
             )
             return
         self._chosen = text

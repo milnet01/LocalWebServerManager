@@ -21,10 +21,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
 from PySide6.QtGui import QColor, QPalette
 
 from lwsm import applog
 from lwsm.controller import ProjectStatus
+from lwsm.message import Message
 from lwsm.settings import DEFAULT_THEME as _SETTINGS_DEFAULT_THEME
 from lwsm.themefile import TOKENS, ThemeFile
 
@@ -63,8 +65,9 @@ class Theme:
     ADR-0004's seven derived states define the state-token set.
     """
 
-    # The theme's own name, for the picker. Data, not `tr()`-wrapped: a
-    # palette id is not a sentence, and finbreak's INV-13 makes the same call.
+    # What the picker calls it. A proper name such as Midnight is data and is
+    # not translated (finbreak's INV-13); "High contrast" is a description, so
+    # those two are a `Message`.
     label: str
 
     window: str
@@ -487,7 +490,7 @@ THEMES: dict[str, Theme] = {
         state_unknown="#d4b236",  # 7.27:1
     ),
     "highcontrast-light": Theme(
-        label="High contrast (light)",
+        label=Message(QT_TRANSLATE_NOOP("Core", "High contrast (light)")),
         window="#ffffff",
         base="#ffffff",
         alt_base="#f2f2f2",
@@ -509,7 +512,7 @@ THEMES: dict[str, Theme] = {
         state_unknown="#372e0c",  # 12.04:1
     ),
     "highcontrast-dark": Theme(
-        label="High contrast (dark)",
+        label=Message(QT_TRANSLATE_NOOP("Core", "High contrast (dark)")),
         window="#000000",
         base="#000000",
         alt_base="#141414",
@@ -578,7 +581,7 @@ def theme_file(theme: Theme) -> ThemeFile:
     """`theme` as a file to save and edit.
 
     A built-in one is renamed, because an import refuses a built-in name. Not
-    translated, as the labels are not (finbreak's INV-13).
+    translated: the name is stored in the file and makes the theme's id.
     """
     name = f"My {theme.label}" if is_builtin_name(theme.label) else theme.label
     return ThemeFile(name, theme.is_dark, theme.colours())

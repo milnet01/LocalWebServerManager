@@ -29,8 +29,10 @@ from pathlib import Path
 import pytest
 
 import lwsm
+from capitals_translator import in_capitals
 from lwsm import registry, scanner, trust
 from lwsm.configfile import quoted
+from lwsm.message import shown
 from lwsm.scanner import (
     Confidence,
     DetectedProject,
@@ -2783,7 +2785,7 @@ def test_files_and_hidden_entries_do_not_spend_the_folders_budget(
     result = scan_root(tmp_path)
 
     assert "'zzz-real-folder': no launcher matched" in result.skipped
-    assert scanner.MINOR_TAIL.format(count=50) in result.skipped
+    assert "and 50 more files and hidden folders, not shown" in result.skipped
     assert not any(r.endswith("more problems, not shown") for r in result.skipped)
 
 
@@ -2797,7 +2799,7 @@ def test_a_dot_folder_spends_the_minor_budget_too(tmp_path: Path) -> None:
     result = scan_root(tmp_path)
 
     assert "'zzz-real-folder': no launcher matched" in result.skipped
-    assert scanner.MINOR_TAIL.format(count=1) in result.skipped
+    assert "and 1 more files and hidden folders, not shown" in result.skipped
 
 
 def test_the_suppressed_count_is_absent_when_nothing_was_suppressed(
@@ -5039,3 +5041,74 @@ def test_a_rescan_keeps_the_port_a_compose_file_no_longer_shows(
     (record,) = merged.records
     assert record.path == project
     assert (record.port, record.confirmed_port) == (8080, 8081)
+
+
+# --- LWSM-1478: what the window shows is translated -------------------------
+
+
+@pytest.mark.gui
+def test_a_scans_reasons_are_translated(tmp_path: Path, qapp) -> None:
+    """The entry's name in front of a reason the launcher rules wrote, and a
+    list of ports, are sentences inside a sentence."""
+    make_project(
+        tmp_path,
+        "web",
+        {
+            "start.sh": "#!/bin/sh\nexec python3 -m http.server --port 4321\n",
+            ".env": "PORT=3000\n",
+            "README.md": "Open http://localhost:7000\n",
+        },
+        "start.sh",
+    )
+    make_project(
+        tmp_path, "hop", {"run.sh": "#!/bin/sh\nexec python3 ../x.py\n"}, "run.sh"
+    )
+    (tmp_path / "link").symlink_to(tmp_path / "web")
+    (tmp_path / "file").touch()
+
+    skipped = scan_root(tmp_path).skipped
+
+    assert "'hop': hop target '../x.py' is outside the project" in skipped
+    assert (
+        "'web': port sources disagree; using 4321 from start.sh, "
+        "also 3000 from .env, 7000 from README.md"
+    ) in skipped
+    with in_capitals():
+        assert sorted(shown(reason) for reason in skipped) == [
+            "'file': IS NOT A DIRECTORY",
+            "'hop': HOP TARGET '../x.py' IS OUTSIDE THE PROJECT",
+            "'link': IS A SYMLINK, REFUSED",
+            "'web': PORT SOURCES DISAGREE; USING 4321 FROM start.sh, "
+            "ALSO 3000 FROM .env, 7000 FROM README.md",
+        ]
+
+
+@pytest.mark.gui
+def test_a_file_the_scanner_refuses_to_read_is_translated(tmp_path: Path, qapp) -> None:
+    """The reason travels as an `OSError`'s `strerror`, then inside a note."""
+    make_project(tmp_path, "big", {"package.json": ""})
+    limit = scanner.MAX_SOURCE_FILE_BYTES
+    os.truncate(tmp_path / "big" / "package.json", limit + 1)
+
+    skipped = scan_root(tmp_path).skipped
+
+    said = f"too large: {limit + 1} bytes, limit {limit}"
+    assert f"'big': package.json cannot be read ({said})" in skipped
+    with in_capitals():
+        assert f"'big': package.json CANNOT BE READ ({said.upper()})" in [
+            shown(reason) for reason in skipped
+        ]
+
+
+@pytest.mark.gui
+def test_the_tails_of_a_long_scan_are_translated(tmp_path: Path, qapp) -> None:
+    for index in range(scanner.MAX_SKIP_REASONS + 2):
+        (tmp_path / f"f-{index:04d}").touch()
+        (tmp_path / f"d-{index:04d}").mkdir()
+
+    skipped = scan_root(tmp_path).skipped
+
+    with in_capitals():
+        said = [shown(reason) for reason in skipped]
+    assert "AND 2 MORE PROBLEMS, NOT SHOWN" in said
+    assert "AND 2 MORE FILES AND HIDDEN FOLDERS, NOT SHOWN" in said

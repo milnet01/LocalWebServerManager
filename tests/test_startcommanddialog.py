@@ -12,7 +12,10 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLineEdit, QWidget
 
+from capitals_translator import in_capitals
+from lwsm import trust
 from lwsm.mainwindow import MIN_TARGET_PX
+from lwsm.message import Message
 from lwsm.startcommanddialog import StartCommandDialog
 
 pytestmark = pytest.mark.gui
@@ -311,3 +314,37 @@ def test_ok_refuses_a_script_package_json_does_not_have(
 
     assert dialog.chosen() is None
     assert "has no readable `dev` script" in dialog.error_label.text()
+
+
+# --- LWSM-1478: what the window shows is translated -------------------------
+
+
+def test_why_a_command_cannot_be_read_is_translated(qtbot) -> None:
+    dialog = _dialog(qtbot)
+    dialog.command_edit.setText('run "oops')
+
+    with in_capitals():
+        dialog.try_accept()
+
+    assert dialog.error_label.text() == (
+        "The command cannot be used: IT CANNOT BE READ (No closing quotation)."
+    )
+
+
+def test_why_a_file_is_refused_is_translated(
+    qtbot, tmp_path: Path, monkeypatch
+) -> None:
+    (tmp_path / "serve.py").touch()
+    dialog = _in_folder(qtbot, tmp_path)
+    dialog.command_edit.setText("python3 serve.py")
+
+    def refuse(*_args):
+        raise trust.LauncherRefused(Message("%1 is refused", "serve.py"))
+
+    monkeypatch.setattr(trust, "refuse_two_readings", refuse)
+    with in_capitals():
+        dialog.try_accept()
+
+    assert dialog.error_label.text() == (
+        "The command cannot be used: serve.py IS REFUSED"
+    )

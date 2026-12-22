@@ -1,6 +1,6 @@
 """The profile's second half: preferences, scan folders and the theme in use.
 
-Core module — no Qt at all, like `settings.py` and `scanroots.py`
+Core module, like `settings.py` and `scanroots.py`
 (`docs/standards/coding-overrides.md § O1`).
 
 A profile is a `projects.json` (`registry.export_profile`, LWSM-1148) with
@@ -23,8 +23,11 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
 from lwsm import applog, boundedpath
 from lwsm.configfile import quoted
+from lwsm.message import Message
 from lwsm.registry import RegistryError
 from lwsm.scanroots import scan_root_problem
 from lwsm.settings import PORTABLE_KEYS, Settings, portable_payload, read_fields
@@ -86,8 +89,13 @@ def extras_payload(
     """
     if len(roots) > MAX_PROFILE_SCAN_ROOTS:
         raise RegistryError(
-            f"not exporting {len(roots)} scan folders; a profile holds at most "
-            f"{MAX_PROFILE_SCAN_ROOTS}"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "not exporting %1 scan folders; a profile holds at most %2"
+                ),
+                len(roots),
+                MAX_PROFILE_SCAN_ROOTS,
+            )
         )
     # Not `canonical_json`, which sorts the keys: the file keeps
     # `PORTABLE_KEYS`' order, which is the order `settings.json` uses.
@@ -136,7 +144,10 @@ def _imported_theme(value: object) -> tuple[ThemeFile | None, list[str]]:
     try:
         theme, notes = parse_theme(value)
     except ThemeRefused as exc:
-        return None, [f"{IMPORTED_THEME_KEY}: {reason}" for reason in exc.reasons]
+        return None, [
+            Message(QT_TRANSLATE_NOOP("Core", "%1: %2"), IMPORTED_THEME_KEY, reason)
+            for reason in exc.reasons
+        ]
     for note in notes:
         log.info("%s: %s", IMPORTED_THEME_KEY, note)
     return theme, []
@@ -154,18 +165,32 @@ def _preferences(value: object) -> tuple[Mapping[str, object] | None, list[str]]
     if value is None:
         return None, []
     if not isinstance(value, dict):
-        return None, [f"{PREFERENCES_KEY}: {quoted(value)} is not an object"]
+        return None, [
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: %2 is not an object"),
+                PREFERENCES_KEY,
+                quoted(value),
+            )
+        ]
     foreign = sorted(key for key in value if key not in PORTABLE_KEYS)
     if foreign:
         return None, [
-            f"{PREFERENCES_KEY}: holds keys this version does not carry "
-            f"({quoted(', '.join(foreign))})"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1: holds keys this version does not carry (%2)"
+                ),
+                PREFERENCES_KEY,
+                quoted(", ".join(foreign)),
+            )
         ]
     given = {key: item for key, item in value.items() if item is not None}
     # No fallback in the reasons: a refused value refuses the import whole.
     read, why = read_fields(given, given, Settings(), say_fallback=False)
     if why:
-        return None, [f"{PREFERENCES_KEY}: {reason}" for reason in why]
+        return None, [
+            Message(QT_TRANSLATE_NOOP("Core", "%1: %2"), PREFERENCES_KEY, reason)
+            for reason in why
+        ]
     if not given:
         return None, []
     return {key: getattr(read, key) for key in PORTABLE_KEYS if key in given}, []
@@ -180,15 +205,27 @@ def _scan_roots(value: object) -> tuple[tuple[Path, ...] | None, str | None]:
     if value is None:
         return None, None
     if not isinstance(value, list) or any(type(item) is not str for item in value):
-        return None, f"{SCAN_ROOTS_KEY}: {quoted(value)} is not a list of strings"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "%1: %2 is not a list of strings"),
+            SCAN_ROOTS_KEY,
+            quoted(value),
+        )
     if len(value) > MAX_PROFILE_SCAN_ROOTS:
         return None, (
-            f"{SCAN_ROOTS_KEY}: holds {len(value)} folders, more than "
-            f"{MAX_PROFILE_SCAN_ROOTS}"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: holds %2 folders, more than %3"),
+                SCAN_ROOTS_KEY,
+                len(value),
+                MAX_PROFILE_SCAN_ROOTS,
+            )
         )
     for item in value:
         if not Path(item).is_absolute():
-            return None, f"{SCAN_ROOTS_KEY}: {quoted(item)} is not an absolute path"
+            return None, Message(
+                QT_TRANSLATE_NOOP("Core", "%1: %2 is not an absolute path"),
+                SCAN_ROOTS_KEY,
+                quoted(item),
+            )
     return tuple(Path(item) for item in value), None
 
 

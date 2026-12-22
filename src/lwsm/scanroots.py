@@ -1,6 +1,6 @@
 """The scan-roots file: which directories a Rescan walks.
 
-Core module — no Qt at all, like `configfile.py` (`docs/standards/coding-overrides.md
+Core module, like `configfile.py` (`docs/standards/coding-overrides.md
 § O1`). Moved out of `__main__.py` (LWSM-1359), which owned this file's format
 while its module-map entry named none of it, and whose reader and writer each
 spelled out which lines are directories. That rule is `_is_root_line` now.
@@ -16,6 +16,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
 from lwsm.applog import get_logger
 from lwsm.configfile import (
     ConfigFileError,
@@ -24,6 +26,7 @@ from lwsm.configfile import (
     read_bounded,
     write_atomically,
 )
+from lwsm.message import Message
 from lwsm.registry import RegistryError, default_projects_path
 
 log = get_logger(__name__)
@@ -83,17 +86,27 @@ def scan_root_problem(root: Path) -> str | None:
     # on form feeds, separators and more besides "\n", all legal in a
     # directory name (review-code 2026-10-08 L04-M2).
     if text != text.strip() or len(text.splitlines()) != 1:
-        return (
-            "a scan root cannot start or end with whitespace, or contain a line break"
+        return Message(
+            QT_TRANSLATE_NOOP(
+                "Core",
+                "a scan root cannot start or end with whitespace, or "
+                "contain a line break",
+            )
         )
     # A NUL fails the scan that walks it (L04-L2), and text that is not
     # UTF-8 cannot be written at all (L04-L4).
     if "\x00" in text or not is_writable_text(text):
-        return "a scan root cannot hold a NUL or text that is not UTF-8"
+        return Message(
+            QT_TRANSLATE_NOOP(
+                "Core", "a scan root cannot hold a NUL or text that is not UTF-8"
+            )
+        )
     # A relative root is walked from the process's working directory, and
     # one starting with `#` reads back as a comment (LWSM-1465).
     if not root.is_absolute():
-        return "a scan root must be an absolute path"
+        return Message(
+            QT_TRANSLATE_NOOP("Core", "a scan root must be an absolute path")
+        )
     return None
 
 
@@ -125,7 +138,9 @@ def save_scan_roots(roots: Sequence[Path], config: Path | None = None) -> None:
         # survives (LWSM-1179). The reasons are in `scan_root_problem`.
         problem = scan_root_problem(root)
         if problem is not None:
-            raise ConfigFileError(f"{root!r}: {problem}")
+            raise ConfigFileError(
+                Message(QT_TRANSLATE_NOOP("Core", "%1: %2"), repr(root), problem)
+            )
 
     path = scan_roots_path(config)
     body = "".join(f"{root}\n" for root in roots)
@@ -186,7 +201,13 @@ def _leading_comment_block(path: Path) -> str:
     except FileNotFoundError:
         return SCAN_ROOTS_HEADER
     except UnicodeDecodeError as exc:
-        raise ConfigFileError(f"{path}: is not valid UTF-8 ({exc.reason})") from exc
+        raise ConfigFileError(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: is not valid UTF-8 (%2)"),
+                path,
+                exc.reason,
+            )
+        ) from exc
 
     kept: list[str] = []
     for line in text.splitlines():

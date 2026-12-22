@@ -1,7 +1,7 @@
 """Reading and writing this application's JSON config files, safely.
 
 Core module — may import QtCore, never QtWidgets (`docs/standards/coding-overrides.md
-§ O1`). No Qt at all in practice, like `ports.py` and `scanner.py`.
+§ O1`). `QtCore` only marks its sentences for translation.
 
 **Extracted from `registry.py` by LWSM-1031, which needed a second config
 file.** Every function below was written for `projects.json` and each one
@@ -29,9 +29,13 @@ import re
 import stat
 import tempfile
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
+from lwsm.message import Message, shown, why
 
 
 class ConfigFileError(Exception):
@@ -56,8 +60,8 @@ class BoundedReasons:
     """A list of reasons held to `cap`, counting what it drops.
 
     `MAX_REASON_CHARS` bounds how long each reason is; this bounds how many.
-    `close()` adds `tail`, formatted with `count`, whenever anything was
-    dropped, and only then: a cap with no tail reads exactly like
+    `close()` adds `tail`, a template taking the count as `%1`, whenever
+    anything was dropped, and only then: a cap with no tail reads exactly like
     completeness, and nothing downstream could tell a file with 100 problems
     from one with half a million. Written four times by hand before
     LWSM-1361 (scanner, registry load, merge, import), with three tails.
@@ -80,7 +84,7 @@ class BoundedReasons:
     def close(self) -> list[str]:
         """The reasons, with the tail when anything was dropped."""
         if self._dropped:
-            self.reasons.append(self._tail.format(count=self._dropped))
+            self.reasons.append(Message(self._tail, self._dropped))
             self._dropped = 0
         return self.reasons
 
@@ -177,11 +181,63 @@ def quoted(value: object) -> str:
 
     Takes `object`, not `str`, because the port fields carry whatever JSON
     held and they need the same bound (LWSM-1102).
+
+    A `Message` stays one: its translation is escaped and clipped too.
     """
+    if isinstance(value, Message):
+        return _QuotedMessage(value)
+    return _escaped_and_clipped(value)
+
+
+def _escaped_and_clipped(value: object) -> str:
     escaped = repr(value)
     if len(escaped) <= MAX_REASON_CHARS:
         return escaped
     return f"{escaped[:MAX_REASON_CHARS]}…"
+
+
+class _QuotedMessage(Message):
+    """A whole `Message` in quotes: its English quoted, and when shown, its
+    translation quoted.
+
+    `shown()` reads `source` and `values`, so `values` is worked out then: the
+    quotes and the clip have to go round the finished translation.
+    """
+
+    __slots__ = ("_said",)
+
+    _said: Message
+
+    def __new__(cls, said: Message) -> _QuotedMessage:
+        self = str.__new__(cls, _escaped_and_clipped(said))
+        self.source = "%1"
+        self._said = said
+        return self
+
+    @property
+    def values(self) -> tuple[str, ...]:  # pyright: ignore[reportIncompatibleVariableOverride]
+        return (_escaped_and_clipped(shown(self._said)),)
+
+    def mapped(self, change: Callable[[str], str]) -> Message:
+        return _QuotedMessage(self._said.mapped(change))
+
+
+def quoted_error(exc: BaseException) -> str:
+    """`quoted(str(exc))`, still translatable where this app wrote the reason.
+
+    That is an exception raised with a `Message`, or an `OSError` whose
+    `strerror` is one, which `str()` words as `[Errno 22] reason: 'path'`.
+    """
+    if isinstance(exc, OSError) and isinstance(exc.strerror, Message):
+        return quoted(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "[Errno %1] %2: %3"),
+                exc.errno,
+                exc.strerror,
+                repr(exc.filename),
+            )
+        )
+    return quoted(why(exc))
 
 
 def canonical_json(value: object) -> str:
@@ -264,11 +320,19 @@ def read_bounded(path: Path) -> bytes:
         # descriptor and nothing closing it: 50 calls leaked 50 (LWSM-1104).
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
-            raise OSError(errno.EINVAL, "not a regular file", str(path))
+            raise OSError(
+                errno.EINVAL,
+                Message(QT_TRANSLATE_NOOP("Core", "not a regular file")),
+                str(path),
+            )
         if info.st_size > MAX_FILE_BYTES:
             raise OSError(
                 errno.EFBIG,
-                f"too large: {info.st_size} bytes, limit {MAX_FILE_BYTES}",
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "too large: %1 bytes, limit %2"),
+                    info.st_size,
+                    MAX_FILE_BYTES,
+                ),
                 str(path),
             )
         handle = os.fdopen(fd, "rb")
@@ -282,7 +346,13 @@ def read_bounded(path: Path) -> bytes:
         # read is still refused rather than read whole.
         raw = handle.read(MAX_FILE_BYTES + 1)
     if len(raw) > MAX_FILE_BYTES:
-        raise OSError(errno.EFBIG, f"too large: over {MAX_FILE_BYTES} bytes", str(path))
+        raise OSError(
+            errno.EFBIG,
+            Message(
+                QT_TRANSLATE_NOOP("Core", "too large: over %1 bytes"), MAX_FILE_BYTES
+            ),
+            str(path),
+        )
     return raw
 
 
@@ -323,7 +393,7 @@ def _refuse_constant(name: str) -> object:
     Python accepts them and re-emits them bare, which is not JSON: another
     tool reading the file refuses it (known-issue-056, LWSM-1322).
     """
-    raise ValueError(f"{name} is not a JSON value")
+    raise ValueError(Message(QT_TRANSLATE_NOOP("Core", "%1 is not a JSON value"), name))
 
 
 def load_json_object(path: Path) -> JsonObject:
@@ -475,15 +545,27 @@ def refuse_existing_target(path: Path) -> None:
         return
     except OSError as exc:
         raise ConfigFileError(
-            f"{quoted(str(path))}: cannot be examined ({exc.strerror or exc})"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: cannot be examined (%2)"),
+                quoted(str(path)),
+                exc.strerror or exc,
+            )
         ) from exc
     if stat.S_ISLNK(info.st_mode):
         raise ConfigFileError(
-            f"{quoted(str(path))}: is a symlink; refusing to replace it"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: is a symlink; refusing to replace it"),
+                quoted(str(path)),
+            )
         )
     if not stat.S_ISREG(info.st_mode):
         raise ConfigFileError(
-            f"{quoted(str(path))}: is not a regular file; refusing to replace it"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1: is not a regular file; refusing to replace it"
+                ),
+                quoted(str(path)),
+            )
         )
 
 
@@ -518,8 +600,14 @@ def write_atomically(
     """
     if len(data) > MAX_FILE_BYTES:
         raise ConfigFileError(
-            f"{quoted(str(path))}: too large to write: {len(data)} bytes, "
-            f"limit {MAX_FILE_BYTES}; not written"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1: too large to write: %2 bytes, limit %3; not written"
+                ),
+                quoted(str(path)),
+                len(data),
+                MAX_FILE_BYTES,
+            )
         )
 
     directory = path.parent
@@ -527,7 +615,11 @@ def write_atomically(
         created = prepare_config_dir(directory)
     except OSError as exc:
         raise ConfigFileError(
-            f"{quoted(str(directory))}: cannot be created ({exc.strerror or exc})"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: cannot be created (%2)"),
+                quoted(str(directory)),
+                exc.strerror or exc,
+            )
         ) from exc
 
     refuse_existing_target(path)
@@ -548,7 +640,11 @@ def write_atomically(
         # row all promise a `ConfigFileError`. Nothing has been created yet, so
         # there is no temporary to unlink and the previous file is untouched.
         raise ConfigFileError(
-            f"{quoted(str(path))}: could not be written ({exc.strerror or exc})"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: could not be written (%2)"),
+                quoted(str(path)),
+                exc.strerror or exc,
+            )
         ) from exc
     temporary = Path(temporary_name)
     try:
@@ -566,7 +662,11 @@ def write_atomically(
             pass
         if isinstance(exc, OSError):
             raise ConfigFileError(
-                f"{quoted(str(path))}: could not be written ({exc.strerror or exc})"
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: could not be written (%2)"),
+                    quoted(str(path)),
+                    exc.strerror or exc,
+                )
             ) from exc
         raise
 
@@ -588,6 +688,13 @@ def write_atomically(
                 os.close(directory_fd)
     except OSError as exc:
         raise ConfigFileNotDurable(
-            f"{quoted(str(path))}: written, but the directory entry could not be "
-            f"made durable ({exc.strerror or exc})"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: written, but the directory entry could not be made "
+                    "durable (%2)",
+                ),
+                quoted(str(path)),
+                exc.strerror or exc,
+            )
         ) from exc

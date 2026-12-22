@@ -17,7 +17,9 @@ from pathlib import Path
 
 import pytest
 
+from capitals_translator import in_capitals
 from lwsm import configfile, registry, scanner
+from lwsm.message import Message, shown, why
 from lwsm.profile import extras_payload
 from lwsm.registry import (
     LauncherKind,
@@ -5029,4 +5031,187 @@ def test_a_refused_field_says_how_to_leave_it_empty(tmp_path: Path) -> None:
     with pytest.raises(RegistryError, match="set it to anything and then clear it"):
         registry.export_profile(
             tmp_path / "saved.json", records, load=load_projects(path)
+        )
+
+
+# --- LWSM-1478: what the window shows is translated -------------------------
+
+
+@pytest.mark.gui
+def test_every_refused_row_is_translated(tmp_path: Path, qapp) -> None:
+    origin = {"port": 1, "rule": "env_file", "source": ".env"}
+    path = write(
+        tmp_path,
+        {
+            "schema_version": 1,
+            "projects": [
+                7,
+                {"path": "x", "name": "b"},
+                {**one_good("/srv/c", "c"), "port_from": origin},
+                {**one_good("/srv/d", "d"), "port_from": 5},
+            ],
+        },
+    )
+
+    _records, reasons = load(path)
+
+    assert reasons[1] == "'b': path 'x' is not absolute"
+    with in_capitals():
+        assert [shown(reason) for reason in reasons] == [
+            "PROJECTS[0]: NOT AN OBJECT, SKIPPED",
+            "'b': PATH 'x' IS NOT ABSOLUTE",
+            "'c': PORT_FROM NAMES PORT 1, NOT THE STORED PORT",
+            "'d': PORT_FROM IS NOT AN OBJECT HOLDING EXACTLY PORT, RULE AND SOURCE",
+        ]
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("[]", "TOP LEVEL IS list, NOT AN OBJECT"),
+        (
+            '{"schema_version": 1, "projects": [NaN]}',
+            "CANNOT BE PARSED (ValueError: NaN IS NOT A JSON VALUE)",
+        ),
+        (
+            '{"schema_version": 2}',
+            "SCHEMA_VERSION 2 IS NOT 1; IT WAS WRITTEN BY A NEWER VERSION OF THIS "
+            "APP, SO IT IS LEFT ALONE",
+        ),
+        (
+            '{"schema_version": 0}',
+            "SCHEMA_VERSION 0 IS NOT 1; REFUSING TO GUESS AT ITS CONTENTS",
+        ),
+    ],
+)
+def test_a_refused_file_is_translated(
+    tmp_path: Path, qapp, text: str, said: str
+) -> None:
+    path = tmp_path / "projects.json"
+    path.write_text(text, encoding="utf-8")
+
+    with pytest.raises(RegistryError) as caught:
+        load_projects(path)
+
+    with in_capitals():
+        assert shown(why(caught.value)) == f"'{path}': {said}"
+
+
+@pytest.mark.gui
+def test_a_refused_save_translates_the_load_that_failed(tmp_path: Path, qapp) -> None:
+    """A reason inside a reason: the save quotes why the load was refused."""
+    path = tmp_path / "projects.json"
+    path.write_text("[]", encoding="utf-8")
+    with pytest.raises(RegistryError) as loading:
+        load_projects(path)
+
+    with pytest.raises(RegistryError) as caught:
+        save_projects(path, [], load=loading.value)
+
+    said = configfile.quoted(str(loading.value))
+    assert str(caught.value) == (
+        f"'{path}': not writing over a registry that could not be loaded ({said})"
+    )
+    with in_capitals():
+        inner = configfile.quoted(shown(why(loading.value)))
+        assert "TOP LEVEL IS" in inner
+        assert shown(why(caught.value)) == (
+            f"'{path}': NOT WRITING OVER A REGISTRY THAT COULD NOT BE LOADED ({inner})"
+        )
+
+
+@pytest.mark.gui
+def test_a_save_that_failed_after_setting_an_edit_aside_translates_both(
+    tmp_path: Path, qapp, monkeypatch
+) -> None:
+    path, _raw = _startup_file(tmp_path)
+    loaded = load_projects(path)
+    path.write_bytes(_HAND_EDIT)
+    _written_but_not_durable(monkeypatch)
+
+    with pytest.raises(registry.RegistryNotDurable) as caught:
+        save_projects(path, [], load=loaded)
+
+    [aside] = _set_aside(path)
+    first = f"{path}: written, but not made durable"
+    assert str(caught.value) == (
+        f"{first}; the list was changed outside the app since it was read; "
+        f"that version is kept as {configfile.quoted(str(aside))}"
+    )
+    with in_capitals():
+        assert shown(why(caught.value)) == (
+            f"{first}; THE LIST WAS CHANGED OUTSIDE THE APP SINCE IT WAS READ; "
+            f"THAT VERSION IS KEPT AS {configfile.quoted(str(aside))}"
+        )
+
+
+@pytest.mark.gui
+def test_a_restore_that_failed_twice_translates_both_halves(
+    tmp_path: Path, qapp, monkeypatch
+) -> None:
+    """The backup will not load, and the damaged file cannot be put back."""
+    path, _raw = _startup_file(tmp_path)
+    save_projects(path, [], load=load_projects(path))
+    registry.backup_path(path).write_text("[]", encoding="utf-8")
+    path.write_text("{ this is not json", encoding="utf-8")
+
+    real = os.replace
+
+    def stuck(source, target, **kwargs):
+        if ".damaged-" in str(source):
+            raise OSError(errno.EACCES, "Permission denied")
+        real(source, target, **kwargs)
+
+    monkeypatch.setattr(os, "replace", stuck)
+
+    with pytest.raises(RegistryError) as caught:
+        registry.restore_backup(path)
+
+    (aside,) = tmp_path.glob("projects.json.damaged-*")
+    kept = f"{configfile.quoted(str(aside))} ('[Errno 13] Permission denied')"
+    assert str(caught.value).endswith(f"; the damaged file is kept as {kept}")
+    with in_capitals():
+        said = shown(why(caught.value))
+    assert said.startswith(f"'{path}': THE BACKUP COULD NOT BE RESTORED (")
+    assert "TOP LEVEL IS" in said
+    assert said.endswith(f"; THE DAMAGED FILE IS KEPT AS {kept}")
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("writer", [save_projects, export_profile])
+@pytest.mark.parametrize(
+    ("raised", "caught_as"),
+    [
+        (configfile.ConfigFileError, RegistryError),
+        (configfile.ConfigFileNotDurable, registry.RegistryNotDurable),
+    ],
+)
+def test_a_failed_write_keeps_the_writers_reason_translatable(
+    tmp_path: Path, qapp, monkeypatch, writer, raised, caught_as
+) -> None:
+    def fail(*_args, **_kwargs):
+        raise raised(Message("%1: could not be written (%2)", "f", "No space"))
+
+    monkeypatch.setattr(registry, "write_atomically", fail)
+
+    with pytest.raises(caught_as) as caught:
+        writer(tmp_path / "f.json", [every_field_record()], load=RegistryMissing("x"))
+
+    assert str(caught.value) == "f: could not be written (No space)"
+    with in_capitals():
+        assert shown(why(caught.value)) == "f: COULD NOT BE WRITTEN (No space)"
+
+
+@pytest.mark.gui
+def test_a_save_refused_for_a_symlink_is_translated(tmp_path: Path, qapp) -> None:
+    path = tmp_path / "projects.json"
+    path.symlink_to(tmp_path / "elsewhere.json")
+
+    with pytest.raises(RegistryError) as caught:
+        save_projects(path, [], load=RegistryMissing("x"))
+
+    with in_capitals():
+        assert shown(why(caught.value)) == (
+            f"'{path}': IS A SYMLINK; REFUSING TO REPLACE IT"
         )

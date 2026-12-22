@@ -1,6 +1,6 @@
 """The user's own colour themes: the file format, its checks, and the app's folder.
 
-Core module — QtCore alone, for the desktop's bin
+Core module — QtCore alone, for the desktop's bin and for marking sentences
 (`docs/standards/coding-overrides.md § O1`).
 
 A theme file is something a user wrote by hand or was sent by a stranger, so
@@ -24,7 +24,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QFile
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QFile
 
 from lwsm import applog
 from lwsm.configfile import (
@@ -38,6 +38,7 @@ from lwsm.configfile import (
     quoted,
     write_atomically,
 )
+from lwsm.message import Message
 from lwsm.registry import default_projects_path
 
 log = applog.get_logger(__name__)
@@ -152,24 +153,40 @@ def _why_not_json(refusal: JsonFileRefused) -> str:
     """The sentence for a file `configfile.load_json_object` refused."""
     cause = refusal.cause
     if refusal.stage == "not_utf8":
-        return "The file is not saved as UTF-8 text."
+        return Message(
+            QT_TRANSLATE_NOOP("Core", "The file is not saved as UTF-8 text.")
+        )
     if isinstance(cause, json.JSONDecodeError):
         # The reader notices a missing comma only at what follows it.
-        above = ", or the line above it" if cause.lineno > 1 else ""
-        return (
-            f"The file has a typing mistake near line {cause.lineno}{above}, often "
-            "a missing or extra comma or quote mark."
+        if cause.lineno > 1:
+            return Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "The file has a typing mistake near line %1, or the line "
+                    "above it, often a missing or extra comma or quote mark.",
+                ),
+                cause.lineno,
+            )
+        return Message(
+            QT_TRANSLATE_NOOP(
+                "Core",
+                "The file has a typing mistake near line %1, often a missing "
+                "or extra comma or quote mark.",
+            ),
+            cause.lineno,
         )
     if refusal.stage == "unparseable":
-        return "The file holds something no theme file needs."
+        return Message(
+            QT_TRANSLATE_NOOP("Core", "The file holds something no theme file needs.")
+        )
     if refusal.stage == "not_object":
-        return "This is not a theme file."
+        return Message(QT_TRANSLATE_NOOP("Core", "This is not a theme file."))
     return _cannot_be_read(cause)
 
 
 def _cannot_be_read(cause: BaseException | None) -> str:
     why = cause.strerror if isinstance(cause, OSError) and cause.strerror else cause
-    return f"The file cannot be read: {why}."
+    return Message(QT_TRANSLATE_NOOP("Core", "The file cannot be read: %1."), why)
 
 
 def _parse(
@@ -178,41 +195,73 @@ def _parse(
     if not isinstance(document, dict) or not any(
         key in document for key in _TELLING_KEYS
     ):
-        raise ThemeRefused(["This is not a theme file."])
+        raise ThemeRefused(
+            [Message(QT_TRANSLATE_NOOP("Core", "This is not a theme file."))]
+        )
     version = document.get("schema_version")
     # `type`, not `isinstance`: `true` is an `int` to Python.
     if type(version) is int and version > SCHEMA_VERSION:
         # Alone: what a later format means by the rest is not known here.
-        raise ThemeRefused(["This theme was made for a newer version of this app."])
+        raise ThemeRefused(
+            [
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "This theme was made for a newer version of this app."
+                    )
+                )
+            ]
+        )
 
-    refused = BoundedReasons(MAX_REASONS, "And {count} more problems.")
-    notes = BoundedReasons(MAX_REASONS, "And {count} more were ignored.")
+    refused = BoundedReasons(
+        MAX_REASONS, str(QT_TRANSLATE_NOOP("Core", "And %1 more problems."))
+    )
+    notes = BoundedReasons(
+        MAX_REASONS, str(QT_TRANSLATE_NOOP("Core", "And %1 more were ignored."))
+    )
+    # The file chose its keys, so each is cleaned and cut before it is shown.
     for key in dict.fromkeys(repeated):
-        refused.note(f"{_named(key)} is given twice.")
+        refused.note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "“%1” is given twice."), display_text(key)
+            )
+        )
     if "schema_version" not in document:
-        refused.note("“schema_version” is missing.")
+        refused.note(Message(QT_TRANSLATE_NOOP("Core", "“schema_version” is missing.")))
     elif type(version) is not int or version != SCHEMA_VERSION:
-        refused.note(f"“schema_version” must be the number {SCHEMA_VERSION}.")
+        refused.note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "“schema_version” must be the number %1."),
+                SCHEMA_VERSION,
+            )
+        )
     name = _read_name(document, refused)
     is_dark = document.get("is_dark")
     if "is_dark" not in document:
-        refused.note("“is_dark” is missing.")
+        refused.note(Message(QT_TRANSLATE_NOOP("Core", "“is_dark” is missing.")))
     elif type(is_dark) is not bool:
-        refused.note("“is_dark” must be true or false, without quote marks.")
+        refused.note(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "“is_dark” must be true or false, without quote marks."
+                )
+            )
+        )
     colours = _read_colours(_colours_object(document, refused), refused, notes)
     for key in document:
         if key not in _TOP_LEVEL_KEYS:
-            notes.note(f"{_named(key)} is not part of a theme and was ignored.")
+            notes.note(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "“%1” is not part of a theme and was ignored."
+                    ),
+                    display_text(key),
+                )
+            )
 
     reasons = refused.close()
     if reasons:
         raise ThemeRefused(reasons)
     return ThemeFile(name, bool(is_dark), colours), tuple(notes.close())
-
-
-def _named(key: str) -> str:
-    """A key as a reason shows it. The file chose it, so it is cleaned and cut."""
-    return f"“{display_text(key)}”"
 
 
 def _colours_object(
@@ -226,25 +275,37 @@ def _colours_object(
     key = "colours"
     if key not in document:
         if _MISSPELT_COLOURS not in document:
-            refused.note("“colours” is missing.")
+            refused.note(Message(QT_TRANSLATE_NOOP("Core", "“colours” is missing.")))
             return None
         key = _MISSPELT_COLOURS
-        refused.note(f"“{_MISSPELT_COLOURS}” must be spelled “colours” here.")
+        refused.note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "“%1” must be spelled “colours” here."),
+                _MISSPELT_COLOURS,
+            )
+        )
     value = document[key]
     if isinstance(value, dict):
         return value
-    refused.note(f"“{key}” must hold the colours, between {{ and }}.")
+    refused.note(
+        Message(
+            QT_TRANSLATE_NOOP("Core", "“%1” must hold the colours, between { and }."),
+            key,
+        )
+    )
     return None
 
 
 def _read_name(document: Mapping[str, object], refused: BoundedReasons) -> str:
     """The cleaned name, noting in `refused` why it cannot be used."""
     if "name" not in document:
-        refused.note("“name” is missing.")
+        refused.note(Message(QT_TRANSLATE_NOOP("Core", "“name” is missing.")))
         return ""
     value = document["name"]
     if not isinstance(value, str):
-        refused.note("“name” must be text in quote marks.")
+        refused.note(
+            Message(QT_TRANSLATE_NOOP("Core", "“name” must be text in quote marks."))
+        )
         return ""
     name = " ".join(clean_display_text(value).split())
     # Refused, never cut: two cut names could become one theme. Bounded before
@@ -252,9 +313,20 @@ def _read_name(document: Mapping[str, object], refused: BoundedReasons) -> str:
     if len(name) <= _MAX_UNJOINED_NAME_CHARS:
         name = unicodedata.normalize("NFC", name)
     if len(name) > MAX_THEME_NAME_CHARS:
-        refused.note(f"“name” is longer than {MAX_THEME_NAME_CHARS} characters.")
+        refused.note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "“name” is longer than %1 characters."),
+                MAX_THEME_NAME_CHARS,
+            )
+        )
     elif not any(character.isalnum() for character in name):
-        refused.note("“name” must hold at least one letter or digit.")
+        refused.note(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "“name” must hold at least one letter or digit."
+                )
+            )
+        )
     return name
 
 
@@ -268,25 +340,59 @@ def _read_colours(
     for token in TOKENS:
         if token not in given:
             if token not in FALLBACKS:
-                refused.note(f"The colour “{token}” is missing.")
+                refused.note(
+                    Message(
+                        QT_TRANSLATE_NOOP("Core", "The colour “%1” is missing."), token
+                    )
+                )
             continue
         value = given[token]
         if isinstance(value, str) and _COLOUR.match(value):
             read[token] = value.lower()
             continue
         # Only a string is shown: `repr` of a deeply nested value can fail.
-        what = f"is {quoted(value)}" if isinstance(value, str) else "is not text"
         refused.note(
-            f"The colour “{token}” {what}; write it as # and six digits or "
-            'letters a to f, in quote marks, such as "#1b2a44".'
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "The colour “%1” is %2; write it as # and six digits or "
+                    'letters a to f, in quote marks, such as "#1b2a44".',
+                ),
+                token,
+                quoted(value),
+            )
+            if isinstance(value, str)
+            else Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "The colour “%1” is not text; write it as # and six digits "
+                    'or letters a to f, in quote marks, such as "#1b2a44".',
+                ),
+                token,
+            )
         )
     for token, stand_in in FALLBACKS.items():
         if token not in given and stand_in in read:
             read[token] = read[stand_in]
-            notes.note(f"The colour “{token}” is missing, so “{stand_in}” is used.")
+            notes.note(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "The colour “%1” is missing, so “%2” is used."
+                    ),
+                    token,
+                    stand_in,
+                )
+            )
     for key in given:
         if key not in TOKENS:
-            notes.note(f"The colour {_named(key)} is not used and was ignored.")
+            notes.note(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "The colour “%1” is not used and was ignored."
+                    ),
+                    display_text(key),
+                )
+            )
     return {token: read[token] for token in TOKENS if token in read}
 
 
@@ -358,7 +464,12 @@ class ThemeStore:
         self.not_read = tuple(
             RefusedFile(
                 name,
-                f"It was not read: the app reads only {MAX_STORED_THEMES} theme files.",
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "It was not read: the app reads only %1 theme files."
+                    ),
+                    MAX_STORED_THEMES,
+                ),
             )
             for name in names[MAX_STORED_THEMES:]
         )
@@ -372,9 +483,12 @@ class ThemeStore:
                     log.warning("theme file %s: %s", quoted(name), reason)
                 continue
             if name != theme.file_name:
-                reason = (
-                    "Its name was changed by hand, or it was copied here; use "
-                    "Import a theme."
+                reason = Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "Its name was changed by hand, or it was copied here; "
+                        "use Import a theme.",
+                    )
                 )
                 refused.append(RefusedFile(name, reason))
                 log.warning("theme file %s: %s", quoted(name), reason)
@@ -401,15 +515,35 @@ class ThemeStore:
             names = self._file_names()
         except OSError as exc:
             raise ConfigFileError(
-                f"{quoted(str(self._directory))}: cannot be read "
-                f"({exc.strerror or exc})"
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: cannot be read (%2)"),
+                    quoted(str(self._directory)),
+                    exc.strerror or exc,
+                )
             ) from exc
         if theme.file_name not in names and len(names) >= MAX_STORED_THEMES:
             too_many = len(names) - MAX_STORED_THEMES + 1
             raise ConfigFileError(
-                f"The app keeps at most {MAX_STORED_THEMES} theme files, and there "
-                f"are {len(names)}. Remove {'one' if too_many == 1 else too_many} "
-                "first, under Settings > Theme > Remove a theme."
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "The app keeps at most %1 theme files, and there are %2. "
+                        "Remove one first, under Settings > Theme > Remove a theme.",
+                    ),
+                    MAX_STORED_THEMES,
+                    len(names),
+                )
+                if too_many == 1
+                else Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "The app keeps at most %1 theme files, and there are %2. "
+                        "Remove %3 first, under Settings > Theme > Remove a theme.",
+                    ),
+                    MAX_STORED_THEMES,
+                    len(names),
+                    too_many,
+                )
             )
         try:
             write_theme(self._directory / theme.file_name, theme)
@@ -472,7 +606,12 @@ class ThemeStore:
         symlink is itself removed, never what it points to.
         """
         if Path(file_name).name != file_name:
-            raise ConfigFileError(f"{quoted(file_name)}: is not a file in the folder")
+            raise ConfigFileError(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: is not a file in the folder"),
+                    quoted(file_name),
+                )
+            )
         path = self._directory / file_name
         if self.may_be_only_copy(file_name):
             _move_to_bin(path)
@@ -481,7 +620,11 @@ class ThemeStore:
                 path.unlink(missing_ok=True)
             except OSError as exc:
                 raise ConfigFileError(
-                    f"{quoted(file_name)}: could not be deleted ({exc.strerror or exc})"
+                    Message(
+                        QT_TRANSLATE_NOOP("Core", "%1: could not be deleted (%2)"),
+                        quoted(file_name),
+                        exc.strerror or exc,
+                    )
                 ) from exc
         self.themes.pop(file_name.removesuffix(_FILE_SUFFIX), None)
         self._forget_refusal(file_name)
@@ -493,6 +636,10 @@ def _move_to_bin(path: Path) -> None:
     if not moving.moveToTrash():
         log.warning("%s was not moved to the bin: %s", path.name, moving.errorString())
         raise ConfigFileError(
-            f"The desktop's bin did not take {quoted(path.name)}, so nothing was "
-            "deleted."
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "The desktop's bin did not take %1, so nothing was deleted."
+                ),
+                quoted(path.name),
+            )
         )

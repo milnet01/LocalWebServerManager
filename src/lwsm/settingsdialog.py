@@ -63,6 +63,7 @@ from lwsm.controls import (
     WheelProofSpinBox,
     act_once_on_enter,
 )
+from lwsm.message import shown
 from lwsm.scanroots import scan_root_problem
 from lwsm.settings import (
     DEFAULT_ERROR_MARKERS,
@@ -368,7 +369,7 @@ class SettingsDialog(QDialog):
             text = (
                 QCoreApplication.translate("SettingsDialog", "%1 was not added: %2.")
                 .replace("%1", repr(chosen))
-                .replace("%2", problem)
+                .replace("%2", shown(problem))
             )
             self._roots_problem.setText(text)
             self._roots_problem.show()

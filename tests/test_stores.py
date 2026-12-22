@@ -14,7 +14,9 @@ from pathlib import Path
 
 import pytest
 
+from capitals_translator import in_capitals
 from lwsm import boundedpath, settings
+from lwsm.message import shown
 from lwsm.stores import StartedEntry, StartedStore, TrustNotWithdrawn, TrustStore
 
 FINGERPRINT = "a" * 64
@@ -298,3 +300,43 @@ def test_a_number_past_a_float_s_range_drops_its_entry(
     store = StartedStore(path)
 
     assert [entry.name for entry in store.entries()] == ["b"]
+
+
+# --- LWSM-1478: what the window shows is translated -------------------------
+
+
+@pytest.mark.gui
+def test_why_a_trust_file_is_not_used_is_translated(tmp_path: Path, qapp) -> None:
+    path = tmp_path / "trust.json"
+    path.write_text('{"schema_version": 9}', encoding="utf-8")
+
+    [reason] = TrustStore(path).reasons
+
+    assert reason == (f"'{path}': schema_version 9 is not 1; trusting nothing in it")
+    with in_capitals():
+        assert shown(reason) == (
+            f"'{path}': SCHEMA_VERSION 9 IS NOT 1; TRUSTING NOTHING IN IT"
+        )
+
+
+@pytest.mark.gui
+def test_why_a_yes_was_not_saved_is_translated(tmp_path: Path, qapp) -> None:
+    path = tmp_path / "trust.json"
+    path.mkdir()
+    store = TrustStore()
+    store._path = path
+
+    failed = store.confirm(tmp_path, FINGERPRINT)
+
+    said = f"'{path}': is not a regular file; refusing to replace it"
+    assert failed == said
+    assert store.reasons[-1] == (
+        f"not saved, so this lasts until the app closes: {said}"
+    )
+    with in_capitals():
+        assert shown(failed) == (
+            f"'{path}': IS NOT A REGULAR FILE; REFUSING TO REPLACE IT"
+        )
+        assert shown(store.reasons[-1]) == (
+            f"NOT SAVED, SO THIS LASTS UNTIL THE APP CLOSES: {shown(failed)}"
+        )

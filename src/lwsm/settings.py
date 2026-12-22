@@ -1,7 +1,7 @@
 """The user's own choices, read from a hand-editable JSON file.
 
 Core module — may import QtCore, never QtWidgets (`docs/standards/coding-overrides.md
-§ O1`). No Qt at all, like `ports.py` and `scanner.py`.
+§ O1`). `QtCore` only marks its sentences for translation.
 
 **LWSM-1031 opened this file; LWSM-1018 grew it**, and the growth was a field
 per row rather than a file format, which is what that split was for.
@@ -33,6 +33,8 @@ from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
 from pathlib import Path
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
 from lwsm.configfile import (
     MAX_FILE_BYTES,
     BoundedReasons,
@@ -43,8 +45,10 @@ from lwsm.configfile import (
     is_writable_text,
     load_json_object,
     quoted,
+    quoted_error,
     write_atomically,
 )
+from lwsm.message import Message, joined, why
 from lwsm.registry import default_projects_path
 from lwsm.update import parse_version
 
@@ -277,21 +281,26 @@ def _theme_or_reason(value: object) -> tuple[str | None, str | None]:
     if value is None:
         return None, None
     if type(value) is not str:
-        return None, f"theme: {quoted(value)} is not a string"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "theme: %1 is not a string"), quoted(value)
+        )
     if len(value) > MAX_THEME_ID_CHARS or not THEME_ID_CHARSET.match(value):
-        return None, f"theme: {quoted(value)} is not a usable id"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "theme: %1 is not a usable id"), quoted(value)
+        )
     return value, None
 
 
 def _bounded_int_or_reason(
-    field: str, value: object, low: int, high: int, noun: str
+    field: str, value: object, low: int, high: int, not_whole: str
 ) -> tuple[int | None, str | None]:
-    """A whole `noun` inside `low`..`high`, or the reason it was ignored.
+    """A whole number inside `low`..`high`, or the reason it was ignored.
 
     One helper for every bounded integer rather than one per field. LWSM-1032
     wrote the first; LWSM-1018 brought the third and fourth, which is
-    `coding.md § 1.3`'s Rule of Three. `field` and `noun` are parameters
-    because they were the only things that differed between the copies.
+    `coding.md § 1.3`'s Rule of Three. `field` and `not_whole`,
+    the template that says what the number counts, are parameters because they
+    were the only things that differed between the copies.
 
     `type(value) is not int` rather than `isinstance`, and here the reasoning
     DOES carry over from `registry._is_int` where `_theme_or_reason`'s did not:
@@ -309,9 +318,15 @@ def _bounded_int_or_reason(
     if value is None:
         return None, None
     if type(value) is not int:
-        return None, f"{field}: {quoted(value)} is not a whole {noun}"
+        return None, Message(not_whole, field, quoted(value))
     if not low <= value <= high:
-        return None, f"{field}: {quoted(value)} is outside {low}-{high}"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "%1: %2 is outside %3-%4"),
+            field,
+            quoted(value),
+            low,
+            high,
+        )
     return value, None
 
 
@@ -329,7 +344,11 @@ def _bool_or_reason(field: str, value: object) -> tuple[bool | None, str | None]
     if value is None:
         return None, None
     if type(value) is not bool:
-        return None, f"{field}: {quoted(value)} is not true or false"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "%1: %2 is not true or false"),
+            field,
+            quoted(value),
+        )
     return value, None
 
 
@@ -342,7 +361,10 @@ def _skip_or_reason(value: object) -> tuple[str | None, str | None]:
     if value is None:
         return None, None
     if not isinstance(value, str) or parse_version(value) is None:
-        return None, f"update_skip: {quoted(value)} is not a version such as 0.6.0"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "update_skip: %1 is not a version such as 0.6.0"),
+            quoted(value),
+        )
     return value, None
 
 
@@ -389,21 +411,44 @@ def _markers_or_reason(value: object) -> tuple[tuple[str, ...] | None, str | Non
     if value is None:
         return None, None
     if type(value) is not list or any(type(item) is not str for item in value):
-        return None, f"error_markers: {quoted(value)} is not a list of strings"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "error_markers: %1 is not a list of strings"),
+            quoted(value),
+        )
     # A lone surrogate passes every check below and then fails the writer's
     # UTF-8 encode, so every save raised naming no field (LWSM-1511).
     if not all(is_writable_text(item) for item in value):
-        return None, "error_markers has an entry that cannot be written as UTF-8"
+        return None, Message(
+            QT_TRANSLATE_NOOP(
+                "Core", "error_markers has an entry that cannot be written as UTF-8"
+            )
+        )
     markers = tuple(value)
     problem = error_marker_problem(markers)
     if problem is not None:
-        why = {
-            "too-many": f"has more than {MAX_ERROR_MARKERS} entries",
-            "empty": "has an empty entry, which would match every line",
-            "control": "has an entry with a control character",
-            "too-long": f"has an entry longer than {MAX_ERROR_MARKER_CHARS} characters",
+        return None, {
+            "too-many": Message(
+                QT_TRANSLATE_NOOP("Core", "error_markers has more than %1 entries"),
+                MAX_ERROR_MARKERS,
+            ),
+            "empty": Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "error_markers has an empty entry, which would match every line",
+                )
+            ),
+            "control": Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "error_markers has an entry with a control character"
+                )
+            ),
+            "too-long": Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "error_markers has an entry longer than %1 characters"
+                ),
+                MAX_ERROR_MARKER_CHARS,
+            ),
         }[problem]
-        return None, f"error_markers {why}"
     return markers, None
 
 
@@ -420,26 +465,46 @@ PORTABLE_KEYS: tuple[str, ...] = (
     "update_check",
 )
 
-# Every bounded integer `read_fields` reads, as (key, low, high, noun).
+_NOT_WHOLE_PIXELS = str(
+    QT_TRANSLATE_NOOP("Core", "%1: %2 is not a whole number of pixels")
+)
+_NOT_WHOLE_COORDINATE = str(
+    QT_TRANSLATE_NOOP("Core", "%1: %2 is not a whole coordinate")
+)
+
+# Every bounded integer `read_fields` reads, as (key, low, high, the template
+# for a value that is no whole number).
 _BOUNDED_FIELDS: tuple[tuple[str, int, int, str], ...] = (
-    ("text_scale", MIN_TEXT_SCALE, MAX_TEXT_SCALE, "percentage"),
+    (
+        "text_scale",
+        MIN_TEXT_SCALE,
+        MAX_TEXT_SCALE,
+        str(QT_TRANSLATE_NOOP("Core", "%1: %2 is not a whole percentage")),
+    ),
     (
         "poll_interval_ms",
         MIN_POLL_INTERVAL_MS,
         MAX_POLL_INTERVAL_MS,
-        "number of milliseconds",
+        str(QT_TRANSLATE_NOOP("Core", "%1: %2 is not a whole number of milliseconds")),
     ),
-    ("log_max_mib", MIN_LOG_MAX_MIB, MAX_LOG_MAX_MIB, "number of mebibytes"),
+    (
+        "log_max_mib",
+        MIN_LOG_MAX_MIB,
+        MAX_LOG_MAX_MIB,
+        str(QT_TRANSLATE_NOOP("Core", "%1: %2 is not a whole number of mebibytes")),
+    ),
     # Geometry (ADR-0007). Coordinates may be negative — a second monitor
     # to the left of the primary one is at a negative x, and refusing that
     # would strand the window of anyone whose desk is arranged that way.
-    ("x", MIN_WINDOW_COORD, MAX_WINDOW_COORD, "coordinate"),
-    ("y", MIN_WINDOW_COORD, MAX_WINDOW_COORD, "coordinate"),
-    ("width", MIN_WINDOW_PX, MAX_WINDOW_PX, "number of pixels"),
-    ("height", MIN_WINDOW_PX, MAX_WINDOW_PX, "number of pixels"),
-    ("update_window_width", MIN_WINDOW_PX, MAX_WINDOW_PX, "number of pixels"),
-    ("update_window_height", MIN_WINDOW_PX, MAX_WINDOW_PX, "number of pixels"),
+    ("x", MIN_WINDOW_COORD, MAX_WINDOW_COORD, _NOT_WHOLE_COORDINATE),
+    ("y", MIN_WINDOW_COORD, MAX_WINDOW_COORD, _NOT_WHOLE_COORDINATE),
+    ("width", MIN_WINDOW_PX, MAX_WINDOW_PX, _NOT_WHOLE_PIXELS),
+    ("height", MIN_WINDOW_PX, MAX_WINDOW_PX, _NOT_WHOLE_PIXELS),
+    ("update_window_width", MIN_WINDOW_PX, MAX_WINDOW_PX, _NOT_WHOLE_PIXELS),
+    ("update_window_height", MIN_WINDOW_PX, MAX_WINDOW_PX, _NOT_WHOLE_PIXELS),
 )
+
+_DEFAULT_USED = Message(QT_TRANSLATE_NOOP("Core", "using the default"))
 
 _BOOL_FIELDS = (
     "maximized",
@@ -478,14 +543,14 @@ def read_fields(
     reasons: list[str] = []
     settings = base
 
-    def refuse(reason: str, fallback: str = "using the default") -> None:
-        reasons.append(f"{reason}; {fallback}" if say_fallback else reason)
+    def refuse(reason: str, fallback: str = _DEFAULT_USED) -> None:
+        reasons.append(joined([reason, fallback]) if say_fallback else reason)
 
     def take(
         field: str,
         value: object,
         reason: str | None,
-        fallback: str = "using the default",
+        fallback: str = _DEFAULT_USED,
     ) -> None:
         nonlocal settings
         if reason is not None:
@@ -495,11 +560,13 @@ def read_fields(
 
     if "theme" in wanted:
         take("theme", *_theme_or_reason(document.get("theme")))
-    for field, low, high, noun in _BOUNDED_FIELDS:
+    for field, low, high, not_whole in _BOUNDED_FIELDS:
         if field in wanted:
             take(
                 field,
-                *_bounded_int_or_reason(field, document.get(field), low, high, noun),
+                *_bounded_int_or_reason(
+                    field, document.get(field), low, high, not_whole
+                ),
             )
 
     # In range is not enough: the menu offers steps, and a value between them
@@ -507,9 +574,14 @@ def read_fields(
     # range, so the fallback and the reason are the ones the user already sees.
     if "text_scale" in wanted and settings.text_scale not in TEXT_SIZE_STEPS:
         refuse(
-            f"text_scale {settings.text_scale} is not one of the offered sizes "
-            f"{', '.join(str(step) for step in TEXT_SIZE_STEPS)}",
-            f"using {base.text_scale}",
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "text_scale %1 is not one of the offered sizes %2"
+                ),
+                settings.text_scale,
+                ", ".join(str(step) for step in TEXT_SIZE_STEPS),
+            ),
+            Message(QT_TRANSLATE_NOOP("Core", "using %1"), base.text_scale),
         )
         settings = replace(settings, text_scale=base.text_scale)
 
@@ -523,7 +595,7 @@ def read_fields(
         take(
             "update_skip",
             *_skip_or_reason(document.get("update_skip")),
-            "skipping nothing",
+            Message(QT_TRANSLATE_NOOP("Core", "skipping nothing")),
         )
     return settings, reasons
 
@@ -541,7 +613,8 @@ def load(path: Path) -> LoadResult:
     here the same condition reaches them as the default theme and a log line.
     """
     reasons = BoundedReasons(
-        MAX_REASONS, "and {count} more problems in this file, not shown"
+        MAX_REASONS,
+        str(QT_TRANSLATE_NOOP("Core", "and %1 more problems in this file, not shown")),
     )
     notes: list[str] = []
     try:
@@ -563,7 +636,12 @@ def load(path: Path) -> LoadResult:
     # `save_field`, and a write after last-wins deletes the value the user
     # typed first (review-code 2026-11-04 L09).
     for key in loaded.duplicate_keys:
-        reasons.note(f"duplicate key {quoted(key)}; the last value was used")
+        reasons.note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "duplicate key %1; the last value was used"),
+                quoted(key),
+            )
+        )
 
     version = document.get("schema_version")
     # `type(v) is int` and not `isinstance`, for `_theme_or_reason`'s reason:
@@ -575,9 +653,16 @@ def load(path: Path) -> LoadResult:
         return LoadResult(
             Settings(),
             [
-                f"{quoted(str(path))}: schema_version is {quoted(version)}, "
-                f"newer than {SCHEMA_VERSION}; using defaults and not writing "
-                "over it"
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "%1: schema_version is %2, newer than %3; using defaults "
+                        "and not writing over it",
+                    ),
+                    quoted(str(path)),
+                    quoted(version),
+                    SCHEMA_VERSION,
+                )
             ],
             document_refused=True,
         )
@@ -596,8 +681,14 @@ def load(path: Path) -> LoadResult:
         # ignored. A real v0 -> v1 rename would go HERE, before the field
         # reads, rather than in a second parser.
         notes.append(
-            f"{quoted(str(path))}: schema_version is {quoted(version)}, "
-            f"not {SCHEMA_VERSION}; read as version {SCHEMA_VERSION}"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1: schema_version is %2, not %3; read as version %3"
+                ),
+                quoted(str(path)),
+                quoted(version),
+                SCHEMA_VERSION,
+            )
         )
 
     # Every key this build writes, through the reader a profile uses too
@@ -615,7 +706,12 @@ def load(path: Path) -> LoadResult:
         document, sorted(key for key in document if key not in known)
     )
     if lost:
-        reasons.note(f"unrecognised keys could not be kept ({quoted(', '.join(lost))})")
+        reasons.note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "unrecognised keys could not be kept (%1)"),
+                quoted(", ".join(lost)),
+            )
+        )
     settings = replace(settings, unknown=kept)
 
     return LoadResult(settings, reasons.close(), notes=notes)
@@ -630,10 +726,20 @@ def _refusal_reason(path: Path, refused: JsonFileRefused) -> str:
     where = quoted(str(path))
     cause = refused.cause
     if refused.stage == "unreadable" and isinstance(cause, OSError):
-        return f"{where}: cannot be read ({cause.strerror or cause})"
-    if refused.stage == "not_object":
-        return f"{where}: is {refused.found}, not an object"
-    return f"{where}: is not valid JSON ({quoted(str(cause))})"
+        return Message(
+            QT_TRANSLATE_NOOP("Core", "%1: cannot be read (%2)"),
+            where,
+            cause.strerror or cause,
+        )
+    if refused.stage == "not_object" or cause is None:
+        return Message(
+            QT_TRANSLATE_NOOP("Core", "%1: is %2, not an object"), where, refused.found
+        )
+    return Message(
+        QT_TRANSLATE_NOOP("Core", "%1: is not valid JSON (%2)"),
+        where,
+        quoted_error(cause),
+    )
 
 
 def _payload(settings: Settings) -> dict[str, object]:
@@ -726,14 +832,18 @@ def save(path: Path, settings: Settings) -> None:
             data = (text + "\n").encode("utf-8")
     except (TypeError, ValueError, UnicodeEncodeError) as exc:
         raise SettingsError(
-            f"{quoted(str(path))}: cannot be serialised "
-            f"({type(exc).__name__}: {quoted(str(exc))})"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: cannot be serialised (%2: %3)"),
+                quoted(str(path)),
+                type(exc).__name__,
+                quoted_error(exc),
+            )
         ) from exc
 
     try:
         write_atomically(path, data, prefix=".settings-")
     except ConfigFileNotDurable as exc:
-        raise SettingsNotDurable(str(exc)) from exc
+        raise SettingsNotDurable(why(exc)) from exc
     except ConfigFileError as exc:
         # Whole, like `registry`'s sibling converter. The clip that used to be
         # here bounded nothing hostile — the only attacker-controlled part of a
@@ -741,4 +851,4 @@ def save(path: Path, settings: Settings) -> None:
         # while the fixed prefix on the default path runs to about 115 of the
         # 120 characters, so what the clip removed was the errno saying why the
         # write failed (LWSM-1237).
-        raise SettingsError(str(exc)) from exc
+        raise SettingsError(why(exc)) from exc

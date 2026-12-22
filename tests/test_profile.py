@@ -14,7 +14,9 @@ from pathlib import Path
 
 import pytest
 
+from capitals_translator import in_capitals
 from lwsm import profile, registry, settings
+from lwsm.message import shown
 from lwsm.registry import LoadResult, ProjectRecord
 from lwsm.settings import Settings
 from theme_samples import harbour, theme_of
@@ -358,3 +360,27 @@ def test_an_imported_folder_holding_a_nul_is_skipped_and_named(tmp_path) -> None
 
     assert merged.added == (tmp_path,)
     assert merged.skipped == (odd,)
+
+
+# --- LWSM-1478: what the window shows is translated -------------------------
+
+
+@pytest.mark.gui
+def test_every_part_a_profile_refuses_is_translated(qapp) -> None:
+    extras = profile.read_extras(
+        (
+            ("preferences", '{"text_scale": "big"}'),
+            ("scan_roots", '["sites"]'),
+            ("imported_theme", '{"name": "x", "schema_version": 99}'),
+        )
+    )
+
+    assert extras.reasons[0] == (
+        "preferences: text_scale: 'big' is not a whole percentage"
+    )
+    with in_capitals():
+        assert [shown(reason) for reason in extras.reasons] == [
+            "preferences: text_scale: 'big' IS NOT A WHOLE PERCENTAGE",
+            "scan_roots: 'sites' IS NOT AN ABSOLUTE PATH",
+            "imported_theme: THIS THEME WAS MADE FOR A NEWER VERSION OF THIS APP.",
+        ]

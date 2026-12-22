@@ -1,6 +1,7 @@
 """The two small files the supervisor keeps: `trust.json` and `started.json`.
 
-Core module — no Qt at all (`docs/standards/coding-overrides.md § O1`).
+Core module: `QtCore` only marks its sentences for translation
+(`docs/standards/coding-overrides.md § O1`).
 `TrustStore` remembers which launchers the user confirmed (LWSM-1046);
 `StartedStore` remembers which servers this manager started, so a relaunch can
 adopt them back (LWSM-1428). Moved out of `supervisor.py` by LWSM-1492, which
@@ -24,6 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
 from lwsm import boundedpath
 from lwsm.applog import default_state_dir, get_logger
 from lwsm.configfile import (
@@ -35,6 +38,7 @@ from lwsm.configfile import (
     quoted,
     write_atomically,
 )
+from lwsm.message import Message, why
 from lwsm.settings import MAX_REASONS, default_settings_path
 
 log = get_logger(__name__)
@@ -59,22 +63,42 @@ def _read_document(
     except JsonFileRefused as exc:
         cause = exc.cause
         if exc.stage == "unreadable" and isinstance(cause, OSError):
-            return None, f"{where}: cannot be read ({cause.strerror or cause})"
+            return None, Message(
+                QT_TRANSLATE_NOOP("Core", "%1: cannot be read (%2)"),
+                where,
+                cause.strerror or cause,
+            )
         if exc.stage == "not_object":
-            return None, f"{where}: not a JSON object"
-        return None, f"{where}: not valid JSON ({type(cause).__name__})"
+            return None, Message(
+                QT_TRANSLATE_NOOP("Core", "%1: not a JSON object"), where
+            )
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "%1: not valid JSON (%2)"),
+            where,
+            type(cause).__name__,
+        )
     if loaded.duplicate_keys:
         # Which of two values was meant is unknowable, and last-wins would let
         # a hand edit choose (LWSM-1436). Nothing in the file is used.
         return None, (
-            f"{where}: repeats the key {quoted(loaded.duplicate_keys[0])}; {refusing}"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: repeats the key %2; %3"),
+                where,
+                quoted(loaded.duplicate_keys[0]),
+                refusing,
+            )
         )
     document = loaded.data
     version = document.get("schema_version")
     if type(version) is not int or version != schema_version:
         return None, (
-            f"{where}: schema_version {quoted(version)} is not {schema_version}; "
-            f"{refusing}"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: schema_version %2 is not %3; %4"),
+                where,
+                quoted(version),
+                schema_version,
+                refusing,
+            )
         )
     return document, None
 
@@ -91,14 +115,14 @@ def _write_document(path: Path, payload: dict[str, Any], *, prefix: str) -> str 
         # next launch would drop the whole file.
         text = json.dumps(payload, indent=2, allow_nan=False) + "\n"
     except ValueError as exc:
-        return f"cannot be serialised ({exc})"
+        return Message(QT_TRANSLATE_NOOP("Core", "cannot be serialised (%1)"), exc)
     data = text.encode("utf-8", "surrogateescape")
     try:
         write_atomically(path, data, prefix=prefix)
     except ConfigFileNotDurable as exc:
         log.warning("%s: %s", path.name, exc)
     except (ConfigFileError, OSError) as exc:
-        return str(exc)
+        return why(exc)
     return None
 
 
@@ -158,7 +182,8 @@ class TrustStore:
         self._lock = threading.Lock()
         self._path = path
         self._bounded = BoundedReasons(
-            MAX_REASONS, "and {count} more problems, not shown"
+            MAX_REASONS,
+            str(QT_TRANSLATE_NOOP("Core", "and %1 more problems, not shown")),
         )
         self.reasons: list[str] = self._bounded.reasons
         self._save_failure_noted = False
@@ -176,7 +201,9 @@ class TrustStore:
 
     def _load(self, path: Path) -> None:
         document, refused = _read_document(
-            path, TRUST_SCHEMA_VERSION, "trusting nothing in it"
+            path,
+            TRUST_SCHEMA_VERSION,
+            Message(QT_TRANSLATE_NOOP("Core", "trusting nothing in it")),
         )
         if refused is not None:
             self._refuse(refused)
@@ -184,16 +211,33 @@ class TrustStore:
             return
         confirmed = document.get("confirmed")
         if not isinstance(confirmed, dict):
-            self._refuse(f'{quoted(str(path))}: no "confirmed" object')
+            self._refuse(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", '%1: no "confirmed" object'),
+                    quoted(str(path)),
+                )
+            )
             return
         for key, fingerprint in confirmed.items():
             project = Path(key)
             if not project.is_absolute():
-                self._refuse(f"{quoted(key)}: not an absolute path; dropped")
+                self._refuse(
+                    Message(
+                        QT_TRANSLATE_NOOP("Core", "%1: not an absolute path; dropped"),
+                        quoted(key),
+                    )
+                )
             elif not isinstance(fingerprint, str) or not _FINGERPRINT.match(
                 fingerprint
             ):
-                self._refuse(f"{quoted(key)}: not a launcher fingerprint; dropped")
+                self._refuse(
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core", "%1: not a launcher fingerprint; dropped"
+                        ),
+                        quoted(key),
+                    )
+                )
             else:
                 self._confirmed[project] = fingerprint
         self._load_commands(path, document)
@@ -205,22 +249,50 @@ class TrustStore:
             return
         commands = document["commands"]
         if not isinstance(commands, dict):
-            self._refuse(f'{quoted(str(path))}: "commands" is not an object; dropped')
+            self._refuse(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", '%1: "commands" is not an object; dropped'
+                    ),
+                    quoted(str(path)),
+                )
+            )
             return
         for key, fingerprints in commands.items():
             project = Path(key)
             if not project.is_absolute():
-                self._refuse(f"{quoted(key)}: not an absolute path; commands dropped")
+                self._refuse(
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core", "%1: not an absolute path; commands dropped"
+                        ),
+                        quoted(key),
+                    )
+                )
                 continue
             if not isinstance(fingerprints, list):
-                self._refuse(f"{quoted(key)}: commands are not a list; dropped")
+                self._refuse(
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core", "%1: commands are not a list; dropped"
+                        ),
+                        quoted(key),
+                    )
+                )
                 continue
             kept = []
             for fingerprint in fingerprints:
                 if isinstance(fingerprint, str) and _FINGERPRINT.match(fingerprint):
                     kept.append(fingerprint)
                 else:
-                    self._refuse(f"{quoted(key)}: not a command fingerprint; dropped")
+                    self._refuse(
+                        Message(
+                            QT_TRANSLATE_NOOP(
+                                "Core", "%1: not a command fingerprint; dropped"
+                            ),
+                            quoted(key),
+                        )
+                    )
             if kept:
                 self._commands[project] = kept[-MAX_COMMANDS_PER_PROJECT:]
 
@@ -252,7 +324,12 @@ class TrustStore:
             # the list with every confirmation.
             self._save_failure_noted = True
             self.reasons.append(
-                f"not saved, so this lasts until the app closes: {failed}"
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "not saved, so this lasts until the app closes: %1"
+                    ),
+                    failed,
+                )
             )
             log.warning("trust store: not saved: %s", failed)
         return failed
