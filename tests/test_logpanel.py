@@ -18,10 +18,15 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QPlainTextEdit
 
 from lwsm import controller as controller_module
-from lwsm.controller import ProjectController, ProjectStatus, RowView
+from lwsm.controller import (
+    RUNNING_STATES,
+    ProjectController,
+    ProjectStatus,
+    RowView,
+)
 from lwsm.logbuffer import LogSource
 from lwsm.mainwindow import MIN_TARGET_PX, MainWindow, ProjectRow
-from lwsm.ports import PortSnapshot
+from lwsm.ports import PortSnapshot, ProbeError
 from lwsm.registry import ProjectRecord
 from lwsm.theme import Theme
 
@@ -974,7 +979,12 @@ def test_the_panel_follows_the_server_between_our_file_and_its_journal(
     window.show_output(Path("/srv/web"))
     panel = window._log_panel
     panel.append_lines(["the last words"])
-    row = dataclasses.replace(controller.row(Path("/srv/web")), status=status)
+    row = dataclasses.replace(
+        controller.row(Path("/srv/web")),
+        status=status,
+        holder_pid=None if status is ProjectStatus.STARTING else OUR_PID,
+        supervised=status is ProjectStatus.STARTING,
+    )
     monkeypatch.setattr(controller, "row", lambda path: row)
 
     window._refresh_log_notice()
@@ -1036,3 +1046,36 @@ def test_errors_only_can_empty_and_still_follows(qtbot, windows, tmp_path) -> No
     assert panel.view.toPlainText().splitlines()[-1] == "ERROR loud"
     bar = panel.view.verticalScrollBar()
     assert bar.value() == bar.maximum()
+
+
+@pytest.mark.parametrize("ours", ["file", "unit"])
+def test_a_port_reading_that_failed_does_not_move_the_panel(
+    qtbot, windows, tmp_path, monkeypatch, ours
+) -> None:
+    """The holder is unknown until the next good reading. The panel went to the
+    other source and back, and the reader's place went with it."""
+    window, controller, log = log_window(
+        qtbot, windows, tmp_path, {5005: STRANGER_PID}, ours=()
+    )
+    monkeypatch.setattr("lwsm.logbuffer.LogFeed.start", lambda self: None)
+    path = Path("/srv/web")
+    sources = {"file": LogSource(file=log), "unit": LogSource(unit="web.service")}
+    other = LogSource(file=log, output_unavailable=True)
+    guessed = {"file": sources["unit"], "unit": other}[ours]
+    # As the controller answers: with no holder it can only guess.
+    monkeypatch.setattr(
+        controller,
+        "log_source",
+        lambda path: sources[ours] if controller.row(path).holder_pid else guessed,
+    )
+    assert controller.row(path).holder_pid == STRANGER_PID
+    window.show_output(path)
+    panel = window._log_panel
+    panel.append_lines(["my place"])
+
+    controller._on_probe_error(ProbeError("the ports could not be read"))
+    assert controller.row(path).holder_pid is None
+    assert controller.row(path).status in RUNNING_STATES
+
+    assert panel._source == sources[ours]
+    assert "my place" in panel.view.toPlainText()

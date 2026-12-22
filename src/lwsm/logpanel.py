@@ -258,6 +258,15 @@ class LogPanel(QFrame):
             self._source = replace(self._source, output_unavailable=unavailable)
             self._show_status()
 
+    def shows(self, source: LogSource) -> bool:
+        """Whether `source` is the place the output shown comes from."""
+        shown = self._source
+        return (shown.unit, shown.file, shown.compose_project) == (
+            source.unit,
+            source.file,
+            source.compose_project,
+        )
+
     def follows(self, source: LogSource, *, serving: bool) -> bool:
         """Whether what is shown is still `source`'s output: the same Compose
         project's containers, or none's. Docker's output that has ended is not,

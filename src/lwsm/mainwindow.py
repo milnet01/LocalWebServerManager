@@ -7395,6 +7395,12 @@ class MainWindow(QMainWindow):
         serving = row is not None and row.status in (
             RUNNING_STATES | {ProjectStatus.STARTING}
         )
+        # Whose output it is follows from who holds the port. After a reading
+        # that failed nobody is known to, and `source` is a guess: the panel
+        # went to it and back, losing the reader's place.
+        known = row is not None and (row.supervised or row.holder_pid is not None)
+        if serving and not known and not self._log_panel.shows(source):
+            return
         if not self._log_panel.follows(source, serving=serving):
             name = display_text(self._name_at(self._log_path))
             self._log_panel.open_for(name, source)
