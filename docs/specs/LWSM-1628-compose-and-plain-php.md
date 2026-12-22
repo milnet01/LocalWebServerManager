@@ -201,6 +201,9 @@ more; `COMPOSE_PROJECT_NAME` renames the project, which § 4.7's step 2 sees
 > The app asks again if one of the files listed here changes. It does not check
 > the Dockerfile, the downloaded images, or other files these ones point to.
 
+  After a yes, an edit to any of these files makes the question open with *What this
+  project runs has changed since you last said yes.*
+
 ### 4.5 Asking Docker what runs
 
 `compose.read(run)` makes one command for all projects:

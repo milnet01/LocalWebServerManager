@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QTextOption
 from PySide6.QtWidgets import QApplication, QDialog, QPushButton
 
 from lwsm.contrast import Shortfall, shortfalls
@@ -147,6 +148,20 @@ def test_the_dialog_fits_the_screen_at_a_large_text_size(qtbot) -> None:
             assert button.width() >= button.sizeHint().width()
     finally:
         app.setFont(before)
+
+
+def test_a_huge_word_is_broken_anywhere(qtbot) -> None:
+    """LWSM-1636. Qt took a minute to lay out a 1 MiB word it could only break
+    at its end, and a project's own files can hold one. Ordinary text still
+    breaks between words."""
+
+    def mode(text: str) -> QTextOption.WrapMode:
+        question = Question("t", "h", ("ordinary words", text), None, "&Close")
+        dialog = shown(qtbot, question)
+        return dialog.view.wordWrapMode()
+
+    assert mode("x" * 6000) is QTextOption.WrapMode.WrapAnywhere
+    assert mode("word " * 2000) is not QTextOption.WrapMode.WrapAnywhere
 
 
 def test_every_colour_has_words() -> None:

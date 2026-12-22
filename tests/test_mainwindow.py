@@ -6926,8 +6926,7 @@ def test_a_confirmation_lands_over_the_list_and_blocks_the_whole_app(
     in the document.** "Modal to the window" is Qt's `WindowModal`, which
     blocks `MainWindow` alone and leaves the tray's per-project start/stop menu
     live while a trust prompt waits. Asserted as `ApplicationModal` — which
-    `QMessageBox` is from construction, so this pins a property rather than
-    demanding one.
+    `ThemeDialog` sets, so Stop and Start in the tray wait too.
 
     **The rect half is deliberately weaker than it looks**, and the doc says so
     too: it is an assertion about Qt's own centring, taken headless. Under
@@ -6941,14 +6940,14 @@ def test_a_confirmation_lands_over_the_list_and_blocks_the_whole_app(
 
     **Mutants run, and one survived on purpose.** Setting
     `WindowModality.WindowModal` kills this test. Replacing the parent with
-    `QMessageBox(None)` does NOT — an unparented box still lands over the list
+    `None` does NOT — an unparented box still lands over the list
     under `offscreen`. That is the contract, not a hole in the test: the check
     row forbids asserting the parent ("the *result*, never that a parent was
     passed"), because ADR-0007 makes parentage unobservable on the target
     platform. So the modality half is what carries this test, and the rect half
     is a floor.
     """
-    from PySide6.QtWidgets import QMessageBox
+    from PySide6.QtWidgets import QDialog
 
     window, _ = window_for(
         qtbot,
@@ -6961,15 +6960,15 @@ def test_a_confirmation_lands_over_the_list_and_blocks_the_whole_app(
 
     seen: dict[str, object] = {}
 
-    def capture(box: QMessageBox) -> QMessageBox.StandardButton:
+    def capture(box: QDialog) -> int:
         box.show()
         QApplication.processEvents()
         seen["rect"] = QRect(box.mapToGlobal(QPoint(0, 0)), box.size())
         seen["modality"] = box.windowModality()
         box.hide()
-        return QMessageBox.StandardButton.No
+        return QDialog.DialogCode.Rejected
 
-    monkeypatch.setattr(QMessageBox, "exec", capture)
+    monkeypatch.setattr(QDialog, "exec", capture)
 
     answered = window._confirm_dialog(
         Path("/srv/p0"), "/srv/p0/start.sh", ("./start.sh",)
@@ -6988,6 +6987,26 @@ def test_a_confirmation_lands_over_the_list_and_blocks_the_whole_app(
     )
 
 
+def asked_dialog(monkeypatch, ask: Callable[[], bool], look=lambda _dialog: None):
+    """The dialog `ask` opens, without opening a real modal. Answered No, after
+    `look` has been given it: it goes at the next turn of the event loop."""
+    from PySide6.QtWidgets import QDialog
+
+    from lwsm.themedialog import ThemeDialog
+
+    seen: list[ThemeDialog] = []
+
+    def capture(dialog: ThemeDialog) -> int:
+        seen.append(dialog)
+        look(dialog)
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(QDialog, "exec", capture)
+    assert ask() is False
+    (dialog,) = seen
+    return dialog
+
+
 def trust_text(
     window,
     monkeypatch,
@@ -6997,19 +7016,16 @@ def trust_text(
     npm_shown=(),
     port=None,
     compose_files=(),
+    changed=False,
 ) -> str:
     """The text the trust prompt would show, without opening a real modal."""
-    from PySide6.QtWidgets import QMessageBox
-
-    seen: dict[str, str] = {}
-
-    def capture(box: QMessageBox) -> QMessageBox.StandardButton:
-        seen["text"] = box.text()
-        return QMessageBox.StandardButton.No
-
-    monkeypatch.setattr(QMessageBox, "exec", capture)
-    window._confirm_dialog(project, resolved, argv, npm_shown, port, compose_files)
-    return seen["text"]
+    dialog = asked_dialog(
+        monkeypatch,
+        lambda: window._confirm_dialog(
+            project, resolved, argv, npm_shown, port, compose_files, changed
+        ),
+    )
+    return f"{dialog.heading.text()}\n\n{dialog.view.toPlainText()}"
 
 
 def test_the_trust_dialog_shows_what_npm_will_run(qtbot, built, monkeypatch) -> None:
@@ -7153,7 +7169,7 @@ def test_a_project_name_cannot_reach_a_later_substitution(
         ("./start.sh",),
     )
 
-    assert "evil%2 has not been run" in text
+    assert "\nevil%2\n" in text
     assert text.count("/srv/evil/start.sh") == 1
 
 
@@ -7191,27 +7207,28 @@ def test_an_untrusted_field_cannot_add_a_line_to_the_trust_prompt(
     assert hostile.count("\n") == benign.count("\n")
 
 
-def trust_prompt_height(window, monkeypatch, project: Path) -> int:
-    """How tall the real message box lays its text out.
+def drawn_size(dialog):
+    """How many lines the dialog's text is drawn on, and how wide, unwrapped.
 
     `trust_text` counts characters, which is what let LWSM-1196 through: a
     forged heading is a rendering, and `"\\n" in text` cannot see a break
     character it was not told to look for. This asks Qt instead.
     """
-    from PySide6.QtWidgets import QLabel, QMessageBox
+    view = dialog.view
+    view.setLineWrapMode(view.LineWrapMode.NoWrap)
+    dialog.show()
+    QApplication.processEvents()
+    size = view.document().size()
+    dialog.hide()
+    return size
 
-    seen: dict[str, QMessageBox] = {}
 
-    def capture(box: QMessageBox) -> QMessageBox.StandardButton:
-        seen["box"] = box
-        return QMessageBox.StandardButton.No
-
-    monkeypatch.setattr(QMessageBox, "exec", capture)
-    window._confirm_dialog(project, "/srv/safe/start.sh", ("./start.sh",))
-    box = seen["box"]
-    label = next(lab for lab in box.findChildren(QLabel) if lab.text() == box.text())
-    label.adjustSize()
-    return label.sizeHint().height()
+def trust_prompt_height(window, monkeypatch, project: Path) -> float:
+    dialog = asked_dialog(
+        monkeypatch,
+        lambda: window._confirm_dialog(project, "/srv/safe/start.sh", ("./start.sh",)),
+    )
+    return drawn_size(dialog).height()
 
 
 @pytest.mark.parametrize(
@@ -7307,24 +7324,15 @@ def test_a_bidi_control_in_an_npm_script_cannot_reach_the_trust_prompt(
     assert f"dev: vite\\u{codepoint:04x}x" in text
 
 
-def trust_prompt_width(window, monkeypatch, script: str) -> int:
-    """How wide the real message box lays one npm script line out."""
-    from PySide6.QtWidgets import QLabel, QMessageBox
-
-    seen: dict[str, QMessageBox] = {}
-
-    def capture(box: QMessageBox) -> QMessageBox.StandardButton:
-        seen["box"] = box
-        return QMessageBox.StandardButton.No
-
-    monkeypatch.setattr(QMessageBox, "exec", capture)
-    window._confirm_dialog(
-        Path("/srv/a"), "npm", ("npm", "run", "dev"), (("dev", script),)
+def trust_prompt_width(window, monkeypatch, script: str) -> float:
+    """How wide the real dialog lays one npm script line out."""
+    dialog = asked_dialog(
+        monkeypatch,
+        lambda: window._confirm_dialog(
+            Path("/srv/a"), "npm", ("npm", "run", "dev"), (("dev", script),)
+        ),
     )
-    box = seen["box"]
-    label = next(lab for lab in box.findChildren(QLabel) if lab.text() == box.text())
-    label.adjustSize()
-    return label.sizeHint().width()
+    return drawn_size(dialog).width()
 
 
 @pytest.mark.parametrize(
@@ -10809,7 +10817,9 @@ class Refusal:
         npm_shown=(),
         port=None,
         compose_files=(),
+        changed=False,
     ) -> None:
+        self.changed = changed
         self.compose_files = compose_files
         self.port = port
         self.resolved = resolved
@@ -10848,25 +10858,18 @@ def test_the_trust_dialog_shows_a_long_argument_whole(
     from what the yes was bound to.
 
     Dies on clipping."""
-    from PySide6.QtWidgets import QMessageBox
-
-    texts: list[str] = []
-
-    class StubBox(QMessageBox):
-        def setText(self, value):
-            texts.append(value)
-            super().setText(value)
-
-        def exec(self):
-            return QMessageBox.StandardButton.No
-
-    monkeypatch.setattr(mainwindow, "QMessageBox", StubBox)
     window, _ = window_for(qtbot, built, [record("a", 3000)], FakeProbe())
     name = "build-" + "x" * 200 + "-and-deploy"
 
-    window._confirm_dialog(Path("/srv/a"), "/srv/a/package.json", ("npm", "run", name))
+    text = trust_text(
+        window,
+        monkeypatch,
+        Path("/srv/a"),
+        "/srv/a/package.json",
+        ("npm", "run", name),
+    )
 
-    assert repr(name) in texts[0]
+    assert repr(name) in text
 
 
 def test_the_trust_dialog_quotes_each_argument(qtbot, built, monkeypatch) -> None:
@@ -10877,39 +10880,14 @@ def test_the_trust_dialog_quotes_each_argument(qtbot, built, monkeypatch) -> Non
     command (LWSM-1282). `configfile.quoted` is already this project's answer
     for an attacker-editable value reaching the UI, and applying it per argument
     keeps the two apart.
-
-    `_confirm_dialog` ends in a blocking `exec()`, which is why the `confirm`
-    seam exists — so the real method is driven here against a stubbed
-    `QMessageBox` that records its text and answers No. That exercises the
-    substitution under test rather than a copy of it.
     """
-    from PySide6.QtWidgets import QMessageBox
-
-    texts: list[str] = []
-
-    class StubBox(QMessageBox):
-        """The real box with the blocking call removed.
-
-        Subclassed rather than faked: `_confirm_dialog` reads `QMessageBox.Icon`
-        and `QMessageBox.StandardButton` off the CLASS, which an instance-level
-        `__getattr__` never sees. Everything but `exec` stays real, so the text
-        under test is built by the real code path.
-        """
-
-        def setText(self, value):
-            texts.append(value)
-            super().setText(value)
-
-        def exec(self):
-            return QMessageBox.StandardButton.No
-
-    monkeypatch.setattr(mainwindow, "QMessageBox", StubBox)
     window, _ = window_for(qtbot, built, [record("a", 3000)], FakeProbe())
+    shown = (Path("/srv/a"), "/srv/a/s.sh")
 
-    window._confirm_dialog(Path("/srv/a"), "/srv/a/s.sh", ("./s.sh", "a b"))
-    window._confirm_dialog(Path("/srv/a"), "/srv/a/s.sh", ("./s.sh", "a", "b"))
+    one = trust_text(window, monkeypatch, *shown, ("./s.sh", "a b"))
+    two = trust_text(window, monkeypatch, *shown, ("./s.sh", "a", "b"))
 
-    assert texts[0] != texts[1], (
+    assert one != two, (
         "one argument containing a space renders identically to two arguments; "
         "the dialog cannot be trusted to show what will actually run"
     )
@@ -10999,9 +10977,7 @@ def test_the_trust_dialog_shows_the_launcher_when_the_argv_is_empty(
     window, _ = trust_window(
         qtbot,
         built,
-        lambda p, resolved, argv, npm_shown, port, _files: (
-            shown.append(resolved) or False
-        ),
+        lambda p, resolved, argv, npm_shown, port, *_: shown.append(resolved) or False,
     )
 
     window._ask_to_trust(Path("/srv/a"), Refusal(resolved=Path("/srv/a/start.sh")))
@@ -11017,9 +10993,7 @@ def test_the_trust_prompt_is_handed_the_npm_material(qtbot, built) -> None:
     window, _ = trust_window(
         qtbot,
         built,
-        lambda p, resolved, argv, npm_shown, port, _files: (
-            shown.append(npm_shown) or False
-        ),
+        lambda p, resolved, argv, npm_shown, port, *_: shown.append(npm_shown) or False,
     )
     material = (("dev", "vite"),)
 
@@ -11036,7 +11010,7 @@ def test_the_trust_prompt_is_handed_the_users_port(qtbot, built) -> None:
     window, _ = trust_window(
         qtbot,
         built,
-        lambda p, resolved, argv, npm_shown, port, _files: shown.append(port) or False,
+        lambda p, resolved, argv, npm_shown, port, *_: shown.append(port) or False,
     )
 
     window._ask_to_trust(
@@ -11044,6 +11018,84 @@ def test_the_trust_prompt_is_handed_the_users_port(qtbot, built) -> None:
     )
 
     assert shown == [8123]
+
+
+def test_the_trust_question_says_whether_what_runs_has_changed(
+    qtbot, built, monkeypatch
+) -> None:
+    """LWSM-1636. It said "has not been run from here before" of a project the
+    user had already said yes to. From the refusal to the words, both ways."""
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+    path = Path("/srv/a")
+
+    def asked(changed: bool) -> str:
+        refusal = Refusal(resolved=path / "s.sh", argv=("./s.sh",), changed=changed)
+        dialog = asked_dialog(
+            monkeypatch, lambda: window._ask_to_trust(path, refusal) is not None
+        )
+        return dialog.heading.text()
+
+    assert "has changed since you last said yes" in asked(True)
+    assert "changed" not in asked(False)
+
+
+def test_a_trust_question_names_the_project_s_folder(qtbot, built, monkeypatch) -> None:
+    """For npm the launcher is `npm`, so nothing else says which project's
+    scripts are about to run: two folders may share a name."""
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+    path = Path("/srv/one/a")
+
+    text = trust_text(window, monkeypatch, path, "npm", ("npm", "run", "dev"))
+
+    assert "\n/srv/one/a\n" in text
+
+
+@pytest.mark.parametrize("kind", ["launcher", "command"])
+@pytest.mark.parametrize("scale", [1, 2], ids=["normal text", "double text"])
+def test_a_long_question_keeps_its_buttons_on_a_small_screen(
+    qtbot, built, monkeypatch, kind, scale
+) -> None:
+    """LWSM-1636. A long script made the box taller than the screen, with Yes
+    and No below its bottom edge. The text scrolls instead, by keyboard, and
+    all of it is there."""
+    from PySide6.QtGui import QScreen
+
+    small = QRect(0, 0, 800, 600)
+    monkeypatch.setattr(QScreen, "availableGeometry", lambda _screen: small)
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+    path = Path("/srv") / ("very-long-name-" * 15)
+    scripts = tuple((f"step{n}", "word " * 30 + f"end{n}") for n in range(400))
+
+    def look(dialog) -> None:
+        dialog.show()
+        with qtbot.waitActive(dialog):
+            dialog.activateWindow()
+        assert dialog.width() <= small.width()
+        assert dialog.height() <= small.height()
+        for button in (dialog.accept_button, dialog.reject_button):
+            assert dialog.rect().contains(button.geometry())
+        view = dialog.view
+        assert view.horizontalScrollBar().maximum() == 0
+        assert "end399" in view.toPlainText()
+        assert view.hasFocus()
+        assert view.verticalScrollBar().value() == 0
+        qtbot.keyClick(view, Qt.Key.Key_End, Qt.KeyboardModifier.ControlModifier)
+        assert view.verticalScrollBar().value() == view.verticalScrollBar().maximum()
+
+    def ask() -> bool:
+        if kind == "launcher":
+            return window._confirm_dialog(path, "npm", ("npm", "run", "step0"), scripts)
+        return window._confirm_command_dialog(path, tuple(w for _, w in scripts))
+
+    app = QApplication.instance()
+    before = app.font()
+    large = app.font()
+    large.setPointSizeF(before.pointSizeF() * scale)
+    app.setFont(large)
+    try:
+        asked_dialog(monkeypatch, ask, look)
+    finally:
+        app.setFont(before)
 
 
 def test_a_trust_prompt_with_nothing_to_show_is_refused_rather_than_shown(
@@ -11059,9 +11111,7 @@ def test_a_trust_prompt_with_nothing_to_show_is_refused_rather_than_shown(
     window, controller = trust_window(
         qtbot,
         built,
-        lambda p, resolved, argv, npm_shown, port, _files: (
-            shown.append(resolved) or True
-        ),
+        lambda p, resolved, argv, npm_shown, port, *_: shown.append(resolved) or True,
     )
     controller.confirm_and_start = lambda path, fingerprint: granted.append(path)
 
@@ -14792,16 +14842,20 @@ def test_an_unconfirmed_command_runs_only_after_run(qtbot, built, tmp_path) -> N
         supervisor.close()
 
 
-def test_the_command_question_defaults_to_cancel(qtbot, built) -> None:
+def test_the_command_question_defaults_to_cancel(qtbot, built, monkeypatch) -> None:
     """INV-9 of LWSM-1029: Enter, Escape and closing all mean Cancel."""
     window, _ = window_for(qtbot, built, [record("a", None)], FakeProbe())
-    box, run = window._command_question(Path("/srv/a"), ("python3", "x y.py"))
-    try:
-        assert box.defaultButton() is not run
-        assert box.escapeButton() is box.defaultButton()
-        assert "python3 'x y.py'" in box.text()
-    finally:
-        box.deleteLater()
+    dialog = asked_dialog(
+        monkeypatch,
+        lambda: window._confirm_command_dialog(Path("/srv/a"), ("python3", "x y.py")),
+    )
+
+    assert dialog.reject_button.isDefault()
+    assert dialog.reject_button.text() == "&Cancel"
+    assert dialog.accept_button.text() == "&Run"
+    text = dialog.view.toPlainText()
+    assert "python3 'x y.py'" in text
+    assert "\n/srv/a\n" in text, "the folder it runs in is not named"
 
 
 def _row_with(actions: tuple[str, ...], **view: object) -> ProjectRow:

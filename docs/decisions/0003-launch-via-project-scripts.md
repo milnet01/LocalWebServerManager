@@ -122,7 +122,10 @@ bound to that file. The accepted shapes, and what a yes leaves out, are in
 [LWSM-1023](../specs/LWSM-1023-more-server-kinds.md) § 4.6.
 
 The confirmation is not security theatre only if it shows what will
-actually run: the resolved path and argv, never a friendly summary.
+actually run: the project's folder, the resolved path and argv, never a
+friendly summary. All of it is there to scroll through, with the buttons
+always in view, and the question says when what runs has changed since the
+last yes.
 **A Compose project is confirmed by its files** (LWSM-1628 § 4.4): the main
 Compose file, its override file and `.env` are all hashed, and a change to any
 asks again. The dialog names them, never shows what `.env` holds, and says what

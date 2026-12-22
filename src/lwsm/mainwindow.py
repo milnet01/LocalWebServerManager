@@ -2843,6 +2843,7 @@ _TrustQuestion = tuple[
         tuple[tuple[str, str], ...],
         int | None,
         tuple[str, ...],
+        bool,
     ],
     str,
 ]
@@ -2874,6 +2875,7 @@ class MainWindow(QMainWindow):
                 tuple[tuple[str, str], ...],
                 int | None,
                 tuple[str, ...],
+                bool,
             ],
             bool,
         ]
@@ -2949,7 +2951,7 @@ class MainWindow(QMainWindow):
         # instead cannot close it: a `QMetaCallEvent` already posted is
         # dispatched regardless of any later disconnect (LWSM-1098).
         self._stopped = False
-        # Injected so the tests never open a real modal: a `QMessageBox.exec()`
+        # Injected so the tests never open a real modal: a dialog's `exec()`
         # in a test blocks the event loop with nothing to click it, which is a
         # hang rather than a failure.
         self._confirm = confirm if confirm is not None else self._confirm_dialog
@@ -3062,7 +3064,7 @@ class MainWindow(QMainWindow):
             if choose_theme_to_save is not None
             else self._pick_theme_to_save
         )
-        self._ask_theme = ask_theme if ask_theme is not None else self._ask_theme_dialog
+        self._ask_theme = ask_theme if ask_theme is not None else self._ask_dialog
         # LWSM-1244. The window has always been handed a resolved `Theme` and
         # never the id that chose it, which is fine while every id names a
         # palette and is not once `follow-system` names a rule instead: the
@@ -4220,7 +4222,7 @@ class MainWindow(QMainWindow):
                 theme_for_id(self._resolved_theme_id(self._theme_id), self._own_themes)
             )
 
-    def _ask_theme_dialog(self, question: Question) -> bool:
+    def _ask_dialog(self, question: Question) -> bool:
         """The real dialog. Injected past in every test."""
         from lwsm.themedialog import ThemeDialog
 
@@ -5530,21 +5532,22 @@ class MainWindow(QMainWindow):
         npm_shown: tuple[tuple[str, str], ...] = (),
         port: int | None = None,
         compose_files: tuple[str, ...] = (),
+        changed: bool = False,
     ) -> bool:
         """ADR-0003 § Trust, on screen.
 
         It shows the **resolved absolute path and the exact argv**, never a
         friendly summary: "the confirmation is not security theatre only if it
-        shows what will actually run". `Qt.PlainText` explicitly, because the
-        thing being displayed is a path from a directory anybody could have
-        written into, and Qt's default sniffs for rich text.
+        shows what will actually run". In a plain-text view that scrolls: a long
+        script must not push the buttons off the screen, and what it shows
+        comes from a directory anybody could have written into.
 
-        **All three fields go in on ONE pass, and anything that would move
+        **Every field goes in on ONE pass, and anything that would move
         the layout is escaped** (LWSM-1181, widened by LWSM-1196). They were
         substituted in sequence, so the name
         landed in a template still holding `%2` and `%3` and a directory called
         `evil%2` had the launcher path pasted into its own name. And every one
-        of the three comes from someone else's tree, while the headings are
+        of them comes from someone else's tree, while the headings are
         this dialog's only structure — so a newline in any of them forged a
         second "This will execute:" naming a different launcher, above the real
         one. `re.sub` never rescans what it substituted, and an escaped break
@@ -5568,17 +5571,12 @@ class MainWindow(QMainWindow):
         one first; the rest are named here, never shown: `.env` may hold
         passwords. What the check leaves out is said too (LWSM-1628 § 4.4).
         """
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setTextFormat(Qt.TextFormat.PlainText)
-        box.setWindowTitle(
-            QCoreApplication.translate("ProjectRow", "Run this launcher?")
-        )
-        # Each value escaped BEFORE substitution: the fourth joins its lines
+        # Each value escaped BEFORE substitution: the fifth joins its lines
         # with line breaks of ours, which escaping afterwards would take for
         # forged.
         fields = (
             _no_layout_forgery(project.name),
+            _no_layout_forgery(str(project)),
             _no_layout_forgery(resolved),
             # Quoted per argument, never `" ".join(argv)` (LWSM-1282). This is
             # the one dialog that must not misrepresent what is about to run,
@@ -5597,20 +5595,20 @@ class MainWindow(QMainWindow):
         )
         template = QCoreApplication.translate(
             "ProjectRow",
-            "%1 has not been run from here before.\n\n"
-            "This will execute:\n%2\n\nwith arguments:\n%3",
+            "Project:\n%1\n\nin the folder:\n%2\n\n"
+            "This will execute:\n%3\n\nwith arguments:\n%4",
         )
         if npm_shown:
             template += QCoreApplication.translate(
-                "ProjectRow", "\n\nwhich runs, from the project's own files:\n%4"
+                "ProjectRow", "\n\nwhich runs, from the project's own files:\n%5"
             )
         if port is not None:
             template += QCoreApplication.translate(
-                "ProjectRow", "\n\nIt will use the port you chose, %5."
+                "ProjectRow", "\n\nIt will use the port you chose, %6."
             )
         if len(compose_files) > 1:
             template += QCoreApplication.translate(
-                "ProjectRow", "\n\nDocker also reads these files of the project:\n%6"
+                "ProjectRow", "\n\nDocker also reads these files of the project:\n%7"
             )
         if compose_files:
             template += QCoreApplication.translate(
@@ -5622,14 +5620,35 @@ class MainWindow(QMainWindow):
                 "Dockerfile, the downloaded images, or other files these ones "
                 "point to.",
             )
-        box.setText(_filled(template, *fields))
-        box.setStandardButtons(
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        # Fixed words: a name in the heading could be long enough to push the
+        # rest off the screen.
+        heading = (
+            QCoreApplication.translate(
+                "ProjectRow",
+                "What this project runs has changed since you last said yes.",
+            )
+            if changed
+            else QCoreApplication.translate(
+                "ProjectRow", "This project needs your yes before the app runs it."
+            )
         )
-        # No by default: a confirmation whose default is yes is a confirmation
-        # that gets dismissed rather than read.
-        box.setDefaultButton(QMessageBox.StandardButton.No)
-        return _answered(box) == QMessageBox.StandardButton.Yes
+        return self._ask_before_running(
+            QCoreApplication.translate("ProjectRow", "Run this launcher?"),
+            heading,
+            _filled(template, *fields),
+            accept=QCoreApplication.translate("ProjectRow", "&Yes"),
+            reject=QCoreApplication.translate("ProjectRow", "&No"),
+        )
+
+    def _ask_before_running(
+        self, title: str, heading: str, text: str, *, accept: str, reject: str
+    ) -> bool:
+        """A question whose text scrolls and whose buttons stay in view. Enter,
+        Escape and closing it all answer `reject`: a confirmation whose default
+        is yes is one that gets dismissed rather than read."""
+        from lwsm.themedialog import Question
+
+        return self._ask_dialog(Question(title, heading, (text,), accept, reject))
 
     def set_bring_forward(self, bring_forward: Callable[[], None]) -> None:
         """How a hidden or minimised window comes back before it asks."""
@@ -5756,6 +5775,7 @@ class MainWindow(QMainWindow):
             getattr(refusal, "npm_shown", ()),
             getattr(refusal, "port", None),
             getattr(refusal, "compose_files", ()),
+            getattr(refusal, "changed", False),
         )
         return shown, getattr(refusal, "fingerprint", "")
 
@@ -6737,43 +6757,30 @@ class MainWindow(QMainWindow):
                 ),
             )
 
-    def _command_question(
-        self, path: Path, argv: tuple[str, ...]
-    ) -> tuple[QMessageBox, QPushButton]:
-        """The question, and its Run button. Cancel is the default, and what
-        Escape and closing it answer (INV-9)."""
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setTextFormat(Qt.TextFormat.PlainText)
-        box.setWindowTitle(
-            QCoreApplication.translate("ProjectRow", "Run this command?")
-        )
-        box.setText(
-            _filled(
-                QCoreApplication.translate(
-                    "ProjectRow",
-                    "%1 has a command that has not been run from here before, "
-                    "or that has changed since.\n\nThis will run, in the "
-                    "project's folder:\n%2",
-                ),
-                _no_layout_forgery(path.name),
-                # `shlex.join`: two arguments never read as one (LWSM-1282).
-                _no_layout_forgery(shlex.join(argv)),
-            )
-        )
-        run = box.addButton(
-            QCoreApplication.translate("ProjectRow", "&Run"),
-            QMessageBox.ButtonRole.AcceptRole,
-        )
-        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
-        box.setDefaultButton(cancel)
-        box.setEscapeButton(cancel)
-        return box, run
-
     def _confirm_command_dialog(self, path: Path, argv: tuple[str, ...]) -> bool:
-        box, run = self._command_question(path, argv)
-        _answered(box)
-        return box.clickedButton() is run
+        """The question before a command (INV-9). It cannot say whether this
+        one is new or changed: a yes is kept per command, not per menu entry."""
+        text = _filled(
+            QCoreApplication.translate(
+                "ProjectRow",
+                "Project:\n%1\n\nThis will run:\n%2\n\nin the folder:\n%3\n\n"
+                "The app asks when a command is new, and when the command or a "
+                "file it runs has changed since you last said yes.",
+            ),
+            _no_layout_forgery(path.name),
+            # `shlex.join`: two arguments never read as one (LWSM-1282).
+            _no_layout_forgery(shlex.join(argv)),
+            _no_layout_forgery(str(path)),
+        )
+        return self._ask_before_running(
+            QCoreApplication.translate("ProjectRow", "Run this command?"),
+            QCoreApplication.translate(
+                "ProjectRow", "This command needs your yes before the app runs it."
+            ),
+            text,
+            accept=QCoreApplication.translate("ProjectRow", "&Run"),
+            reject=QCoreApplication.translate("ProjectRow", "&Cancel"),
+        )
 
     def _report_command(self, path: Path, label: str, outcome: object) -> None:
         """Say how a command ended (§ 4.6). Its output is in the project's log."""

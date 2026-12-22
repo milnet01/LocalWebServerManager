@@ -1057,7 +1057,14 @@ class Supervisor:
             named = port_to_pass(chosen_port)
             if named is not None and command_on_port(argv, script, named) == argv:
                 named = None
-            raise LauncherUntrusted(launcher, argv, fingerprint, npm_shown, named)
+            raise LauncherUntrusted(
+                launcher,
+                argv,
+                fingerprint,
+                npm_shown,
+                named,
+                changed=self.trust.was_confirmed(resolved_project),
+            )
         return script
 
     def _checked_compose_command(
@@ -1077,6 +1084,7 @@ class Supervisor:
                 command,
                 fingerprint,
                 compose_files=names,
+                changed=self.trust.was_confirmed(project),
             )
         return command
 

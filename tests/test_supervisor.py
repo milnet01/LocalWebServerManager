@@ -5310,6 +5310,34 @@ def test_a_stop_ends_compose_up_as_a_group(
     supervisor.stop_compose_up(composed)
 
 
+def test_the_question_knows_a_changed_project_from_a_new_one(
+    supervisor: Supervisor, project: Path, composed: Path
+) -> None:
+    """LWSM-1636. The question said "has not been run from here before" after a
+    Compose project's `.env` was edited. New, changed and withdrawn, for a
+    script and for a Compose project."""
+
+    def changed(folder: Path, argv: tuple[str, ...]) -> bool:
+        with pytest.raises(LauncherUntrusted) as caught:
+            supervisor.check_launcher(folder, argv)
+        supervisor.trust.confirm(folder, caught.value.fingerprint)
+        return caught.value.changed
+
+    script = write_launcher(project, "exit 0\n")
+    env = composed / ".env"
+    for folder, argv, edited in (
+        (project, ("./start.sh",), script),
+        (composed, UP, env),
+    ):
+        assert not changed(folder, argv)
+        edited.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        assert changed(folder, argv)
+        supervisor.trust.revoke(folder)
+        assert not changed(folder, argv)
+        # `composed` is the same folder, so it starts with no yes too.
+        supervisor.trust.revoke(folder)
+
+
 def test_compose_up_asks_the_gate_itself(
     supervisor: Supervisor, composed: Path
 ) -> None:

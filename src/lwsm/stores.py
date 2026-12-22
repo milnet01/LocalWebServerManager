@@ -282,6 +282,13 @@ class TrustStore:
         with self._lock:
             return key is not None and self._confirmed.get(key) == fingerprint
 
+    def was_confirmed(self, project: Path) -> bool:
+        """Whether some launcher of this project has a yes that still stands.
+        For the wording of the question only: it says nothing about which."""
+        key = self._key(project)
+        with self._lock:
+            return key in self._confirmed
+
     def confirm_command(self, project: Path, fingerprint: str) -> str | None:
         """Remember a custom command the user confirmed (LWSM-1029 § 4.7).
         Returns what `confirm` does."""

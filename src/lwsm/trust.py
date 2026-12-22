@@ -59,6 +59,8 @@ class LauncherUntrusted(SupervisorError):
         npm_shown: tuple[tuple[str, str], ...] = (),
         port: int | None = None,
         compose_files: tuple[str, ...] = (),
+        *,
+        changed: bool = False,
     ):
         super().__init__(
             f"{resolved or argv[0]} has not been confirmed for this project"
@@ -75,6 +77,8 @@ class LauncherUntrusted(SupervisorError):
         # For a Compose project, the names of every file checked, the main one
         # first (LWSM-1628 § 4.4); () for any other launcher.
         self.compose_files = compose_files
+        # The user has said yes to this project before, and to something else.
+        self.changed = changed
 
 
 # --------------------------------------------------------------------------

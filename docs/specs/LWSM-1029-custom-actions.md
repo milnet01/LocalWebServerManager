@@ -272,8 +272,10 @@ Saving the window confirms each command whose argv the project did not have
 before. A new label, a new place in the list, or **OK** on an unchanged form
 confirms nothing, since the command may be a hand edit or its script may have
 changed. A click on an unconfirmed
-command shows a modal question naming the project and the `shlex.join` of the
-argv, with **Run** and **Cancel**, Cancel the default. **Run** confirms and calls `run_action` again.
+command shows a modal question naming the project, its folder and the `shlex.join` of the
+argv, with **Run** and **Cancel**, Cancel the default. Its text scrolls, so the
+buttons stay on the screen. It says when the app asks, not whether this command is
+new or changed, since a yes is kept per command and not per menu entry. **Run** confirms and calls `run_action` again.
 
 ### 4.8 The window — `src/lwsm/actionsdialog.py`
 

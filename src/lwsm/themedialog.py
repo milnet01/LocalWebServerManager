@@ -1,5 +1,8 @@
 """The questions about an imported theme, and the dialog that asks them (LWSM-1630).
 
+`ThemeDialog` also asks `MainWindow`'s questions before a launcher or a command
+runs (LWSM-1636), whose text can be as long as the project's own files.
+
 UI layer — imports QtWidgets, so no core module may import it back
 (`docs/standards/coding-overrides.md § O1`, enforced by `tests/test_layering.py`).
 
@@ -19,7 +22,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from PySide6.QtCore import QCoreApplication, QLocale, QRect, Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QTextOption
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -40,6 +43,10 @@ from lwsm.themefile import Replaced, ThemeFile
 # scrolls. Counts, not pixels, so both follow the text size (`§ O7`).
 WIDTH_CHARS = 60
 MAX_LINES_SHOWN = 14
+# With a longer word than this, lines break inside words: looking for a place
+# between words held the window for a minute over a 1 MiB word (LWSM-1636).
+MAX_WORD_CHARS = 5000
+MAX_CHARS_MEASURED = 10 * WIDTH_CHARS * MAX_LINES_SHOWN
 # The largest part of the screen the dialog opens at.
 SCREEN_SHARE = 0.9
 
@@ -323,7 +330,12 @@ class ThemeDialog(QDialog):
 
         # A text box rather than a label: a long list scrolls, by keyboard too,
         # and can be copied.
-        self.view = QPlainTextEdit("\n".join(question.lines), self)
+        text = "\n".join(question.lines)
+        self.view = QPlainTextEdit(self)
+        # Before the text, which is laid out as it is set.
+        if any(len(word) > MAX_WORD_CHARS for word in text.split()):
+            self.view.setWordWrapMode(QTextOption.WrapMode.WrapAnywhere)
+        self.view.setPlainText(text)
         self.view.setReadOnly(True)
         self.view.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByKeyboard
@@ -370,7 +382,9 @@ class ThemeDialog(QDialog):
         wanted = metrics.boundingRect(
             QRect(0, 0, width, 0),
             int(Qt.TextFlag.TextWordWrap),
-            self.view.toPlainText(),
+            # More than the lines shown can hold: measuring a whole long text
+            # would hold the window up.
+            self.view.toPlainText()[:MAX_CHARS_MEASURED],
         ).height()
         shown = min(wanted, line * MAX_LINES_SHOWN) + 2 * line
         self.view.setMinimumHeight(min(shown, 3 * line))
