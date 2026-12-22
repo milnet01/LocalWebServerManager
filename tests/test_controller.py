@@ -1489,8 +1489,9 @@ class FakeTrust:
         self.revoked.append(project)
 
     # LWSM-1029: custom commands.
-    def confirm_command(self, project: Path, fingerprint: str) -> None:
+    def confirm_command(self, project: Path, fingerprint: str) -> str | None:
         self.confirmed.append((project, fingerprint))
+        return self.save_failure
 
     def is_command_confirmed(self, project: Path, fingerprint: str) -> bool:
         return (project.resolve(), fingerprint) in self.confirmed or (

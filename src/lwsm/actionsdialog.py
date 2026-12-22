@@ -33,8 +33,20 @@ from PySide6.QtWidgets import (
 )
 
 from lwsm import actions
-from lwsm.actions import MAX_ACTIONS, Action, Broken, OpenFile, OpenUrl
+from lwsm.actions import (
+    MAX_ACTIONS,
+    MAX_ARG_CHARS,
+    MAX_ARGV,
+    Action,
+    Broken,
+    OpenFile,
+    OpenUrl,
+)
 from lwsm.configfile import display_text
+
+# More than `shlex.join` makes of the longest command allowed, each character
+# of which it may write as five.
+MAX_COMMAND_TEXT = 5 * MAX_ARGV * (MAX_ARG_CHARS + 1)
 
 
 def _named[W: QWidget](widget: W, text: str) -> W:
@@ -230,6 +242,7 @@ class ActionForm(QDialog):
     ) -> None:
         super().__init__(parent)
         self._project = project
+        self._current = current
         self._result: Action | None = None
         self.setModal(True)
         self.setWindowTitle(
@@ -279,6 +292,8 @@ class ActionForm(QDialog):
         self.command_edit = _named(
             QLineEdit(self), QCoreApplication.translate("ActionsDialog", "&Command")
         )
+        # Qt's own limit cuts a command `actions.parse` accepts, unseen.
+        self.command_edit.setMaxLength(MAX_COMMAND_TEXT)
 
         # One tuple orders the choice and its page, each choice carrying its
         # `kind` as data, so the form cannot map a choice to another's fields.
@@ -418,9 +433,11 @@ class ActionForm(QDialog):
                 )
             )
             return
-        # Empty `stored` marks it edited: written from its fields, and its
-        # command confirmed on Save (spec § 4.7).
-        self._result = replace(parsed, stored="")
+        # Empty `stored` marks it edited: written from its fields (spec § 4.2).
+        edited = replace(parsed, stored="")
+        current = self._current
+        unchanged = current is not None and edited == replace(current, stored="")
+        self._result = current if unchanged else edited
         self.accept()
 
     def result_action(self) -> Action | None:

@@ -137,6 +137,28 @@ def test_the_form_builds_an_edited_command(qtbot) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "current",
+    [
+        RunCommand("Old", ("sh", "-c", "a b"), stored='{"later":1}'),
+        # Longer than a text field holds unless it is told to.
+        RunCommand("Long", ("x" * 4000,) * 20, stored='{"later":1}'),
+        OpenFile("Notes", "n.md", stored='{"later":1}'),
+        OpenUrl("Site", "http://localhost/", stored='{"later":1}'),
+    ],
+    ids=["command", "long command", "file", "page"],
+)
+def test_ok_on_an_unchanged_form_edits_nothing(qtbot, current) -> None:
+    """§§ 4.1 and 4.7: the entry comes back as it was, so Save confirms no
+    command and drops no key a later version wrote."""
+    form = ActionForm(PROJECT, current)
+    qtbot.addWidget(form)
+
+    form.try_accept()
+
+    assert form.result_action() is current
+
+
 def test_the_form_reads_back_a_page(qtbot) -> None:
     page = OpenUrl("Admin", "http://localhost/admin", with_port=True, needs_server=True)
     form = ActionForm(PROJECT, page)

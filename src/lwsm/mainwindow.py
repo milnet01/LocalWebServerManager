@@ -138,6 +138,7 @@ from lwsm.settings import (
     SettingsNotDurable,
 )
 from lwsm.startcommanddialog import StartCommandDialog
+from lwsm.stores import TrustNotWithdrawn
 from lwsm.supervisor import ActionOutcome
 from lwsm.theme import (
     DEFAULT_THEME,
@@ -6714,8 +6715,27 @@ class MainWindow(QMainWindow):
                 )
             )
             return
-        self._controller.confirm_command(path, fingerprint)
+        self._report_unsaved_yes(
+            path, self._controller.confirm_command(path, fingerprint)
+        )
         self._controller.run_action(path, index)
+
+    def _report_unsaved_yes(self, path: Path, problem: str | None) -> None:
+        """Say that a command will be asked about again, where `problem` is why
+        its yes was not saved (§ 6). `confirm_and_start` does it for a launcher."""
+        if problem is not None:
+            self._report_failure(
+                path,
+                _filled(
+                    QCoreApplication.translate(
+                        "ProjectRow",
+                        "%1 will ask again after the app restarts: your answer "
+                        "could not be saved (%2)",
+                    ),
+                    self._name_at(path),
+                    display_text(problem),
+                ),
+            )
 
     def _command_question(
         self, path: Path, argv: tuple[str, ...]
@@ -6800,14 +6820,25 @@ class MainWindow(QMainWindow):
             "ProjectRow", "Custom actions for %1 saved"
         ).replace("%1", name)
         self.set_status_message(self._write_records(records, message, "custom actions"))
+        # A command that was there before is not confirmed by a new label or
+        # place: it may be a hand edit, or its script may have changed since.
+        before = {
+            action.argv
+            for action in project_actions.parse(record.actions)
+            if isinstance(action, project_actions.RunCommand)
+        }
+        problem = None
         for action in chosen:
-            # Empty `stored`: added or edited in the window just now.
-            if isinstance(action, project_actions.RunCommand) and not action.stored:
+            if (
+                isinstance(action, project_actions.RunCommand)
+                and action.argv not in before
+            ):
                 try:
                     fingerprint = project_actions.command_fingerprint(path, action.argv)
                 except (LauncherRefused, OSError):
                     continue  # its click is refused and says why
-                self._controller.confirm_command(path, fingerprint)
+                problem = self._controller.confirm_command(path, fingerprint)
+        self._report_unsaved_yes(path, problem)
 
     def _edit_actions_dialog(
         self,
@@ -6873,8 +6904,18 @@ class MainWindow(QMainWindow):
         the app closes, and the next launch reads the old confirmation back and
         starts without asking, so the banner says it was not saved (LWSM-1474).
         """
-        problem = self._controller.forget_trust(path)
         name = self._name_at(path)
+        try:
+            problem = self._controller.forget_trust(path)
+        except TrustNotWithdrawn:
+            self.set_status_message(
+                QCoreApplication.translate(
+                    "ProjectRow",
+                    "%1 may still start without asking: its folder does not "
+                    "answer, so nothing was changed. Try again when it does.",
+                ).replace("%1", name)
+            )
+            return
         if problem is not None:
             self.set_status_message(
                 _filled(

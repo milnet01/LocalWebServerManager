@@ -268,7 +268,10 @@ store's lock, with `_load`'s refusals: a bad entry is dropped with a reason
 and trusts nothing. *Forget trust* on the row (`forget_trust_action`) clears
 both keys for that project.
 
-Saving the window confirms each command added or changed in it. A click on an unconfirmed
+Saving the window confirms each command whose argv the project did not have
+before. A new label, a new place in the list, or **OK** on an unchanged form
+confirms nothing, since the command may be a hand edit or its script may have
+changed. A click on an unconfirmed
 command shows a modal question naming the project and the `shlex.join` of the
 argv, with **Run** and **Cancel**, Cancel the default. **Run** confirms and calls `run_action` again.
 
@@ -287,7 +290,7 @@ with `shlex.join`); and *Only when the project is running*. The form refuses
 **OK** with the reason `actions.parse` gives, shown under the field.
 
 **Save** writes through `MainWindow._write_records` with
-`replace(record, actions=actions.store(...))`, then confirms the commands added or changed in it.
+`replace(record, actions=actions.store(...))`, then confirms the new commands (§ 4.7).
 **Cancel** writes nothing. Every control is reachable by keyboard and follows
 `design-accessibility.md`'s check table.
 
@@ -411,6 +414,7 @@ with `shlex.join`); and *Only when the project is running*. The form refuses
 | The log file cannot be opened | `run_action` refuses with the error as the status message; nothing runs |
 | The command's `argv[0]` is not found | `Popen` raises; reported as *failed to start* with the error |
 | `trust.json` cannot be written | As for launchers: the confirmation lasts until the app closes, reason shown |
+| *Ask before starting again* on a project whose folder does not answer | `TrustStore.revoke` raises `TrustNotWithdrawn` unless a yes is kept under the path as given; the window says nothing was changed |
 | The app quits mid-command | The group is stopped (INV-6); the log keeps the output so far |
 | An older build saves `trust.json` | It drops `commands`; each command asks once again (the safe direction) |
 | An older build saves `projects.json` | It keeps `actions` opaque and unchanged |

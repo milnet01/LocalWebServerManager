@@ -582,7 +582,9 @@ built under § Review cadence's build-first default:
   confirmed; LWSM-1046) and `StartedStore` with `StartedEntry`
   (`started.json`, the servers a relaunch adopts back; LWSM-1428), plus their
   `default_*_path` functions. Moved out of `supervisor.py` by LWSM-1492, with
-  one shared reader and writer. **The two stores fail differently on
+  one shared reader and writer. A `TrustStore` verb returns why a change was
+  not saved, and `revoke` raises `TrustNotWithdrawn` where it could not find
+  what to withdraw. **The two stores fail differently on
   purpose**: both err safe, but `TrustStore` keeps its reasons in `reasons`
   for the window, bounded by `settings.MAX_REASONS` like a config file's, and
   `StartedStore` only logs.
@@ -894,7 +896,7 @@ every light test beside it.
 - **`src/lwsm/actionsdialog.py`** — UI layer. `ActionsDialog`, the *Custom
   actions…* window, and `ActionForm`, its add and edit form, which accepts only
   what `actions.parse` accepts. `MainWindow.edit_custom_actions` saves the
-  result and confirms the commands added or changed. A command runs through
+  result and confirms the commands whose argv is new. A command runs through
   `Supervisor.run_action`, kept apart from the servers in `processes`.
 - **`src/lwsm/startcommanddialog.py`** — UI layer (LWSM-1314).
   `StartCommandDialog`, the *Start command…* window: the detected launcher,

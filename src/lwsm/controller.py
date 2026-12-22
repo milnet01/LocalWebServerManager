@@ -438,7 +438,7 @@ class SupportsTrust(Protocol):
 
     def revoke(self, project: Path) -> str | None: ...
 
-    def confirm_command(self, project: Path, fingerprint: str) -> None: ...
+    def confirm_command(self, project: Path, fingerprint: str) -> str | None: ...
 
     def is_command_confirmed(self, project: Path, fingerprint: str) -> bool: ...
 
@@ -2686,10 +2686,12 @@ class ProjectController(QObject):
         self.projects_changed.emit()
         return True
 
-    def confirm_command(self, path: Path, fingerprint: str) -> None:
-        """The user has seen the command and said Run."""
-        if self._supervisor is not None:
-            self._supervisor.trust.confirm_command(path, fingerprint)
+    def confirm_command(self, path: Path, fingerprint: str) -> str | None:
+        """The user has seen the command and said Run. Returns why the yes was
+        not saved, or None, as `confirm_trust` does."""
+        if self._supervisor is None:
+            return None
+        return self._supervisor.trust.confirm_command(path, fingerprint)
 
     def _on_command_finished(self, path: Path, label: str, outcome: object) -> None:
         self._action_running.discard(path)
@@ -2703,7 +2705,8 @@ class ProjectController(QObject):
         Returns `revoke`'s reason when the withdrawal was not saved, so the
         window does not promise a lasting change (LWSM-1474). With no
         supervisor there is no trust store in reach, and `trust.json` is left
-        as it was, so that is a reason too."""
+        as it was, so that is a reason too. Raises `revoke`'s
+        `TrustNotWithdrawn`."""
         if self._supervisor is None:
             return "no trust store is open, so nothing was withdrawn"
         return self._supervisor.trust.revoke(path)

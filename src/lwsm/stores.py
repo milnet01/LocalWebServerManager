@@ -123,6 +123,11 @@ def default_trust_path() -> Path:
     return default_settings_path().with_name("trust.json")
 
 
+class TrustNotWithdrawn(Exception):
+    """A withdrawal found nothing to withdraw, and there may be something: the
+    project's folder did not answer, and a yes is kept under its real path."""
+
+
 class TrustStore:
     """Which launchers the user has confirmed, keyed by resolved project path.
 
@@ -277,8 +282,9 @@ class TrustStore:
         with self._lock:
             return key is not None and self._confirmed.get(key) == fingerprint
 
-    def confirm_command(self, project: Path, fingerprint: str) -> None:
-        """Remember a custom command the user confirmed (LWSM-1029 § 4.7)."""
+    def confirm_command(self, project: Path, fingerprint: str) -> str | None:
+        """Remember a custom command the user confirmed (LWSM-1029 § 4.7).
+        Returns what `confirm` does."""
         key = self._key(project) or Path(project).absolute()
         with self._lock:
             kept = self._commands.setdefault(key, [])
@@ -286,7 +292,7 @@ class TrustStore:
                 kept.remove(fingerprint)
             kept.append(fingerprint)
             del kept[:-MAX_COMMANDS_PER_PROJECT]
-            self._save()
+            return self._save()
 
     def is_command_confirmed(self, project: Path, fingerprint: str) -> bool:
         key = self._key(project)
@@ -313,11 +319,17 @@ class TrustStore:
         Returns why the withdrawal was not saved, or None. Unsaved, it holds
         until the app closes and the old confirmation in the file comes back
         at the next launch, so the window must not promise more (LWSM-1474).
+
+        Raises `TrustNotWithdrawn` where the project's path does not resolve and
+        nothing is kept under it as given. A scanned project's path is its real
+        one, so it is found; one stored under a link is not.
         """
-        # Unresolved, the path as given is withdrawn: a stored project's path
-        # is already resolved, so it is the key that was confirmed.
-        key = self._key(project) or Path(project).absolute()
+        resolved = self._key(project)
+        key = resolved or Path(project).absolute()
         with self._lock:
+            held = key in self._confirmed or key in self._commands
+            if resolved is None and not held:
+                raise TrustNotWithdrawn
             self._confirmed.pop(key, None)
             self._commands.pop(key, None)
             return self._save()

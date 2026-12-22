@@ -3094,8 +3094,9 @@ class RecordingTrust:
     def confirm(self, project: Path, fingerprint: str) -> None:
         raise AssertionError("nothing in these tests confirms")
 
-    def confirm_command(self, project: Path, fingerprint: str) -> None:
+    def confirm_command(self, project: Path, fingerprint: str) -> str | None:
         self.commands.append((project, fingerprint))
+        return None
 
     def is_command_confirmed(self, project: Path, fingerprint: str) -> bool:
         return (project, fingerprint) in self.commands
@@ -12321,6 +12322,27 @@ def test_a_withdrawal_that_was_not_saved_is_not_called_lasting(qtbot, built) -> 
     window.shutdown()
 
 
+def test_a_withdrawal_that_did_not_happen_is_not_called_one(qtbot, built) -> None:
+    """The project's folder did not answer, so the yes still stands."""
+    from lwsm.stores import TrustNotWithdrawn
+
+    window, controller = window_for(
+        qtbot, built, [record("web", 3000)], FakeProbe(), managed=()
+    )
+
+    def refuse(_project: Path) -> None:
+        raise TrustNotWithdrawn
+
+    controller._supervisor.trust.revoke = refuse
+
+    window.forget_trust(Path("/srv/web"))
+
+    message = message_of(window)
+    assert "will ask" not in message, message
+    assert "may still start without asking" in message, message
+    window.shutdown()
+
+
 # --- LWSM-1301: stopping a server started elsewhere, by its process set ---------
 
 
@@ -14989,6 +15011,60 @@ def test_saving_the_window_writes_the_actions_and_confirms_new_commands(
     assert trust.commands == [
         (rec.path, actions_module.command_fingerprint(rec.path, new.argv))
     ]
+
+
+def test_saving_confirms_no_command_the_user_did_not_change(qtbot, built) -> None:
+    """§ 4.7 of LWSM-1029: a new label, on a command that came from a hand edit
+    or whose script changed since, is not a yes to that command."""
+    from lwsm import actions as actions_module
+
+    argv = ["python3", "refresh.py"]
+    rec = dataclasses.replace(
+        record("a", None),
+        actions=(_action_text(label="Old", kind="run_command", argv=argv),),
+    )
+    renamed = actions_module.RunCommand("New", tuple(argv))
+    controller = build_controller(built, [rec], FakeProbe(), managed=[])
+    window = MainWindow(
+        controller,
+        Theme.default(),
+        [],
+        edit_actions=lambda path, name, current: (renamed,),
+    )
+    qtbot.addWidget(window)
+
+    window.edit_custom_actions(rec.path)
+
+    (saved,) = controller.records()
+    assert actions_module.parse(saved.actions)[0].label == "New"
+    assert controller._supervisor.trust.commands == []
+
+
+@pytest.mark.parametrize("route", ["the question", "the window"])
+def test_a_command_s_yes_that_was_not_saved_says_so(
+    qtbot, built, tmp_path, route
+) -> None:
+    """§ 6 of LWSM-1029: as for a launcher, the reason is on the row."""
+    from lwsm import actions as actions_module
+
+    window, controller, supervisor, project, argv, trust_path = _command_window(
+        qtbot, built, tmp_path, [True], []
+    )
+    # A folder where the file goes: it cannot be replaced by a file.
+    trust_path.mkdir()
+    (trust_path / "x").touch()
+    try:
+        if route == "the question":
+            with qtbot.waitSignal(controller.command_finished, timeout=10000):
+                _entries(window._rows[project])[0].trigger()
+        else:
+            new = actions_module.RunCommand("New", ("true",))
+            window._edit_actions = lambda path, name, current: (new,)
+            window.edit_custom_actions(project)
+        said = window._rows[project]._error.text()
+        assert "will ask again after the app restarts" in said
+    finally:
+        supervisor.close()
 
 
 # --- LWSM-1314: the row menu's Start command… ---------------------------------

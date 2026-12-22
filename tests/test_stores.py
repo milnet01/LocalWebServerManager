@@ -12,8 +12,10 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
+
 from lwsm import boundedpath, settings
-from lwsm.stores import StartedEntry, StartedStore, TrustStore
+from lwsm.stores import StartedEntry, StartedStore, TrustNotWithdrawn, TrustStore
 
 FINGERPRINT = "a" * 64
 
@@ -105,6 +107,32 @@ def test_withdrawing_trust_for_a_project_on_a_dead_mount_does_not_hang(
         )
     finally:
         release.set()
+
+
+def test_a_withdrawal_that_finds_nothing_to_withdraw_says_so(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A yes is kept under the project's real path. Where the project is stored
+    under a link and does not answer, that path is not known, so the yes stands
+    and the user must not be told that it is gone."""
+    project = tmp_path / "real"
+    project.mkdir()
+    (tmp_path / "link").symlink_to(project)
+    store = TrustStore(tmp_path / "trust.json")
+    store.confirm(tmp_path / "link", FINGERPRINT)
+    monkeypatch.setattr(boundedpath, "resolve", lambda _path: None)
+
+    with pytest.raises(TrustNotWithdrawn):
+        store.revoke(tmp_path / "link")
+
+
+def test_a_command_s_yes_that_was_not_saved_gives_the_reason(tmp_path: Path) -> None:
+    """§ 6 of LWSM-1029: as `confirm` does for a launcher."""
+    (tmp_path / "blocker").write_text("a file")
+    store = TrustStore(tmp_path / "blocker" / "trust.json")
+
+    assert store.confirm_command(Path("/srv/a"), FINGERPRINT)
+    assert TrustStore().confirm_command(Path("/srv/a"), FINGERPRINT) is None
 
 
 # --- 04.4: a non-finite number never reaches the file -------------------------
