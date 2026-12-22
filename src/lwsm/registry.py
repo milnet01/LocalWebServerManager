@@ -458,6 +458,9 @@ class LoadResult:
     # dropped DETECTED field is harmless in a profile because a rescan
     # re-derives it, and a dropped USER field is the profile's whole point.
     user_fields_refused: frozenset[str] = frozenset()
+    # The same refusals with each one's record, so `load_after_save` can tell
+    # which the user has set again since.
+    refused_values: frozenset[tuple[Path, str]] = frozenset()
     # The file this load read. The write gate answers "is it safe to write
     # over THIS file?" from a load, so a load of one file must not license a
     # write to another (known-issue-056, LWSM-1322). None for a result built
@@ -908,7 +911,7 @@ def load_projects(path: Path) -> LoadResult:
             f"({quoted(', '.join(top_level_lost))})"
         )
     rows_refused = 0
-    user_fields_refused: set[str] = set()
+    refused_values: set[tuple[Path, str]] = set()
     seen: set[Path] = set()
 
     note = bounded.note
@@ -923,7 +926,7 @@ def load_projects(path: Path) -> LoadResult:
         """
         note(reason)
         if field in USER_FIELDS:
-            user_fields_refused.add(field)
+            refused_values.add((project_path, field))
 
     def refuse_row(reason: str) -> None:
         """A reason that also DROPS the object.
@@ -950,7 +953,12 @@ def load_projects(path: Path) -> LoadResult:
     # Last-wins is what `json` does and what the user sees in their editor is
     # both values, so the loss is said out loud (known-issue-056, LWSM-1322).
     for key in loaded.duplicate_keys:
-        note(f"duplicate key {quoted(key)}; the last value was used")
+        if key == "projects":
+            # Whole rows, not one value: refused like any other, so no save
+            # writes over the only file that holds them.
+            refuse_row('"projects" is in the file twice; only the last list was read')
+        else:
+            note(f"duplicate key {quoted(key)}; the last value was used")
 
     for index, entry in enumerate(projects):
         if not isinstance(entry, dict):
@@ -1134,7 +1142,8 @@ def load_projects(path: Path) -> LoadResult:
         records=records,
         reasons=reasons,
         rows_refused=rows_refused,
-        user_fields_refused=frozenset(user_fields_refused),
+        user_fields_refused=frozenset(field for _path, field in refused_values),
+        refused_values=frozenset(refused_values),
         path=path,
         unknown=top_level_unknown,
         raw=loaded.raw,
@@ -1489,15 +1498,35 @@ def load_after_save(
     once per run, from the file as the app started with it (`_back_up`).
     `on_disk` is the digest of what that save wrote, re-encoded here from the
     same records and keys, so the next save can tell a hand edit (LWSM-1434).
+    A refused user field stays refused until the user sets it again: the save
+    wrote its null, which an export would carry to another machine.
     """
     unknown = load.unknown if isinstance(load, LoadResult) else ()
+    refused = _still_refused(load, records)
     return LoadResult(
         records=list(records),
         reasons=[],
         rows_refused=0,
+        user_fields_refused=frozenset(field for _path, field in refused),
+        refused_values=refused,
         path=path,
         unknown=unknown,
         on_disk=_digest(_encoded(path, records, unknown)),
+    )
+
+
+def _still_refused(
+    load: LoadResult | RegistryError | None, records: Sequence[ProjectRecord]
+) -> frozenset[tuple[Path, str]]:
+    """`load`'s refused values that `records` still hold as the empty default."""
+    if not isinstance(load, LoadResult):
+        return frozenset()
+    now = {record.path: record for record in records}
+    blank = ProjectRecord(path=_BLANK_RECORD_PATH, name="")
+    return frozenset(
+        (path, field)
+        for path, field in load.refused_values
+        if path in now and getattr(now[path], field) == getattr(blank, field)
     )
 
 

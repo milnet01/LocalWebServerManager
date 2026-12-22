@@ -447,6 +447,7 @@ class LoadResult:
     reasons: list[str]  # every refusal, row-level and field-level alike
     rows_refused: int  # ROW refusals only; `reasons` is not a proxy for it
     user_fields_refused: frozenset[str] = frozenset()  # read by `export_profile`
+    refused_values: frozenset[tuple[Path, str]] = frozenset()  # the same, by record
     path: Path | None = None  # the file read; binds the write gate to it (LWSM-1322)
     unknown: tuple[tuple[str, str], ...] = ()  # top-level keys kept for the writer
     on_disk: str | None = None  # SHA-256 of the bytes last read or written (§ 6)
@@ -579,6 +580,14 @@ therefore let one hand-typed `"port": "3000"` disable persistence for the whole
 session, on a file with nothing at risk. **So `LoadResult` carries
 `rows_refused` separately from `reasons`**, and that count is what the gate
 reads.
+
+**A refused user field outlasts the save.** The save writes its empty default,
+so the gate `export_profile` reads would open on a value the user never chose.
+`load_after_save` carries each `refused_values` entry forward until that record
+holds another value for that field (LWSM-1638).
+
+**Two `projects` lists in one file are a row refusal**: JSON keeps the last, so
+every row of the first is missing from the session (LWSM-1638).
 
 **Only the first two states may write:**
 
@@ -792,6 +801,9 @@ that stops a hand-edited newline reaching the message banner or the log.
   not load puts the damaged file back where it was, so the next launch offers
   the same backup again
   (`::test_a_restore_whose_backup_will_not_load_puts_the_damaged_file_back`).
+- **An unknown key holds text that cannot be written**, such as half a
+  surrogate pair. That key alone is lost, with a reason, as an unknown value
+  like it is; kept, it refused every save (LWSM-1638).
 - **The disk is full.** The temporary write fails, the temporary file is
   unlinked, the previous file is untouched (INV-2), and the user is told the
   write failed rather than being left believing it succeeded.

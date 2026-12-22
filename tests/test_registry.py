@@ -4816,6 +4816,91 @@ def test_a_rescan_mentions_an_override_only_where_it_is_in_force(
 # --- LWSM-1638: damaged records and what a rescan could not ask -------------
 
 
+def _saved_after_load(path: Path, records: list[ProjectRecord]) -> registry.LoadResult:
+    """The load the window holds once `records` are saved over `path`."""
+    loaded = load_projects(path)
+    save_projects(path, records, load=loaded)
+    return registry.load_after_save(path, records, loaded)
+
+
+def _file_with(path: Path, **fields: object) -> list[ProjectRecord]:
+    """Two projects, the first with `fields` as typed by hand; their records."""
+    rows = [{"name": "web", "path": "/srv/web", **fields}]
+    rows.append({"name": "api", "path": "/srv/api"})
+    path.write_text(
+        json.dumps({"schema_version": 1, "projects": rows}), encoding="utf-8"
+    )
+    return load_projects(path).records
+
+
+def test_a_refused_user_field_still_blocks_an_export_after_a_save(
+    tmp_path: Path,
+) -> None:
+    """The gate of LWSM-1215 ended at the first save, and a poll that confirms a
+    port saves with nobody asking. The null then left in a profile."""
+    path = tmp_path / "projects.json"
+    records = _file_with(path, port_override="8080")
+    # Another project given one is no answer for this one.
+    records[1] = dataclasses.replace(records[1], port_override=9000)
+
+    after = _saved_after_load(path, records)
+
+    with pytest.raises(RegistryError, match="port_override"):
+        registry.export_profile(tmp_path / "saved.json", records, load=after)
+
+
+def test_a_refused_user_field_set_again_no_longer_blocks_an_export(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "projects.json"
+    records = _file_with(path, port_override="8080")
+    records[0] = dataclasses.replace(records[0], port_override=8080)
+
+    after = _saved_after_load(path, records)
+    registry.export_profile(tmp_path / "saved.json", records, load=after)
+
+    assert after.user_fields_refused == frozenset()
+
+
+def test_a_second_projects_list_makes_the_file_read_only(tmp_path: Path) -> None:
+    """Every row of the first list is dropped, so it is a row refusal: the next
+    save, which can come from a poll, would have deleted them."""
+    path = tmp_path / "projects.json"
+    text = (
+        '{"schema_version": 1, "projects": [{"path": "/a", "name": "a"}], '
+        '"projects": [{"path": "/b", "name": "b"}]}'
+    )
+    path.write_text(text, encoding="utf-8")
+
+    loaded = load_projects(path)
+
+    assert [record.name for record in loaded.records] == ["b"]
+    assert any("twice" in reason for reason in loaded.reasons), loaded.reasons
+    with pytest.raises(RegistryError):
+        save_projects(path, loaded.records, load=loaded)
+    assert path.read_text(encoding="utf-8") == text
+
+
+@pytest.mark.parametrize("where", ["project", "top level"])
+def test_an_unknown_key_that_is_not_text_loses_only_itself(
+    tmp_path: Path, where: str
+) -> None:
+    """Half a character pair loads and cannot be written, so one such key failed
+    every save. It is reported and lost, as a value like it is."""
+    path = tmp_path / "projects.json"
+    odd, row = {"\ud800": 1, "kept": 2}, {"name": "web", "path": "/srv/web"}
+    document = (
+        {"projects": [row | odd]} if where == "project" else {"projects": [row]} | odd
+    )
+    path.write_text(json.dumps({"schema_version": 1} | document), encoding="utf-8")
+
+    loaded = load_projects(path)
+    save_projects(path, loaded.records, load=loaded)
+
+    assert any("could not be kept" in reason for reason in loaded.reasons)
+    assert '"kept": 2' in path.read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize("found_port", [None, 5000])
 def test_a_scan_that_could_not_ask_systemd_keeps_a_unit_project_s_port(
     tmp_path: Path, found_port: int | None

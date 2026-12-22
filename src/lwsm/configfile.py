@@ -207,11 +207,15 @@ def encode_each(
 
     One key at a time, never in one expression: encoded together, one value
     `canonical_json` refuses lost every key beside it (LWSM-1467, LWSM-1468).
+    A key the writers cannot encode is lost too: kept, it failed every save.
     Returns the kept pairs and the names of the keys that could not be kept.
     """
     kept: list[tuple[str, str]] = []
     lost: list[str] = []
     for key in keys:
+        if not is_writable_text(key):
+            lost.append(key)
+            continue
         try:
             kept.append((key, canonical_json(document[key])))
         except (TypeError, ValueError, RecursionError):
