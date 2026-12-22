@@ -6,6 +6,7 @@ Core: no QtWidgets here, as the module it tests (`coding-overrides.md` § O1).
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import replace
 from pathlib import Path
 
@@ -14,6 +15,7 @@ import pytest
 from lwsm import profile, registry, settings
 from lwsm.registry import LoadResult, ProjectRecord
 from lwsm.settings import Settings
+from theme_samples import harbour, theme_of
 
 # Every key `settings.json` writes that describes this machine or this install
 # rather than a choice the user would carry (spec § 3).
@@ -229,3 +231,69 @@ def test_a_skipped_folder_is_named_once(tmp_path: Path) -> None:
     merged = profile.merged_scan_roots((), (missing, tmp_path / "x" / ".." / "missing"))
 
     assert merged.skipped == (missing,)
+
+
+# --- LWSM-1630: the theme in use, when the user imported it -------------------
+
+
+def test_an_imported_theme_travels_with_the_preferences_that_name_it() -> None:
+    theme = theme_of(harbour())
+    chosen = replace(Settings(), theme=theme.theme_id)
+
+    pairs = profile.extras_payload(chosen, (), theme)
+    extras = profile.read_extras(pairs)
+
+    assert [key for key, _ in pairs] == [
+        "preferences",
+        "scan_roots",
+        profile.IMPORTED_THEME_KEY,
+    ]
+    assert extras.reasons == ()
+    assert extras.theme == theme
+
+
+def test_a_built_in_theme_adds_no_key() -> None:
+    """So a profile without an imported theme stays what 0.8.0 wrote before."""
+    keys = [key for key, _ in profile.extras_payload(Settings(), ())]
+
+    assert keys == ["preferences", "scan_roots"]
+
+
+def test_a_refused_theme_refuses_the_profile() -> None:
+    """LWSM-1558 INV-4, for the third key: every reason, each naming it."""
+    document = harbour(name=7)
+    document["colours"]["accent"] = "gold"
+    pairs = (
+        ("preferences", json.dumps({"theme": "midnight"})),
+        ("imported_theme", json.dumps(document)),
+    )
+
+    extras = profile.read_extras(pairs)
+
+    assert extras.theme is None
+    assert len(extras.reasons) == 2
+    assert all(reason.startswith("imported_theme: ") for reason in extras.reasons)
+
+
+@pytest.mark.parametrize(
+    "preferences", [None, {"theme": "midnight"}, {"text_scale": 125}]
+)
+def test_a_theme_its_preferences_do_not_name_is_dropped(
+    preferences: dict | None, caplog
+) -> None:
+    pairs = [("imported_theme", json.dumps(harbour()))]
+    if preferences is not None:
+        pairs.append(("preferences", json.dumps(preferences)))
+
+    with caplog.at_level(logging.INFO, logger="lwsm.profile"):
+        extras = profile.read_extras(tuple(pairs))
+
+    assert extras.theme is None
+    assert extras.reasons == ()
+    assert "Harbour" in caplog.text
+
+
+def test_a_null_theme_reads_as_absent() -> None:
+    extras = profile.read_extras((("imported_theme", "null"),))
+
+    assert (extras.theme, extras.reasons, extras.held) == (None, (), False)

@@ -18,16 +18,21 @@ from pathlib import Path
 import pytest
 
 from lwsm import configfile, registry, scanner
+from lwsm.profile import extras_payload
 from lwsm.registry import (
     LauncherKind,
+    LoadResult,
     PortFinding,
     PortRule,
     ProjectRecord,
     RegistryError,
     RegistryMissing,
+    export_profile,
     load_projects,
     save_projects,
 )
+from lwsm.settings import Settings
+from theme_samples import harbour, theme_of
 
 
 def load(path: Path) -> tuple[list[ProjectRecord], list[str]]:
@@ -4657,6 +4662,32 @@ def test_the_0_7_0_loader_reads_a_0_8_0_profile_as_projects_only(
     assert loaded.reasons == []
     assert [record.name for record in loaded.records] == ["a"]
     assert [key for key, _ in loaded.unknown] == ["preferences", "scan_roots"]
+
+
+def test_a_profiles_theme_is_an_unknown_key_to_the_project_loader(
+    tmp_path: Path,
+) -> None:
+    """LWSM-1630 INV-14, a conformance test: the loader already passes it, as
+    0.7.0's does. It fails if the key moves inside `projects` or raises
+    `schema_version`."""
+    theme = theme_of(harbour())
+    profile = tmp_path / "profile.json"
+    export_profile(
+        profile,
+        [ProjectRecord(path=Path("/srv/a"), name="a")],
+        load=LoadResult([], [], 0),
+        extras=extras_payload(
+            dataclasses.replace(Settings(), theme=theme.theme_id), (), theme
+        ),
+    )
+
+    loaded = load_projects(profile)
+
+    assert json.loads(profile.read_text(encoding="utf-8"))["schema_version"] == 1
+    assert loaded.reasons == []
+    assert [record.name for record in loaded.records] == ["a"]
+    kept = dict(loaded.unknown)
+    assert json.loads(kept["imported_theme"]) == harbour()
 
 
 # --- LWSM-1020: a project on a unix socket ------------------------------------

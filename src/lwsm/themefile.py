@@ -97,6 +97,11 @@ class ThemeFile:
         digest = hashlib.sha256(self.name.casefold().encode("utf-8")).hexdigest()
         return f"user-{digest[:16]}"
 
+    @property
+    def file_name(self) -> str:
+        """The one name this theme is stored under in the themes folder."""
+        return self.theme_id + _FILE_SUFFIX
+
 
 class ThemeRefused(ConfigFileError):
     """A theme file that cannot be used, with a plain sentence per problem."""
@@ -307,7 +312,7 @@ class ThemeStore:
                 for reason in exc.reasons:
                     log.warning("theme file %s: %s", quoted(name), reason)
                 continue
-            if name != theme.theme_id + _FILE_SUFFIX:
+            if name != theme.file_name:
                 reason = (
                     "Its name was changed by hand, or it was copied here; use "
                     "Import a theme."
@@ -332,7 +337,6 @@ class ThemeStore:
         Raises `ConfigFileError` when it was not written, and its subclass
         `ConfigFileNotDurable` when it was, with only a crash in doubt.
         """
-        file_name = theme.theme_id + _FILE_SUFFIX
         try:
             names = self._file_names()
         except OSError as exc:
@@ -340,13 +344,13 @@ class ThemeStore:
                 f"{quoted(str(self._directory))}: cannot be read "
                 f"({exc.strerror or exc})"
             ) from exc
-        if file_name not in names and len(names) >= MAX_STORED_THEMES:
+        if theme.file_name not in names and len(names) >= MAX_STORED_THEMES:
             raise ConfigFileError(
                 f"there are already {len(names)} imported themes, and the most is "
                 f"{MAX_STORED_THEMES}; remove one first"
             )
         try:
-            write_theme(self._directory / file_name, theme)
+            write_theme(self._directory / theme.file_name, theme)
         except ConfigFileNotDurable:
             self._keep(theme)
             raise
@@ -354,7 +358,7 @@ class ThemeStore:
 
     def _keep(self, theme: ThemeFile) -> None:
         self.themes[theme.theme_id] = theme
-        self._forget_refusal(theme.theme_id + _FILE_SUFFIX)
+        self._forget_refusal(theme.file_name)
 
     def _forget_refusal(self, file_name: str) -> None:
         self.refused = tuple(

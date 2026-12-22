@@ -1,0 +1,324 @@
+"""The questions about an imported theme, and the dialog that asks them (LWSM-1630).
+
+UI layer — imports QtWidgets, so no core module may import it back
+(`docs/standards/coding-overrides.md § O1`, enforced by `tests/test_layering.py`).
+
+The functions turn facts into words; `ThemeDialog` shows them; `MainWindow`
+decides when to ask and acts on the answer. The dialog never sets a colour: a
+dialog cannot be themed apart from the app here (`docs/claude/traps.md`), so
+`MainWindow._in_readable_theme` paints the whole app first.
+
+Every string goes through the one context "ThemeDialog", repeated as a literal
+because `pyside6-lupdate` skips a call whose context is not one.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from PySide6.QtCore import QCoreApplication, QLocale, QRect, Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import (
+    QDialog,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from lwsm.configfile import display_text
+from lwsm.contrast import Shortfall
+from lwsm.mainwindow import MIN_TARGET_PX, _filled, state_word
+from lwsm.theme import TOKEN_BY_STATE
+from lwsm.themefile import ThemeFile
+
+# The opening width, in characters, and the most lines shown before the text
+# scrolls. Counts, not pixels, so both follow the text size (`§ O7`).
+WIDTH_CHARS = 60
+MAX_LINES_SHOWN = 14
+# The largest part of the screen the dialog opens at.
+SCREEN_SHARE = 0.9
+
+
+@dataclass(frozen=True)
+class Question:
+    """What `ThemeDialog` shows. The texts are plain text, never markup."""
+
+    title: str
+    heading: str
+    lines: tuple[str, ...]
+    accept: str | None  # the agreeing button, or None when there is nothing to do
+    reject: str
+
+
+def token_words(token: str) -> str:
+    """What a warning calls a colour: what the user sees painted in it."""
+    for status, name in TOKEN_BY_STATE.items():
+        if name == token:
+            return _filled(
+                QCoreApplication.translate("ThemeDialog", "the word “%1”"),
+                state_word(status),
+            )
+    return {
+        "window": QCoreApplication.translate("ThemeDialog", "the window background"),
+        "base": QCoreApplication.translate(
+            "ThemeDialog", "the background of lists and text boxes"
+        ),
+        "alt_base": QCoreApplication.translate(
+            "ThemeDialog", "the striped-row background"
+        ),
+        "text": QCoreApplication.translate("ThemeDialog", "ordinary text"),
+        "muted_text": QCoreApplication.translate("ThemeDialog", "quiet text"),
+        "accent": QCoreApplication.translate("ThemeDialog", "the highlight colour"),
+        "accent_soft": QCoreApplication.translate(
+            "ThemeDialog", "the soft highlight colour"
+        ),
+        "attention": QCoreApplication.translate("ThemeDialog", "attention text"),
+        "border": QCoreApplication.translate("ThemeDialog", "the outline colour"),
+    }[token]
+
+
+def shortfall_line(shortfall: Shortfall) -> str:
+    """One hard-to-read pair, as a sentence."""
+    if shortfall.kind == "alike":
+        line = _filled(
+            QCoreApplication.translate("ThemeDialog", "%1 and %2 look too alike"),
+            token_words(shortfall.first),
+            token_words(shortfall.second),
+        )
+        return _sentence_case(line)
+    first = {
+        "text": token_words(shortfall.first),
+        "selected": QCoreApplication.translate("ThemeDialog", "selected text"),
+        "focus": QCoreApplication.translate("ThemeDialog", "the focus outline"),
+        "outline": token_words(shortfall.first),
+    }[shortfall.kind]
+    line = _filled(
+        QCoreApplication.translate("ThemeDialog", "%1 on %2: %3 to 1, needs %4 to 1"),
+        first,
+        token_words(shortfall.second),
+        # Rounded down, so a near miss never reads as a pass.
+        QLocale().toString(math.floor(shortfall.measured * 100) / 100, "f", 2),
+        QLocale().toString(shortfall.needed, "g", 3),
+    )
+    return _sentence_case(line)
+
+
+def _sentence_case(line: str) -> str:
+    return line[:1].upper() + line[1:]
+
+
+def _warnings(
+    theme: ThemeFile, problems: Sequence[Shortfall], replaces: bool
+) -> list[str]:
+    """What to know before taking `theme`, a blank line between the parts."""
+    lines: list[str] = []
+    if replaces:
+        lines.append(
+            _filled(
+                QCoreApplication.translate(
+                    "ThemeDialog", "It replaces the theme “%1” you already have."
+                ),
+                display_text(theme.name),
+            )
+        )
+    if problems:
+        if lines:
+            lines.append("")
+        lines.append(
+            QCoreApplication.translate(
+                "ThemeDialog", "Some of its colours are hard to read together:"
+            )
+        )
+        lines.extend(shortfall_line(problem) for problem in problems)
+        lines.append("")
+        lines.append(
+            QCoreApplication.translate(
+                "ThemeDialog",
+                "If you cannot read the window afterwards, press Ctrl+Shift+T. "
+                "It brings Midnight back.",
+            )
+        )
+    return lines
+
+
+def import_question(
+    theme: ThemeFile, problems: Sequence[Shortfall], replaces: bool
+) -> Question:
+    """Before importing a theme that replaces one, or is hard to read."""
+    return Question(
+        title=QCoreApplication.translate("ThemeDialog", "Import a theme"),
+        heading=_filled(
+            QCoreApplication.translate("ThemeDialog", "Import the theme “%1”?"),
+            display_text(theme.name),
+        ),
+        lines=tuple(_warnings(theme, problems, replaces)),
+        accept=QCoreApplication.translate("ThemeDialog", "&Import"),
+        reject=QCoreApplication.translate("ThemeDialog", "&Cancel"),
+    )
+
+
+def profile_question(
+    title: str,
+    text: str,
+    theme: ThemeFile,
+    problems: Sequence[Shortfall],
+    replaces: bool,
+) -> Question:
+    """`text`, the question about a profile's preferences, when those bring
+    `theme` with them (§ 4.13)."""
+    brings = _filled(
+        QCoreApplication.translate(
+            "ThemeDialog", "They bring a theme of their own, “%1”."
+        ),
+        display_text(theme.name),
+    )
+    return Question(
+        title=title,
+        heading=text,
+        lines=(brings, *_warnings(theme, problems, replaces)),
+        accept=QCoreApplication.translate("ThemeDialog", "&Yes"),
+        reject=QCoreApplication.translate("ThemeDialog", "&No"),
+    )
+
+
+def refusal(reasons: Sequence[str]) -> Question:
+    """A theme file that cannot be used, one problem to a line."""
+    return Question(
+        title=QCoreApplication.translate("ThemeDialog", "Theme not imported"),
+        heading=QCoreApplication.translate(
+            "ThemeDialog",
+            "This file cannot be used as a theme. Nothing has changed.",
+        ),
+        lines=tuple(reasons),
+        accept=None,
+        reject=QCoreApplication.translate("ThemeDialog", "&Close"),
+    )
+
+
+def builtin_name_reason(name: str) -> str:
+    return _filled(
+        QCoreApplication.translate(
+            "ThemeDialog",
+            "“%1” is the name of a theme that comes with the app. Give yours "
+            "another name.",
+        ),
+        display_text(name),
+    )
+
+
+def remove_question(shown: str, reason: str, in_use: bool) -> Question:
+    """Before removing a theme, or a file that is not used because of `reason`."""
+    lines = []
+    if reason:
+        lines.append(reason)
+    if in_use:
+        lines.append(
+            QCoreApplication.translate(
+                "ThemeDialog", "You are using it now. Midnight will be used instead."
+            )
+        )
+    lines.append(
+        QCoreApplication.translate(
+            "ThemeDialog",
+            "This deletes the app's own copy. A file you imported it from stays "
+            "where it is.",
+        )
+    )
+    return Question(
+        title=QCoreApplication.translate("ThemeDialog", "Remove a theme"),
+        heading=_filled(
+            QCoreApplication.translate("ThemeDialog", "Remove “%1”?"),
+            display_text(shown),
+        ),
+        lines=tuple(lines),
+        accept=QCoreApplication.translate("ThemeDialog", "&Remove"),
+        reject=QCoreApplication.translate("ThemeDialog", "&Cancel"),
+    )
+
+
+class ThemeDialog(QDialog):
+    """A heading, text that scrolls, and the buttons. Modal.
+
+    Enter, from where the dialog opens, and Escape both choose the button that
+    changes nothing.
+    """
+
+    def __init__(self, question: Question, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setModal(True)
+        self.setWindowTitle(question.title)
+        self.heading = QLabel(question.heading, self)
+        # PlainText: it holds a name a stranger may have chosen.
+        self.heading.setTextFormat(Qt.TextFormat.PlainText)
+        self.heading.setWordWrap(True)
+
+        # A text box rather than a label: a long list scrolls, by keyboard too,
+        # and can be copied.
+        self.view = QPlainTextEdit("\n".join(question.lines), self)
+        self.view.setReadOnly(True)
+        self.view.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByKeyboard
+            | Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.view.setTabChangesFocus(True)
+        # Wrapped, never scrolled sideways, as the log panel's text is.
+        self.view.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        self.view.setAccessibleName(
+            QCoreApplication.translate("ThemeDialog", "Details")
+        )
+
+        # In the order they are seen, which is the order Tab takes.
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        self.accept_button: QPushButton | None = None
+        if question.accept is not None:
+            self.accept_button = self._button(question.accept)
+            self.accept_button.clicked.connect(self.accept)
+            buttons.addWidget(self.accept_button)
+        self.reject_button = self._button(question.reject)
+        self.reject_button.clicked.connect(self.reject)
+        # Said outright: Qt's own default would be the first button added.
+        self.reject_button.setDefault(True)
+        buttons.addWidget(self.reject_button)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.heading)
+        layout.addWidget(self.view, 1)
+        layout.addLayout(buttons)
+        self._open_at_a_readable_size(layout)
+
+    def _button(self, text: str) -> QPushButton:
+        button = QPushButton(text, self)
+        button.setAccessibleName(text.replace("&", ""))
+        button.setMinimumSize(MIN_TARGET_PX, MIN_TARGET_PX)
+        return button
+
+    def _open_at_a_readable_size(self, layout: QVBoxLayout) -> None:
+        """Wide enough to read, tall enough for a short text, inside the screen."""
+        metrics = self.view.fontMetrics()
+        line = metrics.lineSpacing()
+        width = metrics.averageCharWidth() * WIDTH_CHARS
+        wanted = metrics.boundingRect(
+            QRect(0, 0, width, 0),
+            int(Qt.TextFlag.TextWordWrap),
+            self.view.toPlainText(),
+        ).height()
+        shown = min(wanted, line * MAX_LINES_SHOWN) + 2 * line
+        self.view.setMinimumHeight(min(shown, 3 * line))
+        margins = layout.contentsMargins()
+        outer = width + 2 * line + margins.left() + margins.right()
+        height = layout.totalHeightForWidth(outer) - self.view.sizeHint().height()
+        want = self.minimumSizeHint().expandedTo(self.size())
+        want.setWidth(outer)
+        want.setHeight(height + shown)
+        screen = (self.parentWidget() or self).screen() or (
+            QGuiApplication.primaryScreen()
+        )
+        if screen is not None:
+            want = want.boundedTo(screen.availableGeometry().size() * SCREEN_SHARE)
+        self.resize(want)

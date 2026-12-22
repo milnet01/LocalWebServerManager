@@ -16,10 +16,12 @@ import re
 import shlex
 import time
 import unicodedata
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import (
     QCoreApplication,
@@ -100,7 +102,13 @@ from lwsm import (
 )
 from lwsm import actions as project_actions
 from lwsm.actionsdialog import ActionsDialog
-from lwsm.configfile import ConfigFileError, display_text, quoted
+from lwsm.configfile import (
+    ConfigFileError,
+    ConfigFileNotDurable,
+    display_text,
+    quoted,
+)
+from lwsm.contrast import shortfalls
 from lwsm.controller import (
     RUNNING_STATES,
     HealthAnswer,
@@ -136,11 +144,26 @@ from lwsm.theme import (
     FOLLOW_SYSTEM,
     THEMES,
     Theme,
+    imported_themes,
+    is_builtin_name,
     resolve_theme_id,
+    theme_file,
     theme_for_id,
+)
+from lwsm.themefile import (
+    ThemeFile,
+    ThemeRefused,
+    ThemeStore,
+    read_theme,
+    write_theme,
 )
 from lwsm.trust import LauncherRefused
 from lwsm.usage import Usage
+
+if TYPE_CHECKING:
+    # Type-checking only: that module imports this one, so the methods that
+    # use it import it when they run.
+    from lwsm.themedialog import Question
 
 log = applog.get_logger(__name__)
 
@@ -169,6 +192,11 @@ MAX_COMMAND_CHARS = 500
 # shown rather than asking again: a server whose children come and go changes
 # on every read (LWSM-1498, user decision 2026-11-05).
 KEEPS_CHANGING = 2
+
+# The page that explains a theme file (LWSM-1630), read in the browser.
+THEME_GUIDE_URL = (
+    "https://github.com/milnet01/LocalWebServerManager/blob/main/docs/making-a-theme.md"
+)
 
 # How many rows the window shows before the list starts scrolling, and the
 # fewest it stays legible at (LWSM-1149). Counts of rows, not pixels: the
@@ -2702,13 +2730,30 @@ class _UseWatch(QObject):
         return False
 
 
-def _known_theme_id(theme_id: str) -> str:
+def _known_theme_id(theme_id: str, imported: Mapping[str, Theme]) -> str:
     """`theme_id`, or the default for an id no palette has, which
     `theme_for_id` shows anyway: the menu ticks the id, so an unknown one
-    ticked nothing (LWSM-1613)."""
-    return (
-        theme_id if theme_id in THEMES or theme_id == FOLLOW_SYSTEM else DEFAULT_THEME
+    ticked nothing (LWSM-1613). `imported` holds the user's own themes."""
+    known = theme_id in THEMES or theme_id in imported or theme_id == FOLLOW_SYSTEM
+    return theme_id if known else DEFAULT_THEME
+
+
+def _default_save_path(file_name: str) -> str:
+    """Where a Save dialog suggests saving: Documents, or home. Never the
+    working folder, which may be a scanned project the app must not write into
+    (`coding-overrides.md` § O3, LWSM-1613)."""
+    folder = QStandardPaths.writableLocation(
+        QStandardPaths.StandardLocation.DocumentsLocation
     )
+    if not folder or not Path(folder).is_absolute():
+        folder = str(Path.home())
+    return str(Path(folder) / file_name)
+
+
+def _menu_text(name: str) -> str:
+    """A name someone else chose, as a menu entry: every `&` doubled, so it is
+    shown and never makes a keyboard letter."""
+    return display_text(name).replace("&", "&&")
 
 
 def _id_of_theme(theme: Theme) -> str:
@@ -2828,7 +2873,8 @@ class MainWindow(QMainWindow):
         profile_extras: Callable[[], tuple[tuple[str, str], ...]] | None = None,
         apply_profile_extras: Callable[[profile.ProfileExtras, bool], str]
         | None = None,
-        confirm_profile_preferences: Callable[[], bool] | None = None,
+        confirm_profile_preferences: Callable[[profile.ProfileExtras], bool]
+        | None = None,
         position: tuple[int, int] | None = None,
         size: tuple[int, int] | None = None,
         maximized: bool = False,
@@ -2847,6 +2893,10 @@ class MainWindow(QMainWindow):
             tuple[project_actions.Action | project_actions.Broken, ...] | None,
         ]
         | None = None,
+        theme_store: ThemeStore | None = None,
+        choose_theme_to_open: Callable[[], str | None] | None = None,
+        choose_theme_to_save: Callable[[], str | None] | None = None,
+        ask_theme: Callable[[Question], bool] | None = None,
     ) -> None:
         super().__init__(parent)
         self._controller = controller
@@ -2970,6 +3020,24 @@ class MainWindow(QMainWindow):
         # exercised the picker. `build_window` injects the real saver, the way
         # it already injects `rescan` and `load`.
         self._save_theme = save_theme
+        # LWSM-1630. The user's own themes and, by id, how each looks. None on a
+        # machine with nowhere to keep them, and then none can be imported.
+        self._theme_store = theme_store
+        self._own_themes: dict[str, Theme] = (
+            imported_themes(theme_store.themes) if theme_store is not None else {}
+        )
+        # Its choosers and its question, injected for `confirm`'s reason.
+        self._choose_theme_to_open = (
+            choose_theme_to_open
+            if choose_theme_to_open is not None
+            else self._pick_theme_to_open
+        )
+        self._choose_theme_to_save = (
+            choose_theme_to_save
+            if choose_theme_to_save is not None
+            else self._pick_theme_to_save
+        )
+        self._ask_theme = ask_theme if ask_theme is not None else self._ask_theme_dialog
         # LWSM-1244. The window has always been handed a resolved `Theme` and
         # never the id that chose it, which is fine while every id names a
         # palette and is not once `follow-system` names a rule instead: the
@@ -2979,7 +3047,9 @@ class MainWindow(QMainWindow):
         # which is every test that builds a window from a `Theme` alone — keeps
         # working and gets the id whose palette it passed.
         self._theme_id = (
-            _known_theme_id(theme_id) if theme_id is not None else _id_of_theme(theme)
+            _known_theme_id(theme_id, self._own_themes)
+            if theme_id is not None
+            else _id_of_theme(theme)
         )
         # A seam, defaulting to the real reader for `place`'s reason
         # rather than `save_theme`'s: reading a preference writes nothing, so a
@@ -3540,21 +3610,115 @@ class MainWindow(QMainWindow):
             if previous is not None and group != previous:
                 self._theme_menu.addSeparator()
             previous = group
-            action = self._theme_menu.addAction(theme.label)
-            action.setCheckable(True)
-            # The stored ID, not the resolved palette: under `follow-system`
-            # the palette on screen IS one of these, and ticking it would say
-            # the user picked it directly and hide the rule that did.
-            action.setChecked(name == self._theme_id)
-            # `name`, not the loop variable: a lambda closing over the loop
-            # variable makes every entry select the LAST theme. That exact bug
-            # shipped once here already, on the row buttons, and a one-row
-            # fixture could not see it — so the test for this has all eight.
-            action.triggered.connect(
-                lambda _checked=False, tid=name: self.set_theme(tid)
+            self._make_theme_entry(self._theme_menu.addAction(theme.label), name)
+        self._build_own_theme_entries()
+
+    def _make_theme_entry(self, action: QAction, theme_id: str) -> None:
+        """Make `action` choose the theme `theme_id`, and tick it when chosen."""
+        action.setCheckable(True)
+        # The stored ID, not the resolved palette: under `follow-system` the
+        # palette on screen IS one of these, and ticking it would say the user
+        # picked it directly and hide the rule that did.
+        action.setChecked(theme_id == self._theme_id)
+        action.triggered.connect(lambda _checked=False: self.set_theme(theme_id))
+        self._theme_group.addAction(action)
+        self._theme_actions[theme_id] = action
+
+    def _build_own_theme_entries(self) -> None:
+        """The entries for the user's own themes, and the way back (LWSM-1630).
+
+        Import and Remove need somewhere to keep a theme, so a window without a
+        store does not offer them. The texts are set in `_retranslate_menus`.
+        """
+        menu = self._theme_menu
+        # The imported themes, and the entries that remove one: the two lists
+        # that change while the app runs.
+        self._own_theme_entries: list[QAction] = []
+        self._remove_theme_entries: list[QAction] = []
+        self._after_own_themes = menu.addSeparator()
+        self._import_theme_action: QAction | None = None
+        self._remove_theme_menu: QMenu | None = None
+        if self._theme_store is not None:
+            self._import_theme_action = menu.addAction("")
+            self._import_theme_action.triggered.connect(self._import_theme)
+        self._save_theme_action = menu.addAction("")
+        self._save_theme_action.triggered.connect(self._save_theme_file)
+        if self._theme_store is not None:
+            self._remove_theme_menu = menu.addMenu("")
+        self._theme_guide_action = menu.addAction("")
+        self._theme_guide_action.triggered.connect(self._open_theme_guide)
+        menu.addSeparator()
+        self._back_to_default_action = menu.addAction("")
+        self._back_to_default_action.triggered.connect(
+            lambda _checked=False: self.set_theme(DEFAULT_THEME)
+        )
+        # From every window of the app, with no menu open: the theme that made
+        # this one unreadable made the others so too. On the window as well as
+        # the menu, so it does not hang on the menu bar being shown.
+        self._back_to_default_action.setShortcut(
+            QKeyCombination(
+                Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+                Qt.Key.Key_T,
             )
-            self._theme_group.addAction(action)
-            self._theme_actions[name] = action
+        )
+        self._back_to_default_action.setShortcutContext(
+            Qt.ShortcutContext.ApplicationShortcut
+        )
+        self.addAction(self._back_to_default_action)
+        self._list_own_themes()
+
+    def _list_own_themes(self) -> None:
+        """Put what the store holds now in the Theme menu and *Remove a theme*."""
+        store, remove_menu = self._theme_store, self._remove_theme_menu
+        if store is None or remove_menu is None:
+            return
+        for theme_id in self._own_themes:
+            self._theme_actions.pop(theme_id, None)
+        self._own_themes = imported_themes(store.themes)
+        # `deleteLater`: one of these may be the entry whose click led here.
+        for action in self._own_theme_entries:
+            self._theme_group.removeAction(action)
+            self._theme_menu.removeAction(action)
+            action.deleteLater()
+        for action in self._remove_theme_entries:
+            remove_menu.removeAction(action)
+            action.deleteLater()
+
+        by_name = sorted(
+            store.themes.values(), key=lambda theme: (theme.name.casefold(), theme.name)
+        )
+        entries: list[QAction] = []
+        # Light before dark, as the built-in ones are.
+        for theme in sorted(by_name, key=lambda theme: theme.is_dark):
+            entry = QAction(_menu_text(theme.name), self._theme_menu)
+            self._make_theme_entry(entry, theme.theme_id)
+            entries.append(entry)
+        if entries:
+            separator = QAction(self._theme_menu)
+            separator.setSeparator(True)
+            entries.insert(0, separator)
+        self._theme_menu.insertActions(self._after_own_themes, entries)
+        self._own_theme_entries = entries
+
+        self._remove_theme_entries = [
+            self._removal_entry(remove_menu, theme.name, theme.file_name)
+            for theme in by_name
+        ] + [
+            self._removal_entry(
+                remove_menu, refused.file_name, refused.file_name, refused.reason
+            )
+            for refused in store.refused
+        ]
+        remove_menu.menuAction().setEnabled(bool(self._remove_theme_entries))
+
+    def _removal_entry(
+        self, menu: QMenu, shown: str, file_name: str, reason: str = ""
+    ) -> QAction:
+        action = menu.addAction(_menu_text(shown))
+        action.triggered.connect(
+            lambda _checked=False: self._remove_theme(shown, file_name, reason)
+        )
+        return action
 
     def _build_text_size_menu(self, parent: QMenu) -> None:
         """The in-app text-size control (LWSM-1032), beside the theme picker.
@@ -3672,8 +3836,10 @@ class MainWindow(QMainWindow):
         what: str,
         failed: str,
         not_durable: str,
-    ) -> None:
+    ) -> bool:
         """Hand one setting to its saver and say what became of it.
+
+        False when there was something to say, which the banner then holds.
 
         One copy for the text size and the theme. `design.md § Observability`:
         every config write reaches the log, failures included (L2-L4).
@@ -3710,6 +3876,8 @@ class MainWindow(QMainWindow):
             )
         else:
             log.info("the %s was saved", what)
+            return True
+        return False
 
     def _retranslate_menus(self) -> None:
         """`QCoreApplication.translate` under the file's one context, never
@@ -3779,6 +3947,28 @@ class MainWindow(QMainWindow):
         # a behaviour, not a palette.
         self._theme_actions[FOLLOW_SYSTEM].setText(
             QCoreApplication.translate("ProjectRow", "&Follow system")
+        )
+        # A letter each, none of them Follow system's; an imported theme's
+        # entry has none (LWSM-1630 INV-15).
+        if self._import_theme_action is not None:
+            self._import_theme_action.setText(
+                QCoreApplication.translate("ProjectRow", "&Import a theme...")
+            )
+        self._save_theme_action.setText(
+            QCoreApplication.translate("ProjectRow", "&Save this theme as a file...")
+        )
+        if self._remove_theme_menu is not None:
+            self._remove_theme_menu.setTitle(
+                QCoreApplication.translate("ProjectRow", "&Remove a theme")
+            )
+        self._theme_guide_action.setText(
+            QCoreApplication.translate("ProjectRow", "&How to make a theme")
+        )
+        self._back_to_default_action.setText(
+            _filled(
+                QCoreApplication.translate("ProjectRow", "&Back to %1"),
+                THEMES[DEFAULT_THEME].label,
+            )
         )
         # These entries ARE translated, unlike the theme labels beside them:
         # a percentage is written differently in different locales, and the
@@ -3916,21 +4106,15 @@ class MainWindow(QMainWindow):
         if self._theme_id == FOLLOW_SYSTEM:
             self.set_theme(FOLLOW_SYSTEM, save=False)
 
-    def set_theme(self, theme_id: str, *, save: bool = True) -> None:
-        """Swap the palette on the live window, then remember the choice.
+    def _paint_theme(self, theme: Theme) -> None:
+        """Draw the whole app in `theme`, changing no choice.
 
         Applied in the same three places `__init__` applies it, and for the
         same reasons: the palette on the **APPLICATION** (a `self.setPalette`
         themes the window frame and nothing inside it — LWSM-1118), the style
         sheet on the window, and then every row, because a row caches its own
         theme and its glyph colour.
-
-        Persisting is last and its failure is reported rather than raised: a
-        settings file that cannot be written must not undo a switch the user
-        can already see happen.
         """
-        self._theme_id = theme_id = _known_theme_id(theme_id)
-        theme = theme_for_id(self._resolved_theme_id(theme_id))
         self._theme = theme
         app = _application()
         if app is not None:
@@ -3938,14 +4122,26 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(theme.style_sheet())
         for row in self._rows.values():
             row.apply_theme(theme)
+
+    def set_theme(self, theme_id: str, *, save: bool = True) -> bool:
+        """Swap the palette on the live window, then remember the choice.
+
+        Persisting is last and its failure is reported rather than raised: a
+        settings file that cannot be written must not undo a switch the user
+        can already see happen. False when there was such a failure to report.
+        """
+        self._theme_id = theme_id = _known_theme_id(theme_id, self._own_themes)
+        self._paint_theme(
+            theme_for_id(self._resolved_theme_id(theme_id), self._own_themes)
+        )
         action = self._theme_actions.get(theme_id)
         if action is not None:
             # The menu is not always what asked: a theme restored from
             # settings.json arrives here with no action having been triggered.
             action.setChecked(True)
         if self._save_theme is None or not save:
-            return
-        self._save_setting(
+            return True
+        return self._save_setting(
             self._save_theme,
             theme_id,
             "theme",
@@ -3955,6 +4151,263 @@ class MainWindow(QMainWindow):
             QCoreApplication.translate(
                 "ProjectRow", "The theme was saved, but may not survive a crash: %1"
             ),
+        )
+
+    # --- LWSM-1630: the user's own themes ------------------------------------
+
+    @contextmanager
+    def _in_readable_theme(self) -> Iterator[None]:
+        """Draw the app in Midnight while a question is up, if it is in one of
+        the user's own themes, then in the chosen theme again.
+
+        A question must be readable to someone who is about to leave a theme
+        that is not. It paints the whole app because a dialog cannot be themed
+        alone here (`docs/claude/traps.md`). Entered again inside itself it
+        does nothing, so the first one out does not undo the outer one.
+        """
+        readable = THEMES[DEFAULT_THEME]
+        if self._theme_id not in self._own_themes or self._theme is readable:
+            yield
+            return
+        self._paint_theme(readable)
+        try:
+            yield
+        finally:
+            self._paint_theme(
+                theme_for_id(self._resolved_theme_id(self._theme_id), self._own_themes)
+            )
+
+    def _ask_theme_dialog(self, question: Question) -> bool:
+        """The real dialog. Injected past in every test."""
+        from lwsm.themedialog import ThemeDialog
+
+        return _answered(ThemeDialog(question, self)) == QDialog.DialogCode.Accepted
+
+    def _guarded(self, run: Callable[[], None], failed: str) -> None:
+        """Run a menu action, and say so if a bug escapes it: Qt prints an
+        exception that leaves a slot and drops it (as `_import_profile`)."""
+        try:
+            run()
+        except Exception:
+            log.exception("a theme action failed: an internal error")
+            self.set_status_message(
+                failed.replace(
+                    "%1",
+                    QCoreApplication.translate(
+                        "ProjectRow", "an internal error, recorded in the log"
+                    ),
+                )
+            )
+
+    def _import_theme(self) -> None:
+        """Load a theme file, keep a copy, and switch to it (LWSM-1630 § 4.8)."""
+        self._guarded(
+            self._choose_and_import_theme,
+            QCoreApplication.translate("ProjectRow", "The theme was not imported: %1"),
+        )
+
+    def _choose_and_import_theme(self) -> None:
+        from lwsm import themedialog
+
+        with self._in_readable_theme():
+            chosen = self._choose_theme_to_open()
+            if not chosen:
+                return
+            try:
+                theme, notes = read_theme(Path(chosen))
+                if is_builtin_name(theme.name):
+                    raise ThemeRefused([themedialog.builtin_name_reason(theme.name)])
+            except ThemeRefused as exc:
+                for reason in exc.reasons:
+                    log.info("theme import: %s", reason)
+                self._ask_theme(themedialog.refusal(exc.reasons))
+                return
+            problems = shortfalls(theme.colours)
+            replaces = self._replaces_a_theme(theme)
+            if (problems or replaces) and not self._ask_theme(
+                themedialog.import_question(theme, problems, replaces)
+            ):
+                return
+        # The app may have been quit from the tray while it asked.
+        if self._stopped:
+            return
+        try:
+            doubt = self.add_theme(theme)
+        except ConfigFileError as exc:
+            log.warning("the theme could not be imported: %s", exc)
+            self.set_status_message(
+                QCoreApplication.translate(
+                    "ProjectRow", "The theme was not imported: %1"
+                ).replace("%1", str(exc))
+            )
+            return
+        log.info("a theme was imported")
+        self._switch_theme(
+            theme.theme_id,
+            _filled(
+                QCoreApplication.translate(
+                    "ProjectRow",
+                    "The theme “%1” is now in use. Ctrl+Shift+T goes back to %2.",
+                ),
+                display_text(theme.name),
+                THEMES[DEFAULT_THEME].label,
+            ),
+            doubt,
+            *notes,
+        )
+
+    def _switch_theme(self, theme_id: str, *said: str) -> None:
+        """Switch to a theme and say `said`, then anything that went wrong
+        saving the choice: its own message would otherwise be replaced."""
+        saved = self.set_theme(theme_id)
+        parts = said if saved else (*said, self._banner_text.text())
+        self.set_status_message(" ".join(part for part in parts if part))
+
+    def _replaces_a_theme(self, theme: ThemeFile) -> bool:
+        """Whether keeping `theme` would change one already kept."""
+        kept = (
+            self._theme_store.themes.get(theme.theme_id) if self._theme_store else None
+        )
+        return kept is not None and kept != theme
+
+    def add_theme(self, theme: ThemeFile) -> str:
+        """Keep `theme` and list it, without switching to it.
+
+        Returns what to warn of, or "". Raises `ConfigFileError` when it was
+        not kept. An import and a profile both come here.
+        """
+        from lwsm.themedialog import builtin_name_reason
+
+        if self._theme_store is None:
+            raise ConfigFileError("there is no folder to keep it in")
+        if is_builtin_name(theme.name):
+            raise ConfigFileError(builtin_name_reason(theme.name))
+        doubt = ""
+        try:
+            self._theme_store.save(theme)
+        except ConfigFileNotDurable as exc:
+            # Written: only its survival across a crash is in doubt.
+            log.warning("the theme was saved but not made durable: %s", exc)
+            doubt = QCoreApplication.translate(
+                "ProjectRow", "Its file was saved, but may not survive a crash: %1"
+            ).replace("%1", str(exc))
+        self._list_own_themes()
+        return doubt
+
+    def own_theme(self) -> ThemeFile | None:
+        """The imported theme that is chosen, or None for a built-in one."""
+        if self._theme_store is None:
+            return None
+        return self._theme_store.themes.get(self._theme_id)
+
+    def _remove_theme(self, shown: str, file_name: str, reason: str) -> None:
+        """Ask, then delete one file of the themes folder (LWSM-1630 § 4.11).
+
+        `shown` is what the menu calls it, and `reason` why it is not used, or
+        "" for a theme that is.
+        """
+        self._guarded(
+            lambda: self._ask_and_remove_theme(shown, file_name, reason),
+            QCoreApplication.translate("ProjectRow", "The theme was not removed: %1"),
+        )
+
+    def _ask_and_remove_theme(self, shown: str, file_name: str, reason: str) -> None:
+        from lwsm import themedialog
+
+        store = self._theme_store
+        if store is None:
+            return
+        chosen = self.own_theme()
+        in_use = chosen is not None and chosen.file_name == file_name
+        with self._in_readable_theme():
+            if not self._ask_theme(themedialog.remove_question(shown, reason, in_use)):
+                return
+        if self._stopped:
+            return
+        try:
+            store.remove(file_name)
+        except ConfigFileError as exc:
+            log.warning("the theme could not be removed: %s", exc)
+            self.set_status_message(
+                QCoreApplication.translate(
+                    "ProjectRow", "The theme was not removed: %1"
+                ).replace("%1", str(exc))
+            )
+            return
+        log.info("a theme was removed")
+        self._list_own_themes()
+        removed = _filled(
+            QCoreApplication.translate("ProjectRow", "“%1” was removed."),
+            display_text(shown),
+        )
+        if in_use:
+            self._switch_theme(DEFAULT_THEME, removed)
+        else:
+            self.set_status_message(removed)
+
+    def _save_theme_file(self) -> None:
+        """Write the theme on screen to a file to edit (LWSM-1630 § 4.12)."""
+        self._guarded(
+            self._choose_and_save_theme_file,
+            QCoreApplication.translate("ProjectRow", "The theme was not saved: %1"),
+        )
+
+    def _choose_and_save_theme_file(self) -> None:
+        # Before the chooser, which may be drawn in Midnight instead.
+        theme = theme_file(self._theme)
+        with self._in_readable_theme():
+            chosen = self._choose_theme_to_save()
+        if not chosen:
+            return
+        # As `_export_profile`: Import lists `*.json` only.
+        if not Path(chosen).suffix:
+            chosen += ".json"
+        template = QCoreApplication.translate("ProjectRow", "Theme saved to %1")
+        try:
+            write_theme(Path(chosen), theme, sweep_stale=False)
+        except ConfigFileNotDurable as exc:
+            log.warning("the theme file was saved but not made durable: %s", exc)
+            template = QCoreApplication.translate(
+                "ProjectRow", "Theme saved to %1, but may not survive a crash: %2"
+            )
+            self.set_status_message(_filled(template, chosen, str(exc)))
+            return
+        except ConfigFileError as exc:
+            log.warning("the theme file could not be saved: %s", exc)
+            self.set_status_message(
+                QCoreApplication.translate(
+                    "ProjectRow", "The theme was not saved: %1"
+                ).replace("%1", str(exc))
+            )
+            return
+        log.info("the theme was saved to a file")
+        self.set_status_message(_filled(template, chosen))
+
+    def _open_theme_guide(self) -> None:
+        """Open the page that explains a theme file, or say where it is."""
+        if not self._open_url(QUrl(THEME_GUIDE_URL)):
+            self.set_status_message(
+                _filled(
+                    QCoreApplication.translate(
+                        "ProjectRow", "Could not open a browser. The guide is at %1"
+                    ),
+                    THEME_GUIDE_URL,
+                )
+            )
+
+    def _pick_theme_to_open(self) -> str | None:
+        """The real Open dialog. Injected past in every test."""
+        return self._pick_json_to_open(
+            QCoreApplication.translate("ProjectRow", "Import a theme"),
+            QCoreApplication.translate("ProjectRow", "Themes (*.json)"),
+        )
+
+    def _pick_theme_to_save(self) -> str | None:
+        """The real Save dialog. Injected past in every test."""
+        return self._pick_json_to_save(
+            QCoreApplication.translate("ProjectRow", "Save this theme as a file"),
+            _default_save_path("lwsm-theme.json"),
+            QCoreApplication.translate("ProjectRow", "Themes (*.json)"),
         )
 
     def _settings_unavailable(self) -> None:
@@ -3974,27 +4427,22 @@ class MainWindow(QMainWindow):
         )
 
     def _profile_default_path(self) -> str:
-        """Where Export suggests saving: Documents, or home. Never the working
-        folder, which may be a scanned project the app must not write into
-        (`coding-overrides.md` § O3, LWSM-1613)."""
-        folder = QStandardPaths.writableLocation(
-            QStandardPaths.StandardLocation.DocumentsLocation
-        )
-        if not folder or not Path(folder).is_absolute():
-            folder = str(Path.home())
-        return str(Path(folder) / "lwsm-profile.json")
+        return _default_save_path("lwsm-profile.json")
 
     def _pick_profile_to_save(self) -> str | None:
-        """The real Save dialog. Injected past in every test.
-
-        The dialog adds `.json` to a bare name itself, so its overwrite prompt
-        asks about the file that is then written."""
-        dialog = QFileDialog(
-            self,
+        """The real Save dialog. Injected past in every test."""
+        return self._pick_json_to_save(
             QCoreApplication.translate("ProjectRow", "Export profile"),
             self._profile_default_path(),
             QCoreApplication.translate("ProjectRow", "Profiles (*.json)"),
         )
+
+    def _pick_json_to_save(self, title: str, suggested: str, kinds: str) -> str | None:
+        """Ask where to save a `.json` file.
+
+        The dialog adds `.json` to a bare name itself, so its overwrite prompt
+        asks about the file that is then written."""
+        dialog = QFileDialog(self, title, suggested, kinds)
         dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
         dialog.setDefaultSuffix("json")
         if dialog.exec() != QFileDialog.DialogCode.Accepted:
@@ -4004,12 +4452,13 @@ class MainWindow(QMainWindow):
 
     def _pick_profile_to_open(self) -> str | None:
         """The real Open dialog. Injected past in every test."""
-        chosen, _filter = QFileDialog.getOpenFileName(
-            self,
+        return self._pick_json_to_open(
             QCoreApplication.translate("ProjectRow", "Import profile"),
-            "",
             QCoreApplication.translate("ProjectRow", "Profiles (*.json)"),
         )
+
+    def _pick_json_to_open(self, title: str, kinds: str) -> str | None:
+        chosen, _filter = QFileDialog.getOpenFileName(self, title, "", kinds)
         return chosen or None
 
     def _export_profile(self) -> None:
@@ -4110,7 +4559,7 @@ class MainWindow(QMainWindow):
                 not refused
                 and extras.preferences is not None
                 and self._apply_profile_extras is not None
-                and self._confirm_profile_preferences()
+                and self._ask_about_preferences(extras)
             )
         except RegistryError as exc:
             self._refuse_import(str(exc))
@@ -4217,24 +4666,46 @@ class MainWindow(QMainWindow):
             )
         return f"{message} {applied}" if message and applied else message or applied
 
-    def _confirm_profile_preferences_dialog(self) -> bool:
+    def _ask_about_preferences(self, extras: profile.ProfileExtras) -> bool:
+        with self._in_readable_theme():
+            return self._confirm_profile_preferences(extras)
+
+    def _confirm_profile_preferences_dialog(
+        self, extras: profile.ProfileExtras
+    ) -> bool:
         """Ask before a profile's preferences replace the user's (LWSM-1558).
 
-        No is the default and Escape, since saying no changes nothing."""
+        No is the default and Escape, since saying no changes nothing. A theme
+        that comes with them is named, with the warnings an import gives
+        (LWSM-1630 § 4.13); one that cannot be kept, for its built-in name, is
+        not mentioned."""
+        title = QCoreApplication.translate(
+            "ProjectRow", "Use the profile's preferences?"
+        )
+        text = QCoreApplication.translate(
+            "ProjectRow",
+            "This profile also holds preferences: theme, text size, refresh "
+            "interval, log size, error words, shortcuts and update checks. "
+            "Use them instead of yours?",
+        )
+        theme = extras.theme
+        if theme is not None and not is_builtin_name(theme.name):
+            from lwsm.themedialog import profile_question
+
+            return self._ask_theme(
+                profile_question(
+                    title,
+                    text,
+                    theme,
+                    shortfalls(theme.colours),
+                    self._replaces_a_theme(theme),
+                )
+            )
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setTextFormat(Qt.TextFormat.PlainText)
-        box.setWindowTitle(
-            QCoreApplication.translate("ProjectRow", "Use the profile's preferences?")
-        )
-        box.setText(
-            QCoreApplication.translate(
-                "ProjectRow",
-                "This profile also holds preferences: theme, text size, refresh "
-                "interval, log size, error words, shortcuts and update checks. "
-                "Use them instead of yours?",
-            )
-        )
+        box.setWindowTitle(title)
+        box.setText(text)
         box.setStandardButtons(
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )

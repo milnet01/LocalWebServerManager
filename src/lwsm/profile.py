@@ -1,15 +1,17 @@
-"""The profile's second half: preferences and scan folders (LWSM-1558).
+"""The profile's second half: preferences, scan folders and the theme in use.
 
 Core module — no Qt at all, like `settings.py` and `scanroots.py`
 (`docs/standards/coding-overrides.md § O1`).
 
 A profile is a `projects.json` (`registry.export_profile`, LWSM-1148) with
-two optional top-level keys, `preferences` and `scan_roots`. They ride in
-the registry's `LoadResult.unknown`, so `schema_version` stays 1 and an older
-build reads a newer profile as projects only. This module writes those two
-keys and reads them back; the window decides what to do with them.
+three optional top-level keys, `preferences`, `scan_roots` and
+`imported_theme`. They ride in the registry's `LoadResult.unknown`, so
+`schema_version` stays 1 and an older build reads a newer profile as projects
+only. This module writes those keys and reads them back; the window decides
+what to do with them.
 
-Contract: `docs/specs/LWSM-1558-profile-preferences.md`.
+Contract: `docs/specs/LWSM-1558-profile-preferences.md`, and for the theme
+`docs/specs/LWSM-1630-custom-themes.md` § 4.13.
 """
 
 from __future__ import annotations
@@ -19,13 +21,18 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from lwsm import applog
 from lwsm.configfile import quoted
 from lwsm.registry import RegistryError
 from lwsm.scanroots import scan_root_problem
 from lwsm.settings import PORTABLE_KEYS, Settings, portable_payload, read_fields
+from lwsm.themefile import ThemeFile, ThemeRefused, parse_theme, theme_payload
+
+log = applog.get_logger(__name__)
 
 PREFERENCES_KEY = "preferences"
 SCAN_ROOTS_KEY = "scan_roots"
+IMPORTED_THEME_KEY = "imported_theme"
 
 # A bound on a hand-editable list: every entry becomes a folder a Rescan
 # walks. Export refuses past it too, so it never writes what Import refuses.
@@ -36,17 +43,20 @@ MAX_PROFILE_SCAN_ROOTS = 64
 class ProfileExtras:
     """What a profile holds beside its projects.
 
-    `None` is a key the file did not hold. `reasons` is empty when both read
+    `None` is a key the file did not hold. `reasons` is empty when all read
     cleanly; when it is not, the import is refused whole (spec § 4.5).
     """
 
     preferences: Mapping[str, object] | None  # validated values, PORTABLE_KEYS only
     scan_roots: tuple[Path, ...] | None
     reasons: tuple[str, ...]
+    # The theme `preferences` names, when that is one the user imported.
+    theme: ThemeFile | None = None
 
     @property
     def held(self) -> bool:
-        """Whether the file held either key."""
+        """Whether there is anything here to apply. A theme comes only with
+        the preferences that name it, so it needs no asking about here."""
         return self.preferences is not None or self.scan_roots is not None
 
 
@@ -61,9 +71,12 @@ class MergedRoots:
 
 
 def extras_payload(
-    settings: Settings, roots: Sequence[Path]
+    settings: Settings, roots: Sequence[Path], theme: ThemeFile | None = None
 ) -> tuple[tuple[str, str], ...]:
-    """The two keys as (key, JSON text) pairs, the shape `_encoded`'s `unknown` takes.
+    """The keys as (key, JSON text) pairs, the shape `_encoded`'s `unknown` takes.
+
+    `theme` is the imported theme `settings.theme` names, or None when that is
+    a built-in one: then the key is not written.
 
     Raises `RegistryError`, naming the count, past `MAX_PROFILE_SCAN_ROOTS`
     folders: a profile its own import refuses is not worth writing.
@@ -75,14 +88,17 @@ def extras_payload(
         )
     # Not `canonical_json`, which sorts the keys: the file keeps
     # `PORTABLE_KEYS`' order, which is the order `settings.json` uses.
-    return (
+    pairs = (
         (PREFERENCES_KEY, json.dumps(portable_payload(settings), allow_nan=False)),
         (SCAN_ROOTS_KEY, json.dumps([str(root) for root in roots])),
     )
+    if theme is None:
+        return pairs
+    return (*pairs, (IMPORTED_THEME_KEY, json.dumps(theme_payload(theme))))
 
 
 def read_extras(unknown: tuple[tuple[str, str], ...]) -> ProfileExtras:
-    """The two keys from a profile's `LoadResult.unknown`; other keys ignored.
+    """The three keys from a profile's `LoadResult.unknown`; other keys ignored.
 
     A refused key comes back as `None` with its reason, and the reasons
     refuse the import, so nothing half-read is ever applied.
@@ -91,6 +107,7 @@ def read_extras(unknown: tuple[tuple[str, str], ...]) -> ProfileExtras:
     reasons: list[str] = []
     preferences: Mapping[str, object] | None = None
     roots: tuple[Path, ...] | None = None
+    theme: ThemeFile | None = None
     if PREFERENCES_KEY in found:
         preferences, why = _preferences(json.loads(found[PREFERENCES_KEY]))
         reasons.extend(why)
@@ -98,7 +115,28 @@ def read_extras(unknown: tuple[tuple[str, str], ...]) -> ProfileExtras:
         roots, reason = _scan_roots(json.loads(found[SCAN_ROOTS_KEY]))
         if reason is not None:
             reasons.append(reason)
-    return ProfileExtras(preferences, roots, tuple(reasons))
+    if IMPORTED_THEME_KEY in found:
+        theme, why = _imported_theme(json.loads(found[IMPORTED_THEME_KEY]))
+        reasons.extend(why)
+    if theme is not None and (preferences or {}).get("theme") != theme.theme_id:
+        # Only a hand edit gives this: export writes a theme with the
+        # preferences that name it.
+        log.info("the profile's theme %s is not the one it uses", quoted(theme.name))
+        theme = None
+    return ProfileExtras(preferences, roots, tuple(reasons), theme)
+
+
+def _imported_theme(value: object) -> tuple[ThemeFile | None, list[str]]:
+    """The theme a profile holds, checked as a theme file is, or the reasons not."""
+    if value is None:
+        return None, []
+    try:
+        theme, notes = parse_theme(value)
+    except ThemeRefused as exc:
+        return None, [f"{IMPORTED_THEME_KEY}: {reason}" for reason in exc.reasons]
+    for note in notes:
+        log.info("%s: %s", IMPORTED_THEME_KEY, note)
+    return theme, []
 
 
 def _preferences(value: object) -> tuple[Mapping[str, object] | None, list[str]]:

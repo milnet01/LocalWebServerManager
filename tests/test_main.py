@@ -26,7 +26,9 @@ from banner import message_of
 from lwsm import __main__ as entry
 from lwsm import __version__, applog, configfile, scanroots
 from lwsm.__main__ import build_window, main
+from lwsm.configfile import ConfigFileError
 from lwsm.settings import DEFAULT_ERROR_MARKERS
+from theme_samples import harbour, theme_of, write_json
 
 
 @pytest.fixture(autouse=True)
@@ -1543,6 +1545,7 @@ def test_a_stored_theme_that_no_longer_exists_opens_the_default(
     qtbot.addWidget(window)
     try:
         assert window._theme is THEMES[DEFAULT_THEME]
+        assert "theme you chose could not be used" in message_of(window)
     finally:
         controller.stop()
 
@@ -3927,3 +3930,207 @@ def test_every_portable_key_survives_an_import_and_the_next_export(
     assert "Preferences loaded." in said
     assert exported == written
     assert portable_payload(stored) == written
+
+
+# --- LWSM-1630: the user's own themes -----------------------------------------
+
+
+def _config_with_theme(monkeypatch, tmp_path: Path, folder: str, document: dict):
+    """A config folder holding one imported theme, and settings that name it."""
+    from lwsm.themefile import ThemeStore
+
+    config = tmp_path / folder / "localwebservermanager"
+    config.mkdir(parents=True)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / folder))
+    theme = theme_of(document)
+    ThemeStore(config / "themes").save(theme)
+    (config / "settings.json").write_text(
+        json.dumps({"schema_version": 1, "theme": theme.theme_id}), encoding="utf-8"
+    )
+    return config, theme
+
+
+@pytest.mark.gui
+def test_an_imported_theme_is_the_one_the_window_opens_with(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    from lwsm.theme import imported_theme
+
+    _config, theme = _config_with_theme(monkeypatch, tmp_path, "config", harbour())
+
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        assert window._theme == imported_theme(theme)
+        assert window.theme_id() == theme.theme_id
+        assert window._theme_actions[theme.theme_id].isChecked()
+        assert message_of(window) == ""
+    finally:
+        controller.stop()
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("broken", ["deleted", "truncated", "renamed inside"])
+def test_a_broken_imported_theme_opens_midnight_and_says_so(
+    qtbot, tmp_path, monkeypatch, caplog, broken: str
+) -> None:
+    """INV-10. Dies on saying it in the log only, and on saving the fallback:
+    a file that comes back is used at the next start."""
+    from lwsm.theme import DEFAULT_THEME, THEMES
+
+    config, theme = _config_with_theme(monkeypatch, tmp_path, "config", harbour())
+    stored = config / "themes" / theme.file_name
+    reason = ""
+    if broken == "deleted":
+        stored.unlink()
+    elif broken == "truncated":
+        stored.write_bytes(stored.read_bytes()[:40])
+        reason = "typing mistake"
+    else:
+        write_json(stored, harbour(name="Another"))
+        reason = "use Import a theme"
+    before = (config / "settings.json").read_bytes()
+
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        assert window._theme is THEMES[DEFAULT_THEME]
+        # One message, holding the reason its own file was refused for.
+        said = [r.getMessage() for r in caplog.records if "themes: " in r.getMessage()]
+        assert len(said) == 1, said
+        assert message_of(window) == said[0].removeprefix("themes: ")
+        assert "theme you chose could not be used, so Midnight is shown" in said[0]
+        assert reason in said[0]
+    finally:
+        controller.stop()
+    assert (config / "settings.json").read_bytes() == before
+
+
+@pytest.mark.gui
+def test_a_theme_file_that_is_not_used_is_named_at_start(
+    qtbot, tmp_path, monkeypatch, caplog
+) -> None:
+    """§ 4.10, for a file other than the chosen one's: said, and nothing else."""
+    from lwsm.themefile import MAX_STORED_THEMES
+
+    config, theme = _config_with_theme(monkeypatch, tmp_path, "config", harbour())
+    (config / "themes" / "a-broken.json").write_text("{", encoding="utf-8")
+    for number in range(MAX_STORED_THEMES):
+        (config / "themes" / f"zz{number}.json").write_text("{", encoding="utf-8")
+
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        assert window.theme_id() == theme.theme_id
+        assert "“a-broken.json” is not used" in message_of(window)
+        assert "some were not read: 2" in caplog.text
+    finally:
+        controller.stop()
+
+
+@pytest.mark.gui
+def test_no_home_folder_means_no_import(qtbot, tmp_path, monkeypatch) -> None:
+    """§ 4.7: nowhere to keep a theme, so neither Import nor Remove."""
+    from lwsm import themefile
+    from lwsm.registry import RegistryError
+
+    def nowhere() -> Path:
+        raise RegistryError("no home directory")
+
+    monkeypatch.setattr(themefile, "default_themes_path", nowhere)
+
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        assert window._import_theme_action is None
+        assert window._remove_theme_menu is None
+        with pytest.raises(ConfigFileError):
+            window.add_theme(theme_of(harbour()))
+    finally:
+        controller.stop()
+
+
+def _exported_profile(qtbot, tmp_path, monkeypatch) -> tuple:
+    """The profile keys written on a computer whose theme is an imported one."""
+    _config_with_theme(monkeypatch, tmp_path, "from", harbour())
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        return window._profile_extras()
+    finally:
+        controller.stop()
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("answer", [True, False])
+def test_a_profile_takes_its_theme_to_another_computer_on_yes(
+    qtbot, tmp_path, monkeypatch, answer: bool
+) -> None:
+    """INV-13. Dies on applying the preferences before the theme is kept."""
+    from lwsm.profile import read_extras
+    from lwsm.settings import default_settings_path
+    from lwsm.settings import load as load_settings
+    from lwsm.theme import DEFAULT_THEME, imported_theme
+
+    extras = read_extras(_exported_profile(qtbot, tmp_path, monkeypatch))
+    theme = theme_of(harbour())
+    assert extras.theme == theme
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "to"))
+    themes = tmp_path / "to" / "localwebservermanager" / "themes"
+
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        said = window._apply_profile_extras(extras, answer)
+
+        if answer:
+            assert "Preferences loaded." in said
+            assert window._theme == imported_theme(theme)
+            assert window._theme_actions[theme.theme_id].isChecked()
+            stored = load_settings(default_settings_path()).settings
+            assert stored.theme == theme.theme_id
+            assert (themes / theme.file_name).exists()
+        else:
+            assert "Preferences not changed." in said
+            assert window.theme_id() == DEFAULT_THEME
+            assert not themes.exists()
+            assert not default_settings_path().exists()
+    finally:
+        controller.stop()
+
+
+@pytest.mark.gui
+def test_a_profile_theme_with_a_built_in_name_changes_no_theme(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """INV-13: only a hand edit makes one. The rest of the profile still loads,
+    and the message says why the theme did not."""
+    from lwsm.profile import read_extras
+    from lwsm.settings import default_settings_path
+    from lwsm.settings import load as load_settings
+
+    document = harbour(name="Midnight")
+    theme = theme_of(document)
+    extras = read_extras(
+        (
+            ("preferences", json.dumps({"theme": theme.theme_id, "text_scale": 125})),
+            ("imported_theme", json.dumps(document)),
+        )
+    )
+    assert extras.theme == theme and extras.reasons == ()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        window.set_theme("graphite")
+        said = window._apply_profile_extras(extras, True)
+
+        assert "theme could not be stored" in said
+        assert "“Midnight” is the name of a theme that comes" in said
+        assert window.theme_id() == "graphite"
+        stored = load_settings(default_settings_path()).settings
+        assert (stored.theme, stored.text_scale) == ("graphite", 125)
+    finally:
+        controller.stop()
+    assert not (tmp_path / "config" / "localwebservermanager" / "themes").exists()

@@ -29,6 +29,7 @@ SOURCES = [
     REPO / "src" / "lwsm" / "updatedialog.py",
     REPO / "src" / "lwsm" / "actionsdialog.py",
     REPO / "src" / "lwsm" / "startcommanddialog.py",
+    REPO / "src" / "lwsm" / "themedialog.py",
 ]
 
 
@@ -88,6 +89,7 @@ def test_each_module_uses_exactly_one_context(extracted) -> None:
         "UpdateDialog",
         "ActionsDialog",
         "StartCommandDialog",
+        "ThemeDialog",
     }, sorted(extracted)
 
 

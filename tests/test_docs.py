@@ -7,6 +7,7 @@ defect*, and it is exempt from § 2.1 and § 3.1 on that basis.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -173,3 +174,26 @@ def test_a_wrap_into_a_table_row_is_not_joined(tmp_path: Path) -> None:
     doc.write_text("It found four\n| standards | row |\n")
 
     assert offending_lines(doc) == []
+
+
+THEME_GUIDE = ROOT / "docs" / "making-a-theme.md"
+GUIDE_ROW = re.compile(r"^\| `([a-z_]+)` \|", re.MULTILINE)
+GUIDE_EXAMPLE = re.compile(r"^```json\n(.*?)^```$", re.MULTILINE | re.DOTALL)
+
+
+def test_the_theme_guide_lists_the_colours_a_theme_file_has() -> None:
+    """LWSM-1630 INV-16. Dies on a colour added, renamed or removed in the code
+    and not in the guide's table, and on an example the app would refuse or
+    warn about."""
+    from lwsm.contrast import shortfalls
+    from lwsm.themefile import TOKENS, parse_theme
+
+    if not THEME_GUIDE.exists():
+        pytest.skip("the guide is written after the code (LWSM-1630 § 4.14)")
+    page = THEME_GUIDE.read_text(encoding="utf-8")
+
+    assert tuple(GUIDE_ROW.findall(page)) == TOKENS
+    (example,) = GUIDE_EXAMPLE.findall(page)
+    theme, notes = parse_theme(json.loads(example))
+    assert notes == ()
+    assert shortfalls(theme.colours) == ()

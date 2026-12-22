@@ -41,6 +41,20 @@ log = applog.get_logger(__name__)
 DISABLED_TEXT_BLEND = 0.55
 
 
+# The token each state is drawn in, by name, so the import warning can name the
+# state a colour belongs to (LWSM-1630).
+TOKEN_BY_STATE = {
+    ProjectStatus.RUNNING: "state_running",
+    ProjectStatus.STARTING: "state_starting",
+    ProjectStatus.RUNNING_WRONG_PORT: "state_wrong_port",
+    ProjectStatus.RUNNING_FOREIGN: "state_foreign",
+    ProjectStatus.PORT_BLOCKED: "state_blocked",
+    ProjectStatus.FAILED: "state_failed",
+    ProjectStatus.STOPPED: "state_stopped",
+    ProjectStatus.UNKNOWN: "state_unknown",
+}
+
+
 @dataclass(frozen=True)
 class Theme:
     """The nine base tokens adopted from finbreak, plus this project's states.
@@ -157,16 +171,7 @@ class Theme:
         # is the optimistic overlay's transient label rather than a state derived from
         # observation. It falls through to `text`, which is what the `.get` default is
         # for.
-        return {
-            ProjectStatus.RUNNING: self.state_running,
-            ProjectStatus.STARTING: self.state_starting,
-            ProjectStatus.RUNNING_WRONG_PORT: self.state_wrong_port,
-            ProjectStatus.RUNNING_FOREIGN: self.state_foreign,
-            ProjectStatus.PORT_BLOCKED: self.state_blocked,
-            ProjectStatus.FAILED: self.state_failed,
-            ProjectStatus.STOPPED: self.state_stopped,
-            ProjectStatus.UNKNOWN: self.state_unknown,
-        }.get(status, self.text)
+        return getattr(self, TOKEN_BY_STATE.get(status, "text"))
 
     # The dynamic property a state-carrying widget sets, and the selector the
     # generated style sheet matches on. Named here because both ends must agree

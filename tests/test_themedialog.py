@@ -1,0 +1,204 @@
+"""LWSM-1630 — the words of the theme questions, and the dialog that asks them.
+
+When a question is asked, and what an answer does, is the window's and is in
+`test_mainwindow.py`.
+"""
+
+from __future__ import annotations
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QDialog, QPushButton
+
+from lwsm.contrast import Shortfall, shortfalls
+from lwsm.mainwindow import MIN_TARGET_PX
+from lwsm.themedialog import (
+    Question,
+    ThemeDialog,
+    builtin_name_reason,
+    import_question,
+    refusal,
+    remove_question,
+    shortfall_line,
+    token_words,
+)
+from lwsm.themefile import TOKENS
+from theme_samples import fog, harbour, theme_of
+
+pytestmark = pytest.mark.gui
+
+
+def shown(qtbot, question: Question) -> ThemeDialog:
+    dialog = ThemeDialog(question)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    with qtbot.waitActive(dialog):
+        dialog.activateWindow()
+    return dialog
+
+
+def warning() -> Question:
+    theme = theme_of(fog())
+    return import_question(theme, shortfalls(theme.colours), replaces=False)
+
+
+def test_every_shortfall_has_a_line_of_its_own(qtbot) -> None:
+    """INV-7. Dies on a capped list."""
+    theme = theme_of(fog())
+    found = shortfalls(theme.colours)
+    dialog = shown(qtbot, warning())
+
+    lines = dialog.view.toPlainText().split("\n")
+
+    wanted = [shortfall_line(problem) for problem in found]
+    assert len(set(wanted)) == len(found) > 50
+    assert [line for line in lines if line in wanted] == wanted
+    assert "Ctrl+Shift+T" in lines[-1] and "Midnight" in lines[-1]
+
+
+@pytest.mark.parametrize(
+    "key", [Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Escape]
+)
+def test_enter_and_escape_choose_cancel(qtbot, key: Qt.Key) -> None:
+    """INV-7. Dies on the first button added becoming the default. Pressed from
+    where the dialog opens."""
+    dialog = shown(qtbot, warning())
+    answers: list[int] = []
+    dialog.finished.connect(answers.append)
+    assert dialog.reject_button.isDefault()
+    assert dialog.accept_button is not None
+    assert not dialog.accept_button.isDefault()
+
+    qtbot.keyClick(QApplication.focusWidget(), key)
+
+    assert answers == [QDialog.DialogCode.Rejected]
+
+
+def test_import_is_reached_and_pressed_from_the_keyboard(qtbot) -> None:
+    """The arrow keys scroll the text and Tab leaves it."""
+    dialog = shown(qtbot, warning())
+    assert QApplication.focusWidget() is dialog.view
+    bar = dialog.view.verticalScrollBar()
+    assert bar.maximum() > 0
+
+    qtbot.keyClick(dialog.view, Qt.Key.Key_PageDown)
+    assert bar.value() > 0
+    qtbot.keyClick(dialog.view, Qt.Key.Key_Tab)
+    assert QApplication.focusWidget() is dialog.accept_button
+    qtbot.keyClick(dialog.accept_button, Qt.Key.Key_Tab)
+    assert QApplication.focusWidget() is dialog.reject_button
+
+    qtbot.keyClick(dialog.accept_button, Qt.Key.Key_Space)
+    assert dialog.result() == QDialog.DialogCode.Accepted
+
+
+def test_a_refusal_offers_only_close(qtbot) -> None:
+    dialog = shown(qtbot, refusal(["One thing.", builtin_name_reason("Midnight")]))
+
+    assert dialog.accept_button is None
+    buttons = dialog.findChildren(QPushButton)
+    assert [button.accessibleName() for button in buttons] == ["Close"]
+    lines = dialog.view.toPlainText().split("\n")
+    assert lines[0] == "One thing."
+    assert "“Midnight” is the name of a theme that comes with the app" in lines[1]
+
+
+def test_every_control_is_named_and_large_enough(qtbot) -> None:
+    dialog = shown(qtbot, warning())
+
+    assert dialog.view.accessibleName()
+    for button in dialog.findChildren(QPushButton):
+        assert button.accessibleName() and "&" not in button.accessibleName()
+        assert button.width() >= MIN_TARGET_PX
+        assert button.height() >= MIN_TARGET_PX
+
+
+def test_a_name_is_shown_as_text_and_never_as_markup(qtbot) -> None:
+    theme = theme_of(harbour(name="<b>50% &%1</b>"))
+    question = import_question(theme, (), replaces=True)
+    dialog = shown(qtbot, question)
+
+    assert dialog.heading.textFormat() is Qt.TextFormat.PlainText
+    assert "“<b>50% &%1</b>”" in dialog.heading.text()
+    assert "“<b>50% &%1</b>”" in dialog.view.toPlainText()
+    assert "Ctrl+Shift+T" not in dialog.view.toPlainText()
+
+
+def test_the_dialog_fits_the_screen_at_a_large_text_size(qtbot) -> None:
+    """The user's own settings: large text and a magnifier. The buttons stay on
+    screen and the text scrolls down, never sideways."""
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    before = app.font()
+    large = app.font()
+    large.setPointSizeF(before.pointSizeF() * 2)
+    app.setFont(large)
+    try:
+        dialog = shown(qtbot, warning())
+        screen = dialog.screen().availableGeometry()
+        assert dialog.width() <= screen.width()
+        assert dialog.height() <= screen.height()
+        assert dialog.view.horizontalScrollBar().maximum() == 0
+        assert dialog.view.height() >= 3 * dialog.view.fontMetrics().lineSpacing()
+        for button in dialog.findChildren(QPushButton):
+            assert dialog.rect().contains(button.geometry())
+            assert button.width() >= button.sizeHint().width()
+    finally:
+        app.setFont(before)
+
+
+def test_every_colour_has_words() -> None:
+    words = [token_words(token) for token in TOKENS]
+
+    assert len(set(words)) == len(TOKENS)
+    assert not any("_" in word for word in words)
+
+
+@pytest.mark.parametrize(
+    ("shortfall", "line"),
+    [
+        (
+            # 4.4999 rounded to two places would read as a pass.
+            Shortfall("text", "muted_text", "window", 4.4999, 4.5),
+            "Quiet text on the window background: 4.49 to 1, needs 4.5 to 1",
+        ),
+        (
+            Shortfall("text", "state_running", "base", 1.0, 4.5),
+            "The word “running” on the background of lists and text boxes: "
+            "1.00 to 1, needs 4.5 to 1",
+        ),
+        (
+            Shortfall("selected", "base", "accent", 2.0, 4.5),
+            "Selected text on the highlight colour: 2.00 to 1, needs 4.5 to 1",
+        ),
+        (
+            Shortfall("focus", "accent", "alt_base", 2.5, 3.0),
+            "The focus outline on the striped-row background: 2.50 to 1, needs 3 to 1",
+        ),
+        (
+            Shortfall("outline", "border", "window", 2.5, 3.0),
+            "The outline colour on the window background: 2.50 to 1, needs 3 to 1",
+        ),
+        (
+            Shortfall("alike", "state_running", "state_starting", 1.0, 5.0),
+            "The word “running” and the word “starting” look too alike",
+        ),
+        (
+            Shortfall("alike", "state_running", "text", 0.0, 5.0),
+            "The word “running” and ordinary text look too alike",
+        ),
+    ],
+    ids=lambda value: value.kind if isinstance(value, Shortfall) else "",
+)
+def test_a_shortfall_is_a_plain_sentence(shortfall: Shortfall, line: str) -> None:
+    assert shortfall_line(shortfall) == line
+
+
+def test_removing_says_what_is_deleted_and_what_is_not() -> None:
+    question = remove_question("Harbour", "", in_use=True)
+
+    assert question.heading == "Remove “Harbour”?"
+    said = " ".join(question.lines)
+    assert "Midnight will be used instead" in said
+    assert "stays where it is" in said
+    assert question.accept is not None and question.reject == "&Cancel"

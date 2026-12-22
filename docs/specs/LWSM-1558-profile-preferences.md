@@ -47,8 +47,8 @@ applies the preferences. A profile written by 0.7.0 still imports, and a
 
 ### 4.1 The file
 
-The profile stays the registry's format (LWSM-1148) with two optional
-top-level keys. `schema_version` stays 1: both keys are additive, and
+The profile stays the registry's format (LWSM-1148) with three optional
+top-level keys. `schema_version` stays 1: every key is additive, and
 `registry.load_projects` already keeps an unknown top-level key in
 `LoadResult.unknown` rather than refusing the file, so 0.7.0 reads a 0.8.0
 profile as projects only.
@@ -74,7 +74,9 @@ profile as projects only.
   types and ranges `settings.json` uses. Export writes all of them.
 - `scan_roots`: absolute directory paths as strings, in the order
   `MainWindow.scan_roots()` returns them.
-- Either key may be absent: a 0.7.0 profile has neither, and import then does
+- `imported_theme`, not shown above: the theme `preferences` names, when that
+  is one the user imported (LWSM-1630 § 4.13).
+- Any key may be absent: a 0.7.0 profile has none, and import then does
   what it does today.
 
 ### 4.2 Reading preferences: one validator, two documents
@@ -124,17 +126,18 @@ A new core module, `src/lwsm/profile.py` (QtCore at most, per
 class ProfileExtras:
     preferences: Mapping[str, object] | None  # validated values, PORTABLE_KEYS only
     scan_roots: tuple[Path, ...] | None
-    reasons: tuple[str, ...]  # empty when both read cleanly
+    reasons: tuple[str, ...]  # empty when all read cleanly
+    theme: ThemeFile | None = None  # LWSM-1630 § 4.13
 
 
 def extras_payload(
-    settings: Settings, roots: Sequence[Path]
+    settings: Settings, roots: Sequence[Path], theme: ThemeFile | None = None
 ) -> tuple[tuple[str, str], ...]:
-    """The two keys as (key, JSON text) pairs, the shape `_encoded`'s `unknown` takes."""
+    """The keys as (key, JSON text) pairs, the shape `_encoded`'s `unknown` takes."""
 
 
 def read_extras(unknown: tuple[tuple[str, str], ...]) -> ProfileExtras:
-    """The two keys from a profile's `LoadResult.unknown`; other keys ignored."""
+    """The three keys from a profile's `LoadResult.unknown`; other keys ignored."""
 ```
 
 `read_extras` refuses, with a reason each:
@@ -143,7 +146,8 @@ def read_extras(unknown: tuple[tuple[str, str], ...]) -> ProfileExtras:
   or holds a value `read_fields` refuses;
 - `scan_roots` that is not a list of strings, holds more than
   `MAX_PROFILE_SCAN_ROOTS = 64` entries, or holds a path that is not
-  absolute.
+  absolute;
+- `imported_theme` that `themefile.parse_theme` refuses.
 
 A folder that is absolute but missing on this machine is not a refusal: it is
 § 4.5's skip.
@@ -182,11 +186,13 @@ import refuses.
 3. If `preferences` is present, ask (`QMessageBox`, Yes and No, Escape is
    No): *"This profile also holds preferences: theme, text size, refresh
    interval, log size, error words, shortcuts and update checks. Use them
-   instead of yours?"* The answer is held for step 5.
+   instead of yours?"* The answer is held for step 5. When the profile brings a
+   theme of its own, the same question is asked in `ThemeDialog`, which names
+   the theme and warns about it (LWSM-1630 § 4.13).
 4. The project merge, unchanged (`_ImportTask`, `merge_imported`).
 5. In `_on_import_done`, only after `_apply_merge` returned without raising
    and the project list's save was not refused, and only when the file held
-   either key: hand the extras and the answer to a new seam,
+   `preferences` or `scan_roots`: hand the extras and the answer to a new seam,
    `apply_profile_extras: Callable[[ProfileExtras, bool], str]`, and add its
    returned text to the status message. `_write_records` catches a refused
    save and returns only a message, so it must also tell its caller the save
@@ -200,6 +206,9 @@ answer was No or the file held no preferences. The start-at-login write stays
 in `open_settings`, outside the shared function, because a profile never
 carries it (§ 9):
 
+- **The profile's own theme**, when the answer was Yes: stored first, because
+  `preferences` names it. If it cannot be stored, `theme` is left out of what is
+  applied and the message says so (LWSM-1630 § 4.13).
 - **Preferences**, when the answer was Yes: applied live exactly as
   Preferences applies them, plus `window.set_theme(…, save=False)` and
   `window.set_text_scale(…, remember=False)`, so neither saves on its own,

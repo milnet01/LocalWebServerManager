@@ -152,12 +152,15 @@ class ThemeFile:
     @property
     def theme_id(self) -> str: ...
 
+    @property
+    def file_name(self) -> str: ...  # <theme_id>.json, its name in the folder
+
 
 class ThemeRefused(ConfigFileError):
     reasons: tuple[str, ...]  # never empty
 
 
-def parse_theme(document: Mapping[str, object]) -> tuple[ThemeFile, tuple[str, ...]]:
+def parse_theme(document: object) -> tuple[ThemeFile, tuple[str, ...]]:
     """The theme and its notes, or ThemeRefused with every reason found."""
 
 
@@ -178,6 +181,10 @@ def write_theme(path: Path, theme: ThemeFile, *, sweep_stale: bool = True) -> No
 class RefusedFile:
     file_name: str
     reason: str
+
+
+def default_themes_path() -> Path:
+    """The folder below. Raises RegistryError when there is no home folder."""
 
 
 class ThemeStore:
@@ -202,8 +209,8 @@ The app's copy holds what § 4.1 defines and nothing it ignored.
 
 **Reading the folder** happens once, at start. The `*.json` names are sorted and
 the first `MAX_STORED_THEMES` are read with `read_theme`; the rest are counted. A
-file whose name is not the one its theme's name gives is refused: *"its name was
-changed by hand, or it was copied here; use Import a theme"*. A missing folder is
+file whose name is not the one its theme's name gives is refused: *"Its name was
+changed by hand, or it was copied here; use Import a theme."*. A missing folder is
 an empty store.
 
 Saving and removing change the folder first, then `themes` and `refused` in memory. A
@@ -234,7 +241,7 @@ can itself fail. `BoundedReasons` holds the list to 20.
 | not an object, or no `colours` object | "This is not a theme file." |
 | a repeated key | "“accent” is given twice." |
 | a missing colour | "The colour “accent” is missing." |
-| a bad colour | "The colour “accent” is '#12'; write it as # and six digits or letters a to f, such as #1b2a44." |
+| a bad colour | "The colour “accent” is '#12'; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44"." |
 
 The other keys follow the same pattern.
 
@@ -334,8 +341,8 @@ question holds, in this order, each only when it applies:
 - that it replaces the theme of that name;
 - that some colours are hard to read together, then **every** shortfall on a line of
   its own, such as *"Quiet text on the window background: 2.31 to 1, needs 4.5 to 1"*,
-  *"The focus outline on the striped-row background: …"* or *"“running” and
-  “starting” look too alike"*. A ratio is rounded down, so a near miss never reads
+  *"The focus outline on the striped-row background: …"* or *"The word “running” and
+  the word “starting” look too alike"*. A ratio is rounded down, so a near miss never reads
   as a pass;
 - after a shortfall, that Ctrl+Shift+T brings Midnight back if the window cannot be
   read.
@@ -364,7 +371,8 @@ At start, `build_window` makes the `ThemeStore` before the window. When the stor
 names no built-in or imported theme, the app opens in Midnight and a startup notice says
 that the chosen theme could not be used and Midnight is shown. `settings.json` is not
 rewritten, so a theme file that comes back is used at the next start. Each refused file
-and the count of unread ones also get a notice.
+and the count of unread ones also get a notice, except the chosen theme's own file: its
+reason ends the first notice, so one broken file is one message.
 
 ### 4.11 Remove
 

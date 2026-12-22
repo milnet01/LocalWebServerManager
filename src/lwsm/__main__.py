@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from lwsm.controller import ProjectController
     from lwsm.mainwindow import MainWindow
     from lwsm.placement import Rect
+    from lwsm.themefile import ThemeStore
 
 
 def build_window(
@@ -67,6 +68,8 @@ def build_window(
     (LWSM-1548): only an AppImage is offered updates. `main` decides it, from
     `APPIMAGE` read before the scrub, through `update.install_kind`.
     """
+    from PySide6.QtCore import QCoreApplication
+
     from lwsm import autostart
     from lwsm.configfile import ConfigFileError, ConfigFileNotDurable, quoted
     from lwsm.controller import ProjectController
@@ -106,7 +109,9 @@ def build_window(
         default_trust_path,
     )
     from lwsm.supervisor import Supervisor
+    from lwsm.theme import imported_themes as themes_from_files
     from lwsm.theme import theme_for_id
+    from lwsm.themefile import ThemeStore, default_themes_path
     from lwsm.update import parse_version
 
     log = applog.get_logger(__name__)
@@ -189,6 +194,18 @@ def build_window(
         for note in chosen.notes:
             log.info("settings: %s", note)
             notices.append(note)
+
+    # The user's own themes (LWSM-1630), before the window for the same reason.
+    # With no home directory there is nowhere to keep any, so none is offered.
+    theme_store: ThemeStore | None = None
+    try:
+        theme_store = ThemeStore(default_themes_path())
+    except RegistryError as exc:
+        log.warning("no themes folder: %s", exc)
+    own_themes = themes_from_files(theme_store.themes if theme_store else {})
+    for notice in _theme_notices(theme_store, stored.theme):
+        log.warning("themes: %s", notice)
+        notices.append(notice)
 
     def save_field(**changes: object) -> None:
         """Write ONE setting without dropping the others.
@@ -408,7 +425,7 @@ def build_window(
         # size save through the one `save_field` below, not on their own. A key
         # with no entry is refused, not saved unapplied, where it would take
         # effect only at the next start (review 2026-12-07 F9).
-        appliers: dict[str, Callable[[], None]] = {
+        appliers: dict[str, Callable[[], object]] = {
             "theme": lambda: window.set_theme(chosen.theme, save=False),
             "text_scale": lambda: window.set_text_scale(
                 chosen.text_scale, remember=False
@@ -505,6 +522,19 @@ def build_window(
             values = {
                 key: value for key, value in values.items() if key != "update_check"
             }
+        # The profile's own theme, before the preferences that name it: until
+        # it is kept, its id names nothing (LWSM-1630 § 4.13).
+        theme_note = ""
+        if values is not None and extras.theme is not None:
+            try:
+                theme_note = window.add_theme(extras.theme)
+            except ConfigFileError as exc:
+                log.warning("the profile's theme could not be stored: %s", exc)
+                theme_note = QCoreApplication.translate(
+                    "Startup",
+                    "Its theme could not be stored, so yours was not changed: %1",
+                ).replace("%1", str(exc))
+                values = {key: value for key, value in values.items() if key != "theme"}
         merged = merged_scan_roots(window.scan_roots(), extras.scan_roots or ())
         failed = apply_preferences(values, merged.roots if merged.added else None)
         parts: list[str] = []
@@ -514,6 +544,8 @@ def build_window(
                 if values is not None
                 else "Preferences not changed."
             )
+        if theme_note:
+            parts.append(theme_note)
         if merged.added:
             count = len(merged.added)
             parts.append(f"Added {count} scan folder{'s' if count != 1 else ''}.")
@@ -548,7 +580,7 @@ def build_window(
             error_markers=window.error_markers(),
             update_check=update_check,
         )
-        return extras_payload(live, window.scan_roots())
+        return extras_payload(live, window.scan_roots(), window.own_theme())
 
     def change_login_entry(wanted: bool | None) -> None:
         """Write or remove the entry, only when the switch changed it."""
@@ -595,7 +627,7 @@ def build_window(
         # a theme can be removed by an upgrade, so an id naming nothing must
         # fall back rather than raise. `settings.py` deliberately does not
         # check membership — a core module may not import the theme layer.
-        theme_for_id(stored.theme),
+        theme_for_id(stored.theme, own_themes),
         notices,
         # The load is carried through so the writer's read-only gate can read
         # it: a session whose registry refused a row must not have that row
@@ -617,6 +649,7 @@ def build_window(
         # window resolves it — only it can, since Qt reports the desktop's
         # colour scheme after the `QApplication` is up.
         theme_id=stored.theme,
+        theme_store=theme_store,
         text_scale=stored.text_scale,
         save_text_scale=save_text_scale,
         open_settings=open_settings,
@@ -664,6 +697,46 @@ def build_window(
     # Still polls with zero records: INV-5's zero-record case depends on it.
     controller.start_polling()
     return window, controller
+
+
+def _theme_notices(store: ThemeStore | None, chosen_id: str) -> list[str]:
+    """What to say at start about the user's own themes: the chosen one
+    first, when it cannot be used, then every file that was not."""
+    from PySide6.QtCore import QCoreApplication
+
+    from lwsm.configfile import display_text
+    from lwsm.theme import DEFAULT_THEME, FOLLOW_SYSTEM, THEMES
+
+    found: list[str] = []
+    refused = (
+        {entry.file_name: entry.reason for entry in store.refused} if store else {}
+    )
+    known = chosen_id in THEMES or chosen_id == FOLLOW_SYSTEM
+    if not known and not (store and chosen_id in store.themes):
+        # Its own file's reason goes here rather than in a second notice.
+        why = refused.pop(f"{chosen_id}.json", "")
+        found.append(
+            QCoreApplication.translate(
+                "Startup",
+                "The theme you chose could not be used, so %1 is shown.",
+            ).replace("%1", THEMES[DEFAULT_THEME].label)
+            + (f" {why}" if why else "")
+        )
+    for file_name, reason in refused.items():
+        found.append(
+            QCoreApplication.translate(
+                "Startup", "The theme file “%1” is not used:"
+            ).replace("%1", display_text(file_name))
+            + f" {reason}"
+        )
+    if store and store.not_read:
+        found.append(
+            QCoreApplication.translate(
+                "Startup",
+                "Too many theme files, so some were not read: %1",
+            ).replace("%1", str(store.not_read))
+        )
+    return found
 
 
 DESKTOP_FILE_NAME = "io.github.milnet01.LocalWebServerManager"
