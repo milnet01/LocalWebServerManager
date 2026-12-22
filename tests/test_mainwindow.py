@@ -16161,6 +16161,35 @@ def test_a_cell_is_described_in_words_and_never_in_markup(
     assert _described(window._ordered_rows()[1]._name) == ""
 
 
+def test_holding_enter_acts_once(qtbot) -> None:
+    """A held key repeats, so a start it made was stopped by its own repeat."""
+    from PySide6.QtGui import QKeyEvent
+
+    row = ProjectRow(running_row(managed=True), Theme.default())
+    qtbot.addWidget(row)
+    row.show()
+    stops: list[bool] = []
+    row.stop_button.clicked.connect(lambda: stops.append(True))
+    row.setFocus()
+
+    def press(repeat: bool) -> None:
+        QApplication.sendEvent(
+            row,
+            QKeyEvent(
+                QEvent.Type.KeyPress,
+                Qt.Key.Key_Return,
+                Qt.KeyboardModifier.NoModifier,
+                "\r",
+                repeat,
+            ),
+        )
+
+    press(repeat=True)
+    assert stops == []
+    press(repeat=False)
+    assert stops == [True]
+
+
 def test_a_start_up_offer_is_said_once(qtbot, built, release_key, spoken) -> None:
     """Shown in the strip alone, it was never heard. A check the user asked for
     opens the update window, which says it."""
@@ -16202,3 +16231,31 @@ def test_a_name_holding_markup_is_not_drawn_in_a_question(qtbot, built, ask) -> 
     assert answer is not None
     assert [text_format for _, text_format in seen] == [Qt.TextFormat.PlainText]
     assert "<h1>Safe</h1>" in seen[0][0]
+
+
+def test_tab_leaves_the_table_of_processes(qtbot, built, monkeypatch) -> None:
+    """Tab went from cell to cell and round again, never on to the buttons."""
+    from PySide6.QtWidgets import QDialog, QPushButton, QTableWidget
+
+    from lwsm.foreign import Member, Tree
+
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe(5005))
+    landed: list[object] = []
+
+    def fake_exec(dialog) -> int:
+        dialog.show()
+        table = dialog.findChild(QTableWidget)
+        table.setFocus()
+        for _ in range(2):
+            qtbot.keyClick(dialog.focusWidget(), Qt.Key.Key_Tab)
+            landed.append(dialog.focusWidget())
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(QDialog, "exec", fake_exec)
+    member = Member(pid=9999, started=0.0, exe="/usr/bin/node", cmdline="node a")
+
+    window._confirm_tree_dialog(
+        Path("/srv/a"), Tree(members=(member,), handles=()), False
+    )
+
+    assert all(isinstance(widget, QPushButton) for widget in landed), landed

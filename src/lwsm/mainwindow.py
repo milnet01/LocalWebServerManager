@@ -2103,6 +2103,9 @@ class ProjectRow(QFrame):
         2026-10-08 L06-M1). Cancelling is a click on Stop, never a key press
         that also means "start".
 
+        **A held key acts once**: its repeats outlast the start and would then
+        stop the server they had just started (LWSM-1637).
+
         Start is offered before Stop because they are mutually exclusive:
         `_apply_button_state` enables Start only when not running, not in
         transition and not failed with our child alive, and Stop (`can_stop`)
@@ -2131,6 +2134,9 @@ class ProjectRow(QFrame):
             and not starting
             and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
         ):
+            if event.isAutoRepeat():
+                event.accept()
+                return
             for button in (self.start_button, self.stop_button):
                 if button.isEnabled():
                     button.click()
@@ -6021,6 +6027,9 @@ class MainWindow(QMainWindow):
             QCoreApplication.translate("ProjectRow", "Processes that will be stopped")
         )
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        # Tab goes on to the buttons; the arrow keys move between cells. Left
+        # on, Tab went round the cells for ever (LWSM-1637).
+        table.setTabKeyNavigation(False)
         table.verticalHeader().setVisible(False)
         for row, member in enumerate(tree.members):
             cells = (
