@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1647 -->
+<!-- ants-roadmap-id-high-water: LWSM=1649 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17944,6 +17944,31 @@ on it.
   Kind: doc.
   Source: website-session request, 2026-12-22.
   Lanes: docs, scripts.
+
+- 📋 [LWSM-1648] **A project you stop reads "port blocked" for up to a second.**
+  Seen in the released 0.8.0 (2026-12-22): Stop on a running row showed
+  "port blocked" for about a second, then "stopped". The wider word also
+  moves the columns, so the buttons jump sideways and back. Stop all in the
+  same setup went from "stopping" straight to "stopped".
+
+  Likely cause, not proven: the last port reading is older than the stop,
+  so it still shows the port held.
+  Picture: docs/private/evidence/stop-flash-and-port-window-0.8.0/.
+  **Layman:** Pressing Stop briefly shows an orange "port blocked" warning, although nothing is wrong.
+  Kind: fix.
+  Source: trailer recording, 2026-12-22.
+  Lanes: controller.
+
+- 📋 [LWSM-1649] **The port lookup cuts off its answer at large text sizes.**
+  Seen in the released 0.8.0 at text size 200% (2026-12-22): asking about
+  port 3000 gives an answer longer than two lines, but the window is too
+  small for it. The third line is cut in half. The window should grow to fit
+  the answer.
+  Picture: docs/private/evidence/stop-flash-and-port-window-0.8.0/.
+  **Layman:** At 200% text, the "What's using a port" window is too small to show its whole answer.
+  Kind: accessibility.
+  Source: trailer recording, 2026-12-22.
+  Lanes: portlookup.
 
 ## 1.0.0 — In your language
 
