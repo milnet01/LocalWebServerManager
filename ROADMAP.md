@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1634 -->
+<!-- ants-roadmap-id-high-water: LWSM=1641 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17655,6 +17655,52 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: fix.
   Source: LWSM-1628-spec-2026-12-22.
 
+- 🚧 [LWSM-1635] **Start, Stop and Restart: states that outlive their action, and servers no longer matched to their project.**
+  Release review of 2026-12-22, controller, supervisor, service and
+  foreign. A port lookup may name the wrong project; a systemd Restart may
+  settle on the old server; Stop all skips servers still starting; quitting
+  drops queued stops; a project stored through a link cannot be stopped.
+  Finding ids: 08.1 to 08.8, 09.1 to 09.6, 22.1 to 22.13, 24.1, 24.2, 24.7,
+  05.6, 06.3.
+  **Layman:** Start, Stop and Restart always show the truth, even when things happen at the same moment.
+  Kind: review-fix.
+  Source: review-code-2026-12-22.
+
+- 🚧 [LWSM-1636] **A confirmation covers exactly what will run.**
+  Release review of 2026-12-22, `trust.py`, `actions.py`, `stores.py` and
+  the question dialogs. Details are kept outside the repository until the
+  fix ships.
+  **Layman:** When you say yes to a command, that yes covers only what you were shown.
+  Kind: security.
+  Source: review-code-2026-12-22.
+
+- 🚧 [LWSM-1637] **Window and dialogs: wheel, Enter, labels, focus and announcements.**
+  Release review of 2026-12-22. The wheel over a row's browser box changes
+  the browser; the Actions form's fields have no visible label; Enter on an
+  action also closes the window; refusals are not announced; the rescan
+  watchdog fires while the first-run list is open. Finding ids: 11.1, 11.2,
+  12.1, 14.1 to 14.3, 16.1, 16.2, 17.1, 17.3, 18.1 to 18.3, 19.1 to 19.5,
+  19.7 to 19.11.
+  **Layman:** The window no longer changes things by accident, and its forms say what each box is for.
+  Kind: review-fix.
+  Source: review-code-2026-12-22.
+
+- 🚧 [LWSM-1638] **Damaged records, dead network folders and hostile output cannot stop or freeze the app.**
+  Release review of 2026-12-22, registry, stores, profile, scanner, ports,
+  service, log buffer. Finding ids: 01.1, 01.3, 01.5, 01.6, 02.1 to 02.4,
+  03.1, 03.2, 03.6, 04.1 to 04.3, 06.1, 06.2, 06.5, 10.1, 10.7, 11.3, 11.4,
+  12.2, 24.3, 24.5, 24.6, 24.8, 24.10.
+  **Layman:** A damaged file, a sleeping network folder or odd output no longer freezes the app or stops it opening.
+  Kind: review-fix.
+  Source: review-code-2026-12-22.
+
+- 🚧 [LWSM-1639] **Push and release scripts: gaps in what they check.**
+  Release review of 2026-12-22, `.githooks/pre-push` and
+  `scripts/local-release.sh`. Finding ids: 20.1 to 20.3, 21.1 to 21.5.
+  **Layman:** The checks before each upload and release miss nothing.
+  Kind: review-fix.
+  Source: review-code-2026-12-22.
+
 ## 0.9.0 — Ready to translate
 
 Every sentence the app shows becomes reachable by a translator, the app can load
@@ -17743,6 +17789,29 @@ on it.
   Kind: feature.
   Source: user-request-2026-11-14.
   Blocked-by: LWSM-1478.
+
+- 📋 [LWSM-1640] **The small findings of the 0.8.0 release review.**
+  Every LOW finding of 2026-12-22 that the 0.8.0 fix items do not name:
+  missing app-log lines (01.2, 02.7, 04.5, 05.2, 06.4, 07.5, 10.2, 11.5,
+  12.3, 12.4, 13.4, 15.3, 16.7, 18.4), documents behind the code (01.7,
+  02.8, 03.4, 03.5, 04.7), and single small faults. Findings kept outside
+  the repository, in the review folder of that date.
+  **Layman:** A list of small tidy-ups from the big check before 0.8.0.
+  Kind: review-fix.
+  Source: review-code-2026-12-22.
+
+- 📋 [LWSM-1641] **Three small rules about start commands, decided 2026-12-22.**
+  Decided on the coordinator's recommendation, the user having deferred
+  small design points on 2026-12-22; tell them before building.
+  1. A user's own start command wins over a systemd unit a later Rescan
+     finds (ADR-0003 and ADR-0005 disagree today).
+  2. Changing a start command keeps Start at login ticked, and asks about
+     the new command on save.
+  3. `.venv/bin/python script.py` is allowed as a custom action (LWSM-1029
+     § 4.7 refuses it today).
+  **Layman:** Your own start command always wins, and Start at login survives changing it.
+  Kind: enhancement.
+  Source: review-code-2026-12-22.
 
 ## 1.0.0 — In your language
 
