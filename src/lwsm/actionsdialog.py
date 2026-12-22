@@ -14,7 +14,8 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtCore import QCoreApplication, QSignalBlocker, Qt
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -24,7 +25,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
+    QListView,
     QPushButton,
     QStackedWidget,
     QVBoxLayout,
@@ -41,8 +42,13 @@ from lwsm.actions import (
     OpenFile,
     OpenUrl,
 )
-from lwsm.configfile import display_text
-from lwsm.controls import WheelProofComboBox
+from lwsm.configfile import clean_display_text, display_text
+from lwsm.controls import (
+    FocusTrueList,
+    WheelProofComboBox,
+    announce,
+    hold_target_floor,
+)
 
 # More than `shlex.join` makes of the longest command allowed, each character
 # of which it may write as five.
@@ -53,6 +59,25 @@ def _named[W: QWidget](widget: W, text: str) -> W:
     """The accessible name is the visible text without its mnemonic."""
     widget.setAccessibleName(text.replace("&", ""))
     return widget
+
+
+class _EntryList(FocusTrueList):
+    """The entries: each shown whole, and Enter opens one and does no more."""
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        # A command can be longer than the window is wide. Wrapped, all of it
+        # can be read; scrolled by pixel, so can an entry taller than the list.
+        self.setWordWrap(True)
+        self.setTextElideMode(Qt.TextElideMode.ElideNone)
+        self.setVerticalScrollMode(QListView.ScrollMode.ScrollPerPixel)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        super().keyPressEvent(event)
+        # Qt activates the entry and then passes the key on, to the window's
+        # default button: Enter saved and closed it (LWSM-1637).
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            event.accept()
 
 
 class ActionsDialog(QDialog):
@@ -75,11 +100,11 @@ class ActionsDialog(QDialog):
             ).replace("%1", display_text(name))
         )
 
-        self._list = QListWidget(self)
+        self._list = _EntryList(self)
         _named(
             self._list, QCoreApplication.translate("ActionsDialog", "Custom actions")
         )
-        self._list.currentRowChanged.connect(lambda _row: self._sync_buttons())
+        self._list.itemSelectionChanged.connect(self._sync_buttons)
         self._list.itemActivated.connect(lambda _item: self.edit_selected())
 
         self.add_button = _named(
@@ -137,6 +162,14 @@ class ActionsDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addLayout(across)
         layout.addWidget(self._box)
+        hold_target_floor(
+            self.add_button,
+            self.edit_button,
+            self.remove_button,
+            self.up_button,
+            self.down_button,
+            *self._box.buttons(),
+        )
         self._refresh(0 if self._actions else None)
 
     def edited_entries(self) -> tuple[Action | Broken, ...]:
@@ -146,29 +179,38 @@ class ActionsDialog(QDialog):
     # -- the list ------------------------------------------------------------
 
     def _refresh(self, select: int | None) -> None:
-        self._list.clear()
-        for entry in self._actions:
-            self._list.addItem(display_text(_described(entry)))
-        if select is not None and self._actions:
-            self._list.setCurrentRow(max(0, min(select, len(self._actions) - 1)))
+        # Blocked, or the emptied list would disable every button for a moment
+        # and take the focus from the one just pressed.
+        with QSignalBlocker(self._list):
+            self._list.clear()
+            for entry in self._actions:
+                self._list.addItem(clean_display_text(_described(entry)))
+            if select is not None and self._actions:
+                self._list.choose_row(max(0, min(select, len(self._actions) - 1)))
         self._sync_buttons()
 
     def _selected(self) -> int | None:
-        row = self._list.currentRow()
-        return row if 0 <= row < len(self._actions) else None
+        # The selection, not the current row: `FocusTrueList`.
+        chosen = self._list.selectedIndexes()
+        return chosen[0].row() if chosen else None
 
     def _sync_buttons(self) -> None:
         index = self._selected()
-        chosen = index is not None
-        self.add_button.setEnabled(len(self._actions) < MAX_ACTIONS)
-        self.edit_button.setEnabled(
-            chosen and not isinstance(self._actions[index], Broken)  # type: ignore[index]
-        )
-        self.remove_button.setEnabled(chosen)
-        self.up_button.setEnabled(chosen and index > 0)  # type: ignore[operator]
-        self.down_button.setEnabled(
-            chosen and index < len(self._actions) - 1  # type: ignore[operator]
-        )
+        last = len(self._actions) - 1
+        usable = {
+            self.add_button: len(self._actions) < MAX_ACTIONS,
+            self.edit_button: index is not None
+            and not isinstance(self._actions[index], Broken),
+            self.remove_button: index is not None,
+            self.up_button: index is not None and index > 0,
+            self.down_button: index is not None and index < last,
+        }
+        # A focused button that goes dead hands the focus to the next control,
+        # which was Save: the next Space closed the window (LWSM-1637).
+        if any(button.hasFocus() and not on for button, on in usable.items()):
+            self._list.setFocus()
+        for button, on in usable.items():
+            button.setEnabled(on)
 
     def add(self) -> None:
         action = self.open_form(None)
@@ -267,9 +309,7 @@ class ActionForm(QDialog):
             QCoreApplication.translate("ActionsDialog", "&Browse…"),
         )
         self.browse_button.clicked.connect(self._browse)
-        file_page = QWidget(self)
-        file_row = QHBoxLayout(file_page)
-        file_row.setContentsMargins(0, 0, 0, 0)
+        file_row = QHBoxLayout()
         file_row.addWidget(self.file_edit, 1)
         file_row.addWidget(self.browse_button)
 
@@ -283,39 +323,53 @@ class ActionForm(QDialog):
             ),
             QCoreApplication.translate("ActionsDialog", "Use the project's &port"),
         )
-        url_page = QWidget(self)
-        url_rows = QVBoxLayout(url_page)
-        url_rows.setContentsMargins(0, 0, 0, 0)
+        url_rows = QVBoxLayout()
         url_rows.addWidget(self.url_edit)
         url_rows.addWidget(self.with_port_box)
 
+        # Not "&Command": Cancel's own shortcut is Alt+C on some desktops.
         self.command_edit = _named(
-            QLineEdit(self), QCoreApplication.translate("ActionsDialog", "&Command")
+            QLineEdit(self), QCoreApplication.translate("ActionsDialog", "Co&mmand")
         )
         # Qt's own limit cuts a command `actions.parse` accepts, unseen.
         self.command_edit.setMaxLength(MAX_COMMAND_TEXT)
+        command_row = QHBoxLayout()
+        command_row.addWidget(self.command_edit)
 
         # One tuple orders the choice and its page, each choice carrying its
         # `kind` as data, so the form cannot map a choice to another's fields.
         self._pages = QStackedWidget(self)
-        for kind, text, page in (
+        self._page_edits = (self.file_edit, self.url_edit, self.command_edit)
+        for kind, text, label, edit, row in (
             (
                 "open_file",
                 QCoreApplication.translate("ActionsDialog", "Open a file"),
-                file_page,
+                QCoreApplication.translate("ActionsDialog", "&File"),
+                self.file_edit,
+                file_row,
             ),
             (
                 "open_url",
                 QCoreApplication.translate("ActionsDialog", "Open a web page"),
-                url_page,
+                QCoreApplication.translate("ActionsDialog", "Web &address"),
+                self.url_edit,
+                url_rows,
             ),
             (
                 "run_command",
                 QCoreApplication.translate("ActionsDialog", "Run a command"),
+                QCoreApplication.translate("ActionsDialog", "Co&mmand"),
                 self.command_edit,
+                command_row,
             ),
         ):
             self.kind_box.addItem(text, kind)
+            page = QWidget(self)
+            page_form = QFormLayout(page)
+            page_form.setContentsMargins(0, 0, 0, 0)
+            page_label = QLabel(label, page)
+            page_label.setBuddy(edit)
+            page_form.addRow(page_label, row)
             self._pages.addWidget(page)
         self.kind_box.currentIndexChanged.connect(self._pages.setCurrentIndex)
 
@@ -332,6 +386,7 @@ class ActionForm(QDialog):
         )
         # Where OK's refusal is shown, under the fields.
         self.error_label = QLabel(self)
+        self.error_label.setTextFormat(Qt.TextFormat.PlainText)
         self.error_label.setWordWrap(True)
 
         form = QFormLayout()
@@ -361,6 +416,15 @@ class ActionForm(QDialog):
         layout.addLayout(form)
         layout.addWidget(self.error_label)
         layout.addWidget(self._box)
+        hold_target_floor(
+            self.label_edit,
+            self.kind_box,
+            *self._page_edits,
+            self.browse_button,
+            self.with_port_box,
+            self.needs_server_box,
+            *self._box.buttons(),
+        )
         self._fill(current)
 
     def _fill(self, current: Action | None) -> None:
@@ -418,19 +482,30 @@ class ActionForm(QDialog):
                 ) from None
         return fields
 
+    def _refuse(self, field: QWidget, text: str) -> None:
+        """Keep the form open, and say why where the user is: on screen, aloud,
+        and with focus in the field to correct (LWSM-1637)."""
+        self.error_label.setText(text)
+        field.setFocus()
+        announce(self, text)
+
     def try_accept(self) -> None:
         """OK: accept only what `actions.parse` accepts, else show its reason."""
+        shown_edit = self._page_edits[self._pages.currentIndex()]
         try:
             fields = self._candidate()
         except _Refused as refusal:
-            self.error_label.setText(str(refusal))
+            self._refuse(shown_edit, str(refusal))
             return
         (parsed,) = actions.parse((json.dumps(fields),))
         if isinstance(parsed, Broken):
-            self.error_label.setText(
+            # Each reason opens with the name of the field it is about.
+            of_label = parsed.reason.startswith("label ")
+            self._refuse(
+                self.label_edit if of_label else shown_edit,
                 QCoreApplication.translate("ActionsDialog", "Not saved: %1").replace(
                     "%1", parsed.reason
-                )
+                ),
             )
             return
         # Empty `stored` marks it edited: written from its fields (spec § 4.2).

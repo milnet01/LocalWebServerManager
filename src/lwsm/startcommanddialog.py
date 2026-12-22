@@ -15,7 +15,7 @@ from __future__ import annotations
 import shlex
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -27,8 +27,25 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from lwsm import registry, trust
+from lwsm import compose, registry, trust
 from lwsm.configfile import display_text
+from lwsm.controls import announce, hold_target_floor
+
+
+def _file_refusal(project: Path, argv: tuple[str, ...]) -> str | None:
+    """Why `Supervisor.check_launcher` would refuse the files `argv` runs at
+    every Start, or None. Whether the user has confirmed them is Start's own
+    question."""
+    try:
+        if compose.is_compose_up(argv):
+            trust.checked_compose_files(project)
+        elif trust.is_script_run(argv):
+            trust.validate_launcher(project, project / "package.json")
+        elif (launcher := trust.launcher_path(project, argv)) is not None:
+            trust.validate_launcher(project, launcher)
+    except trust.LauncherRefused as exc:
+        return str(exc)
+    return None
 
 
 class StartCommandDialog(QDialog):
@@ -119,10 +136,12 @@ class StartCommandDialog(QDialog):
                 ).replace("%1", display_text(unit)),
                 self,
             )
+            self.unit_note.setTextFormat(Qt.TextFormat.PlainText)
             self.unit_note.setWordWrap(True)
             layout.addWidget(self.unit_note)
         # Where OK's refusal is shown, under the fields.
         self.error_label = QLabel(self)
+        self.error_label.setTextFormat(Qt.TextFormat.PlainText)
         self.error_label.setWordWrap(True)
         layout.addWidget(self.error_label)
 
@@ -138,12 +157,20 @@ class StartCommandDialog(QDialog):
         self._box.accepted.connect(self.try_accept)
         self._box.rejected.connect(self.reject)
         layout.addWidget(self._box)
+        hold_target_floor(self.detected_edit, self.command_edit, *self._box.buttons())
+
+    def _refuse(self, text: str) -> None:
+        """Keep the window open, and say why where the user is: on screen, aloud,
+        and with focus back in the command to correct (LWSM-1637)."""
+        self.error_label.setText(text)
+        self.command_edit.setFocus()
+        announce(self, text)
 
     def try_accept(self) -> None:
-        """OK: accept a command `parse_start_command` accepts, else say why."""
+        """OK: accept a command every check before a Start accepts, else say why."""
         text = self.command_edit.text().strip()
         if not text:
-            self.error_label.setText(
+            self._refuse(
                 QCoreApplication.translate(
                     "StartCommandDialog",
                     "Type a command, or choose Use the detected command.",
@@ -153,18 +180,14 @@ class StartCommandDialog(QDialog):
         try:
             argv = registry.parse_start_command(text)
         except ValueError as exc:
-            self.error_label.setText(
-                QCoreApplication.translate(
-                    "StartCommandDialog", "The command cannot be used: %1."
-                ).replace("%1", str(exc))
-            )
+            self._refuse(self._unusable(str(exc)))
             return
         # The shapes `Supervisor.check_launcher` can vouch for; any other is
         # refused at every Start, so it is refused here, where it can be fixed.
         if trust.launcher_path(self._project, argv) is None and not (
             trust.is_script_run(argv)
         ):
-            self.error_label.setText(
+            self._refuse(
                 QCoreApplication.translate(
                     "StartCommandDialog",
                     "The app can only run a command that names a file in the "
@@ -180,8 +203,18 @@ class StartCommandDialog(QDialog):
                 )
             )
             return
+        reason = _file_refusal(self._project, argv)
+        if reason is not None:
+            self._refuse(self._unusable(reason))
+            return
         self._chosen = text
         self.accept()
+
+    @staticmethod
+    def _unusable(reason: str) -> str:
+        return QCoreApplication.translate(
+            "StartCommandDialog", "The command cannot be used: %1."
+        ).replace("%1", reason)
 
     def use_detected(self) -> None:
         self._chosen = ""

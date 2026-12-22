@@ -291,14 +291,17 @@ new or changed, since a yes is kept per command and not per menu entry. **Run** 
 `ActionsDialog(QDialog)`, modal, opened from *Custom actions…*. A list of the
 project's actions, each with what it does (*Opens prompts.md*,
 *Runs: python3 refresh.py*, by `shlex.join`), and a `Broken` one as
-*Not usable: <reason>*, with
+*Not usable: <reason>*, each shown whole and wrapped, with
 **Add…**, **Edit…**, **Remove**, **Move up**, **Move down**, and **Save** /
 **Cancel**. **Add…** and **Edit…** open a form: *Label*; *What it does*
 (*Open a file* / *Open a web page* / *Run a command*); then, by kind, *File*
 with **Browse…** (a `QFileDialog` starting in the project), *Web address*
 with *Use the project's port*, or *Command* (split with `shlex.split`, shown
-with `shlex.join`); and *Only when the project is running*. The form refuses
-**OK** with the reason `actions.parse` gives, shown under the field.
+with `shlex.join`), each with its label showing; and *Only when the project is
+running*. The form refuses **OK** with the reason `actions.parse` gives, shown
+under the fields and announced, with focus put in the field it is about.
+**Enter** in the list opens the chosen entry and never saves, and a button that
+goes dead, such as **Move up** at the top, leaves focus in the list.
 
 **Save** writes through `MainWindow._write_records` with
 `replace(record, actions=actions.store(...))`, then confirms the new commands (§ 4.7).

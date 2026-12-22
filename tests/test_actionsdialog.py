@@ -10,10 +10,12 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QWidget
+from PySide6.QtGui import QAccessible
+from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QWidget
 
 from lwsm.actions import MAX_ACTIONS, Broken, OpenFile, OpenUrl, RunCommand, parse
 from lwsm.actionsdialog import ActionForm, ActionsDialog
+from lwsm.mainwindow import MIN_TARGET_PX
 
 pytestmark = pytest.mark.gui
 
@@ -168,3 +170,241 @@ def test_the_form_reads_back_a_page(qtbot) -> None:
 
     assert form.result_action() == page
     assert parse(()) == ()
+
+
+# --- LWSM-1637: the window under a magnifier ---------------------------------
+
+FAR = OpenFile("Notes", "n.md")
+RUN = RunCommand("Refresh", ("python3", "refresh.py"))
+PAGE = OpenUrl("Admin", "http://localhost/admin")
+
+
+def _shown(qtbot, dialog: QWidget) -> None:
+    qtbot.addWidget(dialog)
+    dialog.show()
+    dialog.activateWindow()
+    qtbot.waitUntil(dialog.isActiveWindow, timeout=2000)
+
+
+@pytest.mark.parametrize(
+    ("kind", "field", "label"),
+    [
+        (0, "file_edit", "&File"),
+        (1, "url_edit", "Web &address"),
+        (2, "command_edit", "Co&mmand"),
+    ],
+    ids=["file", "page", "command"],
+)
+def test_each_kinds_field_has_a_visible_label_its_shortcut_reaches(
+    qtbot, kind: int, field: str, label: str
+) -> None:
+    """The field was a bare box: its name was in the accessibility tree only,
+    and Alt with its letter did nothing."""
+    form = ActionForm(PROJECT, None)
+    _shown(qtbot, form)
+    form.kind_box.setCurrentIndex(kind)
+    edit = getattr(form, field)
+
+    visible = [w for w in form.findChildren(QLabel) if w.isVisible() and w.text()]
+    assert [w.text() for w in visible if w.buddy() is edit] == [label]
+    form.kind_box.setFocus()
+    qtbot.keyClick(form, label[label.index("&") + 1], Qt.KeyboardModifier.AltModifier)
+    assert form.focusWidget() is edit
+
+    letters = [
+        text[text.index("&") + 1].lower()
+        for text in (
+            *(w.text() for w in visible),
+            *(b.text() for b in form.findChildren(QAbstractButton) if b.isVisible()),
+        )
+        if "&" in text
+    ]
+    assert len(letters) == len(set(letters)), f"two controls share a letter: {letters}"
+
+
+@pytest.mark.parametrize(
+    ("entry", "opened"),
+    [(RUN, 1), (Broken("[]", "not a JSON object"), 0)],
+    ids=["an-action", "not-usable"],
+)
+def test_enter_in_the_list_opens_the_entry_and_never_saves(
+    qtbot, monkeypatch, entry, opened: int
+) -> None:
+    """Qt's list activates on Enter and then passes the key on, so it reached
+    the dialog's default button: the window saved and closed under the user."""
+    dialog = ActionsDialog(PROJECT, "a", (entry,))
+    _shown(qtbot, dialog)
+    forms: list[object] = []
+    monkeypatch.setattr(dialog, "open_form", forms.append)
+    dialog._list.setFocus()
+
+    qtbot.keyClick(dialog._list, Qt.Key.Key_Return)
+
+    assert len(forms) == opened
+    assert dialog.isVisible(), "Enter in the list closed the window"
+    assert dialog.result() != dialog.DialogCode.Accepted
+
+
+@pytest.mark.parametrize(
+    ("entries", "start", "button", "left"),
+    [
+        ((FAR, RUN), 0, "down_button", 1),
+        ((FAR, RUN), 1, "up_button", 0),
+        ((FAR,), 0, "remove_button", None),
+    ],
+    ids=["down-to-the-end", "up-to-the-top", "the-last-removed"],
+)
+def test_a_button_that_goes_dead_leaves_focus_in_the_list(
+    qtbot, entries, start: int, button: str, left: int | None
+) -> None:
+    """Qt handed focus on to Save, so the next Space or Enter saved and closed."""
+    dialog = ActionsDialog(PROJECT, "a", entries)
+    _shown(qtbot, dialog)
+    dialog._list.setCurrentRow(start)
+    pressed = getattr(dialog, button)
+    pressed.setFocus()
+
+    qtbot.keyClick(pressed, Qt.Key.Key_Space)
+
+    assert not pressed.isEnabled(), "precondition: the press disabled its button"
+    assert dialog.focusWidget() is dialog._list
+    assert dialog._list.currentRow() == (-1 if left is None else left)
+    assert dialog.isVisible()
+
+
+def test_a_button_that_stays_live_keeps_the_focus(qtbot) -> None:
+    dialog = ActionsDialog(PROJECT, "a", (FAR, RUN, PAGE))
+    _shown(qtbot, dialog)
+    dialog._list.setCurrentRow(0)
+    dialog.down_button.setFocus()
+
+    qtbot.keyClick(dialog.down_button, Qt.Key.Key_Space)
+
+    assert dialog.focusWidget() is dialog.down_button
+    assert dialog.edited_entries() == (RUN, FAR, PAGE)
+    qtbot.keyClick(dialog.down_button, Qt.Key.Key_Space)
+    assert dialog.edited_entries() == (RUN, PAGE, FAR), "it lost the moved entry"
+
+
+@pytest.mark.parametrize(
+    ("kind", "fill", "field"),
+    [
+        (0, {}, "label_edit"),
+        (0, {"label_edit": "x"}, "file_edit"),
+        (1, {"label_edit": "x", "url_edit": "file:///etc/passwd"}, "url_edit"),
+        (2, {"label_edit": "x", "command_edit": "run 'oops"}, "command_edit"),
+        (2, {"label_edit": "x"}, "command_edit"),
+    ],
+    ids=["no-label", "no-file", "bad-address", "unclosed-quote", "no-command"],
+)
+def test_a_refused_ok_is_said_and_focus_goes_to_the_field(
+    qtbot, spoken, kind: int, fill: dict[str, str], field: str
+) -> None:
+    form = ActionForm(PROJECT, None)
+    _shown(qtbot, form)
+    form.kind_box.setCurrentIndex(kind)
+    for name, text in fill.items():
+        getattr(form, name).setText(text)
+    form._box.buttons()[0].setFocus()
+
+    form.try_accept()
+
+    assert form.error_label.text()
+    assert spoken == [form.error_label.text()]
+    assert form.focusWidget() is getattr(form, field)
+    assert form.error_label.textFormat() == Qt.TextFormat.PlainText
+
+
+def test_a_long_command_is_shown_whole(qtbot) -> None:
+    """§ 4.8: the window is where a user reads what an entry runs. It was cut at
+    120 characters, with the rest nowhere."""
+    words = tuple(f"--option-{n}" for n in range(60))
+    dialog = ActionsDialog(PROJECT, "a", (RunCommand("Long", ("run", *words)), FAR))
+    _shown(qtbot, dialog)
+    item = dialog._list.item(0)
+
+    assert item.text().endswith(words[-1])
+    # Wrapped rather than cut or run off the side, and all of it reachable.
+    line = dialog._list.fontMetrics().height()
+    assert dialog._list.visualItemRect(item).height() > 3 * line
+    assert dialog._list.horizontalScrollBar().maximum() == 0
+    dialog.resize(dialog.width() * 2, dialog.height())
+    qtbot.waitUntil(
+        lambda: (
+            dialog._list.visualItemRect(item).width()
+            > dialog._list.viewport().width() * 0.9
+        ),
+        timeout=2000,
+    )
+    dialog._list.verticalScrollBar().setValue(0)
+    assert dialog._list.verticalScrollMode() == dialog._list.ScrollMode.ScrollPerPixel
+
+
+@pytest.mark.parametrize("which", ["window", "form"])
+def test_every_control_clears_the_target_floor(qtbot, which: str) -> None:
+    """At a small system font, as `test_settingsdialog` measures its own."""
+    app = QApplication.instance()
+    assert app is not None
+    font = app.font()
+    font.setPointSizeF(6)
+    app.setFont(font)
+    dialogs = (
+        [ActionsDialog(PROJECT, "a", (FAR,))]
+        if which == "window"
+        else [ActionForm(PROJECT, action) for action in (FAR, PAGE, RUN)]
+    )
+    too_small = {}
+    for dialog in dialogs:
+        _shown(qtbot, dialog)
+        too_small.update(
+            {
+                control.accessibleName(): (control.width(), control.height())
+                for control in _interactive(dialog)
+                if control.isVisible()
+                and min(control.width(), control.height()) < MIN_TARGET_PX
+            }
+        )
+
+    assert not too_small
+
+
+def test_an_action_reports_focused_only_while_the_list_has_focus(
+    qtbot, request
+) -> None:
+    """LWSM-1505's defect in this window's list, and the buttons must go on
+    acting on the chosen entry while they hold the focus."""
+    # Without a reader attached, Qt keeps the old entries of a refilled list.
+    was_active = QAccessible.isActive()
+    QAccessible.setActive(True)
+    request.addfinalizer(lambda: QAccessible.setActive(was_active))
+    dialog = ActionsDialog(PROJECT, "a", (FAR, RUN))
+    _shown(qtbot, dialog)
+
+    def focused() -> list[str]:
+        shown = QAccessible.queryAccessibleInterface(dialog._list)
+        items = [shown.child(i) for i in range(shown.childCount())]
+        assert all(i.text(QAccessible.Text.Name) for i in items), "a stale entry"
+        return [i.text(QAccessible.Text.Name) for i in items if i.state().focused]
+
+    dialog._list.setFocus()
+    dialog._list.setCurrentRow(1)
+    assert focused() == ["Refresh — Runs: python3 refresh.py"]
+
+    dialog.remove_button.setFocus()
+    assert focused() == []
+    assert dialog.up_button.isEnabled(), "the buttons forgot the chosen entry"
+    dialog.up_button.click()
+    assert dialog.edited_entries() == (RUN, FAR)
+    assert focused() == []
+
+    dialog._list.setFocus()
+    assert dialog._list.currentRow() == 0, "focus came back to another entry"
+
+
+def test_the_wheel_does_not_change_what_an_action_does(qtbot, turn_wheel) -> None:
+    form = ActionForm(PROJECT, None)
+    _shown(qtbot, form)
+
+    turn_wheel(form.kind_box)
+
+    assert form.kind_box.currentIndex() == 0

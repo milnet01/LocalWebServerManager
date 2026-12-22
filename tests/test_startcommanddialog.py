@@ -9,14 +9,22 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QAbstractButton, QLineEdit, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QAbstractButton, QApplication, QLineEdit, QWidget
 
+from lwsm.mainwindow import MIN_TARGET_PX
 from lwsm.startcommanddialog import StartCommandDialog
 
 pytestmark = pytest.mark.gui
 
 
 PROJECT = Path("/srv/site")
+
+
+def _in_folder(qtbot, folder: Path) -> StartCommandDialog:
+    dialog = StartCommandDialog(folder, "site", (), None, None)
+    qtbot.addWidget(dialog)
+    return dialog
 
 
 def _dialog(qtbot, current: str | None = None, unit: str | None = None):
@@ -44,8 +52,9 @@ def test_with_nothing_detected_it_says_so(qtbot) -> None:
     assert dialog.detected_edit.text() == "None found"
 
 
-def test_ok_accepts_a_command_that_splits(qtbot) -> None:
-    dialog = _dialog(qtbot)
+def test_ok_accepts_a_command_that_splits(qtbot, tmp_path: Path) -> None:
+    (tmp_path / "serve.py").touch()
+    dialog = _in_folder(qtbot, tmp_path)
     dialog.command_edit.setText("  python3 serve.py  ")
 
     dialog.try_accept()
@@ -66,8 +75,22 @@ def test_ok_accepts_a_command_that_splits(qtbot) -> None:
         "php -S localhost:8000 -t public",
     ],
 )
-def test_ok_accepts_each_shape_the_trust_gate_can_check(qtbot, typed) -> None:
-    dialog = _dialog(qtbot)
+def test_ok_accepts_each_shape_the_trust_gate_can_check(
+    qtbot, tmp_path: Path, typed: str
+) -> None:
+    (tmp_path / "public").mkdir()
+    for name in (
+        "serve.sh",
+        "app.mjs",
+        "package.json",
+        "manage.py",
+        "go.mod",
+        "main.go",
+        "index.php",
+        "public/index.php",
+    ):
+        (tmp_path / name).touch()
+    dialog = _in_folder(qtbot, tmp_path)
     dialog.command_edit.setText(typed)
 
     dialog.try_accept()
@@ -167,3 +190,73 @@ def test_every_control_is_named_and_reachable_by_tab(qtbot) -> None:
         if isinstance(control, (QLineEdit, QAbstractButton)):
             assert control.accessibleName(), control
             assert control in reached, control.accessibleName()
+
+
+# --- LWSM-1637 ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("typed", ["", "run 'oops", "bash -x start.sh", "./gone.sh"])
+def test_a_refused_ok_is_said_and_focus_goes_to_the_command(
+    qtbot, spoken, tmp_path: Path, typed: str
+) -> None:
+    dialog = _in_folder(qtbot, tmp_path)
+    dialog.command_edit.setText(typed)
+    dialog._box.buttons()[0].setFocus()
+
+    dialog.try_accept()
+
+    assert dialog.error_label.text()
+    assert spoken == [dialog.error_label.text()]
+    assert dialog.focusWidget() is dialog.command_edit
+    assert dialog.error_label.textFormat() == Qt.TextFormat.PlainText
+
+
+@pytest.mark.parametrize(
+    ("typed", "reason"),
+    [
+        ("./serv.sh", "No such file"),
+        ("python3 serv.py", "No such file"),
+        ("/usr/bin/env", "outside the project directory"),
+        ("./folder", "not a regular file"),
+        ("npm run dev", "No such file"),
+        ("yarn run dev", "No such file"),
+    ],
+    ids=["typo", "script-typo", "outside", "a-folder", "no-package-json", "yarn"],
+)
+def test_ok_refuses_a_file_every_start_would_refuse(
+    qtbot, tmp_path: Path, typed: str, reason: str
+) -> None:
+    """Saved, it read "uses your command" and then failed at every Start."""
+    (tmp_path / "serve.sh").touch(mode=0o755)
+    (tmp_path / "folder").mkdir()
+    dialog = _in_folder(qtbot, tmp_path)
+    dialog.command_edit.setText(typed)
+
+    dialog.try_accept()
+
+    assert dialog.chosen() is None
+    assert reason in dialog.error_label.text()
+
+    dialog.command_edit.setText("./serve.sh")
+    dialog.try_accept()
+    assert dialog.chosen() == "./serve.sh"
+
+
+def test_every_control_clears_the_target_floor(qtbot) -> None:
+    app = QApplication.instance()
+    assert app is not None
+    font = app.font()
+    font.setPointSizeF(6)
+    app.setFont(font)
+    dialog = _dialog(qtbot)
+    with qtbot.waitExposed(dialog):
+        dialog.show()
+
+    too_small = {
+        control.accessibleName(): (control.width(), control.height())
+        for control in dialog.findChildren(QWidget)
+        if isinstance(control, (QLineEdit, QAbstractButton))
+        and min(control.width(), control.height()) < MIN_TARGET_PX
+    }
+
+    assert not too_small
