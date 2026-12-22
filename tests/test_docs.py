@@ -188,8 +188,6 @@ def test_the_theme_guide_lists_the_colours_a_theme_file_has() -> None:
     from lwsm.contrast import shortfalls
     from lwsm.themefile import TOKENS, parse_theme
 
-    if not THEME_GUIDE.exists():
-        pytest.skip("the guide is written after the code (LWSM-1630 § 4.14)")
     page = THEME_GUIDE.read_text(encoding="utf-8")
 
     assert tuple(GUIDE_ROW.findall(page)) == TOKENS

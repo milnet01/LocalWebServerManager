@@ -101,6 +101,8 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
   theme to a file, change its colours, and import it, or one a friend
   made. The app warns you when a theme is hard to read, and
   **Ctrl+Shift+T** always brings the default theme back.
+  [How to make a theme](docs/making-a-theme.md) explains every
+  colour.
 - **Built to be readable.** Text scales with your system setting,
   and **Settings > Text size** takes it further — 100 % to 200 %,
   on top of whatever your desktop already asked for, and
