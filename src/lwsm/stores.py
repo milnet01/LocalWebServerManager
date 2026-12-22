@@ -124,8 +124,8 @@ def default_trust_path() -> Path:
 
 
 class TrustNotWithdrawn(Exception):
-    """A withdrawal found nothing to withdraw, and there may be something: the
-    project's folder did not answer, and a yes is kept under its real path."""
+    """A withdrawal may have missed something: the project's folder did not
+    answer, and a yes is kept under its real path."""
 
 
 class TrustStore:
@@ -327,19 +327,19 @@ class TrustStore:
         until the app closes and the old confirmation in the file comes back
         at the next launch, so the window must not promise more (LWSM-1474).
 
-        Raises `TrustNotWithdrawn` where the project's path does not resolve and
-        nothing is kept under it as given. A scanned project's path is its real
-        one, so it is found; one stored under a link is not.
+        Raises `TrustNotWithdrawn` where the project's path does not resolve,
+        after withdrawing what is kept under it as given: a yes is kept under
+        the real path, and whether the two are the same is not known then.
         """
         resolved = self._key(project)
         key = resolved or Path(project).absolute()
         with self._lock:
-            held = key in self._confirmed or key in self._commands
-            if resolved is None and not held:
-                raise TrustNotWithdrawn
             self._confirmed.pop(key, None)
             self._commands.pop(key, None)
-            return self._save()
+            problem = self._save()
+        if resolved is None:
+            raise TrustNotWithdrawn
+        return problem
 
 
 # --------------------------------------------------------------------------

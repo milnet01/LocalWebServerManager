@@ -81,8 +81,9 @@ def test_withdrawing_trust_for_a_project_on_a_dead_mount_does_not_hang(
 ) -> None:
     """LWSM-1589 (review row 14.2). `revoke` resolved the project's path, and
     the window calls it on the GUI thread, so a project on a hard-mounted share
-    whose server is down froze the window. The withdrawal still lands: a
-    project's stored path is already resolved, so it is used as given.
+    whose server is down froze the window. What is kept under the path as given
+    is withdrawn. Whether that is the real path is not known, so it is not
+    called a success.
 
     Dies on resolving the path inline."""
     store = TrustStore(tmp_path / "trust.json")
@@ -100,7 +101,8 @@ def test_withdrawing_trust_for_a_project_on_a_dead_mount_does_not_hang(
     monkeypatch.setattr(boundedpath, "RESOLVE_SECONDS", 0.1)
     started = time.monotonic()
     try:
-        assert store.revoke(project) is None
+        with pytest.raises(TrustNotWithdrawn):
+            store.revoke(project)
         assert time.monotonic() - started < 2
         assert not TrustStore(tmp_path / "trust.json").is_confirmed(
             project, FINGERPRINT

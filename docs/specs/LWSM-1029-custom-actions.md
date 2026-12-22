@@ -237,16 +237,23 @@ over the exact argv plus two kinds of file, each with its length:
   written inside the folder or, with links followed, lies inside it, so
   `python3 /link/to/site/refresh.py` is bound to `refresh.py`. An argument too
   long to be a path names none.
-- **the files its program reads by a fixed name** (`trust.deciding_files`):
-  `package.json` and the tool's settings files for `npm`, `pnpm`, `yarn` and
-  `bun`, the makefiles for `make`. An absent one counts as absent, so adding it
+- **the files that decide what its program runs without being named**
+  (`trust.deciding_files`): the launchers' own table (LWSM-1023 § 4.6), so that
+  `docker compose restart` is bound to the Compose files and `flask db upgrade`
+  to `app.py`. An absent one counts as absent, so adding it
   asks again. The whole `package.json` counts, so a new dependency asks once
-  more; a launcher's confirmation (LWSM-1023 § 4.6) covers its script alone.
+  more; a launcher's confirmation covers its script alone.
+  For `node`, an argument may leave the ending out, as in LWSM-1023 § 4.6.
 
-**Left out**, so that a change to it does not ask: what those files run or
-include in turn; a file named inside an argument (`--config=x.py`, the text of
+**Left out**, so that a change to it does not ask, and the question says that
+the app cannot know every file: LWSM-1023 § 4.6's list; a file named inside an
+argument (`--config=x.py`, the text of
 `sh -c`) or by a module name (`python3 -m refresh`); a folder given to the
-program (`make -C sub`); and a program reached through another (`env npm …`).
+program (`make -C sub`); a program reached through another (`env npm …`); and
+`server.js`, which `npm start` runs where `package.json` has no `start` script.
+
+A command that rewrites a file it is bound to, as `npm install x` does
+`package.json`, asks each time.
 
 Each such file first goes through
 `trust.validate_launcher`, which resolves it and refuses what ADR-0003
@@ -274,7 +281,8 @@ confirms nothing, since the command may be a hand edit or its script may have
 changed. A click on an unconfirmed
 command shows a modal question naming the project, its folder and the `shlex.join` of the
 argv, with **Run** and **Cancel**, Cancel the default. Its text scrolls, so the
-buttons stay on the screen. It says when the app asks, not whether this command is
+buttons stay on the screen, and words above them say when there is more below. What
+will run comes first, and a long project name is cut in the middle. It says when the app asks, not whether this command is
 new or changed, since a yes is kept per command and not per menu entry. **Run** confirms and calls `run_action` again.
 
 ### 4.8 The window — `src/lwsm/actionsdialog.py`
@@ -416,7 +424,7 @@ with `shlex.join`); and *Only when the project is running*. The form refuses
 | The log file cannot be opened | `run_action` refuses with the error as the status message; nothing runs |
 | The command's `argv[0]` is not found | `Popen` raises; reported as *failed to start* with the error |
 | `trust.json` cannot be written | As for launchers: the confirmation lasts until the app closes, reason shown |
-| *Ask before starting again* on a project whose folder does not answer | `TrustStore.revoke` raises `TrustNotWithdrawn` unless a yes is kept under the path as given; the window says nothing was changed |
+| *Ask before starting again* on a project whose folder does not answer | What is kept under the path as given is withdrawn, and `TrustStore.revoke` raises `TrustNotWithdrawn`; the window says the project may still start without asking |
 | The app quits mid-command | The group is stopped (INV-6); the log keeps the output so far |
 | An older build saves `trust.json` | It drops `commands`; each command asks once again (the safe direction) |
 | An older build saves `projects.json` | It keeps `actions` opaque and unchanged |

@@ -190,6 +190,8 @@ MERGE_GIVE_UP_MS = 60_000
 # Longer than a display name's bound: its arguments are what the user judges the
 # process by.
 MAX_COMMAND_CHARS = 500
+# The most of a project's name the questions before a start show.
+MAX_NAME_IN_QUESTION = 80
 
 # After this many changes under the foreign-stop dialog, a yes stops the set as
 # shown rather than asking again: a server whose children come and go changes
@@ -467,6 +469,15 @@ def stopped_text(names: tuple[str, ...]) -> str:
     return QCoreApplication.translate(
         "ProjectRow", "Stopped on its own: %1. Its log says why."
     ).replace("%1", ", ".join(display_text(name) for name in names))
+
+
+def _short_name(name: str) -> str:
+    """`name` cut in the middle where it is long, so that its end, which may be
+    all that tells two apart, still shows. Cut before it is escaped."""
+    if len(name) <= MAX_NAME_IN_QUESTION:
+        return name
+    half = MAX_NAME_IN_QUESTION // 2
+    return f"{name[:half]}\N{HORIZONTAL ELLIPSIS}{name[-half:]}"
 
 
 def _name_lines(names: list[str]) -> str:
@@ -5571,12 +5582,10 @@ class MainWindow(QMainWindow):
         one first; the rest are named here, never shown: `.env` may hold
         passwords. What the check leaves out is said too (LWSM-1628 § 4.4).
         """
-        # Each value escaped BEFORE substitution: the fifth joins its lines
+        # Each value escaped BEFORE substitution: the third joins its lines
         # with line breaks of ours, which escaping afterwards would take for
         # forged.
         fields = (
-            _no_layout_forgery(project.name),
-            _no_layout_forgery(str(project)),
             _no_layout_forgery(resolved),
             # Quoted per argument, never `" ".join(argv)` (LWSM-1282). This is
             # the one dialog that must not misrepresent what is about to run,
@@ -5592,24 +5601,28 @@ class MainWindow(QMainWindow):
             ),
             "" if port is None else str(port),
             "\n".join(_no_layout_forgery(name) for name in compose_files[1:]),
+            _no_layout_forgery(_short_name(project.name)),
+            _no_layout_forgery(str(project)),
         )
+        # What will run comes first, so that nothing pushes it down.
         template = QCoreApplication.translate(
-            "ProjectRow",
-            "Project:\n%1\n\nin the folder:\n%2\n\n"
-            "This will execute:\n%3\n\nwith arguments:\n%4",
+            "ProjectRow", "This will execute:\n%1\n\nwith arguments:\n%2"
         )
         if npm_shown:
             template += QCoreApplication.translate(
-                "ProjectRow", "\n\nwhich runs, from the project's own files:\n%5"
+                "ProjectRow", "\n\nwhich runs, from the project's own files:\n%3"
             )
         if port is not None:
             template += QCoreApplication.translate(
-                "ProjectRow", "\n\nIt will use the port you chose, %6."
+                "ProjectRow", "\n\nIt will use the port you chose, %4."
             )
         if len(compose_files) > 1:
             template += QCoreApplication.translate(
-                "ProjectRow", "\n\nDocker also reads these files of the project:\n%7"
+                "ProjectRow", "\n\nDocker also reads these files of the project:\n%5"
             )
+        template += QCoreApplication.translate(
+            "ProjectRow", "\n\nProject:\n%6\n\nin the folder:\n%7"
+        )
         if compose_files:
             template += QCoreApplication.translate(
                 "ProjectRow",
@@ -5619,6 +5632,13 @@ class MainWindow(QMainWindow):
                 "of the files listed here changes. It does not check the "
                 "Dockerfile, the downloaded images, or other files these ones "
                 "point to.",
+            )
+        else:
+            template += QCoreApplication.translate(
+                "ProjectRow",
+                "\n\nThe app asks again if what is shown here changes, or what "
+                "the files named here say. It cannot know every file that a "
+                "program reads.",
             )
         # Fixed words: a name in the heading could be long enough to push the
         # rest off the screen.
@@ -5786,7 +5806,11 @@ class MainWindow(QMainWindow):
         shown, fingerprint = question
         self._show_before_asking()
         if self._confirm(project, *shown):
-            self._controller.confirm_and_start(project, fingerprint)
+            problem = self._controller.confirm_and_start(project, fingerprint)
+            if problem is not None:
+                # In the banner: the row's line goes as soon as the start changes
+                # the row's state.
+                self.set_status_message(self._unsaved_yes(project, problem))
         else:
             self.set_status_message(
                 QCoreApplication.translate("ProjectRow", "%1 was not started").replace(
@@ -6742,20 +6766,20 @@ class MainWindow(QMainWindow):
 
     def _report_unsaved_yes(self, path: Path, problem: str | None) -> None:
         """Say that a command will be asked about again, where `problem` is why
-        its yes was not saved (§ 6). `confirm_and_start` does it for a launcher."""
+        its yes was not saved (§ 6). `_ask_to_trust` does it for a launcher."""
         if problem is not None:
-            self._report_failure(
-                path,
-                _filled(
-                    QCoreApplication.translate(
-                        "ProjectRow",
-                        "%1 will ask again after the app restarts: your answer "
-                        "could not be saved (%2)",
-                    ),
-                    self._name_at(path),
-                    display_text(problem),
-                ),
-            )
+            self._report_failure(path, self._unsaved_yes(path, problem))
+
+    def _unsaved_yes(self, path: Path, problem: str) -> str:
+        return _filled(
+            QCoreApplication.translate(
+                "ProjectRow",
+                "%1 will ask again after the app restarts: your answer "
+                "could not be saved (%2)",
+            ),
+            self._name_at(path),
+            display_text(problem),
+        )
 
     def _confirm_command_dialog(self, path: Path, argv: tuple[str, ...]) -> bool:
         """The question before a command (INV-9). It cannot say whether this
@@ -6763,13 +6787,14 @@ class MainWindow(QMainWindow):
         text = _filled(
             QCoreApplication.translate(
                 "ProjectRow",
-                "Project:\n%1\n\nThis will run:\n%2\n\nin the folder:\n%3\n\n"
-                "The app asks when a command is new, and when the command or a "
-                "file it runs has changed since you last said yes.",
+                "This will run:\n%1\n\nProject:\n%2\n\nin the folder:\n%3\n\n"
+                "The app asks when a command is new or has changed, and when one "
+                "of the project's files that the app knows it runs has changed. "
+                "It cannot know every file that a program reads.",
             ),
-            _no_layout_forgery(path.name),
             # `shlex.join`: two arguments never read as one (LWSM-1282).
             _no_layout_forgery(shlex.join(argv)),
+            _no_layout_forgery(_short_name(path.name)),
             _no_layout_forgery(str(path)),
         )
         return self._ask_before_running(
@@ -6919,7 +6944,7 @@ class MainWindow(QMainWindow):
                 QCoreApplication.translate(
                     "ProjectRow",
                     "%1 may still start without asking: its folder does not "
-                    "answer, so nothing was changed. Try again when it does.",
+                    "answer, so the app cannot tell. Try again when it does.",
                 ).replace("%1", name)
             )
             return

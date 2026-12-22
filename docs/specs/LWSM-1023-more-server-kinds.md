@@ -328,18 +328,33 @@ refuses a named symlink that leaves the project.
   that is an option, whatever file bears its name (LWSM-1628).
 - **The two-element form is for programs known to run their first word as a
   file** (`trust._INTERPRETER`: `python3`, `node`, `sh` and their like, with or
-  without a version). For any other program the word may be a command, a target
-  or a script's name: `yarn dev`, `flask run` and `cargo run` would each be
-  bound to a project file called `dev` or `run`, which is not what runs. Such
+  without a version). For any other program a bare word may be a command, a
+  target or a script's name: `yarn dev`, `flask run` and `cargo run` would each
+  be bound to a project file called `dev` or `run`, which is not what runs. Such
   a command names no file and is refused.
   Three programs run a word as a file by its ending (`trust._RUNS_BY_ENDING`),
   and only then: `dotnet` for `.dll`, in any case, and `bun` and `deno` for a
-  JavaScript or TypeScript file.
+  JavaScript or TypeScript file, `bun` also for `.html`.
+- **Any other program** may run a word that shows it is a file: it has an ending
+  or a folder in it, and names a file of the project, as `nodemon server.js` and
+  `rackup config.ru` do. Refused all the same for a program known to take a
+  package, a script or a target there (`trust._NEVER_A_FILE`,
+  `trust._FIXED_FILES`): `npx serve.js` fetches a package of that name.
+- **`node app`** is bound to `app`, else `app.js`, `app.json` or `app.node`, as
+  Node looks for them (https://nodejs.org/api/modules.html, "File modules").
+- **A refusal says what to do**: which forms take no options, and `./start.sh`
+  for the rest; for a file or folder another account may change, the `chmod`
+  that mends it.
 - **`<tool> run <script>`** (`trust.is_script_run`) is accepted for `npm`, `pnpm`,
   `yarn` and `bun`, with no further argument. The fingerprint and the question
   cover the script, its `pre` and `post` scripts, and every line of the settings
-  files beside it that the tool reads (`trust._SCRIPT_RUNNERS`); for a tool other
-  than `npm` also `package.json`'s `packageManager` and `devEngines`. Each file
+  files beside it that the tool reads by a fixed name (`trust._FIXED_FILES`); for
+  a tool other than `npm` also `package.json`'s `packageManager` and
+  `devEngines`. An `.env` file and the `.pnp` files Yarn writes are bound and
+  named, and what they hold is not shown. `.pnp.cjs` may be larger than other
+  files (`trust.MAX_PNP_BYTES`), since it lists every package. `bun app.ts` is
+  bound to Bun's settings files too, but not to `package.json`, which does not
+  choose what it runs. Each file
   meets `validate_launcher`'s refusals. The short `yarn dev` is refused,
   because a command of Yarn's own called `dev` would run instead of the script.
 - **`make`** is bound to the first of `GNUmakefile`, `makefile` and `Makefile`
@@ -347,11 +362,19 @@ refuses a named symlink that leaves the project.
   (https://www.gnu.org/software/make/manual/html_node/Makefile-Names.html).
   With an option (`-f`, `-C`) it names no file, since the option may choose
   another.
-- **What a yes does not cover:** the files that the bound one runs, includes or
-  names. For a script or a makefile that is any program it starts, an
-  `include`, the program a `.yarnrc.yml` line `yarnPath` points to, a
-  `.pnpmfile.cjs`, a `preload` in `bunfig.toml`; and a settings file in a
-  parent folder. The same is true of every `start.sh`.
+- **What a yes does not cover.** The app binds what it can name for certain, and
+  the question says that it cannot know every file a program reads. Outside:
+  - what a bound file runs, includes or names: any program a `start.sh` or a
+    makefile starts, an `include`, a `yarnPath`, a `preload` in `bunfig.toml`;
+  - a file whose name a setting or the environment chooses, and one in a parent
+    folder;
+  - a tool's own search beyond the files named here: the folder `node server`
+    may name, `.pnpmfile.cjs`, `Makefile.sh`;
+  - fields of `package.json` other than those above;
+  - installed packages. `pnpm run` installs first when they are out of date,
+    unless `verifyDepsBeforeRun` says otherwise
+    (https://pnpm.io/settings/build#verifydepsbeforerun), and an install may run
+    code.
 - The Start command window's help and refusal name these commands beside
   `./serve.sh` and `npm run`, since it accepts what `launcher_path` names.
 - The trust dialog shows the named file as the resolved path, as it does
@@ -640,6 +663,10 @@ docstrings say so.
 | INV-3 | `tests/test_trust.py::test_existing_shapes_keep_their_fingerprints` |
 | INV-4 | `tests/test_trust.py::test_a_near_shape_is_still_refused`, `::test_a_word_that_is_no_file_is_never_taken_for_one` |
 | § 4.6 `run <script>` of each tool | `tests/test_trust.py::test_a_package_script_is_shown_and_bound_whichever_tool_runs_it`, `::test_the_tool_a_package_json_names_is_part_of_the_yes` |
+| § 4.6 any other program | `tests/test_trust.py::test_any_program_may_run_a_file_whose_name_shows_it_is_one` |
+| § 4.6 `node app` | `tests/test_trust.py::test_node_is_bound_to_the_file_whose_ending_it_adds` |
+| § 4.6 files a tool loads first | `tests/test_trust.py::test_a_file_the_tool_loads_first_is_part_of_the_yes`, `::test_yarn_s_package_list_may_be_large_and_a_folder_is_no_env_file` |
+| § 4.6 a refusal says what to do | `tests/test_trust.py::test_a_refused_command_is_told_what_to_do`, `::test_a_writable_file_s_refusal_says_the_command_that_mends_it` |
 | § 4.6 `make` | `tests/test_trust.py::test_make_is_bound_to_the_makefile_it_reads` |
 | INV-5 | `tests/test_supervisor.py::test_a_new_shape_with_a_file_outside_the_project_is_refused` |
 | INV-6 | `tests/test_scanner.py` corpus test (pre-existing fixtures) |

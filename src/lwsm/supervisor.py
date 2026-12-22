@@ -59,10 +59,12 @@ from lwsm.trust import (
     checked_compose_files,
     command_on_port,
     compose_fingerprint,
-    deciding_files,
     is_script_run,
+    is_there,
     launcher_confirmation,
     launcher_path,
+    settings_files,
+    unknown_shape,
     validate_launcher,
 )
 
@@ -998,6 +1000,19 @@ class Supervisor:
         if compose.is_compose_up(argv):
             self._checked_compose_command(resolved_project, argv)
             return None
+        # What a script runner reads beside the script changes what runs
+        # (LWSM-1363), also for `bun app.ts`, whose file is the launcher.
+        for name in settings_files(argv):
+            path = resolved_project / name
+            if (
+                is_there(path)
+                and bounded_regular_bytes(validate_launcher(resolved_project, path))
+                is None
+            ):
+                raise LauncherRefused(
+                    f"{path} is unreadable, so a change to it could not "
+                    "re-arm the trust gate"
+                )
         launcher = launcher_path(resolved_project, argv)
         if launcher is not None:
             launcher = validate_launcher(resolved_project, launcher)
@@ -1015,12 +1030,7 @@ class Supervisor:
             # another account, owned by one, or outside the project
             # (review-code 2026-10-01). The return is discarded — `launcher`
             # stays None, which is what tells the dialog no file was named.
-            manifest, *settings = deciding_files(argv[0])
-            validate_launcher(resolved_project, resolved_project / manifest)
-            # The tool reads these too, and they change what runs (LWSM-1363).
-            for name in settings:
-                if os.path.lexists(resolved_project / name):
-                    validate_launcher(resolved_project, resolved_project / name)
+            validate_launcher(resolved_project, resolved_project / "package.json")
         else:
             # Neither a file we can check nor the one shape whose content
             # lives in `package.json`. `bash -x start.sh` and
@@ -1031,12 +1041,7 @@ class Supervisor:
             # Refusing beats guessing which argument is the file: that is
             # path arithmetic, which `launcher_path`'s docstring records
             # costing three launcher kinds once already (LWSM-1228).
-            raise LauncherRefused(
-                f"{' '.join(argv)} is a launcher shape this manager "
-                "cannot check: it names no file inside the project and "
-                "is not `npm run <script>`, or `run <script>` of pnpm, yarn "
-                "or bun"
-            )
+            raise LauncherRefused(unknown_shape(argv))
         # One read for both, so what the dialog shows is exactly what the
         # confirmation binds to (LWSM-1604).
         fingerprint, npm_shown = launcher_confirmation(resolved_project, argv)

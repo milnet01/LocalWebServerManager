@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import stat
 from collections.abc import Callable
 from pathlib import Path
@@ -28,6 +29,14 @@ from lwsm import compose
 # a whole-file hash rather than a line scan, and a 1 MiB shell script is already
 # absurd.
 MAX_LAUNCHER_BYTES = 1 << 20
+# Yarn writes this one and Node loads it before every script. It lists every
+# package, so an ordinary project's passes the cap above.
+_PNP_FILE = ".pnp.cjs"
+MAX_PNP_BYTES = 16 << 20
+
+
+def _most_bytes(path: Path) -> int:
+    return MAX_PNP_BYTES if path.name == _PNP_FILE else MAX_LAUNCHER_BYTES
 
 
 class SupervisorError(Exception):
@@ -86,18 +95,62 @@ class LauncherUntrusted(SupervisorError):
 # --------------------------------------------------------------------------
 
 
-# The tools that run a `package.json` script as `<tool> run <name>`, and the
-# project files beside it that change how: the shell, the options, the program
-# run in the tool's place. What those files name in turn is not followed.
-_SCRIPT_RUNNERS: dict[str, tuple[str, ...]] = {
-    "npm": (".npmrc",),
-    "pnpm": (".npmrc", "pnpm-workspace.yaml"),
-    "yarn": (".npmrc", ".yarnrc", ".yarnrc.yml"),
-    "bun": ("bunfig.toml",),
-}
-
 # In the order GNU make looks for them.
 MAKEFILES: tuple[str, ...] = ("GNUmakefile", "makefile", "Makefile")
+
+# In the order Hugo looks for them, so the gate names the file it reads.
+HUGO_CONFIG_FILES: tuple[str, ...] = (
+    "hugo.toml",
+    "hugo.yaml",
+    "hugo.yml",
+    "hugo.json",
+    # The names Hugo read before 0.110.
+    "config.toml",
+    "config.yaml",
+    "config.yml",
+    "config.json",
+)
+
+_COMPOSE = (*compose.COMPOSE_FILES, *compose.OVERRIDE_FILES, compose.ENV_FILE)
+
+# The files each program reads from the project by a fixed name, and which decide
+# what it runs. What those files name in turn is not followed. `_SHAPES` takes
+# its fixed names from here. For a script runner `package.json` comes first and
+# the settings that change how it runs a script come after.
+_FIXED_FILES: dict[str, tuple[str, ...]] = {
+    "npm": ("package.json", ".npmrc"),
+    "pnpm": ("package.json", ".npmrc", "pnpm-workspace.yaml"),
+    # `.env.yarn` is put in the environment of what Yarn starts, and Node loads
+    # the two `.pnp` files first: https://yarnpkg.com/configuration/yarnrc
+    "yarn": (
+        "package.json",
+        ".npmrc",
+        ".yarnrc",
+        ".yarnrc.yml",
+        ".env.yarn",
+        ".pnp.cjs",
+        ".pnp.loader.mjs",
+    ),
+    # https://bun.sh/docs/runtime/environment-variables
+    "bun": (
+        "package.json",
+        "bunfig.toml",
+        ".env",
+        ".env.production",
+        ".env.development",
+        ".env.test",
+        ".env.local",
+    ),
+    "make": MAKEFILES,
+    "bundle": ("Gemfile",),
+    "go": ("go.mod",),
+    "hugo": HUGO_CONFIG_FILES,
+    # https://flask.palletsprojects.com/en/stable/cli/
+    "flask": ("app.py", "wsgi.py", "app/__init__.py", ".env", ".flaskenv"),
+    "docker compose": _COMPOSE,
+    "docker-compose": _COMPOSE,
+}
+_SCRIPT_RUNNERS = frozenset({"npm", "pnpm", "yarn", "bun"})
 
 
 def is_script_run(argv: tuple[str, ...]) -> bool:
@@ -125,26 +178,28 @@ def is_npm_run(argv: tuple[str, ...]) -> bool:
     return is_script_run(argv) and argv[0] == "npm"
 
 
-def deciding_files(program: str) -> tuple[str, ...]:
-    """The project's own files that decide what `program` runs, by fixed name;
+def deciding_files(project: Path, argv: tuple[str, ...]) -> tuple[str, ...]:
+    """The project's own files that decide what `argv` runs and that it does not
+    name: those of a fixed name, and the page a plain PHP server starts at.
     `()` for a program not known to read one."""
-    if program in _SCRIPT_RUNNERS:
-        return ("package.json", *_SCRIPT_RUNNERS[program])
-    return MAKEFILES if program == "make" else ()
+    program = Path(argv[0]).name
+    fixed = _FIXED_FILES.get(" ".join((program, *argv[1:2]))) or _FIXED_FILES.get(
+        program, ()
+    )
+    page = _php_file(project, (program, *argv[1:]))
+    return fixed if page is None else (*fixed, page)
 
 
-# In the order Hugo looks for them, so the gate names the file it reads.
-HUGO_CONFIG_FILES: tuple[str, ...] = (
-    "hugo.toml",
-    "hugo.yaml",
-    "hugo.yml",
-    "hugo.json",
-    # The names Hugo read before 0.110.
-    "config.toml",
-    "config.yaml",
-    "config.yml",
-    "config.json",
-)
+def settings_files(argv: tuple[str, ...]) -> tuple[str, ...]:
+    """The files beside `package.json` that change how a script runner runs a
+    script or, for `bun`, a file."""
+    return _FIXED_FILES[argv[0]][1:] if argv[0] in _SCRIPT_RUNNERS else ()
+
+
+def is_there(path: Path) -> bool:
+    """Whether `path` holds something the gate must check. A folder is not: a
+    Python environment is often called `.env`, and no tool reads it as a file."""
+    return os.path.lexists(path) and not os.path.isdir(path)
 
 
 def hugo_config(project: Path) -> str | None:
@@ -285,7 +340,7 @@ _SHAPES: tuple[
     ),
     (
         ("bundle", "exec", "jekyll", "serve"),
-        "Gemfile",
+        _FIXED_FILES["bundle"][0],
         _PortArguments(
             ("--port", "{port}"),
             frozenset(
@@ -306,7 +361,7 @@ _SHAPES: tuple[
             ),
         ),
     ),
-    (("go", "run", "."), "go.mod", None),
+    (("go", "run", "."), _FIXED_FILES["go"][0], None),
     (
         ("dotnet", "run", "--project"),
         3,
@@ -389,20 +444,47 @@ _RUNS_BY_ENDING: dict[str, tuple[str, ...]] = {
     # `dotnet` ignores the case of its ending.
     "dotnet": (".dll",),
     # https://bun.sh/docs/runtime § Resolution order
-    "bun": _JS_ENDINGS,
+    "bun": (*_JS_ENDINGS, ".html"),
     "deno": _JS_ENDINGS,
 }
 
+# The programs whose first word names a package to fetch or a target of their own,
+# even where it looks like a file: `npx serve.js` runs a package of that name.
+_NEVER_A_FILE = frozenset(
+    {"npx", "pnpx", "bunx", "uvx", "pipx", "just", "task", "rake", "gmake", "ninja"}
+)
 
-def _runs_its_word(program: str, word: str) -> bool:
+_NODE = re.compile(r"node(?:js)?[0-9.]*")
+
+
+def _runs_its_word(project: Path, program: str, word: str) -> bool:
     """Whether `<program> <word>` runs the file `word` names. An option is never
     that file, though one may bear its name (LWSM-1628)."""
     if word.startswith("-"):
         return False
     if _INTERPRETER.fullmatch(program):
         return True
-    name = word.lower() if program == "dotnet" else word
-    return name.endswith(_RUNS_BY_ENDING.get(program, ()))
+    if program in _RUNS_BY_ENDING:
+        name = word.lower() if program == "dotnet" else word
+        return name.endswith(_RUNS_BY_ENDING[program])
+    if program in _NEVER_A_FILE or program in _FIXED_FILES or program == "docker":
+        return False
+    # Any other program: `nodemon server.js`, `rackup config.ru`. A bare word
+    # (`dev`, `run`) is a command far more often than a file; one with an ending
+    # or a folder, that is a file here, is not (LWSM-1636).
+    looks_like_a_file = "/" in word or Path(word).suffix != ""
+    return looks_like_a_file and os.path.isfile(project / word)
+
+
+def as_node_finds(project: Path, program: str, word: str) -> str:
+    """`word`, or for `node` the file it loads for it: with no file of that exact
+    name it tries three endings. Its search of a folder is not followed.
+    https://nodejs.org/api/modules.html, "File modules"."""
+    if _NODE.fullmatch(program) and not os.path.isfile(project / word):
+        for ending in (".js", ".json", ".node"):
+            if os.path.isfile(project / (word + ending)):
+                return word + ending
+    return word
 
 
 def _shape_file(project: Path, argv: tuple[str, ...]) -> str | None:
@@ -524,9 +606,25 @@ def launcher_path(project: Path, argv: tuple[str, ...]) -> Path | None:
         return _as_written(project, named)
     # The interpreter form: one PATH-resolved command, one file it opens.
     # `_npm_material` below is what covers `npm run`'s content.
-    if len(argv) == 2 and _runs_its_word(*argv):
-        return _as_written(project, argv[1])
+    if len(argv) == 2 and _runs_its_word(project, *argv):
+        return _as_written(project, as_node_finds(project, *argv))
     return None
+
+
+def unknown_shape(argv: tuple[str, ...]) -> str:
+    """Why a command that names no file the gate can check is refused, and what
+    to do instead."""
+    command = " ".join(argv)
+    if len(command) > 60:
+        command = command[:57] + "..."
+    return (
+        f"the app cannot check what `{command}` runs. It can check a file of the "
+        "project (./serve.sh, with any options), a program and one file with "
+        "no options (python3 app.py), `npm run` and a script name (or pnpm, "
+        "yarn, bun), `make` and a target with no options, and some "
+        "frameworks' own commands. For anything else, put the command in a "
+        "file called start.sh and use ./start.sh"
+    )
 
 
 def _as_written(project: Path, name: str) -> Path | None:
@@ -605,16 +703,17 @@ def validate_launcher(project: Path, launcher: Path) -> Path:
     # on a content change. Refusing here rather than hashing a prefix is
     # `scanner.py`'s discipline, and `start()` reaches this before it
     # fingerprints anything (LWSM-1227).
-    if info.st_size > MAX_LAUNCHER_BYTES:
+    if info.st_size > _most_bytes(resolved):
         raise LauncherRefused(
-            f"{resolved} is larger than {MAX_LAUNCHER_BYTES} bytes, so it "
+            f"{resolved} is larger than {_most_bytes(resolved)} bytes, so it "
             "cannot be fingerprinted whole and a change past the cap would "
             "not re-arm the trust gate"
         )
     if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
         raise LauncherRefused(
-            f"{resolved} is group- or other-writable, so confirming it would "
-            "vouch for whatever it is rewritten to say"
+            f"{resolved} is group- or other-writable: another account could "
+            "change what it says after you confirm it. To fix this, run: "
+            f"chmod go-w {shlex.quote(str(resolved))}"
         )
     # Ownership, which nothing checked. A file we do not own can be rewritten
     # by whoever does, whatever its mode says. Root is allowed: a root-owned
@@ -728,7 +827,8 @@ def _refuse_replaceable_directory(directory: Path) -> None:
     if writable and not info.st_mode & stat.S_ISVTX:
         raise LauncherRefused(
             f"{directory} is group- or other-writable without the sticky "
-            "bit, so the launcher can be replaced after it is confirmed"
+            "bit: another account could replace a file in it after you confirm "
+            f"it. To fix this, run: chmod go-w {shlex.quote(str(directory))}"
         )
 
 
@@ -824,9 +924,13 @@ def launcher_confirmation(
         target = None
     content = bounded_regular_bytes(target) if target is not None else None
     if content is not None:
+        # `bun app.ts`: its settings may load a file of their own first. Before
+        # the script, whose bytes have no length to end them.
+        settings = _settings(project, argv)
+        digest.update(_settings_material(settings))
         digest.update(b"\0content\0")
         digest.update(content)
-        return digest.hexdigest(), ()
+        return digest.hexdigest(), _settings_shown(settings)
 
     parts = _npm_parts(project, argv)
     if parts is not None:
@@ -838,9 +942,46 @@ def launcher_confirmation(
     return digest.hexdigest(), ()
 
 
-_NpmParts = tuple[
-    tuple[tuple[str, str | None], ...], tuple[tuple[str, bytes | None], ...]
-]
+# Each settings file's name and bytes: None where there is none, or where it
+# cannot be read, which `check_launcher` refuses.
+_Settings = tuple[tuple[str, bytes | None], ...]
+
+
+def _settings(project: Path, argv: tuple[str, ...]) -> _Settings:
+    return tuple(
+        (name, _resolved_bytes(project / name) if is_there(project / name) else None)
+        for name in settings_files(argv)
+    )
+
+
+def _settings_material(settings: _Settings) -> bytes:
+    material = b""
+    for name, config in settings:
+        marker = name.removeprefix(".").encode()
+        if config is None:
+            material += framed(b"no-" + marker, b"")
+        else:
+            material += framed(marker, config)
+    return material
+
+
+def _settings_shown(settings: _Settings) -> tuple[tuple[str, str], ...]:
+    """Each line of each settings file, as (label, text) pairs. An `.env` file is
+    named only, for it may hold passwords, and so are the files Yarn writes,
+    for their length."""
+    shown: list[tuple[str, str]] = []
+    for name, config in settings:
+        if config is None:
+            continue
+        if name.startswith((".env", ".pnp")):
+            shown.append((name, "(this file is used; what it holds is not shown)"))
+            continue
+        text = config.decode("utf-8", "replace")
+        shown += [(name, line) for line in text.splitlines() if line.strip()]
+    return tuple(shown)
+
+
+_NpmParts = tuple[tuple[tuple[str, str | None], ...], _Settings]
 """`_npm_parts`' reading: the three scripts in run order, then for a tool other
 than `npm` the manifest's word on which version of it runs; and the bytes of
 each settings file."""
@@ -892,13 +1033,7 @@ def _npm_material(parts: _NpmParts) -> bytes:
             material += framed(b"absent", b"")
         else:
             material += framed(b"script", value.encode("utf-8", "surrogatepass"))
-    for name, config in settings:
-        marker = name.removeprefix(".").encode()
-        if config is None:
-            material += framed(b"no-" + marker, b"")
-        else:
-            material += framed(marker, config)
-    return material
+    return material + _settings_material(settings)
 
 
 def _npm_shown(parts: _NpmParts) -> tuple[tuple[str, str], ...]:
@@ -908,12 +1043,8 @@ def _npm_shown(parts: _NpmParts) -> tuple[tuple[str, str], ...]:
     settings files likewise.
     """
     scripts, settings = parts
-    shown = [(key, value) for key, value in scripts if value is not None]
-    for name, config in settings:
-        if config is not None:
-            text = config.decode("utf-8", "replace")
-            shown += [(name, line) for line in text.splitlines() if line.strip()]
-    return tuple(shown)
+    shown = tuple((key, value) for key, value in scripts if value is not None)
+    return shown + _settings_shown(settings)
 
 
 def _npm_parts(project: Path, argv: tuple[str, ...]) -> _NpmParts | None:
@@ -945,15 +1076,10 @@ def _npm_parts(project: Path, argv: tuple[str, ...]) -> _NpmParts | None:
             if value is not None and not isinstance(value, str):
                 value = json.dumps(value)
             found.append((key, value))
-    settings: list[tuple[str, bytes | None]] = []
-    for name in _SCRIPT_RUNNERS[argv[0]]:
-        config = None
-        if os.path.lexists(project / name):
-            config = _resolved_bytes(project / name)
-            if config is None:
-                return None
-        settings.append((name, config))
-    return tuple(found), tuple(settings)
+    settings = _settings(project, argv)
+    if any(config is None and is_there(project / name) for name, config in settings):
+        return None
+    return tuple(found), settings
 
 
 def _resolved_bytes(path: Path) -> bytes | None:
@@ -991,8 +1117,9 @@ def bounded_regular_bytes(path: Path) -> bytes | None:
         # which would hash a prefix as though it were the file
         # (known-issue-056, LWSM-1321).
         data = b""
-        while len(data) <= MAX_LAUNCHER_BYTES:
-            chunk = os.read(fd, MAX_LAUNCHER_BYTES + 1 - len(data))
+        most = _most_bytes(path)
+        while len(data) <= most:
+            chunk = os.read(fd, most + 1 - len(data))
             if not chunk:
                 break
             data += chunk
@@ -1007,4 +1134,4 @@ def bounded_regular_bytes(path: Path) -> bytes | None:
     # `nofile` marker, which it shares with a launcher that does not exist — no
     # loss, because nothing can start one, and a marker of its own would still
     # collide oversize with oversize.
-    return None if len(data) > MAX_LAUNCHER_BYTES else data
+    return None if len(data) > most else data

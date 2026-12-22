@@ -170,9 +170,13 @@ class StartCommandDialog(QDialog):
                     "The app can only run a command that names a file in the "
                     "project's folder, such as ./serve.sh or python3 app.py, "
                     "npm run, pnpm run, yarn run or bun run with a script name, "
-                    "make where the folder holds a makefile, a web framework's "
-                    "own serve command, such as python3 manage.py runserver, or "
-                    "docker compose up where the folder holds a Compose file.",
+                    "make with a target where the folder holds a makefile, a web "
+                    "framework's own serve command, such as python3 manage.py "
+                    "runserver, or docker compose up where the folder holds a "
+                    "Compose file. After python3 app.py, npm run dev or make "
+                    "serve it takes no further options. For anything else, put "
+                    "the command in a file called start.sh in the folder and "
+                    "type ./start.sh here.",
                 )
             )
             return

@@ -30,6 +30,7 @@ from PySide6.QtCore import QMimeDatabase, QUrl
 from lwsm.configfile import canonical_json, quoted
 from lwsm.trust import (
     LauncherRefused,
+    as_node_finds,
     bounded_regular_bytes,
     deciding_files,
     framed,
@@ -320,8 +321,8 @@ def _is_desktop_entry(path: Path) -> bool:
 
 def command_fingerprint(project: Path, argv: tuple[str, ...]) -> str:
     """What confirming a command binds to: the exact argv, the bytes of every
-    argument that names a file of the project, and those of the files its
-    program reads by a fixed name (`trust.deciding_files`).
+    argument that names a file of the project, and those of the files that
+    decide what it runs without being named (`trust.deciding_files`).
 
     Those are taken whole, unlike a launcher's `package.json`: a command may be
     `npm start` or `npm run x -- --all`, and a question more costs less than
@@ -337,16 +338,18 @@ def command_fingerprint(project: Path, argv: tuple[str, ...]) -> str:
     for argument in argv:
         digest.update(argument.encode("utf-8", "surrogateescape"))
         digest.update(b"\0")
+    program = Path(argv[0]).name
     for index, argument in enumerate(argv):
-        named = _own_file(project, argument)
+        named = _own_file(project, as_node_finds(project, program, argument))
         if named is not None:
             digest.update(framed(f"file {index}".encode(), _checked(project, named)))
-    for name in deciding_files(Path(argv[0]).name):
-        path = project / name
-        if os.path.lexists(path):
-            digest.update(framed(name.encode(), _checked(project, path)))
+    for name in deciding_files(project, argv):
+        named = _own_file(project, name)
+        marker = os.fsencode(name)
+        if named is not None:
+            digest.update(framed(marker, _checked(project, named)))
         else:
-            digest.update(framed(b"no " + name.encode(), b""))
+            digest.update(framed(b"no " + marker, b""))
     return digest.hexdigest()
 
 

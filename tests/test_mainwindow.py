@@ -7061,7 +7061,9 @@ def test_the_trust_dialog_says_the_port_the_user_chose(
     chosen = trust_text(window, monkeypatch, *shown, port=8123)
 
     assert "'localhost:8080'" in chosen
-    assert chosen == f"{plain}\n\nIt will use the port you chose, 8123."
+    sentence = "It will use the port you chose, 8123.\n\n"
+    assert sentence in chosen
+    assert chosen.replace(sentence, "") == plain
 
 
 def test_the_trust_dialog_says_what_docker_is_not_checked_for(
@@ -11039,6 +11041,42 @@ def test_the_trust_question_says_whether_what_runs_has_changed(
     assert "changed" not in asked(False)
 
 
+def test_what_will_run_comes_before_the_project_in_a_question(
+    qtbot, built, monkeypatch
+) -> None:
+    """LWSM-1636. A long folder name came first and pushed the command down.
+    The name's end shows, for two may differ only there."""
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+    path = Path("/srv") / ("n" * 200 + "-the-end")
+    script = (("dev", "vite"),)
+
+    texts = [
+        trust_text(window, monkeypatch, path, "npm", ("npm", "run", "dev"), script),
+        asked_dialog(
+            monkeypatch, lambda: window._confirm_command_dialog(path, ("vite",))
+        ).view.toPlainText(),
+    ]
+
+    for text in texts:
+        assert text.index("vite") < text.index("Project:")
+        name = text.partition("Project:\n")[2].partition("\n")[0]
+        assert len(name) < 100 and name.endswith("-the-end"), name
+
+
+def test_an_unsaved_yes_to_a_start_is_said_where_the_start_leaves_it(
+    qtbot, built
+) -> None:
+    """LWSM-1636. On the row it went as soon as the start changed the state."""
+    window, controller = trust_window(qtbot, built, lambda *_: True)
+    controller.confirm_and_start = lambda path, fingerprint: "No space left"
+
+    window._ask_to_trust(Path("/srv/a"), Refusal(resolved=Path("/srv/a/s.sh")))
+
+    said = message_of(window)
+    assert "will ask again after the app restarts" in said
+    assert "No space left" in said
+
+
 def test_a_trust_question_names_the_project_s_folder(qtbot, built, monkeypatch) -> None:
     """For npm the launcher is `npm`, so nothing else says which project's
     scripts are about to run: two folders may share a name."""
@@ -11079,8 +11117,13 @@ def test_a_long_question_keeps_its_buttons_on_a_small_screen(
         assert "end399" in view.toPlainText()
         assert view.hasFocus()
         assert view.verticalScrollBar().value() == 0
+        assert dialog.more_label.isVisible(), "nothing says there is more to read"
+        assert dialog.accept_button.isEnabled()
+        height = view.height()
         qtbot.keyClick(view, Qt.Key.Key_End, Qt.KeyboardModifier.ControlModifier)
-        assert view.verticalScrollBar().value() == view.verticalScrollBar().maximum()
+        qtbot.waitUntil(lambda: not dialog.more_label.isVisible(), timeout=2000)
+        qtbot.wait(20)  # the layout answers in a later turn of the event loop
+        assert view.height() == height, "the text moved as the words went"
 
     def ask() -> bool:
         if kind == "launcher":

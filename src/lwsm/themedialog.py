@@ -21,8 +21,8 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from PySide6.QtCore import QCoreApplication, QLocale, QRect, Qt
-from PySide6.QtGui import QGuiApplication, QTextOption
+from PySide6.QtCore import QCoreApplication, QLocale, QRect, Qt, QTextBoundaryFinder
+from PySide6.QtGui import QGuiApplication, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -312,6 +312,20 @@ def remove_question(
     )
 
 
+def _has_a_huge_word(text: str) -> bool:
+    """Whether Qt has nowhere to break a line for `MAX_WORD_CHARS` characters.
+    Asked of Qt: it keeps some words with a space between them together."""
+    if len(text) <= MAX_WORD_CHARS:
+        return False
+    finder = QTextBoundaryFinder(QTextBoundaryFinder.BoundaryType.Line, text)
+    last = 0
+    while (place := finder.toNextBoundary()) != -1:
+        if place - last > MAX_WORD_CHARS:
+            return True
+        last = place
+    return False
+
+
 class ThemeDialog(QDialog):
     """A heading, text that scrolls, and the buttons. Modal.
 
@@ -333,7 +347,7 @@ class ThemeDialog(QDialog):
         text = "\n".join(question.lines)
         self.view = QPlainTextEdit(self)
         # Before the text, which is laid out as it is set.
-        if any(len(word) > MAX_WORD_CHARS for word in text.split()):
+        if _has_a_huge_word(text):
             self.view.setWordWrapMode(QTextOption.WrapMode.WrapAnywhere)
         self.view.setPlainText(text)
         self.view.setReadOnly(True)
@@ -347,6 +361,23 @@ class ThemeDialog(QDialog):
         self.view.setAccessibleName(
             QCoreApplication.translate("ThemeDialog", "Details")
         )
+
+        # The buttons are always in view, so unread text must be said in words.
+        # Its room is kept when it goes, or the text would grow and bring it back.
+        self.more_label = QLabel(
+            QCoreApplication.translate(
+                "ThemeDialog", "There is more below. Scroll down to read it."
+            ),
+            self,
+        )
+        self.more_label.setWordWrap(True)
+        policy = self.more_label.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.more_label.setSizePolicy(policy)
+        bar = self.view.verticalScrollBar()
+        bar.rangeChanged.connect(self._say_whether_there_is_more)
+        bar.valueChanged.connect(self._say_whether_there_is_more)
+        self._say_whether_there_is_more()
 
         # In the order they are seen, which is the order Tab takes.
         buttons = QHBoxLayout()
@@ -365,8 +396,17 @@ class ThemeDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(self.heading)
         layout.addWidget(self.view, 1)
+        layout.addWidget(self.more_label)
         layout.addLayout(buttons)
         self._open_at_a_readable_size(layout)
+
+    def _say_whether_there_is_more(self) -> None:
+        # By where the text ends: the scroll bar has a step left when the last
+        # line is already in view.
+        end = QTextCursor(self.view.document())
+        end.movePosition(QTextCursor.MoveOperation.End)
+        bottom = self.view.viewport().rect().bottom()
+        self.more_label.setVisible(self.view.cursorRect(end).bottom() > bottom)
 
     def _button(self, text: str) -> QPushButton:
         button = QPushButton(text, self)

@@ -563,8 +563,10 @@ built under § Review cadence's build-first default:
   module that spawns: `validate_launcher` (the refusals no confirmation can
   lift), `launcher_confirmation` (the fingerprint and, for `npm run`, the
   dialog's text, from one read; `launcher_fingerprint` is its first half),
-  `launcher_path` (which file an argv names; the two-word form is only for the
-  programs in `_INTERPRETER` and `_RUNS_BY_ENDING`, never for any other tool;
+  `launcher_path` (which file an argv names; the two-word form is for the
+  programs in `_INTERPRETER` and `_RUNS_BY_ENDING`, and for any other only where
+  the word looks like a file and is one; `_FIXED_FILES` is the one table of the
+  files a program reads by a fixed name, for launchers and custom commands;
   `_SHAPES` is the table of
   framework commands and their files, and `hugo_config` names Hugo's for
   `scanner` too, LWSM-1023), `port_arguments` (what to add to a command
@@ -585,8 +587,8 @@ built under § Review cadence's build-first default:
   (`started.json`, the servers a relaunch adopts back; LWSM-1428), plus their
   `default_*_path` functions. Moved out of `supervisor.py` by LWSM-1492, with
   one shared reader and writer. A `TrustStore` verb returns why a change was
-  not saved, and `revoke` raises `TrustNotWithdrawn` where it could not find
-  what to withdraw. **The two stores fail differently on
+  not saved, and `revoke` raises `TrustNotWithdrawn` where it may have
+  missed something. **The two stores fail differently on
   purpose**: both err safe, but `TrustStore` keeps its reasons in `reasons`
   for the window, bounded by `settings.MAX_REASONS` like a config file's, and
   `StartedStore` only logs.
@@ -892,8 +894,8 @@ every light test beside it.
   or `Broken`, and never raises; `store` writes an unedited entry back as it was
   read, so a save erases nothing. `resolve_file` and `build_url` check an entry
   when it is used, and `command_fingerprint` is what confirming a command binds
-  to: the argv, the project files it names, and those its program reads by a
-  fixed name (`trust.deciding_files`). Its desktop-entry check reads the file's first line as well as asking
+  to: the argv, the project files it names, and those that decide what
+  its program runs without being named (`trust.deciding_files`). Its desktop-entry check reads the file's first line as well as asking
   `QMimeDatabase`, which reads as plain text where shared-mime-info is hidden.
 - **`src/lwsm/actionsdialog.py`** — UI layer. `ActionsDialog`, the *Custom
   actions…* window, and `ActionForm`, its add and edit form, which accepts only

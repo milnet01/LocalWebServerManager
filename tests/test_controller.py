@@ -1847,13 +1847,30 @@ def test_a_yes_that_could_not_be_saved_is_said_and_the_start_goes_ahead(
     supervisor = FakeSupervisor()
     supervisor.trust.save_failure = "No space left on device"
     controller = supervised(controllers, [startable()], FakeProbe(), supervisor)
-    failures: list[str] = []
-    controller.action_failed.connect(lambda _path, text: failures.append(text))
 
-    controller.confirm_and_start(Path("/srv/a"), "abc123")
-
+    assert controller.confirm_and_start(Path("/srv/a"), "abc123") == (
+        "No space left on device"
+    )
     assert supervisor.started
-    assert len(failures) == 1 and "No space left on device" in failures[0]
+
+
+def test_a_refusal_reaches_the_row_with_what_to_do_at_its_end(
+    qtbot, controllers
+) -> None:
+    """LWSM-1636. It was cut at a name's length, before the command that mends
+    it. Cleaned still, and held to a bound."""
+    end = "To fix this, run: chmod go-w /srv/a/start.sh"
+    supervisor = FakeSupervisor(LauncherRefused("x" * 200 + chr(27) + end))
+    controller = supervised(controllers, [startable()], FakeProbe(), supervisor)
+    said: list[str] = []
+    controller.action_failed.connect(lambda _path, text: said.append(text))
+
+    controller.start_project(Path("/srv/a"))
+    supervisor.refusal = LauncherRefused("y" * 9000)
+    controller.start_project(Path("/srv/a"))
+
+    assert said[0].endswith(end) and chr(27) not in said[0]
+    assert len(said[1]) < 1100
 
 
 def test_an_error_applying_the_upkeep_still_takes_the_next_snapshot(

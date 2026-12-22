@@ -10,6 +10,8 @@ The rest of the gate is tested through the supervisor, in
 from __future__ import annotations
 
 import json
+import shlex
+import subprocess
 from collections.abc import Collection, Iterator
 from pathlib import Path
 
@@ -593,6 +595,12 @@ def _scripts(project: Path, **scripts: str) -> None:
         "flask run",
         "rails server",
         "npx vite",
+        # Words with an ending, each a package, a script or a target.
+        "npx tool.js",
+        "yarn tool.js",
+        "just tool.js",
+        "flask tool.js",
+        "make -j4 serve",
         "yarn run missing",
         "yarn run --inspect",
     ],
@@ -606,7 +614,7 @@ def test_a_word_that_is_no_file_is_never_taken_for_one(
     argv = tuple(words.split())
     _scripts(project, dev="vite", **{"--inspect": "vite"})
     (project / "Makefile").write_text("serve:\n", encoding="utf-8")
-    for name in ("dev", "serve", "run", "server", "vite", "other.mk"):
+    for name in ("dev", "serve", "run", "server", "vite", "other.mk", "tool.js"):
         (project / name).write_text("", encoding="utf-8")
 
     with pytest.raises(LauncherRefused):
@@ -636,6 +644,139 @@ def test_an_interpreter_s_script_is_what_a_yes_is_bound_to(
     assert launcher_path(project, argv) == target
     target.write_text("two\n", encoding="utf-8")
     assert launcher_fingerprint(project, argv) != before
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "nodemon server.js",
+        "json-server db.json",
+        "rackup config.ru",
+        "java Server.java",
+        "watcher bin/serve",
+    ],
+)
+def test_any_program_may_run_a_file_whose_name_shows_it_is_one(
+    project: Path, supervisor: Supervisor, words: str
+) -> None:
+    """LWSM-1023 § 4.6. The program is in no list, so the word must look like a
+    file and be one: without the file it is refused, never guessed at."""
+    argv = tuple(words.split())
+    with pytest.raises(LauncherRefused, match="cannot check"):
+        supervisor.check_launcher(project, argv)
+
+    (project / argv[1]).parent.mkdir(exist_ok=True)
+    (project / argv[1]).write_text("one\n", encoding="utf-8")
+    with pytest.raises(LauncherUntrusted) as asked:
+        supervisor.check_launcher(project, argv)
+    assert asked.value.resolved == project / argv[1]
+    supervisor.trust.confirm(project, asked.value.fingerprint)
+    supervisor.check_launcher(project, argv)
+
+    (project / argv[1]).write_text("two\n", encoding="utf-8")
+    with pytest.raises(LauncherUntrusted):
+        supervisor.check_launcher(project, argv)
+
+
+def test_node_is_bound_to_the_file_whose_ending_it_adds(project: Path) -> None:
+    """`node app` runs `app.js` where there is no `app`, a folder of that name
+    or not (Node's "File modules", and measured on Node 26)."""
+    argv = ("node", "app")
+    (project / "app").mkdir()
+    (project / "app.js").write_text("one\n", encoding="utf-8")
+    assert launcher_path(project, argv) == project / "app.js"
+    assert launcher_path(project, ("python3", "app")) == project / "app"
+
+    (project / "app").rmdir()
+    (project / "app").write_text("two\n", encoding="utf-8")
+    assert launcher_path(project, argv) == project / "app"
+
+
+@pytest.mark.parametrize(
+    ("words", "name"),
+    [
+        ("bun app.ts", "bunfig.toml"),
+        ("bun app.ts", ".env.local"),
+        ("bun run dev", ".env"),
+        ("yarn run dev", ".env.yarn"),
+        ("yarn run dev", ".pnp.cjs"),
+        ("yarn run dev", ".pnp.loader.mjs"),
+    ],
+)
+def test_a_file_the_tool_loads_first_is_part_of_the_yes(
+    project: Path, supervisor: Supervisor, words: str, name: str
+) -> None:
+    """It is named in the question. What an `.env` holds never is."""
+    argv = tuple(words.split())
+    _scripts(project, dev="vite")
+    (project / "app.ts").write_text("", encoding="utf-8")
+
+    def ask() -> LauncherUntrusted:
+        with pytest.raises(LauncherUntrusted) as asked:
+            supervisor.check_launcher(project, argv)
+        supervisor.trust.confirm(project, asked.value.fingerprint)
+        supervisor.check_launcher(project, argv)
+        return asked.value
+
+    ask()
+    (project / name).write_text("one-secret\n", encoding="utf-8")
+    shown = dict(ask().npm_shown)
+    assert (shown[name] == "one-secret") is (name == "bunfig.toml")
+    (project / name).write_text("two-secret\n", encoding="utf-8")
+    ask()
+
+    (project / name).chmod(0o666)
+    with pytest.raises(LauncherRefused, match="writable"):
+        supervisor.check_launcher(project, argv)
+
+
+def test_yarn_s_package_list_may_be_large_and_a_folder_is_no_env_file(
+    project: Path, supervisor: Supervisor
+) -> None:
+    """`.pnp.cjs` passes 1 MiB in an ordinary project, and a Python environment
+    is often a folder called `.env`: neither may stop the start."""
+    _scripts(project, dev="vite")
+    (project / ".pnp.cjs").write_bytes(b"x" * (3 << 20))
+    (project / ".env").mkdir()
+    for argv in (("yarn", "run", "dev"), ("bun", "run", "dev")):
+        with pytest.raises(LauncherUntrusted):
+            supervisor.check_launcher(project, argv)
+
+
+@pytest.mark.parametrize("words", ["flask run", "make -j4 serve", "python3 a.py -d"])
+def test_a_refused_command_is_told_what_to_do(
+    project: Path, supervisor: Supervisor, words: str
+) -> None:
+    (project / "Makefile").write_text("serve:\n", encoding="utf-8")
+    (project / "a.py").write_text("", encoding="utf-8")
+    with pytest.raises(LauncherRefused) as refused:
+        supervisor.check_launcher(project, tuple(words.split()))
+    said = str(refused.value)
+    assert f"`{words}`" in said
+    assert "no options" in said
+    assert "use ./start.sh" in said
+
+
+@pytest.mark.parametrize("which", ["the file", "its folder"])
+def test_a_writable_file_s_refusal_says_the_command_that_mends_it(
+    project: Path, supervisor: Supervisor, which: str
+) -> None:
+    """The command it gives is run here, and the next check goes through."""
+    folder = project / "my scripts"
+    folder.mkdir()
+    script = folder / "start.sh"
+    script.write_text("exit 0\n", encoding="utf-8")
+    script.chmod(0o755)
+    (script if which == "the file" else folder).chmod(0o777)
+    argv = ("./my scripts/start.sh",)
+    with pytest.raises(LauncherRefused) as refused:
+        supervisor.check_launcher(project, argv)
+    mend = shlex.split(str(refused.value).partition("run: ")[2])
+    assert mend[:2] == ["chmod", "go-w"]
+    subprocess.run(mend, check=True)
+
+    with pytest.raises(LauncherUntrusted):
+        supervisor.check_launcher(project, argv)
 
 
 @pytest.mark.parametrize("name", ["GNUmakefile", "makefile", "Makefile"])

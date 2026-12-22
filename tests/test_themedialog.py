@@ -161,7 +161,15 @@ def test_a_huge_word_is_broken_anywhere(qtbot) -> None:
         return dialog.view.wordWrapMode()
 
     assert mode("x" * 6000) is QTextOption.WrapMode.WrapAnywhere
+    # Python splits at each of these; Qt breaks no line at either.
+    assert mode("x\N{NO-BREAK SPACE}" * 3000) is QTextOption.WrapMode.WrapAnywhere
+    assert mode(")x " * 2000) is QTextOption.WrapMode.WrapAnywhere
     assert mode("word " * 2000) is not QTextOption.WrapMode.WrapAnywhere
+
+
+def test_a_short_text_does_not_say_there_is_more(qtbot) -> None:
+    dialog = shown(qtbot, Question("t", "h", ("one line",), None, "&Close"))
+    assert not dialog.more_label.isVisible()
 
 
 def test_every_colour_has_words() -> None:

@@ -483,6 +483,21 @@ def _holder_phrase(holder: int | None) -> str:
     return f"{display_text(exe)} (PID {holder})"
 
 
+# The most of a refusal a row shows. Longer than a name's bound, because it ends
+# by saying what to do.
+MAX_REFUSAL_CHARS = 1000
+
+
+def _reason(exc: Exception) -> str:
+    """Why something was refused, cleaned for the row."""
+    if not isinstance(exc, LauncherRefused):
+        return display_text(str(exc))
+    text = clean_display_text(str(exc))
+    if len(text) <= MAX_REFUSAL_CHARS:
+        return text
+    return text[: MAX_REFUSAL_CHARS - 3] + "..."
+
+
 def _port_conflict(name: str, refusal: PortAlreadyBound) -> str:
     """The conflict warning: the pre-flight refusal, naming who is in the way."""
     return (
@@ -2298,7 +2313,7 @@ class ProjectController(QObject):
             return False
         except SupervisorError as exc:
             self.action_failed.emit(
-                path, f"{display_text(record.name)}: {display_text(str(exc))}"
+                path, f"{display_text(record.name)}: {_reason(exc)}"
             )
             return False
         except OSError as exc:
@@ -2571,7 +2586,7 @@ class ProjectController(QObject):
         except LauncherUntrusted as refusal:
             return refusal
         except (LauncherRefused, OSError) as exc:
-            return f"{display_text(record.name)}: {display_text(str(exc))}"
+            return f"{display_text(record.name)}: {_reason(exc)}"
         except Exception as exc:
             # The caller is a menu slot, where PySide6 would swallow it and
             # leave the box ticked with nothing said (`start_project`'s
@@ -2607,22 +2622,18 @@ class ProjectController(QObject):
             if row is not None and row.status in RUNNING_STATES and _stoppable(row):
                 self.stop_project(path)
 
-    def confirm_and_start(self, path: Path, fingerprint: str) -> None:
+    def confirm_and_start(self, path: Path, fingerprint: str) -> str | None:
         """The user has seen the resolved path and argv, and said yes.
 
-        A yes that could not be saved still starts the project; the user is
-        told the app will ask again after it restarts (LWSM-1605).
+        A yes that could not be saved still starts the project. Returns why it
+        was not saved, or None (LWSM-1605), and leaves the row alone: a start
+        that works clears it, and one that fails puts its own reason there.
         """
         if self._supervisor is None:
-            return
+            return None
         problem = self.confirm_trust(path, fingerprint)
-        if problem is not None:
-            self.action_failed.emit(
-                path,
-                f"{display_text(path.name)} will ask again after the app restarts: "
-                f"your answer could not be saved ({display_text(problem)})",
-            )
         self.start_project(path)
+        return problem
 
     def run_action(self, path: Path, index: int) -> bool:
         """Run the project's custom command at `index` (LWSM-1029 § 4.6).
@@ -2648,7 +2659,7 @@ class ProjectController(QObject):
         try:
             fingerprint = actions.command_fingerprint(record.path, action.argv)
         except (LauncherRefused, OSError) as exc:
-            self.action_failed.emit(path, f"{name}: {display_text(str(exc))}")
+            self.action_failed.emit(path, f"{name}: {_reason(exc)}")
             return False
         if not self._supervisor.trust.is_command_confirmed(record.path, fingerprint):
             self.command_confirmation_required.emit(path, index, fingerprint)

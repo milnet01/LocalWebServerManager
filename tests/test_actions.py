@@ -404,6 +404,19 @@ def test_bytes_moved_between_two_scripts_change_the_fingerprint(project: Path) -
         ("pnpm refresh", "pnpm-workspace.yaml"),
         ("make refresh", "Makefile"),
         ("/usr/bin/make refresh", "GNUmakefile"),
+        # What the launcher side knows, for a command too.
+        ("docker compose restart web", "compose.yaml"),
+        ("docker compose restart web", ".env"),
+        ("docker-compose restart", "docker-compose.override.yml"),
+        ("flask db-refresh", "app.py"),
+        ("flask db-refresh", ".flaskenv"),
+        ("hugo", "hugo.toml"),
+        ("bundle exec jekyll build", "Gemfile"),
+        ("go generate", "go.mod"),
+        ("php -S localhost:8000", "index.php"),
+        ("bun refresh.ts", "bunfig.toml"),
+        ("yarn refresh", ".pnp.cjs"),
+        ("node refresh --all", "refresh.js"),
     ],
 )
 def test_a_command_is_bound_to_the_file_its_tool_reads(
@@ -421,6 +434,15 @@ def test_a_command_is_bound_to_the_file_its_tool_reads(
     (project / name).chmod(0o666)
     with pytest.raises(LauncherRefused):
         command_fingerprint(project, argv)
+
+
+def test_a_folder_outside_the_project_does_not_refuse_a_php_command(
+    project: Path, tmp_path: Path
+) -> None:
+    """§ 4.7. The page there is not the project's, so it is not watched."""
+    (tmp_path / "site").mkdir()
+    (tmp_path / "site" / "index.php").write_text("x", encoding="utf-8")
+    command_fingerprint(project, ("php", "-S", "localhost:8000", "-t", "../site"))
 
 
 def test_needs_server_holds_for_a_with_port_page() -> None:
