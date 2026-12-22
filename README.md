@@ -147,15 +147,14 @@ matches on; `cut-release` rewrites it, never edit it by hand.)
   follows it. F3 finds the next match and Shift+F3 the one before;
   the buttons beside the box do the same.
 
-**What is not there yet**
+**Still to be proven**
 
-- **Projects do not start on their own when you log in.** The app
-  can start then and offer to start them again, but it waits for
-  your yes. A switch per project is planned for a later version.
+- **Starting a project when you log in is new and little tried.**
+  Right-click it and tick "Start when I log in". It has not yet been
+  through a real log-out and log-in, so check it before you rely on it.
 
-Every one of those has a stable ID and stated acceptance criteria
-in [ROADMAP.md](ROADMAP.md), so what is real and what is merely
-intended are never mixed up. If you want to contribute, start
+Everything planned has a stable ID in [ROADMAP.md](ROADMAP.md), so
+what is real and what is merely intended are never mixed up. If you want to contribute, start
 there and with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Requirements

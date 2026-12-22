@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1644 -->
+<!-- ants-roadmap-id-high-water: LWSM=1645 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -16828,6 +16828,9 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   log-out-and-in check runs on the released 0.8.0, reached through the
   app's own updater, not on a hand-built test copy. LWSM-1027 stays in
   progress until then; LWSM-1626 follows it.
+  2026-12-22: the built tick-box is split out as LWSM-1645 (shipped), so 0.8.0
+  can cite it. Left here: the user's log-out-and-in check on the released
+  0.8.0, and retiring the sibling trays.
   Lanes: ui, core, tests.
 
 - ✅ [LWSM-1042] **P09: crash-loop guard.**
@@ -17494,6 +17497,9 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
 
 - 📋 [LWSM-1626] **README's "What is not there yet" still says projects cannot start at login.**
   LWSM-1027 built starting projects at login. Correct the README's list once the user's live log-in check of LWSM-1027 passes, so the README never claims an untried feature.
+  2026-12-22: the README no longer calls the feature missing; it says it is
+  new and not yet tried through a real log-in. After LWSM-1027's live check
+  passes, remove that "Still to be proven" entry.
   **Layman:** The README says a feature is missing that LWSM-1027 has since added.
   Kind: doc-fix.
   Source: found-during-LWSM-1029-build-2026-12-04.
@@ -17512,7 +17518,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: review-code-2026-12-03 row 04.2, checked 2026-12-05.
   Lanes: controller, supervisor.
 
-- 📋 [LWSM-1628] **Detect Docker Compose and plain PHP built-in server projects.**
+- ✅ [LWSM-1628] **Detect Docker Compose and plain PHP built-in server projects.**
   Split out of LWSM-1023 (user, 2026-12-07). Compose needs its own stop
   (docker compose down: containers outlive a group signal and the 5 s
   grace, and its ports are held outside the process group); plain
@@ -17538,6 +17544,9 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   kept data and start scripts all work. Two wrong states after a start were
   found and go to LWSM-1635: a crashed web container read as running for up
   to 6 s, and a start script flashed "failed".
+  2026-12-22: closed; both halves are built and § 7's check with real
+  containers is done. The two display faults it found were fixed under
+  LWSM-1635, with stand-ins.
   **Layman:** Recognise Docker Compose projects and simple PHP servers, which need their own stop and detection rules.
   Kind: feature.
   Source: user-decision-2026-12-07.
@@ -17735,6 +17744,16 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   **Layman:** The checks before each upload and release miss nothing.
   Kind: review-fix.
   Source: review-code-2026-12-22.
+
+- ✅ [LWSM-1645] **A tick-box per project starts it when you log in.**
+  Split from LWSM-1027 so the changelog cites only what is built. Built
+  2026-12-03: "Start when I log in" in each project's menu, started by a
+  `--hidden` launch. Tested by the suite only. The user's check through a
+  real log-out and log-in, and retiring the sibling trays, stay with
+  LWSM-1027.
+  **Layman:** You can tick a project so the app starts it when you log in.
+  Kind: feature.
+  Source: split from LWSM-1027, 2026-12-22.
 
 ## 0.9.0 — Ready to translate
 
