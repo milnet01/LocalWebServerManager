@@ -52,12 +52,22 @@ python3 -m venv /tmp/venv
 . /tmp/venv/bin/activate
 python -m pip install --quiet --no-deps --require-hashes -r /work/requirements.txt
 
+echo "-- building the translations --"
+# /src is read-only, so they are built elsewhere and put where
+# `language.TRANSLATIONS_DIR` looks. PyInstaller refuses to add an empty folder.
+bash /src/scripts/translations.sh build /tmp/translations
+TRANSLATION_ARGS=()
+if [ -n "$(find /tmp/translations -name 'lwsm_*.qm' -print -quit)" ]; then
+    TRANSLATION_ARGS=(--add-data /tmp/translations:lwsm/translations)
+fi
+
 echo "-- freezing --"
 # A folder, not one file: the AppImage is already a single mounted image, and
 # a one-file build would unpack itself into /tmp on every launch.
 pyinstaller --onedir --noconfirm --name lwsm \
     --paths /src/src \
     --collect-submodules lwsm \
+    "${TRANSLATION_ARGS[@]}" \
     --distpath /tmp/dist --workpath /tmp/build --specpath /tmp \
     /src/src/lwsm/__main__.py
 
@@ -85,6 +95,16 @@ fi
 for needed in '*/plugins/tls/libqopensslbackend.so' '*/libssl.so.3' '*/libcrypto.so.3'; do
     if [ -z "$(find /tmp/dist/lwsm -path "$needed" -print -quit)" ]; then
         echo "_appimage-build: the frozen app lacks $needed; it could not fetch an update over HTTPS" >&2
+        exit 1
+    fi
+done
+
+echo "-- checking the bundle holds the translations --"
+# LWSM-1554. Without one the app says nothing and shows English.
+for built in /tmp/translations/lwsm_*.qm; do
+    [ -f "$built" ] || continue
+    if [ -z "$(find /tmp/dist/lwsm -path "*/lwsm/translations/${built##*/}" -print -quit)" ]; then
+        echo "_appimage-build: the frozen app lacks ${built##*/}; that language would show in English" >&2
         exit 1
     fi
 done

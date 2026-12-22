@@ -101,6 +101,9 @@ qrc_*.py
 ui_*.py
 *.pro.user
 
+# Built from the .ts files beside them (LWSM-1554)
+/src/lwsm/translations/*.qm
+
 # AppImage build output (LWSM-1021)
 *.AppImage
 AppDir/

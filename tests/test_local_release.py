@@ -1249,6 +1249,26 @@ def test_the_smoke_runs_the_plugin_check_after_the_launch() -> None:
     assert "--appimage-extract" in text
 
 
+def test_the_smoke_looks_for_qt_s_own_translations() -> None:
+    """LWSM-1554. Without them a message box's buttons stay English, and the app
+    says nothing. The folder is where PyInstaller's PySide6 hook puts them."""
+    assert "PySide6/Qt/translations/qtbase_*.qm" in SMOKE.read_text()
+
+
+def test_the_appimage_carries_the_translations() -> None:
+    """LWSM-1554. Built before the freeze, added where the app looks, and looked
+    for in what was frozen."""
+    from lwsm import language
+
+    where = "/".join(language.TRANSLATIONS_DIR.parts[-2:])
+    text = IN_CONTAINER.read_text()
+    built = text.index("scripts/translations.sh build")
+    added = text.index(f"--add-data /tmp/translations:{where}")
+    assert built < added < text.index("\npyinstaller --onedir")
+    assert text.index('"${TRANSLATION_ARGS[@]}"') > added
+    assert f"*/{where}/" in text
+
+
 def test_the_smoke_image_carries_the_two_host_libraries() -> None:
     """The xcb and wayland plugins are otherwise left to the host by design."""
     text = BUILD.read_text()

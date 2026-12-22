@@ -4,7 +4,7 @@
 #
 # Usage: _appimage-smoke.sh <AppImage> <expected version>
 #
-# Four checks:
+# Five checks:
 #   1. `--version` prints the expected version: the bundled Python and the
 #      package load.
 #   2. A real launch, offscreen, is still running after STAY seconds and has
@@ -16,6 +16,7 @@
 #      A stand-in `systemctl`, which the first scan runs, records what it
 #      inherited.
 #   4. `ldd` over the bundle's Qt platform plugins finds no missing library.
+#   5. The bundle holds Qt's own translations, which its message boxes need.
 set -euo pipefail
 
 APPIMAGE="$1"
@@ -111,3 +112,9 @@ EXTRACT=/tmp/extracted
 mkdir "$EXTRACT"
 (cd "$EXTRACT" && "$APPIMAGE" --appimage-extract >/dev/null) || fail "could not extract the AppImage"
 check_platform_plugins "$EXTRACT/squashfs-root"
+
+# Where `QLibraryInfo` names the folder in a bundle. The app says nothing when
+# one is missing (LWSM-1554).
+[ -n "$(find "$EXTRACT/squashfs-root" -path '*/PySide6/Qt/translations/qtbase_*.qm' -print -quit)" ] ||
+    fail "the bundle lacks Qt's own translations (qtbase_*.qm)"
+echo "smoke: Qt translations OK"
