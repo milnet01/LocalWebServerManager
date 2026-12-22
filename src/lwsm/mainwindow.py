@@ -3818,9 +3818,8 @@ class MainWindow(QMainWindow):
             if previous is not None and group != previous:
                 self._theme_menu.addSeparator()
             previous = group
-            self._make_theme_entry(
-                self._theme_menu.addAction(_shown(theme.label)), name
-            )
+            # Its text is set in `_retranslate_menus`.
+            self._make_theme_entry(self._theme_menu.addAction(""), name)
         self._build_own_theme_entries()
 
     def _make_theme_entry(self, action: QAction, theme_id: str) -> None:
@@ -4149,9 +4148,11 @@ class MainWindow(QMainWindow):
         self._settings_menu.setTitle(
             QCoreApplication.translate("ProjectRow", "&Settings")
         )
-        # The submenu's TITLE is translated; the entries inside it are theme
-        # labels, which are data and are not.
+        # A palette's name (Midnight) is the same in every language and comes back
+        # unchanged; the high-contrast ones say what they are, and are translated.
         self._theme_menu.setTitle(QCoreApplication.translate("ProjectRow", "&Theme"))
+        for name, theme in THEMES.items():
+            self._theme_actions[name].setText(_shown(theme.label))
         # Set here rather than at construction, so `LanguageChange` has one
         # place to go — the rule every other menu label in this method follows.
         # Translated, where the palette names below it are not: this one names

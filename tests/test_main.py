@@ -29,7 +29,7 @@ from lwsm import __main__ as entry
 from lwsm import __version__, applog, configfile, scanroots
 from lwsm.__main__ import build_window, main
 from lwsm.configfile import ConfigFileError
-from lwsm.message import Message
+from lwsm.message import Message, shown
 from lwsm.profile import folders_on_disk
 from lwsm.settings import DEFAULT_ERROR_MARKERS
 from theme_samples import harbour, theme_of, write_json
@@ -3743,7 +3743,7 @@ def test_a_profiles_preferences_apply_only_on_yes(qtbot, tmp_path, monkeypatch) 
         said = window._apply_profile_extras(extras, False, on_disk)
 
         assert "Preferences not changed." in said
-        assert "Added 1 scan folder." in said
+        assert "Scan folders added: 1." in said
         assert window.scan_roots() == (current, new_root)
         assert default_scan_roots() == (current, new_root)
         assert not default_settings_path().exists()
@@ -4516,14 +4516,15 @@ def test_what_applying_a_profile_did_is_said_translated(
     assert f"«Not added, did not answer in time: '{asleep}'.»" in said
     assert "«Not added, past the limit of 2 scan folders: " in said
     assert "«Settings could not be saved: «refusing to overwrite the" in said
-    assert unmarked(said).startswith("Preferences loaded. Added ")
+    assert unmarked(said).startswith("Preferences loaded. Scan folders added: ")
 
 
-@pytest.mark.parametrize(("count", "noun"), [(1, "folder"), (2, "folders")])
+@pytest.mark.parametrize("count", [1, 2])
 @pytest.mark.gui
 def test_the_added_folders_are_counted_in_one_sentence(
-    qtbot, tmp_path, monkeypatch, count: int, noun: str
+    qtbot, tmp_path, monkeypatch, count: int
 ) -> None:
+    """One wording for every count: some languages have more plurals than two."""
     from lwsm.profile import ProfileExtras
 
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
@@ -4540,7 +4541,7 @@ def test_the_added_folders_are_counted_in_one_sentence(
     finally:
         controller.stop()
 
-    assert said == f"«Added {count} scan {noun}.»"
+    assert said == f"«Scan folders added: {count}.»"
 
 
 @pytest.mark.gui
@@ -4582,8 +4583,10 @@ def test_why_a_theme_file_is_not_used_is_said_translated() -> None:
     with marked():
         chosen, other = entry._theme_notices(store, "imported-a")
 
-    assert "«imported-a.json has no name»" in chosen
-    assert other.endswith("«b.json has no name»")
+        assert "«imported-a.json has no name»" in shown(chosen)
+        assert "«b.json has no name»" in shown(other)
+    for logged in (chosen, other):
+        assert "«" not in logged, "the log gets English"
 
 
 @pytest.mark.gui

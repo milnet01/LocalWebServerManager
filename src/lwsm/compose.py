@@ -1010,11 +1010,20 @@ def start_checks(
     # Read last, since `config` may take long: what is made after this is missed.
     for one in read(run):
         if one.project == shared and one.folder != ours:
-            where = (
-                Message(QT_TRANSLATE_NOOP("Core", "another folder"))
-                if one.folder is None
-                else display_text(one.folder)
-            )
+            if one.folder is None:
+                raise DockerError(
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core",
+                            "%1 was not started: Docker already has containers called "
+                            "%2 from another folder, and starting would replace them. "
+                            "Add a line such as name: my-site at the top of this "
+                            "project's Compose file, or remove the other containers.",
+                        ),
+                        name,
+                        shared,
+                    )
+                )
             raise DockerError(
                 Message(
                     QT_TRANSLATE_NOOP(
@@ -1026,7 +1035,7 @@ def start_checks(
                     ),
                     name,
                     shared,
-                    where,
+                    display_text(one.folder),
                 )
             )
 

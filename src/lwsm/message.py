@@ -89,11 +89,28 @@ def shown(text: str) -> str:
 def why(exc: BaseException) -> str:
     """What `exc` says, still a `Message` if it was raised with one.
 
-    `str(exc)` always returns a plain `str`.
+    `str(exc)` always returns a plain `str`. That a system error was raised with
+    one, as `OSError(errno, Message, path)`, shows in its `strerror`.
     """
     if len(exc.args) == 1 and isinstance(exc.args[0], Message):
         return exc.args[0]
-    return str(exc)
+    english = str(exc)
+    if isinstance(exc, OSError) and isinstance(exc.strerror, Message):
+        if exc.filename is None:
+            whole = Message(
+                QT_TRANSLATE_NOOP("Core", "[Errno %1] %2"), exc.errno, exc.strerror
+            )
+        else:
+            whole = Message(
+                QT_TRANSLATE_NOOP("Core", "[Errno %1] %2: %3"),
+                exc.errno,
+                exc.strerror,
+                repr(exc.filename),
+            )
+        # Not for one naming two files, which `str()` words another way.
+        if whole == english:
+            return whole
+    return english
 
 
 def joined(parts: Iterable[str]) -> str:

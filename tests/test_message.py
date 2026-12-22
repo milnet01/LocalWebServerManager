@@ -64,6 +64,16 @@ def test_an_exception_keeps_its_message(translated) -> None:
     assert why(OSError(2, "gone")) == str(OSError(2, "gone"))
 
 
+@pytest.mark.parametrize("where", [(), ("/a",), ("/a", None, "/b")])
+def test_a_system_error_keeps_the_message_it_was_raised_with(translated, where) -> None:
+    """`OSError(errno, Message, path)`: `str()` words it from three parts."""
+    exc = OSError(22, Message("%1 cannot read %2", "app", "f"), *where)
+
+    assert why(exc) == str(exc)
+    if len(where) < 2:
+        assert "[f unreadable by app]" in shown(why(exc))
+
+
 def test_cleaning_reaches_nested_values_and_keeps_the_template(translated) -> None:
     said = Message("blog: %1", Message("%1 cannot read %2", "a\n", "f\n"))
     clean = said.mapped(lambda text: text.replace("\n", "?"))

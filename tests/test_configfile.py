@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from core_translator import in_capitals
+from core_translator import in_capitals, marked
 from lwsm.configfile import (
     MAX_FILE_BYTES,
     MAX_REASON_CHARS,
@@ -242,6 +242,15 @@ def test_a_quoted_message_is_english_quoted_and_its_translation_quoted(qapp) -> 
         )
         cleaned = quoted(said).mapped(lambda value: value.replace("a", "z"))
         assert shown(cleaned) == '"IT\'S z\\nb, NOT EMPTY"'
+
+
+@pytest.mark.gui
+def test_a_translation_s_own_spaces_are_not_escaped(qapp) -> None:
+    """French puts a no-break space before a colon, and `repr` escapes one."""
+    said = Message("gone: %1", "a\nb")
+
+    with marked({"%1": "%1", "gone: %1": "disparu\u202f:\xa0%1"}):
+        assert shown(quoted(said)) == "'disparu : a\\nb'"
 
 
 @pytest.mark.gui

@@ -647,7 +647,7 @@ def test_a_folder_nobody_can_name_is_translated_inside_the_refusal(
     with core_translated():
         said = shown(why(refusal))
     assert said.startswith("<Site was not started")
-    assert "called site from <another folder>, and starting" in said
+    assert said.count("<") == 1, "one sentence, which a translator can word whole"
 
 
 @pytest.mark.gui

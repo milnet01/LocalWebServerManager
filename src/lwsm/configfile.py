@@ -196,6 +196,13 @@ def _escaped_and_clipped(value: object) -> str:
     return f"{escaped[:MAX_REASON_CHARS]}…"
 
 
+# A translation may hold these (French does, before a colon), and `repr` would
+# show each as its escape.
+_PLAIN_SPACES = dict.fromkeys(
+    map(ord, "\N{NO-BREAK SPACE}\N{NARROW NO-BREAK SPACE}"), " "
+)
+
+
 class _QuotedMessage(Message):
     """A whole `Message` in quotes: its English quoted, and when shown, its
     translation quoted.
@@ -216,27 +223,15 @@ class _QuotedMessage(Message):
 
     @property
     def values(self) -> tuple[str, ...]:  # pyright: ignore[reportIncompatibleVariableOverride]
-        return (_escaped_and_clipped(shown(self._said)),)
+        translated = shown(self._said).translate(_PLAIN_SPACES)
+        return (_escaped_and_clipped(translated),)
 
     def mapped(self, change: Callable[[str], str]) -> Message:
         return _QuotedMessage(self._said.mapped(change))
 
 
 def quoted_error(exc: BaseException) -> str:
-    """`quoted(str(exc))`, still translatable where this app wrote the reason.
-
-    That is an exception raised with a `Message`, or an `OSError` whose
-    `strerror` is one, which `str()` words as `[Errno 22] reason: 'path'`.
-    """
-    if isinstance(exc, OSError) and isinstance(exc.strerror, Message):
-        return quoted(
-            Message(
-                QT_TRANSLATE_NOOP("Core", "[Errno %1] %2: %3"),
-                exc.errno,
-                exc.strerror,
-                repr(exc.filename),
-            )
-        )
+    """`quoted(str(exc))`, still translatable where this app wrote the reason."""
     return quoted(why(exc))
 
 

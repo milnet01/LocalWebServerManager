@@ -634,13 +634,10 @@ def build_window(
         if theme_note:
             parts.append(theme_note)
         if merged.added:
-            count = len(merged.added)
             parts.append(
-                (
-                    QCoreApplication.translate("Startup", "Added %1 scan folder.")
-                    if count == 1
-                    else QCoreApplication.translate("Startup", "Added %1 scan folders.")
-                ).replace("%1", str(count))
+                QCoreApplication.translate(
+                    "Startup", "Scan folders added: %1."
+                ).replace("%1", str(len(merged.added)))
             )
         if merged.skipped:
             parts.append(
@@ -802,11 +799,12 @@ def build_window(
 
 def _theme_notices(store: ThemeStore | None, chosen_id: str) -> list[str]:
     """What to say at start about the user's own themes: the chosen one
-    first, when it cannot be used, then every file that was not."""
-    from PySide6.QtCore import QCoreApplication
+    first, when it cannot be used, then every file that was not. Each is a
+    `Message`, because the caller logs it as well as showing it."""
+    from PySide6.QtCore import QT_TRANSLATE_NOOP
 
     from lwsm.configfile import display_text
-    from lwsm.message import shown as _shown
+    from lwsm.message import Message
     from lwsm.theme import DEFAULT_THEME, FOLLOW_SYSTEM, THEMES
     from lwsm.themefile import IMPORTED_ID_PREFIX, MAX_STORED_THEMES
 
@@ -821,39 +819,50 @@ def _theme_notices(store: ThemeStore | None, chosen_id: str) -> list[str]:
         unread = (
             {entry.file_name: entry.reason for entry in store.not_read} if store else {}
         )
-        why = refused.pop(file_name, unread.get(file_name, ""))
-        shown = QCoreApplication.translate(
-            "Startup",
-            "The theme you chose could not be used, so %1 is shown.",
-        ).replace("%1", THEMES[DEFAULT_THEME].label)
+        reason = refused.pop(file_name, unread.get(file_name, ""))
+        instead = Message(
+            QT_TRANSLATE_NOOP(
+                "Core", "The theme you chose could not be used, so %1 is shown."
+            ),
+            THEMES[DEFAULT_THEME].label,
+        )
         # An id of the app's own is a theme an upgrade removed: no file to import.
         next_step = (
-            QCoreApplication.translate(
-                "Startup",
-                "Choose another under Settings > Theme, or import it again.",
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "Choose another under Settings > Theme, or import it again."
+                )
             )
             if chosen_id.startswith(IMPORTED_ID_PREFIX)
-            else QCoreApplication.translate(
-                "Startup", "Choose another under Settings > Theme."
+            else Message(
+                QT_TRANSLATE_NOOP("Core", "Choose another under Settings > Theme.")
             )
         )
-        found.append(" ".join(part for part in (shown, _shown(why), next_step) if part))
+        found.append(
+            Message(QT_TRANSLATE_NOOP("Core", "%1 %2 %3"), instead, reason, next_step)
+            if reason
+            else Message(QT_TRANSLATE_NOOP("Core", "%1 %2"), instead, next_step)
+        )
     for file_name, reason in refused.items():
         found.append(
-            QCoreApplication.translate(
-                "Startup", "The theme file “%1” is not used:"
-            ).replace("%1", display_text(file_name))
-            + f" {_shown(reason)}"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "The theme file “%1” is not used: %2"),
+                display_text(file_name),
+                reason,
+            )
         )
     if store and store.not_read:
         found.append(
-            QCoreApplication.translate(
-                "Startup",
-                "There are %1 theme files, and the app reads only %2. Remove some "
-                "under Settings > Theme > Remove a theme, then start the app again.",
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "There are %1 theme files, and the app reads only %2. Remove some "
+                    "under Settings > Theme > Remove a theme, then start the app "
+                    "again.",
+                ),
+                MAX_STORED_THEMES + len(store.not_read),
+                MAX_STORED_THEMES,
             )
-            .replace("%1", str(MAX_STORED_THEMES + len(store.not_read)))
-            .replace("%2", str(MAX_STORED_THEMES))
         )
     return found
 

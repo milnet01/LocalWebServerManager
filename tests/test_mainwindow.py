@@ -1730,6 +1730,7 @@ def test_a_translator_installed_later_reaches_an_existing_row(qtbot, built) -> N
             "a row built before the translator was installed never retranslated"
         )
         assert row._port.text() == "PORT 5005\n(CONFIRMED)"
+        assert "HIGH CONTRAST (DARK)" in theme_entries(window)
         assert window.windowTitle() == f"LOCAL WEB SERVER MANAGER {__version__}"
         # The announcement must follow the words a listener actually hears.
         assert row.accessibleName() == "RUNNING, PORT 5005 (CONFIRMED), NAMED a"
@@ -1863,7 +1864,9 @@ def test_every_translated_string_uses_one_context(qtbot, built) -> None:
     assert seen, "no string was routed through a translator at all"
     # The literal, not a constant: LWSM-1304 removed `_TR_CONTEXT` because
     # lupdate cannot see through it. This test is now what holds the rule.
-    assert set(seen) == {"ProjectRow"}, sorted(set(seen))
+    # "Core" is the core modules' own sentences and labels, drawn by `shown()`
+    # (LWSM-1478); the high-contrast themes' labels are the ones built here.
+    assert set(seen) == {"ProjectRow", "Core"}, sorted(set(seen))
 
 
 def test_a_broken_translation_loses_the_number_not_the_window(qtbot, built) -> None:
