@@ -16259,3 +16259,79 @@ def test_tab_leaves_the_table_of_processes(qtbot, built, monkeypatch) -> None:
     )
 
     assert all(isinstance(widget, QPushButton) for widget in landed), landed
+
+
+def test_reading_the_first_run_list_for_long_is_not_a_dead_folder(
+    qtbot, built, tmp_path, monkeypatch, spoken
+) -> None:
+    """The merge had ended, but its give-up timer ran on under the open list."""
+    monkeypatch.setattr(mainwindow, "MERGE_GIVE_UP_MS", 300)
+
+    def read_slowly(records, _skipped):
+        qtbot.wait(500)
+        return records
+
+    window, controller = rescan_window(
+        qtbot,
+        built,
+        [],
+        tmp_path,
+        two_project_scan(tmp_path),
+        confirm_first_run=read_slowly,
+    )
+    window._rescan_button.click()
+    qtbot.waitUntil(lambda: bool(controller.rows()), timeout=5000)
+
+    assert not [text for text in spoken if "gave up" in text]
+    assert "Saved 2 of 2 projects" in message_of(window)
+    window.shutdown()
+
+
+def test_an_import_being_applied_is_not_given_up_on(
+    qtbot, built, tmp_path, monkeypatch, spoken
+) -> None:
+    """The same timer, under a question the import's own preferences raise."""
+    monkeypatch.setattr(mainwindow, "MERGE_GIVE_UP_MS", 50)
+    window, _ = profile_window(qtbot, built, two_rows(), tmp_path)
+
+    def apply_slowly(*_args) -> tuple[str, bool]:
+        qtbot.wait(200)
+        return "imported", True
+
+    monkeypatch.setattr(window, "_apply_merge", apply_slowly)
+    window._rescan_in_flight = True
+    window._watch_merge("import")
+
+    window._on_import_done(types.SimpleNamespace(counts={}))
+
+    assert spoken == ["imported"]
+
+
+def test_an_abandoned_signaller_is_never_freed_on_its_worker(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """Freeing a QObject on a pool thread can deadlock (LWSM-1580). After a
+    give-up the stuck task held the last reference to its signaller."""
+    monkeypatch.setattr(mainwindow, "MERGE_GIVE_UP_MS", 100)
+    release = threading.Event()
+    freed_on: list[int] = []
+    window = blocking_rescan_window(qtbot, built, tmp_path, [], release)
+    for signals in (window._rescan_signals, window._import_signals):
+        signals.destroyed.connect(
+            lambda: freed_on.append(threading.get_ident()),
+            Qt.ConnectionType.DirectConnection,
+        )
+    del signals
+    try:
+        window._rescan_button.click()
+        qtbot.waitUntil(lambda: not window._rescan_in_flight, timeout=3000)
+        release.set()
+        assert wait_for_abandoned_pools(5000) == 0
+        qtbot.wait(1)
+
+        assert set(freed_on) <= {threading.get_ident()}, "freed on the pool thread"
+        assert len(freed_on) == 2, "a reaped pool's signallers were kept for ever"
+    finally:
+        release.set()
+        window.shutdown()
+        assert wait_for_abandoned_pools(5000) == 0

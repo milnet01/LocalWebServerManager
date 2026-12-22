@@ -236,6 +236,8 @@ _SUGGEST_FROM = 8000
 # behind a 4 s probe. `exit_without_waiting_for_abandoned_pools` is the half
 # that actually bounds it; this list only keeps the pool alive until then.
 _ABANDONED: list[QThreadPool] = []
+# The objects an abandoned pool's worker emits on, each beside its pool.
+_ABANDONED_EMITTERS: list[tuple[QThreadPool, tuple[QObject, ...]]] = []
 
 
 def abandon_pool(pool: QThreadPool, *emitters: QObject) -> None:
@@ -255,7 +257,9 @@ def abandon_pool(pool: QThreadPool, *emitters: QObject) -> None:
     C++ use-after-free rather than an exception, so the task's own catch-all
     cannot see it; it covers only a signaller that was already gone before the
     emit began. Parentless, the signaller's lifetime follows the Python
-    references to it, and the running task holds one.
+    references to it. The running task holds one, and it must not be the last:
+    the task is freed on its pool thread, and freeing a QObject there can
+    deadlock (LWSM-1580), so `_ABANDONED_EMITTERS` holds another (LWSM-1637).
 
     Public because the window's rescan worker is a second pool with the same
     hazard (LWSM-1139), and a second hand-written copy of this dance is what
@@ -264,6 +268,7 @@ def abandon_pool(pool: QThreadPool, *emitters: QObject) -> None:
     """
     pool.setParent(None)
     _ABANDONED.append(pool)
+    _ABANDONED_EMITTERS.append((pool, emitters))
     for emitter in emitters:
         emitter.setParent(None)
 
@@ -300,6 +305,10 @@ def wait_for_abandoned_pools(timeout_ms: int = STOP_WAIT_MS) -> int:
         # per-probe allowance, and the common case is a single pool.
         if pool.waitForDone(timeout_ms):
             _ABANDONED.remove(pool)
+    # An idle pool's tasks are gone, so these go here, on the caller's thread.
+    _ABANDONED_EMITTERS[:] = [
+        held for held in _ABANDONED_EMITTERS if held[0] in _ABANDONED
+    ]
     return len(_ABANDONED)
 
 

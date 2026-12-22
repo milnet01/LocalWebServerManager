@@ -176,7 +176,9 @@ Added at P02 (LWSM-1005), contract in
   line. Its bounded-wait
   escape is **`abandon_pool`**, public since LWSM-1139 because the window's
   rescan pool needs the identical two lines and a second copy that forgot the
-  `setParent(None)` would look right and hang on exit. **Nothing in a tick
+  `setParent(None)` would look right and hang on exit. It also keeps the
+  signallers until the pool is reaped, so none is freed on a worker thread
+  (LWSM-1637). **Nothing in a tick
   asks the OS on the GUI thread** (LWSM-1401), **except `supervisor.owns_pid`**:
   `_managed_paths`, `_our_ports`, `_owns` and `_bound_off_localhost` call it
   there. It reads `/proc` and process groups; a comparable walk took about a

@@ -4689,6 +4689,7 @@ class MainWindow(QMainWindow):
         `_on_rescan_done` does and for its reasons."""
         if self._stopped or self._from_abandoned_worker():
             return
+        self._merge_arrived()
         message = ""
         pending, self._import_extras = self._import_extras, None
         try:
@@ -4714,7 +4715,6 @@ class MainWindow(QMainWindow):
                 quoted(exc),
             )
         finally:
-            self._merge_watchdog.stop()
             self._rescan_in_flight = False
             self._set_registry_writers_enabled(True)
             self.set_status_message(message)
@@ -7265,6 +7265,15 @@ class MainWindow(QMainWindow):
         self._merge_kind = kind
         self._merge_watchdog.start(MERGE_GIVE_UP_MS)
 
+    def _merge_arrived(self) -> None:
+        """The worker answered, so there is nothing left to give up on.
+
+        Before the result is applied, not after: applying it can ask the user
+        something, and the timer ran on under an open first-run list and said a
+        folder had stopped answering (LWSM-1637).
+        """
+        self._merge_watchdog.stop()
+
     def _from_abandoned_worker(self) -> bool:
         """A result from a worker `_give_up_on_merge` abandoned.
 
@@ -7365,6 +7374,7 @@ class MainWindow(QMainWindow):
         """
         if self._stopped or self._from_abandoned_worker():
             return
+        self._merge_arrived()
         message = ""
         try:
             message = self._apply_rescan(merged)
