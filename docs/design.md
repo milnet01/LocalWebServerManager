@@ -898,7 +898,8 @@ accepted the start — each is ADR-0004's `failed`. A reap the poll
 found is evidence only about the child that was there when that
 poll's process work began, so it does not end a Start clicked
 after that. One found while a poll was out is judged by the next poll,
-since that one may still show the child's port. A port or socket set
+since that one may still show the child's port. So is one whose poll
+could say nothing of the row. A port or socket set
 while a poll was out reads `unknown` until the next.
 
 Runtime state is **derived, never remembered across restarts.**

@@ -108,6 +108,10 @@ EXPAND_OPTION_SINCE = 254
 # ADR-0003 § Decision: five seconds between SIGTERM and SIGKILL.
 GRACE_SECONDS = 5.0
 
+# How many servers may be stopped at once. A quit waits for them all, so each needs
+# its grace at once; a thread is only made for a stop there is.
+STOP_THREADS = 64
+
 # How long to wait for a process to die once it has been SIGKILLed. Uncatchable,
 # so this is a bound on the kernel finishing the job, not on the process
 # co-operating.
@@ -675,7 +679,7 @@ class Supervisor:
         # is asked again at the next start (LWSM-1446, ADR-0003).
         self._scope: tuple[str, ...] | None = None
         self._stoppers = ThreadPoolExecutor(
-            max_workers=4, thread_name_prefix="lwsm-stop"
+            max_workers=STOP_THREADS, thread_name_prefix="lwsm-stop"
         )
         # Custom commands running, one per project (LWSM-1029 § 4.6), under
         # their own lock: nothing here is a server.
@@ -1742,7 +1746,10 @@ class Supervisor:
             raise
 
         exit_code = self._reap(managed)
-        bound, warning = self._port_after_stop(managed) if check_port else (False, None)
+        bound, warning = False, None
+        # Once the app is closing nobody is left to be told, and it waits for this.
+        if check_port and not self._closing:
+            bound, warning = self._port_after_stop(managed)
         shown = display_text(managed.name)
         if unsignalled:
             refused = ", ".join(str(pid) for pid in sorted(set(unsignalled)))

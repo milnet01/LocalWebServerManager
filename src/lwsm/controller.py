@@ -208,7 +208,7 @@ SERVICE_THREADS = 8
 # user said yes to ending exactly those processes (ADR-0004).
 TREE_STOP_THREADS = 8
 TREE_STOP_WAIT_MS = int((GRACE_SECONDS + KILL_TIMEOUT_SECONDS + 1) * 1000)
-# Enough for every unit's Stop a user could have queued to begin at a quit.
+# Enough for every Stop a user could have queued to begin at a quit.
 _QUIT_THREADS = 64
 
 # How many Compose projects may start or stop at once (LWSM-1628). Starting all
@@ -737,13 +737,19 @@ class RowView:
 
 
 def _stoppable(row: RowView) -> bool:
-    """A row Stop all may stop: a server this app runs (LWSM-1035). Also one still
-    starting, through its unit too, or whose port another has: left alone it
-    could come up after the user was told that all had been stopped."""
-    if row.status is ProjectStatus.STOPPING:
-        return False
+    """A row Stop all may stop: a server this app runs (LWSM-1035), as its own Stop
+    would. Also one still starting, through its unit too, or whose port another has,
+    or that nobody can look at: left alone it could come up after the user was told
+    that all had been stopped. Never one that reads `stopped`, such as a Compose
+    project with only its database up: the user is shown nothing to stop there."""
     starting = row.status is ProjectStatus.STARTING
-    return row.managed or row.supervised or (starting and row.service_start)
+    may_run = starting or row.status in (
+        *RUNNING_STATES,
+        ProjectStatus.FAILED,
+        ProjectStatus.UNKNOWN,
+    )
+    ours = row.managed or row.supervised or (starting and row.service_start)
+    return may_run and ours
 
 
 def _port_seen_by_our_group(record: ProjectRecord, ours: frozenset[int]) -> int | None:
@@ -3650,6 +3656,7 @@ class ProjectController(QObject):
         # it out whether or not this app is still there.
         self._quitting.set()
         self._service_pool.setMaxThreadCount(_QUIT_THREADS)
+        self._tree_pool.setMaxThreadCount(_QUIT_THREADS)
         self._tree_pool = self._join_or_abandon(
             self._tree_pool,
             self._service_signals,
@@ -4089,11 +4096,18 @@ class ProjectController(QObject):
                 and not self._compose.undecided(record.path)
             )
         )
-        # Kept while Docker has not said whether the script left a server.
+        # Kept while Docker has not said whether the script left a server, and where
+        # this snapshot could say nothing of the row.
+        unread = {
+            record.path
+            for record in self._records
+            if record.endpoint is not None
+            and statuses.get(record.path) is ProjectStatus.UNKNOWN
+        }
         self._reaped = {
             p
             for p in self._reaped
-            if self._compose.undecided(p) or p in self._unsettled
+            if self._compose.undecided(p) or p in self._unsettled or p in unread
         }
         self._compose_gone.clear()
         if stopped:

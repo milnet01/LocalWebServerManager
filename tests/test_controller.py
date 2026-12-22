@@ -9793,6 +9793,26 @@ def test_an_earlier_start_s_unit_watch_does_not_judge_the_next(
     assert messages == []
 
 
+def test_stop_all_leaves_a_row_that_reads_stopped(compose_world) -> None:
+    """A database left up is the project's own, but its row reads `stopped` and
+    offers no Stop, so Stop all must not take it down unseen.
+
+    Dies on asking only whose the row is."""
+    world = compose_world()
+    world.has(DATABASE, WEB, held={8080, 5432})
+    world.settle()
+    world.has(DATABASE, held={5432})
+    world.later()
+    world.settle()
+    row = world.controller.rows()[0]
+    assert row.status is ProjectStatus.STOPPED and row.supervised
+
+    assert world.controller.stop_all_split() == ([], [])
+    world.controller.stop_all([row.path])
+    world.quiet()
+    assert world.asked("stop") == []
+
+
 @pytest.mark.parametrize("rescan", [False, True], ids=["as listed", "after a rescan"])
 def test_a_link_led_elsewhere_still_reaches_the_server_that_runs(
     qtbot, linked, tmp_path, rescan: bool
@@ -9838,3 +9858,58 @@ def test_the_upkeep_is_told_the_folder_a_link_s_log_belongs_to(linked) -> None:
     assert controller._records_of([folder]) == {path}
     controller._statuses[path] = ProjectStatus.RUNNING_FOREIGN
     assert controller._adopted_logs() == ((folder, "a"),)
+
+
+def test_an_exit_a_reading_could_not_judge_waits_for_the_next(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """The user changed the port while the reading was out, so it said nothing of
+    the row, and the news of the exit was used up with it.
+
+    Dies on dropping it whatever the row reads."""
+    adopted(monkeypatch, RecordingDrive(), None)
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, project: False)
+    probe = HeldProbe({})
+    supervisor = FakeSupervisor()
+    controller = supervised(controllers, [startable()], probe, supervisor)
+    gone: list[object] = []
+    controller.stopped_on_its_own.connect(gone.append)
+    controller.start_project(PROJECT_A)
+    controller._drop_overlay(PROJECT_A)
+    supervisor._running.clear()
+    controller._on_upkeep(
+        controller_module._Upkeep(reaped=frozenset({PROJECT_A})), False
+    )
+    probe.hold(qtbot, controller)
+    controller.set_records([replace(controller.records()[0], port_override=6006)])
+    probe.deliver(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.UNKNOWN
+    assert gone == []
+
+    one_poll(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.FAILED
+    assert gone == [("a",)]
+
+
+def test_a_quit_gives_every_foreign_stop_its_grace_at_once(
+    controllers, monkeypatch
+) -> None:
+    """However many the user confirmed. Those behind the first few began theirs
+    when the quit had already used its time.
+
+    Dies on leaving the queue as it is."""
+    names = [f"p{n}" for n in range(controller_module.TREE_STOP_THREADS + 2)]
+    together = threading.Barrier(len(names))
+
+    def stop_tree(tree):
+        together.wait(5)
+        return controller_module.TreeOutcome()
+
+    monkeypatch.setattr(controller_module, "stop_tree", stop_tree)
+    controller = supervised(
+        controllers, [startable(name) for name in names], FakeProbe(), FakeSupervisor()
+    )
+    for name in names:
+        controller.stop_foreign_tree(Path(f"/srv/{name}"), name)
+    controller.stop()
+    assert not together.broken

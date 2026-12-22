@@ -297,7 +297,8 @@ is true for; *ours* is those of them the snapshot's `answers_localhost` is true 
 - `RowView.managed` is true when the row is `running` or `running (wrong port)` by its
   containers; `RowView.supervised` is true
   while an own container is up or our `up` runs. The buttons and Stop all then treat it as
-  a server of ours, with no disclosure.
+  a server of ours, with no disclosure. Neither acts on a row that reads `stopped`: with
+  only a database left up, say, it offers no Stop, and Stop all leaves it.
 - A project given a unix socket path follows LWSM-1020's rules, and reads `running`
   when the socket is held and an own container is up whose image is not in
   `BACKING_IMAGES`. Docker does not say which container serves on a socket.

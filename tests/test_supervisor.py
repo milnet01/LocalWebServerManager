@@ -5469,7 +5469,7 @@ def test_a_stop_says_when_the_socket_s_folder_did_not_answer(tmp_path: Path) -> 
     assert said == (False, f"could not check {SOCKET} after stopping")
 
 
-# --- LWSM-1635: a link led elsewhere-------------------------------------
+# --- LWSM-1635: a link led elsewhere, and a quit with stops at work -------------
 
 
 def test_a_stop_reaches_the_server_held_under_a_folder_that_became_a_link(
@@ -5530,3 +5530,44 @@ def test_no_question_about_a_project_resolves_its_folder_under_the_lock(
     assert not supervisor.compose_up_running(project)
     assert not supervisor.action_running(project)
     assert asked
+
+
+def test_every_stop_gets_its_grace_at_once(
+    supervisor: Supervisor, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A quit waits for them all. Four at a time, twelve servers that ignore
+    SIGTERM held it for three graces.
+
+    Dies on a few threads for them all."""
+    many = 12
+    together = threading.Barrier(many)
+
+    def stop(*_args: object, **_kwargs: object):
+        together.wait(5)
+        return supervisor_module.StopOutcome()
+
+    monkeypatch.setattr(supervisor, "stop", stop)
+    waiting = [supervisor.stop_async(tmp_path / str(n)) for n in range(many)]
+    for one in waiting:
+        one.result(timeout=10)
+
+
+@pytest.mark.parametrize("closing", [False, True])
+def test_a_quit_does_not_look_at_the_port_after_a_stop(
+    supervisor: Supervisor, project: Path, closing: bool
+) -> None:
+    """Nobody is left to be told, and the port table may be slow to read."""
+    argv = ("./start.sh",)
+    write_launcher(project, "sleep 30\n")
+    supervisor.trust.confirm(project, launcher_fingerprint(project, argv))
+    supervisor.start(project, name="demo", argv=list(argv), port=5005)
+    asked: list[bool] = []
+    supervisor._probe = mock.Mock(
+        snapshot=lambda *_a: asked.append(True) or PortSnapshot(frozenset())
+    )
+    supervisor._closing = closing
+
+    assert supervisor.stop(project).terminated
+
+    supervisor._closing = False
+    assert asked == ([] if closing else [True])
