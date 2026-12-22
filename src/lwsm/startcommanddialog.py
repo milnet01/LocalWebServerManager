@@ -41,6 +41,9 @@ def _file_refusal(project: Path, argv: tuple[str, ...]) -> str | None:
             trust.checked_compose_files(project)
         elif trust.is_script_run(argv):
             trust.validate_launcher(project, project / "package.json")
+            _fingerprint, shown = trust.launcher_confirmation(project.resolve(), argv)
+            if not shown:
+                return trust.no_script_reason(argv)
         elif (launcher := trust.launcher_path(project, argv)) is not None:
             trust.validate_launcher(project, launcher)
     except trust.LauncherRefused as exc:

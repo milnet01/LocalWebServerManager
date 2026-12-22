@@ -179,6 +179,14 @@ def is_script_run(argv: tuple[str, ...]) -> bool:
     )
 
 
+def no_script_reason(argv: tuple[str, ...]) -> str:
+    """Why a script run is refused whose `launcher_confirmation` shows nothing."""
+    return (
+        f"package.json has no readable `{argv[2]}` script, or "
+        "a script or a settings file around it could not be read"
+    )
+
+
 def is_npm_run(argv: tuple[str, ...]) -> bool:
     """`npm run <script>`, the only one whose way of taking a port is known."""
     return is_script_run(argv) and argv[0] == "npm"

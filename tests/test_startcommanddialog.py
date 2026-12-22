@@ -82,7 +82,6 @@ def test_ok_accepts_each_shape_the_trust_gate_can_check(
     for name in (
         "serve.sh",
         "app.mjs",
-        "package.json",
         "manage.py",
         "go.mod",
         "main.go",
@@ -90,6 +89,7 @@ def test_ok_accepts_each_shape_the_trust_gate_can_check(
         "public/index.php",
     ):
         (tmp_path / name).touch()
+    (tmp_path / "package.json").write_text('{"scripts": {"dev": "vite"}}')
     dialog = _in_folder(qtbot, tmp_path)
     dialog.command_edit.setText(typed)
 
@@ -274,3 +274,23 @@ def test_every_control_clears_the_target_floor(qtbot) -> None:
     }
 
     assert not too_small
+
+
+@pytest.mark.parametrize("tool", ["npm", "yarn"])
+@pytest.mark.parametrize(
+    "manifest",
+    ['{"scripts": {"start": "vite"}}', "{}", "not json"],
+    ids=["another script", "none", "unreadable"],
+)
+def test_ok_refuses_a_script_package_json_does_not_have(
+    qtbot, tmp_path: Path, tool: str, manifest: str
+) -> None:
+    """LWSM-1637: saved, it failed at every Start, with this same reason."""
+    (tmp_path / "package.json").write_text(manifest)
+    dialog = _in_folder(qtbot, tmp_path)
+    dialog.command_edit.setText(f"{tool} run dev")
+
+    dialog.try_accept()
+
+    assert dialog.chosen() is None
+    assert "has no readable `dev` script" in dialog.error_label.text()

@@ -63,6 +63,7 @@ from lwsm.trust import (
     is_there,
     launcher_confirmation,
     launcher_path,
+    no_script_reason,
     refuse_two_readings,
     settings_files,
     unknown_shape,
@@ -1057,10 +1058,7 @@ class Supervisor:
         # whatever the manifest said afterwards (LWSM-1364). Every reading
         # shows at least the named script, so empty means none.
         if launcher is None and not npm_shown:
-            raise LauncherRefused(
-                f"package.json has no readable `{argv[2]}` script, or "
-                "a script or a settings file around it could not be read"
-            )
+            raise LauncherRefused(no_script_reason(argv))
         script = None
         if launcher is None:
             # The first of that name: the `.npmrc` lines come after the scripts.

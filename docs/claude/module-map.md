@@ -972,7 +972,8 @@ every light test beside it.
   `StartCommandDialog`, the *Start command…* window: the detected launcher,
   the user's own command, and a button back to the detected one. OK accepts
   only what `registry.parse_start_command` accepts and names files a Start would
-  not refuse outright (`trust.validate_launcher`).
+  not refuse outright (`trust.validate_launcher`), a missing `package.json`
+  script included.
   `MainWindow.change_start_command` saves it as `launcher_override`, and
   every start reads `ProjectRecord.effective_argv`, so the trust gate asks
   about the new argv as about any changed launcher.
