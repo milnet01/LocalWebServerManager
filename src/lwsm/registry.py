@@ -2190,8 +2190,8 @@ def _note_if_missing(
         return
     if any(resolved.is_relative_to(root) for root in unlistable):
         note(
-            f"{quoted(record.name)}: its scan root could not be listed, so it "
-            "was not checked for being missing"
+            f"{quoted(record.name)}: its folder or its scan root could not be "
+            "listed or examined, so it was not checked for being missing"
         )
         return
     if not any(resolved.is_relative_to(root) for root in resolved_roots):

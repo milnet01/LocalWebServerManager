@@ -1745,7 +1745,9 @@ is the property the derivation exists for.
 - **A project's own files lead to such a mount**, by a path in `start.sh` or
   through a linked folder. That path is asked within a time limit
   (`boundedpath`): it reads as one that cannot be resolved or read, and the
-  rest of the scan goes on (LWSM-1638).
+  rest of the scan goes on (LWSM-1638). Where rule 12 needs the answer to know
+  whether a script serves the app, the project is left out and its folder goes
+  in `unlistable_roots`, so the merge keeps the stored launcher.
 - **A file decodes to mojibake.** `errors="replace"` means the rules run over
   replacement characters and simply match nothing. No exception, no reason —
   a binary `app.py` is not an error, it is a non-match.

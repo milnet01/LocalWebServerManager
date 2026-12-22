@@ -4821,7 +4821,6 @@ PHP_THROUGH_WEB = '{"scripts": {"start": "php -S localhost:8090 web/r.php"}}'
 @pytest.mark.parametrize(
     ("link", "files"),
     [
-        ("web", {"composer.json": PHP_THROUGH_WEB}),
         ("bin", {}),
         ("Properties", {"site.csproj": WEB_CSPROJ}),
         ("archetypes", {"config.toml": ""}),
@@ -4840,6 +4839,49 @@ def test_a_folder_linked_to_a_dead_mount_does_not_hold_the_scan(
 
     assert dead_mount.held == [], "the scan's thread asked the dead mount"
     assert "shop" in by_name(result)
+
+
+def test_a_composer_script_that_cannot_be_judged_is_not_a_plain_folder(
+    dead_mount, tmp_path: Path
+) -> None:
+    """Rule 11 asks whether the script serves the app's own code. No answer is
+    not "no": the project was dropped to a lower rule, and the merge replaced
+    its stored launcher. Its folder is named as one nobody could look at."""
+    project = make_project(
+        tmp_path,
+        "shop",
+        {"composer.json": PHP_THROUGH_WEB, "serve.py": "PORT = 8123\n"},
+    )
+    (project / "web").symlink_to(dead_mount.path)
+    make_project(tmp_path, "other", {"serve.py": "PORT = 8124\n"})
+
+    result = scan_root(tmp_path)
+
+    assert dead_mount.held == [], "the scan's thread asked the dead mount"
+    assert set(by_name(result)) == {"other"}
+    assert result.unlistable_roots == (project,)
+    assert any("shop" in r and "no answer" in r for r in result.skipped)
+
+
+def test_a_rescan_keeps_the_launcher_of_a_script_it_could_not_judge(
+    dead_mount, tmp_path: Path
+) -> None:
+    """Nor does it call the project missing."""
+    files = {"composer.json": PHP_THROUGH_WEB, "serve.py": "PORT = 8123\n"}
+    project = make_project(tmp_path, "shop", files)
+    stored = registry.ProjectRecord(
+        path=project,
+        name="shop",
+        kind=LauncherKind.PHP,
+        argv=("composer", "run", "start"),
+        port=8090,
+    )
+    (project / "web").symlink_to(dead_mount.path)
+
+    merged = registry.merge([stored], scan_root(tmp_path), (tmp_path,), lambda: "now")
+
+    assert merged.records == [stored]
+    assert merged.counts[registry.MISSING] == 0
 
 
 def test_a_linked_folder_without_the_file_is_not_reported(tmp_path: Path) -> None:

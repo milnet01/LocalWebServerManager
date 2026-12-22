@@ -377,7 +377,9 @@ compared resolved-against-resolved**. The entries are resolved before the
 containment test for the same reason `roots` are — a symlinked root would
 otherwise contain nothing, and here that failure lands on the permission-denied
 run, which is the one branch this field exists for.
-Every other root is still checked. A per-entry skip suppresses nothing. This is
+Every other root is still checked. A per-entry skip suppresses nothing, but for a
+project whose launcher rule got no answer from the disk: `scan()` puts its own
+folder in `unlistable_roots`, so its record stays as it is (LWSM-1638). This is
 a change to `scanner.py`, listed in § 11; the alternative — leaving the merge to
 parse reason strings — is rejected in § 8.
 

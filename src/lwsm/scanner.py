@@ -183,6 +183,9 @@ class ScanResult:
     # `skipped` is `tuple[str, ...]`, so one stray file in a scan root makes it
     # non-empty: a merge reading it as a blanket signal would never flag anything
     # missing on any populated machine, while a clean fixture passed.
+    #
+    # A project whose launcher rule got no answer from the disk is here too
+    # (LWSM-1638): its launcher is unknown, not gone.
     unlistable_roots: tuple[Path, ...] = ()
 
     # Rule 0 did not run for the whole scan: systemd could not be asked, or a
@@ -2330,9 +2333,12 @@ def _serves_own_file(candidate: Path, argv: tuple[str, ...]) -> bool:
             and _is_plain_file(plain)
         )
 
-    # Within a time limit: a folder in `argv` can link to a dead mount.
+    # Within a time limit: a folder in `argv` can link to a dead mount. A
+    # timeout is not an answer, so it goes on to `scan`.
     try:
         return boundedpath.ask(f"{candidate}: {' '.join(argv)}", judged)
+    except TimeoutError:
+        raise
     except (OSError, ValueError):
         return False
 
@@ -2756,6 +2762,13 @@ def scan(
                         port, conflicts = _settle_port(
                             candidate, quoted, launcher, deadline, named_note
                         )
+                except TimeoutError:
+                    # Its launcher is unknown, not gone: said as a folder that
+                    # could not be listed, so the merge leaves the record alone
+                    # and does not call it missing.
+                    entry_note(f"{quoted}: cannot be examined (no answer in time)")
+                    unlistable.append(candidate)
+                    continue
                 except OSError as exc:
                     # Contained per candidate, and deliberately at the class
                     # rather than at the metadata calls that raise today:
