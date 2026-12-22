@@ -309,6 +309,15 @@ changelog_heading_re() {
     printf '^## [[]%s[]] (—|-) [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' "$1"
 }
 
+# How many lines a version's dated section has, blank lines and headings aside:
+# `### Added` over nothing is an empty section (LWSM-1639).
+changelog_content_lines() {
+    awk -v re="$(changelog_heading_re "$1")" '
+        $0 ~ re {f=1; next}
+        /^## \[/ {f=0}
+        f && NF && !/^#+ /' CHANGELOG.md | wc -l
+}
+
 step "0e  Changelog section"
 if [[ -z $TARGET ]]; then
     skip "dated changelog section (needs a target version)"
@@ -316,15 +325,12 @@ if [[ -z $TARGET ]]; then
 else
     HEADING_RE=$(changelog_heading_re "$TARGET")
     if grep -qE "$HEADING_RE" CHANGELOG.md; then
-        LINES=$(awk -v re="$HEADING_RE" '
-            $0 ~ re {f=1; next}
-            /^## \[/ {f=0}
-            f && NF' CHANGELOG.md | wc -l)
-        if ((LINES == 0)); then
+        content_lines=$(changelog_content_lines "$TARGET")
+        if ((content_lines == 0)); then
             block "the [$TARGET] section is dated but empty"
             SECTION_FOUND=0
         else
-            ok "dated section present, $LINES non-blank lines"
+            ok "dated section present, $content_lines lines of content"
             SECTION_FOUND=1
         fi
     else
@@ -341,7 +347,8 @@ fi
 # continuation prose is a cross-reference, and firing on those turns one real
 # finding into a list nobody reads.
 #
-# And only an ID in a prefix this roadmap issues, as a whole word. Any
+# And only an ID in a prefix this roadmap issues, as a whole word (`-w`, which
+# takes no separator into the match, so the ID after it still has its own). Any
 # ID-shaped token used to count, so `GHSA-4gg8…` gave `GHSA-4` and `UTF-8`
 # gave itself, each a "cited as shipped but in no roadmap" BLOCKER (L7-M5).
 cited_ids() {
@@ -355,8 +362,7 @@ cited_ids() {
         $0 ~ re {f=1; next}
         /^## \[/ {f=0}
         f && /^- /' CHANGELOG.md |
-        grep -oE "(^|[^A-Za-z0-9])($prefixes)-[0-9]+([^A-Za-z0-9]|$)" |
-        grep -oE "($prefixes)-[0-9]+" | sort -u || true
+        grep -owE "($prefixes)-[0-9]+" | sort -u || true
 }
 
 # The item line for an ID, not the first line that names it: another item's
@@ -409,49 +415,57 @@ fi
 # moved the number and left the words denying it. What the caller needs is which
 # triggers exist, and the sentence is now derived from that.
 release_triggers() {
-    local dir=$1 on_block found=""
+    local dir=$1 file on_block push_block found="" branches=0 tags=0 release=0
+    local has_branches has_tags
 
-    # A one-line `on:` (`on: push` or `on: [push, release]`) is rewritten as
-    # the block form, one indented `<event>:` per event, so one reader answers
-    # both. It used to be skipped outright (L7-L3).
-    on_block=$(awk '
-        FNR == 1 { inside = 0 }
-        /^on:[[:space:]]*[^[:space:]#]/ {
-            line = $0
-            sub(/^on:[[:space:]]*/, "", line)
-            gsub(/[][,]/, " ", line)
-            n = split(line, events, " ")
-            for (i = 1; i <= n; i++) print "  " events[i] ":"
-            next
-        }
-        /^on:/ { inside = 1; next }
-        /^[^[:space:]]/ { inside = 0 }
-        inside
-    ' "$dir"/*.yml 2>/dev/null || true)
+    # Each workflow is read on its own: a `branches:` in one file filters nothing
+    # on another file's `push:` (LWSM-1639).
+    for file in "$dir"/*.yml; do
+        [[ -f $file ]] || continue
 
-    # The `push:` event's own lines, so a `branches:` under `pull_request:`
-    # is not read as a filter on push.
-    local push_block
-    push_block=$(awk '
-        /^[[:space:]]+push:/ { match($0, /^[[:space:]]*/); ind = RLENGTH; inside = 1; print; next }
-        inside { match($0, /^[[:space:]]*/); if (RLENGTH <= ind) inside = 0; else print }
-    ' <<<"$on_block")
+        # A one-line `on:` (`on: push` or `on: [push, release]`) is rewritten as
+        # the block form, one indented `<event>:` per event, so one reader
+        # answers both. It used to be skipped outright (L7-L3).
+        on_block=$(awk '
+            /^on:[[:space:]]*[^[:space:]#]/ {
+                line = $0
+                sub(/^on:[[:space:]]*/, "", line)
+                gsub(/[][,]/, " ", line)
+                n = split(line, events, " ")
+                for (i = 1; i <= n; i++) print "  " events[i] ":"
+                next
+            }
+            /^on:/ { inside = 1; next }
+            /^[^[:space:]]/ { inside = 0 }
+            inside
+        ' "$file")
 
-    if [[ -n $push_block ]]; then
-        local branches=0 tags=0
-        grep -qE '^[[:space:]]+(branches|branches-ignore):' <<<"$push_block" && branches=1
-        grep -qE '^[[:space:]]+(tags|tags-ignore):' <<<"$push_block" && tags=1
-        # Neither filter: GitHub runs it for every branch AND every tag (L7-L3).
-        if ((branches == 0 && tags == 0)); then
-            branches=1
-            tags=1
+        # The `push:` event's own lines, so a `branches:` under `pull_request:`
+        # is not read as a filter on push.
+        push_block=$(awk '
+            /^[[:space:]]+push:/ { match($0, /^[[:space:]]*/); ind = RLENGTH; inside = 1; print; next }
+            inside { match($0, /^[[:space:]]*/); if (RLENGTH <= ind) inside = 0; else print }
+        ' <<<"$on_block")
+
+        if [[ -n $push_block ]]; then
+            has_branches=0
+            has_tags=0
+            grep -qE '^[[:space:]]+(branches|branches-ignore):' <<<"$push_block" && has_branches=1
+            grep -qE '^[[:space:]]+(tags|tags-ignore):' <<<"$push_block" && has_tags=1
+            # Neither filter: GitHub runs it for every branch AND every tag (L7-L3).
+            if ((has_branches == 0 && has_tags == 0)); then
+                has_branches=1
+                has_tags=1
+            fi
+            ((has_branches)) && branches=1
+            ((has_tags)) && tags=1
         fi
-        ((branches)) && found="branch push"
-        ((tags)) && found="${found:+$found, }tag push"
-    fi
-    if grep -qE '^[[:space:]]+release:' <<<"$on_block"; then
-        found="${found:+$found, }release published"
-    fi
+        grep -qE '^[[:space:]]+release:' <<<"$on_block" && release=1
+    done
+
+    ((branches)) && found="branch push"
+    ((tags)) && found="${found:+$found, }tag push"
+    ((release)) && found="${found:+$found, }release published"
 
     printf '%s' "$found"
     return 0
@@ -489,7 +503,8 @@ TOOL_REPOS=(
 # One pin against its repository's latest release. Behind is a WARNING, not a
 # blocker: a tool bump can turn the gate red, and is its own piece of work
 # (scripts/ci-tools.env says how). A lookup that fails is a skip, never "up to
-# date" — the split this whole script draws.
+# date" — the split this whole script draws. A failed `gh api` prints the error
+# body on stdout, so its output is dropped with it.
 pin_status() {
     local key=$1 repo=$2 pinned latest
     pinned=$(sed -n "s/^${key}=//p" scripts/ci-tools.env)
@@ -497,7 +512,7 @@ pin_status() {
         skip "$key is not in scripts/ci-tools.env"
         return 0
     fi
-    latest=$(gh api "repos/$repo/releases/latest" --jq .tag_name 2>/dev/null || true)
+    latest=$(gh api "repos/$repo/releases/latest" --jq .tag_name 2>/dev/null) || latest=""
     latest=${latest#v}
     if [[ -z $latest ]]; then
         skip "$key: could not read $repo's latest release"

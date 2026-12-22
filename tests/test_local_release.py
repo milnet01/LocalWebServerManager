@@ -547,6 +547,62 @@ jobs:
     assert "tag push" in _release_triggers(tmp_path, workflow)
 
 
+def test_one_workflow_s_filter_does_not_hide_another_s_bare_push(tmp_path) -> None:
+    """LWSM-1639: every workflow's `on:` block was read as one, so `branches:`
+    in one file read as a filter on another file's bare `push:`, and the tag
+    push that file runs on went unreported.
+
+    Dies on reading the filters of all workflows together.
+    """
+    workflows = tmp_path / "workflows"
+    workflows.mkdir()
+    (workflows / "all.yml").write_text(
+        "name: All\non:\n  push:\njobs:\n  a:\n    runs-on: x\n"
+    )
+    assert _release_triggers(tmp_path, WORKFLOW_PUSH_ONLY) == "branch push, tag push"
+
+
+def _changelog_content_lines(tmp_path: Path, changelog: str) -> int:
+    """What the script's OWN `changelog_content_lines()` counts for 0.1.0."""
+    (tmp_path / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
+    bash = shutil.which("bash")
+    assert bash, "bash is not on PATH"
+    done = subprocess.run(
+        [
+            bash,
+            "-c",
+            "set -Eeuo pipefail\n"
+            f"{_function(RELEASE, 'changelog_heading_re')}\n"
+            f"{_function(RELEASE, 'changelog_content_lines')}\n"
+            "changelog_content_lines 0.1.0",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return int(done.stdout)
+
+
+@pytest.mark.parametrize(
+    ("body", "lines"),
+    [
+        ("### Added\n\n### Fixed\n", 0),
+        ("### Added\n\n- **A thing** (LWSM-1234).\n  #12 is related.\n", 2),
+    ],
+    ids=["subheadings-only", "an-entry"],
+)
+def test_subheadings_alone_leave_a_release_section_empty(tmp_path, body, lines) -> None:
+    """LWSM-1639: a dated section holding only `### Added` counted as having
+    content, so a release with no notes passed the "dated but empty" stop.
+
+    Dies on counting heading lines.
+    """
+    changelog = f"## [0.1.0] — 2026-10-01\n\n{body}\n## [0.0.9] — 2026-09-01\n\n- x\n"
+    assert _changelog_content_lines(tmp_path, changelog) == lines
+
+
 def _cited_ids(tmp_path: Path, changelog: str, *, env: dict | None = None) -> list[str]:
     body = re.search(r"^cited_ids\(\) \{.*?^\}$", RELEASE.read_text(), re.S | re.M)
     assert body, "the release script has no cited_ids() to run"
@@ -587,6 +643,19 @@ def test_only_this_roadmap_s_ids_count_as_shipping_claims(tmp_path) -> None:
         "  Also relates to LWSM-9999.\n"
     )
     assert _cited_ids(tmp_path, changelog) == ["LWSM-1234"]
+
+
+@pytest.mark.parametrize("between", ["/", " ", ","])
+def test_ids_one_character_apart_are_all_read(tmp_path, between) -> None:
+    """LWSM-1639: the match took the character after an id with it, so the next
+    id had no separator left before it and was skipped. An unshipped one then
+    went unchecked under "all N cited IDs are ✅".
+
+    Dies on a pattern that consumes the separators.
+    """
+    ids = ["LWSM-1", "LWSM-2", "LWSM-3"]
+    changelog = f"## [0.1.0] — 2026-10-01\n\n- **Things** ({between.join(ids)}).\n"
+    assert _cited_ids(tmp_path, changelog) == ids
 
 
 def test_citations_are_read_only_from_a_fully_dated_heading(tmp_path) -> None:
@@ -719,7 +788,10 @@ def test_a_missing_python_is_named_rather_than_blamed_on_the_recipe(tmp_path) ->
 
 def _pin_status(tmp_path: Path, answer: str | None, pinned: str = "1.2.3") -> list[str]:
     """Run the script's OWN `pin_status()` against a `gh` answering `answer`
-    as the latest tag (None: a gh that fails), in a tree pinning `pinned`."""
+    as the latest tag (None: a gh that fails), in a tree pinning `pinned`.
+
+    The failing `gh` prints the error body on stdout, as `gh api` does for an
+    HTTP error, `--jq` or not (measured 2026-12-22)."""
     body = re.search(r"^pin_status\(\) \{.*?^\}$", RELEASE.read_text(), re.S | re.M)
     assert body, "the release script has no pin_status() to run"
     (tmp_path / "scripts").mkdir()
@@ -733,7 +805,11 @@ def _pin_status(tmp_path: Path, answer: str | None, pinned: str = "1.2.3") -> li
     stub = binaries / "gh"
     stub.write_text(
         "#!/usr/bin/env bash\n"
-        + (f"echo {answer}\n" if answer is not None else "exit 1\n")
+        + (
+            f"echo {answer}\n"
+            if answer is not None
+            else """echo '{"message":"Not Found","status":"404"}'; exit 1\n"""
+        )
     )
     stub.chmod(0o755)
     script = (
@@ -775,7 +851,10 @@ def test_a_pin_behind_its_latest_release_warns(tmp_path) -> None:
 
 
 def test_a_failed_lookup_is_a_skip_and_never_up_to_date(tmp_path) -> None:
-    """The script's one rule: "not checked" must not read as "clear"."""
+    """The script's one rule: "not checked" must not read as "clear".
+
+    Dies on keeping what a failed `gh api` printed (LWSM-1639): the error body
+    then read as a newer release."""
     (line,) = _pin_status(tmp_path, None)
     assert line.startswith("SKIP ")
 
@@ -1033,7 +1112,10 @@ def _signing_key_status(
     (binaries / "bash").symlink_to(bash)
     if uv_exit is not None:
         stub = binaries / "uv"
-        stub.write_text(f"#!/bin/sh\necho '{uv_says}'\nexit {uv_exit}\n")
+        stub.write_text(
+            f"#!/bin/sh\necho \"$*\" > '{tmp_path}/uv-args'\n"
+            f"echo '{uv_says}'\nexit {uv_exit}\n"
+        )
         stub.chmod(0o755)
     script = (
         "set -Eeuo pipefail\n"
