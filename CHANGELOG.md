@@ -50,6 +50,8 @@ signaling per
 
 ### Fixed
 
+- **Open and the health check reach a server that only speaks https.** (LWSM-1632)
+  The app asks the server which it speaks, so there is nothing to set. Your browser may still warn about a certificate the project made for itself.
 - **A rare freeze in which the window could stop answering for good.** (LWSM-1580)
   Python's memory clean-up could run at the wrong moment, on a background thread, and lock up against the window. It now runs only on the window's own thread. It was seen in tests, never reported from real use.
 - **Fewer wrong ports after a scan.** (LWSM-1631)

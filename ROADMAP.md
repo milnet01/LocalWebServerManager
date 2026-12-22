@@ -17622,7 +17622,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Kind: fix.
   Source: LWSM-1023-build-2026-12-22.
 
-- 📋 [LWSM-1632] **Open and the health check reach a server that answers only over https.**
+- ✅ [LWSM-1632] **Open and the health check reach a server that answers only over https.**
   Priority: 4.
   Open and the health check always build an http:// address, so a server
   that speaks only https (an ASP.NET Core profile with one https://
@@ -17631,6 +17631,10 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   To settle: how the app knows (what the project's settings say, a tick
   on the project, or both), and what the health check does with a
   self-signed certificate, which is the ordinary case locally.
+  2026-12-22: built 2f6c966, cold-review fix 2a832ca. Settled on the
+  coordinator's recommendation: the app asks the server and stores
+  nothing, so there is no setting. Limits in LWSM-1034 § 6. Not tried with
+  a real https dev server or a real browser.
   **Layman:** A project that only serves secure https pages opens in the browser, instead of showing an error page.
   Kind: enhancement.
   Source: LWSM-1631-build-2026-12-22.
