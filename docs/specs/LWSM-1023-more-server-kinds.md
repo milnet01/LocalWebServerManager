@@ -301,6 +301,7 @@ _SHAPES: tuple[
     (("hugo", "server"), lambda project, _: hugo_config(project)),
     (("php", "-S"), _php_file),  # LWSM-1628 § 4.1: one exact form only
     (("docker", "compose", "up"), _compose_file),  # LWSM-1628 § 4.4
+    (("make",), _makefile),  # below
 )
 ```
 
@@ -325,12 +326,32 @@ refuses a named symlink that leaves the project.
   `python3 manage.py migrate` is still refused, as `bash -x start.sh` is.
 - The two-element form names no file when the second word begins with `-`:
   that is an option, whatever file bears its name (LWSM-1628).
-- `go`, `dotnet`, `bundle`, `hugo` and `docker` take a subcommand, so an argv starting
-  with one that matches no whole prefix names no file, as `npm` does. Without
-  this, `dotnet run` would reach the two-element form and name a file called
-  `run`. **One exception:** `dotnet <path>.dll` runs that file, so it keeps
-  the two-element form and the fingerprint 0.7.0 gave it. `dotnet` ignores
-  the case of `.dll`, and so does this test.
+- **The two-element form is for programs known to run their first word as a
+  file** (`trust._INTERPRETER`: `python3`, `node`, `sh` and their like, with or
+  without a version). For any other program the word may be a command, a target
+  or a script's name: `yarn dev`, `flask run` and `cargo run` would each be
+  bound to a project file called `dev` or `run`, which is not what runs. Such
+  a command names no file and is refused.
+  Three programs run a word as a file by its ending (`trust._RUNS_BY_ENDING`),
+  and only then: `dotnet` for `.dll`, in any case, and `bun` and `deno` for a
+  JavaScript or TypeScript file.
+- **`<tool> run <script>`** (`trust.is_script_run`) is accepted for `npm`, `pnpm`,
+  `yarn` and `bun`, with no further argument. The fingerprint and the question
+  cover the script, its `pre` and `post` scripts, and every line of the settings
+  files beside it that the tool reads (`trust._SCRIPT_RUNNERS`); for a tool other
+  than `npm` also `package.json`'s `packageManager` and `devEngines`. Each file
+  meets `validate_launcher`'s refusals. The short `yarn dev` is refused,
+  because a command of Yarn's own called `dev` would run instead of the script.
+- **`make`** is bound to the first of `GNUmakefile`, `makefile` and `Makefile`
+  present, the order GNU make uses
+  (https://www.gnu.org/software/make/manual/html_node/Makefile-Names.html).
+  With an option (`-f`, `-C`) it names no file, since the option may choose
+  another.
+- **What a yes does not cover:** the files that the bound one runs, includes or
+  names. For a script or a makefile that is any program it starts, an
+  `include`, the program a `.yarnrc.yml` line `yarnPath` points to, a
+  `.pnpmfile.cjs`, a `preload` in `bunfig.toml`; and a settings file in a
+  parent folder. The same is true of every `start.sh`.
 - The Start command window's help and refusal name these commands beside
   `./serve.sh` and `npm run`, since it accepts what `launcher_path` names.
 - The trust dialog shows the named file as the resolved path, as it does
@@ -430,7 +451,8 @@ read, and its `why` names the sample.
   *Test:* `tests/test_trust.py::test_a_near_shape_is_still_refused`,
   with `python3 manage.py migrate`, `php artisan tinker` and `dotnet run`
   (no `--project`), in a project holding a regular file named `run`, each
-  refused by `check_launcher`.
+  refused by `check_launcher`; and `::test_a_word_that_is_no_file_is_never_taken_for_one`,
+  with `yarn dev`, `flask run` and others beside a file of each name.
   *Breaks when:* matching compares `argv[:2]` only, so `python3 manage.py
   migrate` is fingerprinted as though it were the server.
 
@@ -520,7 +542,7 @@ this item must keep at its new shapes; INV-11 states `_open_source`'s.
   Start command carrying the port, such as `python3 manage.py runserver
   8001`, which INV-4's prefix rule accepts. An npm script is the exception:
   the gate accepts `npm run <script>` with no further argument
-  (`trust.is_npm_run`), so a typed command cannot carry its port.
+  (`trust.is_script_run`), so a typed command cannot carry its port.
 - **The framework moves to the next free port when its own is busy**
   (Laravel's `--tries`, Astro): the pre-flight refuses Start while the
   effective port is held, so this happens only in a race, and the
@@ -616,7 +638,9 @@ docstrings say so.
 | INV-1 | `tests/test_scanner.py::test_launcher_precedence` |
 | INV-2 | `tests/test_scanner.py::test_every_detected_launcher_is_a_shape_the_trust_gate_checks` |
 | INV-3 | `tests/test_trust.py::test_existing_shapes_keep_their_fingerprints` |
-| INV-4 | `tests/test_trust.py::test_a_near_shape_is_still_refused` |
+| INV-4 | `tests/test_trust.py::test_a_near_shape_is_still_refused`, `::test_a_word_that_is_no_file_is_never_taken_for_one` |
+| § 4.6 `run <script>` of each tool | `tests/test_trust.py::test_a_package_script_is_shown_and_bound_whichever_tool_runs_it`, `::test_the_tool_a_package_json_names_is_part_of_the_yes` |
+| § 4.6 `make` | `tests/test_trust.py::test_make_is_bound_to_the_makefile_it_reads` |
 | INV-5 | `tests/test_supervisor.py::test_a_new_shape_with_a_file_outside_the_project_is_refused` |
 | INV-6 | `tests/test_scanner.py` corpus test (pre-existing fixtures) |
 | INV-7 | `tests/test_scanner.py` corpus test (one fixture per kind, and `astro-with-vite`) |

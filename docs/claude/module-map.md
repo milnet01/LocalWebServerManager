@@ -534,7 +534,7 @@ built under § Review cadence's build-first default:
   `O_RDWR` rather than `O_WRONLY`. **Which file an argv names is
   decided by POSIX, not by path arithmetic**: `trust.launcher_path`
   returns the script for `./start.sh`, `python3 serve.py` and
-  `node serve.mjs`, and `None` for `npm run <script>`, whose
+  `node serve.mjs`, and `None` for `npm run <script>` (`trust.is_script_run`), whose
   untrusted content is a string inside `package.json` that
   `launcher_fingerprint` hashes under its own marker
   (LWSM-1132, LWSM-1140). **Both halves of the registry are guarded under the
@@ -561,7 +561,9 @@ built under § Review cadence's build-first default:
   module that spawns: `validate_launcher` (the refusals no confirmation can
   lift), `launcher_confirmation` (the fingerprint and, for `npm run`, the
   dialog's text, from one read; `launcher_fingerprint` is its first half),
-  `launcher_path` (which file an argv names; `_SHAPES` is the table of
+  `launcher_path` (which file an argv names; the two-word form is only for the
+  programs in `_INTERPRETER` and `_RUNS_BY_ENDING`, never for any other tool;
+  `_SHAPES` is the table of
   framework commands and their files, and `hugo_config` names Hugo's for
   `scanner` too, LWSM-1023), `port_arguments` (what to add to a command
   whose server ignores `PORT`, from `_SHAPES` and `_NPM_SCRIPTS`; its result

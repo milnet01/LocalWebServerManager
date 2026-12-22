@@ -96,7 +96,8 @@ class StartCommandDialog(QDialog):
                 "Run in the project's folder without a shell; quotes group "
                 "words, as in a terminal. It must run a file in the folder, "
                 "as ./serve.sh or python3 app.py do, be npm run with a "
-                "script name, or be a web framework's own serve command, "
+                "script name (or pnpm run, yarn run or bun run), be make with "
+                "a target, or be a web framework's own serve command, "
                 "such as python3 manage.py runserver, hugo server or "
                 "php -S localhost:8000. For a project with a Docker Compose "
                 "file it can be docker compose up. A port set with Change "
@@ -161,16 +162,17 @@ class StartCommandDialog(QDialog):
         # The shapes `Supervisor.check_launcher` can vouch for; any other is
         # refused at every Start, so it is refused here, where it can be fixed.
         if trust.launcher_path(self._project, argv) is None and not (
-            trust.is_npm_run(argv)
+            trust.is_script_run(argv)
         ):
             self.error_label.setText(
                 QCoreApplication.translate(
                     "StartCommandDialog",
                     "The app can only run a command that names a file in the "
                     "project's folder, such as ./serve.sh or python3 app.py, "
-                    "npm run with a script name, a web framework's own serve "
-                    "command, such as python3 manage.py runserver, or docker "
-                    "compose up where the folder holds a Compose file.",
+                    "npm run, pnpm run, yarn run or bun run with a script name, "
+                    "make where the folder holds a makefile, a web framework's "
+                    "own serve command, such as python3 manage.py runserver, or "
+                    "docker compose up where the folder holds a Compose file.",
                 )
             )
             return

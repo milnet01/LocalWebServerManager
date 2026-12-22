@@ -82,15 +82,51 @@ class LauncherUntrusted(SupervisorError):
 # --------------------------------------------------------------------------
 
 
-def is_npm_run(argv: tuple[str, ...]) -> bool:
-    """`npm run <script>` — the one supported shape that names no file.
+# The tools that run a `package.json` script as `<tool> run <name>`, and the
+# project files beside it that change how: the shell, the options, the program
+# run in the tool's place. What those files name in turn is not followed.
+_SCRIPT_RUNNERS: dict[str, tuple[str, ...]] = {
+    "npm": (".npmrc",),
+    "pnpm": (".npmrc", "pnpm-workspace.yaml"),
+    "yarn": (".npmrc", ".yarnrc", ".yarnrc.yml"),
+    "bun": ("bunfig.toml",),
+}
+
+# In the order GNU make looks for them.
+MAKEFILES: tuple[str, ...] = ("GNUmakefile", "makefile", "Makefile")
+
+
+def is_script_run(argv: tuple[str, ...]) -> bool:
+    """`npm run <script>`, or the same of another tool in `_SCRIPT_RUNNERS`:
+    the one supported shape that names no file.
 
     Stated once because two callers need it and they must agree: `_npm_parts`
     reads the manifest string this shape executes, and `start()` refuses any
     other shape that names no launcher (LWSM-1228). A second copy that drifted
     would either hash nothing or refuse a launcher that works.
+
+    The short `yarn dev` is not one: it runs a command of the tool's own where
+    there is one of that name, and the script only where there is none.
     """
-    return len(argv) == 3 and argv[0] == "npm" and argv[1] == "run"
+    return (
+        len(argv) == 3
+        and argv[0] in _SCRIPT_RUNNERS
+        and argv[1] == "run"
+        and not argv[2].startswith("-")
+    )
+
+
+def is_npm_run(argv: tuple[str, ...]) -> bool:
+    """`npm run <script>`, the only one whose way of taking a port is known."""
+    return is_script_run(argv) and argv[0] == "npm"
+
+
+def deciding_files(program: str) -> tuple[str, ...]:
+    """The project's own files that decide what `program` runs, by fixed name;
+    `()` for a program not known to read one."""
+    if program in _SCRIPT_RUNNERS:
+        return ("package.json", *_SCRIPT_RUNNERS[program])
+    return MAKEFILES if program == "make" else ()
 
 
 # In the order Hugo looks for them, so the gate names the file it reads.
@@ -183,6 +219,13 @@ def _compose_file(project: Path, argv: tuple[str, ...]) -> str | None:
     runs: any other option could name files the gate never read."""
     files = compose.compose_files(project) if compose.is_compose_up(argv) else ()
     return files[0] if files else None
+
+
+def _makefile(project: Path, argv: tuple[str, ...]) -> str | None:
+    """The makefile `make` reads, or None where an option could name another."""
+    if any(word.startswith("-") for word in argv):
+        return None
+    return next((name for name in MAKEFILES if os.path.lexists(project / name)), None)
 
 
 class _PortArguments(NamedTuple):
@@ -298,6 +341,7 @@ _SHAPES: tuple[
     (("php", "-S"), _php_file, None),
     # Takes `PORT`, which its files may use.
     (("docker", "compose", "up"), _compose_file, None),
+    (("make",), _makefile, None),
 )
 
 # The `package.json` scripts that are one server whose command takes a port:
@@ -325,18 +369,36 @@ def plain_words(script: str) -> tuple[str, ...] | None:
     return tuple(script.split()) if _PLAIN_SCRIPT.fullmatch(script) else None
 
 
-# Commands whose first argument is a subcommand and not a file, but for
-# `_is_dotnet_app`. Named explicitly because a two-element `npm run` or
-# `dotnet run` otherwise matches the interpreter form on length alone, and a
-# project holding a file called `run` would have the gate vouching for a file
-# that has nothing to do with what executes.
-_SUBCOMMAND_ONLY = frozenset({"npm", "go", "dotnet", "bundle", "hugo", "docker"})
+# The programs whose first word is the file they run. A list of these and not of
+# the others: a tool left out of a list of the others, `yarn` or `flask` say,
+# has the gate vouching for a project file called `dev` or `run` that has
+# nothing to do with what executes (LWSM-1636).
+_INTERPRETER = re.compile(
+    r"(?:python|pypy|node|nodejs|ts-node|tsx|ruby|php|perl|lua|luajit|tclsh"
+    r"|Rscript|julia|pwsh|sh|bash|dash|ash|ksh|mksh|zsh|fish)[0-9.]*"
+)
+
+# The programs that run a first word as a file only by its ending, and take any
+# other for a command of their own or for a script's name.
+_JS_ENDINGS = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx")
+_RUNS_BY_ENDING: dict[str, tuple[str, ...]] = {
+    # `dotnet` ignores the case of its ending.
+    "dotnet": (".dll",),
+    # https://bun.sh/docs/runtime § Resolution order
+    "bun": _JS_ENDINGS,
+    "deno": _JS_ENDINGS,
+}
 
 
-def _is_dotnet_app(argv: tuple[str, ...]) -> bool:
-    """`dotnet out/App.dll`: `dotnet` runs a first argument ending in `.dll`, in
-    any case, as a program rather than looking it up as a subcommand."""
-    return len(argv) == 2 and argv[0] == "dotnet" and argv[1].lower().endswith(".dll")
+def _runs_its_word(program: str, word: str) -> bool:
+    """Whether `<program> <word>` runs the file `word` names. An option is never
+    that file, though one may bear its name (LWSM-1628)."""
+    if word.startswith("-"):
+        return False
+    if _INTERPRETER.fullmatch(program):
+        return True
+    name = word.lower() if program == "dotnet" else word
+    return name.endswith(_RUNS_BY_ENDING.get(program, ()))
 
 
 def _shape_file(project: Path, argv: tuple[str, ...]) -> str | None:
@@ -430,7 +492,8 @@ def launcher_path(project: Path, argv: tuple[str, ...]) -> Path | None:
     project, a regular file, not group-writable — is `validate_launcher`'s,
     and `start()` calls it on whatever this returns.
 
-    Every shape `scanner.py` emits has one, except `npm run`. `["./start.sh"]`
+    Every shape `scanner.py` emits has one, except `npm run`, and `is_script_run`
+    is the only shape accepted without one. `["./start.sh"]`
     names it directly. `["python3", "serve.py"]` and `["node", "serve.mjs"]` name
     it as the sole argument to a PATH-resolved interpreter — `execve` runs
     `/usr/bin/python3`, but the untrusted content is the script, and that is
@@ -455,12 +518,9 @@ def launcher_path(project: Path, argv: tuple[str, ...]) -> Path | None:
     named = _shape_file(project, argv)
     if named is not None:
         return _as_written(project, named)
+    # The interpreter form: one PATH-resolved command, one file it opens.
     # `_npm_material` below is what covers `npm run`'s content.
-    if argv[0] in _SUBCOMMAND_ONLY and not _is_dotnet_app(argv):
-        return None
-    # The interpreter form: one PATH-resolved command, one file it opens. An
-    # option is never that file, though one may bear its name (LWSM-1628).
-    if len(argv) == 2 and not argv[1].startswith("-"):
+    if len(argv) == 2 and _runs_its_word(*argv):
         return _as_written(project, argv[1])
     return None
 
@@ -776,12 +836,20 @@ def launcher_confirmation(
     return digest.hexdigest(), ()
 
 
-_NpmParts = tuple[tuple[tuple[str, str | None], ...], bytes | None]
-"""`_npm_parts`' reading: the three scripts in run order, and the `.npmrc` bytes."""
+_NpmParts = tuple[
+    tuple[tuple[str, str | None], ...], tuple[tuple[str, bytes | None], ...]
+]
+"""`_npm_parts`' reading: the three scripts in run order, then for a tool other
+than `npm` the manifest's word on which version of it runs; and the bytes of
+each settings file."""
+
+# Read by pnpm, and by Yarn's launcher, which may name an address to fetch.
+_TOOL_KEYS = ("packageManager", "devEngines")
 
 
 def _npm_material(parts: _NpmParts) -> bytes:
-    """Everything an `npm run <name>` argv runs that lives in the project.
+    """Everything an `npm run <name>` argv runs that lives in the project, or
+    another tool's `run <name>` (`is_script_run`).
 
     That is three `scripts` strings, not one — npm runs `pre<name>` and
     `post<name>` around `<name>` — plus the project's `.npmrc`, whose
@@ -815,37 +883,43 @@ def _npm_material(parts: _NpmParts) -> bytes:
     shape that has none, so an unreadable script is never a state the user can
     confirm (LWSM-1364).
     """
-    scripts, config = parts
+    scripts, settings = parts
     material = b""
     for _, value in scripts:
         if value is None:
             material += _framed(b"absent", b"")
         else:
             material += _framed(b"script", value.encode("utf-8", "surrogatepass"))
-    if config is None:
-        return material + _framed(b"no-npmrc", b"")
-    return material + _framed(b"npmrc", config)
+    for name, config in settings:
+        marker = name.removeprefix(".").encode()
+        if config is None:
+            material += _framed(b"no-" + marker, b"")
+        else:
+            material += _framed(marker, config)
+    return material
 
 
 def _npm_shown(parts: _NpmParts) -> tuple[tuple[str, str], ...]:
     """What the trust dialog shows for `npm run <name>`: each script npm will
     run, then each line of the project's `.npmrc`, as (label, text) pairs
-    (LWSM-1365), from the same reading `_npm_material` hashes.
+    (LWSM-1365), from the same reading `_npm_material` hashes. Another tool's
+    settings files likewise.
     """
-    scripts, config = parts
+    scripts, settings = parts
     shown = [(key, value) for key, value in scripts if value is not None]
-    if config is not None:
-        text = config.decode("utf-8", "replace")
-        shown += [(".npmrc", line) for line in text.splitlines() if line.strip()]
+    for name, config in settings:
+        if config is not None:
+            text = config.decode("utf-8", "replace")
+            shown += [(name, line) for line in text.splitlines() if line.strip()]
     return tuple(shown)
 
 
 def _npm_parts(project: Path, argv: tuple[str, ...]) -> _NpmParts | None:
-    """The three scripts in run order, each `None` where absent, and the
-    `.npmrc` bytes, `None` where there is none. `None` overall when any of it
+    """The scripts in run order, each `None` where absent, and the bytes of each
+    settings file, `None` where there is none. `None` overall when any of it
     cannot be read, or the named script itself is missing.
     """
-    if not is_npm_run(argv):
+    if not is_script_run(argv):
         return None
     raw = _resolved_bytes(project / "package.json")
     if raw is None:
@@ -863,13 +937,21 @@ def _npm_parts(project: Path, argv: tuple[str, ...]) -> _NpmParts | None:
         if value is not None and not isinstance(value, str):
             return None
         found.append((key, value))
-    npmrc = project / ".npmrc"
-    if not os.path.lexists(npmrc):
-        return tuple(found), None
-    config = _resolved_bytes(npmrc)
-    if config is None:
-        return None
-    return tuple(found), config
+    if argv[0] != "npm":
+        for key in _TOOL_KEYS:
+            value = data.get(key)
+            if value is not None and not isinstance(value, str):
+                value = json.dumps(value)
+            found.append((key, value))
+    settings: list[tuple[str, bytes | None]] = []
+    for name in _SCRIPT_RUNNERS[argv[0]]:
+        config = None
+        if os.path.lexists(project / name):
+            config = _resolved_bytes(project / name)
+            if config is None:
+                return None
+        settings.append((name, config))
+    return tuple(found), tuple(settings)
 
 
 def _resolved_bytes(path: Path) -> bytes | None:

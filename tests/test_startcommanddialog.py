@@ -60,6 +60,7 @@ def test_ok_accepts_a_command_that_splits(qtbot) -> None:
         "./serve.sh --port 9000 'my site'",
         "node app.mjs",
         "npm run dev",
+        "yarn run dev",
         "python3 manage.py runserver 8001",
         "go run .",
         "php -S localhost:8000 -t public",
@@ -99,8 +100,16 @@ def test_ok_accepts_docker_compose_up_only_beside_a_compose_file(
         ("python3 -m http.server", "The app can only run a command that names"),
         ("bash -x start.sh", "The app can only run a command that names"),
         ("php -S localhost", "The app can only run a command that names"),
+        ("yarn dev", "The app can only run a command that names"),
     ],
-    ids=["unclosed-quote", "blank", "no-file", "wrapped-file", "php-no-port"],
+    ids=[
+        "unclosed-quote",
+        "blank",
+        "no-file",
+        "wrapped-file",
+        "php-no-port",
+        "short-form",
+    ],
 )
 def test_ok_refuses_what_cannot_run_and_says_why(qtbot, typed, shown) -> None:
     dialog = _dialog(qtbot)

@@ -59,7 +59,8 @@ from lwsm.trust import (
     checked_compose_files,
     command_on_port,
     compose_fingerprint,
-    is_npm_run,
+    deciding_files,
+    is_script_run,
     launcher_confirmation,
     launcher_path,
     validate_launcher,
@@ -967,16 +968,18 @@ class Supervisor:
                     f"{launcher} is unreadable, so a change to it could "
                     "not re-arm the trust gate"
                 )
-        elif is_npm_run(argv):
+        elif is_script_run(argv):
             # The untrusted content of this shape is `package.json`, so it
             # meets the same refusals a launcher file does: rewritable by
             # another account, owned by one, or outside the project
             # (review-code 2026-10-01). The return is discarded — `launcher`
             # stays None, which is what tells the dialog no file was named.
-            validate_launcher(resolved_project, resolved_project / "package.json")
-            # npm reads it too, and it changes what runs (LWSM-1363).
-            if os.path.lexists(resolved_project / ".npmrc"):
-                validate_launcher(resolved_project, resolved_project / ".npmrc")
+            manifest, *settings = deciding_files(argv[0])
+            validate_launcher(resolved_project, resolved_project / manifest)
+            # The tool reads these too, and they change what runs (LWSM-1363).
+            for name in settings:
+                if os.path.lexists(resolved_project / name):
+                    validate_launcher(resolved_project, resolved_project / name)
         else:
             # Neither a file we can check nor the one shape whose content
             # lives in `package.json`. `bash -x start.sh` and
@@ -990,7 +993,8 @@ class Supervisor:
             raise LauncherRefused(
                 f"{' '.join(argv)} is a launcher shape this manager "
                 "cannot check: it names no file inside the project and "
-                "is not `npm run <script>`"
+                "is not `npm run <script>`, or `run <script>` of pnpm, yarn "
+                "or bun"
             )
         # One read for both, so what the dialog shows is exactly what the
         # confirmation binds to (LWSM-1604).
@@ -1002,7 +1006,7 @@ class Supervisor:
         if launcher is None and not npm_shown:
             raise LauncherRefused(
                 f"package.json has no readable `{argv[2]}` script, or "
-                "a script or .npmrc around it could not be read"
+                "a script or a settings file around it could not be read"
             )
         script = None
         if launcher is None:

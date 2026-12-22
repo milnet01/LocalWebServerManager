@@ -116,6 +116,11 @@ whoever does, whatever its mode says — and root is allowed,
 since a root-owned launcher in a directory we control is the
 ordinary shape of a system-installed one.
 
+**A command is accepted only where the file that decides what it runs is
+known** (LWSM-1636): `yarn dev` beside a file called `dev` is refused, and never
+bound to that file. The accepted shapes, and what a yes leaves out, are in
+[LWSM-1023](../specs/LWSM-1023-more-server-kinds.md) § 4.6.
+
 The confirmation is not security theatre only if it shows what will
 actually run: the resolved path and argv, never a friendly summary.
 **A Compose project is confirmed by its files** (LWSM-1628 § 4.4): the main

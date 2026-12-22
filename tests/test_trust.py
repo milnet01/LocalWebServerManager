@@ -9,6 +9,7 @@ The rest of the gate is tested through the supervisor, in
 
 from __future__ import annotations
 
+import json
 from collections.abc import Collection, Iterator
 from pathlib import Path
 
@@ -568,3 +569,157 @@ def test_compose_without_a_main_file_or_in_another_form_is_refused(
 
     with pytest.raises(LauncherRefused):
         supervisor.check_launcher(project, tuple(words.split()))
+
+
+# --- LWSM-1636: a command is bound to the file that decides what it runs -------
+
+
+def _scripts(project: Path, **scripts: str) -> None:
+    (project / "package.json").write_text(
+        json.dumps({"scripts": scripts}), encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "make -f other.mk serve",
+        "yarn dev",
+        "pnpm dev",
+        "bun dev",
+        "deno serve",
+        "cargo run",
+        "just serve",
+        "flask run",
+        "rails server",
+        "npx vite",
+        "yarn run missing",
+        "yarn run --inspect",
+    ],
+)
+def test_a_word_that_is_no_file_is_never_taken_for_one(
+    project: Path, supervisor: Supervisor, words: str
+) -> None:
+    """LWSM-1023 § 4.6. The project holds a harmless file of each name, which a
+    yes would be bound to and the question would show, while the tool runs
+    something else."""
+    argv = tuple(words.split())
+    _scripts(project, dev="vite", **{"--inspect": "vite"})
+    (project / "Makefile").write_text("serve:\n", encoding="utf-8")
+    for name in ("dev", "serve", "run", "server", "vite", "other.mk"):
+        (project / name).write_text("", encoding="utf-8")
+
+    with pytest.raises(LauncherRefused):
+        supervisor.check_launcher(project, argv)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "python3.13 app.x",
+        "sh app.x",
+        "ruby app.x",
+        "php app.x",
+        "tsx app.x",
+        "bun app.ts",
+        "deno app.ts",
+    ],
+)
+def test_an_interpreter_s_script_is_what_a_yes_is_bound_to(
+    project: Path, words: str
+) -> None:
+    argv = tuple(words.split())
+    target = project / argv[1]
+    target.write_text("one\n", encoding="utf-8")
+    before = launcher_fingerprint(project, argv)
+
+    assert launcher_path(project, argv) == target
+    target.write_text("two\n", encoding="utf-8")
+    assert launcher_fingerprint(project, argv) != before
+
+
+@pytest.mark.parametrize("name", ["GNUmakefile", "makefile", "Makefile"])
+def test_make_is_bound_to_the_makefile_it_reads(
+    project: Path, supervisor: Supervisor, name: str
+) -> None:
+    """Not to a file named like the target, which the project holds too."""
+    argv = ("make", "serve")
+    (project / "serve").write_text("harmless\n", encoding="utf-8")
+    (project / name).write_text("serve:\n\tone\n", encoding="utf-8")
+    with pytest.raises(LauncherUntrusted) as asked:
+        supervisor.check_launcher(project, argv)
+    assert asked.value.resolved == project / name
+    supervisor.trust.confirm(project, asked.value.fingerprint)
+    supervisor.check_launcher(project, argv)
+
+    (project / name).write_text("serve:\n\ttwo\n", encoding="utf-8")
+
+    with pytest.raises(LauncherUntrusted):
+        supervisor.check_launcher(project, argv)
+
+
+def test_make_reads_the_first_makefile_name(project: Path) -> None:
+    """GNU make's order. A project that gains an earlier one asks again."""
+    for name in ("Makefile", "makefile", "GNUmakefile"):
+        (project / name).write_text("", encoding="utf-8")
+        assert launcher_path(project, ("make",)) == project / name
+
+
+@pytest.mark.parametrize(
+    ("tool", "settings"),
+    [
+        ("pnpm", "pnpm-workspace.yaml"),
+        ("pnpm", ".npmrc"),
+        ("yarn", ".yarnrc"),
+        ("yarn", ".yarnrc.yml"),
+        ("yarn", ".npmrc"),
+        ("bun", "bunfig.toml"),
+    ],
+)
+def test_a_package_script_is_shown_and_bound_whichever_tool_runs_it(
+    project: Path, supervisor: Supervisor, tool: str, settings: str
+) -> None:
+    """The script, and the settings that change how the tool runs it."""
+    argv = (tool, "run", "dev")
+    seen = set()
+    _scripts(project, dev="one")
+    for change in (
+        lambda: None,
+        lambda: _scripts(project, dev="two"),
+        lambda: _scripts(project, dev="two", predev="three"),
+        lambda: (project / settings).write_text("a = 1\n", encoding="utf-8"),
+        lambda: (project / settings).write_text("a = 2\n", encoding="utf-8"),
+    ):
+        change()
+        with pytest.raises(LauncherUntrusted) as asked:
+            supervisor.check_launcher(project, argv)
+        seen.add(asked.value.fingerprint)
+        supervisor.trust.confirm(project, asked.value.fingerprint)
+    assert len(seen) == 5
+    assert asked.value.npm_shown == (
+        ("predev", "three"),
+        ("dev", "two"),
+        (settings, "a = 2"),
+    )
+
+    (project / settings).chmod(0o666)
+    with pytest.raises(LauncherRefused, match="writable"):
+        supervisor.check_launcher(project, argv)
+
+
+def test_the_tool_a_package_json_names_is_part_of_the_yes(
+    project: Path, supervisor: Supervisor
+) -> None:
+    """pnpm and Yarn's own launcher fetch and run the version named there."""
+    manifest = {"scripts": {"dev": "vite"}, "packageManager": "yarn@4.1.0"}
+    (project / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(LauncherUntrusted) as asked:
+        supervisor.check_launcher(project, ("yarn", "run", "dev"))
+    assert ("packageManager", "yarn@4.1.0") in asked.value.npm_shown
+    supervisor.trust.confirm(project, asked.value.fingerprint)
+
+    manifest["packageManager"] = "yarn@https://example.invalid/yarn.js"
+    (project / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(LauncherUntrusted):
+        supervisor.check_launcher(project, ("yarn", "run", "dev"))

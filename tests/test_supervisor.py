@@ -564,10 +564,8 @@ def test_an_oversized_manifest_does_not_fingerprint_as_its_prefix(
         # subcommand check this would be vouched for by the hash of an
         # unrelated `scripts` entry while doing something else entirely.
         ("npm", "config", "list"),
-        # `npm run <script>` is the supported shape; another package manager
-        # spelling it the same way is not, because `_npm_parts` reads the
-        # script out of `package.json` under npm's rules alone.
-        ("yarn", "run", "dev"),
+        # A tool's own command of that name would run instead of the script.
+        ("yarn", "dev"),
     ],
 )
 def test_start_refuses_an_argv_shape_it_cannot_check(
