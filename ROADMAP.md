@@ -17528,6 +17528,10 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   1 ms; the confirmation names a port the user chose). Real php was not
   run: it is not installed here, so a stand-in was used. The Compose half
   is next.
+  2026-12-22: the Compose half is built and merged (1eb3e38, ee6e142) with
+  18 points from two cold review lanes closed in a7eff17. Open: the
+  spec's § 7 hand check with real containers, which waits for the user's
+  yes; nothing has run a real container yet. Close this item after it.
   **Layman:** Recognise Docker Compose projects and simple PHP servers, which need their own stop and detection rules.
   Kind: feature.
   Source: user-decision-2026-12-07.

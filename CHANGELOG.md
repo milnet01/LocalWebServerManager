@@ -23,6 +23,8 @@ signaling per
 
 ### Added
 
+- **Find, start and stop Docker Compose projects.** (LWSM-1628)
+  A folder whose Compose file runs a web server is now listed; one that only runs a database is not. Start asks first and names the files Docker will use. Stop stops that folder's own containers and deletes nothing, so a database keeps its data. Containers keep running when the app closes, and it finds them again. Docker and its Compose plugin must be installed; Podman is not supported yet.
 - **Make your own colour theme, import it and share it.** (LWSM-1630)
   **Settings > Theme** can save a theme as a file, import one you changed or were sent, and remove it again. The app checks the file and says in plain words what is wrong with it. A theme that is hard to read gives a warning and is still allowed; **Ctrl+Shift+T** always brings Midnight back. A profile carries the imported theme you use. The guide is docs/making-a-theme.md.
 - **Find and run plain PHP projects.** (LWSM-1628)
