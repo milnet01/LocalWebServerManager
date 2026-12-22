@@ -118,6 +118,13 @@ Added at P02 (LWSM-1005), contract in
   a file written by hand before the first save is set aside too, and
   `RegistryNotDurable.set_aside` carries the path when the exception replaces
   the return (LWSM-1495).
+- **`src/lwsm/message.py`** — core, `QtCore` only (LWSM-1478). `Message`, a `str`
+  holding a core sentence's English and the template and values it was built
+  from, so the log and any caller matching on it read English and `shown()`
+  translates it when it is drawn. Its docstring lists what loses the
+  translation. A core module whose sentences reach the window imports
+  `QT_TRANSLATE_NOOP` from `QtCore` to mark them, and that is all most of
+  them use Qt for.
 - **`src/lwsm/health.py`** — core, no Qt at all (LWSM-1034). `ask` and
   `ask_socket` (LWSM-1020), the one place the app makes a request to a
   project: an HTTP `GET` to `localhost:<port>` or to a unix socket,
@@ -127,7 +134,7 @@ Added at P02 (LWSM-1005), contract in
   `speaks_https` asks that question alone, for Open. The controller schedules
   `ask` every `HEALTH_INTERVAL_MS` on its own pool; the page is validated by
   `registry.health_path_ok` before it gets here.
-- **`src/lwsm/ports.py`** — core, no Qt at all. `PortProbe`,
+- **`src/lwsm/ports.py`** — core. `PortProbe`,
   `PortSnapshot`, `ProbeError`, and the `SupportsSnapshot`
   Protocol the controller accepts so test fakes are the contract.
   One `psutil.net_connections` call per snapshot. `free_port` picks a
@@ -231,7 +238,7 @@ Added at P02 (LWSM-1005), contract in
   subclasses `ConfigFileError` and `save_projects` **converts rather than
   propagating**, because its contract and four tests promise the narrow
   type and `except RegistryError` does not catch a base-class instance.
-- **`src/lwsm/settings.py`** — core, no Qt. `Settings`, `LoadResult`,
+- **`src/lwsm/settings.py`** — core. `Settings`, `LoadResult`,
   `SettingsError`, `default_settings_path()`, `load()`, `save()`.
   Minimal by design: `schema_version` plus the theme id, on the file
   **LWSM-1018 grows**. **`load()` never raises** — that is the one rule
@@ -243,7 +250,7 @@ Added at P02 (LWSM-1005), contract in
   survived every other test. It **does not check that a theme id names a
   theme** — a core module may not import `theme.py` (`§ O1`), and
   `theme.theme_for_id` owns the fallback.
-- **`src/lwsm/profile.py`** — core, no Qt (LWSM-1558; contract in
+- **`src/lwsm/profile.py`** — core (LWSM-1558; contract in
   [`docs/specs/LWSM-1558-profile-preferences.md`](../specs/LWSM-1558-profile-preferences.md)).
   A profile's half beside its projects: `extras_payload` writes the
   `preferences`, `scan_roots` and `imported_theme` keys, which `registry.export_profile` puts
@@ -271,7 +278,7 @@ Added at P02 (LWSM-1005), contract in
   and the window asks once more rather than keep False for the session. **Its
   wait is `placement.DBUS_TIMEOUT_S`**, read when called, so the KWin check and
   this read share one bound.
-- **`src/lwsm/placement.py`** — core, and like `ports.py` imports **no Qt
+- **`src/lwsm/placement.py`** — core, and imports **no Qt
   at all**, not even `QtCore`: the arithmetic in it is ADR-0007's security
   boundary, and a boundary is worth testing with no display. `Rect`,
   `clamp_to_screens`, `centre_in`, `pair_or_none`, `on_wayland`,
@@ -509,7 +516,7 @@ Added at P02 (LWSM-1005), contract in
 Added at P03 (LWSM-1006, which also lands LWSM-1050), contract in
 [`docs/specs/LWSM-1006-scanner-detection.md`](../specs/LWSM-1006-scanner-detection.md):
 
-- **`src/lwsm/scanner.py`** — core, no Qt at all, like `ports.py`.
+- **`src/lwsm/scanner.py`** — core.
   `scan()`, `DetectedProject`, `ScanResult`,
   `Confidence`, `Deadline`, and the
   `SupportsUnitLookup` Protocol the systemd surface is injected
@@ -536,7 +543,7 @@ Added at P03 (LWSM-1006, which also lands LWSM-1050), contract in
   Both lists are written by hand: a new module goes into one of them,
   and editing `coding-overrides.md § O1` alone changes nothing the test reads
   (LWSM-1335).
-- **`src/lwsm/scanroots.py`** — core, no Qt. The scan-roots file that
+- **`src/lwsm/scanroots.py`** — core. The scan-roots file that
   says which directories a Rescan walks: `default_scan_roots()`,
   `save_scan_roots()`, `scan_roots_path()`, `scan_root_fallback()`, and
   `_is_root_line()`, the one statement of which lines are directories.
@@ -549,8 +556,7 @@ Added at P05 (LWSM-1009, which also lands LWSM-1048 and the core
 halves of LWSM-1046 and LWSM-1047). **No spec** — the first item
 built under § Review cadence's build-first default:
 
-- **`src/lwsm/supervisor.py`** — core, no Qt at all, like
-  `ports.py`; stop needs a worker thread and a plain
+- **`src/lwsm/supervisor.py`** — core; stop needs a worker thread and a plain
   `ThreadPoolExecutor` is enough for one. `Supervisor`,
   `ManagedProcess`, `StopOutcome`, `build_child_env`, `port_to_pass` (the
   one range rule for `PORT` and the port argument, which `start()` adds after
@@ -596,7 +602,7 @@ built under § Review cadence's build-first default:
   held under for the questions the window asks: outside the lock and within a time
   limit, since a dead network mount may never answer (LWSM-1635). `is_stopping`,
   asked for every row at every redraw, never looks at the disk at all.
-- **`src/lwsm/trust.py`** — core, no Qt at all. The trust gate, apart from the
+- **`src/lwsm/trust.py`** — core. The trust gate, apart from the
   module that spawns: `validate_launcher` (the refusals no confirmation can
   lift), `launcher_confirmation` (the fingerprint and, for `npm run`, the
   dialog's text, from one read; `launcher_fingerprint` is its first half),
@@ -619,7 +625,7 @@ built under § Review cadence's build-first default:
   Their root, `SupervisorError`, is defined here so `supervisor.py` can import
   it and this module need not import `supervisor.py`; `supervisor.py` still
   names it. `stores.TrustStore` keeps the confirmations.
-- **`src/lwsm/stores.py`** — core, no Qt at all. The two small files the
+- **`src/lwsm/stores.py`** — core. The two small files the
   supervisor keeps: `TrustStore` (`trust.json`, the launchers the user
   confirmed; LWSM-1046) and `StartedStore` with `StartedEntry`
   (`started.json`, the servers a relaunch adopts back; LWSM-1428), plus their
@@ -711,7 +717,7 @@ Added for LWSM-1041. **No spec** — build-first, per § Review cadence:
   `mainwindow` imports it inside `_open_port_lookup`, because it imports
   `mainwindow` for `MIN_TARGET_PX`.
 
-Added later, both core with no Qt at all:
+Added later, both core:
 
 - **`src/lwsm/browsers.py`** (LWSM-1187) — the desktop's own registered
   `x-scheme-handler/http` handlers, and opening a URL in one. **It runs no
@@ -730,7 +736,7 @@ Added later, both core with no Qt at all:
   second time once the file is gone, since the first may have loaded it.
   `sweep_drop_ins`, called by `__main__.main` once it holds the
   single-instance claim, removes any drop-in a crash left (LWSM-1593).
-- **`src/lwsm/compose.py`** — core, no Qt (LWSM-1628; contract in
+- **`src/lwsm/compose.py`** — core (LWSM-1628; contract in
   [`docs/specs/LWSM-1628-compose-and-plain-php.md`](../specs/LWSM-1628-compose-and-plain-php.md)).
   Everything that knows Docker Compose: `compose_files`, the one statement of
   which files count, for the scanner and the gate; `web_project`, a line reader
@@ -756,7 +762,7 @@ Added later, both core with no Qt at all:
   on the snapshot's thread, decides whether to ask, `_claimed` says which containers
   count (`_script_containers`), and `_script_stop` asks again, ends the script and
   then stops those. `_is_compose` is False for it.
-- **`src/lwsm/boundedpath.py`** — core, no Qt (LWSM-1589). `ask` runs one
+- **`src/lwsm/boundedpath.py`** — core (LWSM-1589). `ask` runs one
   question about a path on its own thread with a time limit, so a path on a
   dead network mount cannot hang the poll, a scan or the window; `ask_all`
   asks several, a few at a time so one caller cannot use up `MAX_STUCK`, and `resolve` is `os.path.realpath` asked
@@ -768,7 +774,7 @@ Added later, both core with no Qt at all:
 - **`src/lwsm/foreign.py`** — ADR-0004's foreign stop, for a server in no
   systemd unit (LWSM-1301): the holder and its descendants, identified by
   PID and start time, and signalled as exactly that set through
-  `psutil.Process` handles. No Qt. The window shows the set, re-enumerates
+  `psutil.Process` handles. The window shows the set, re-enumerates
   it after the user's yes, and asks again if it changed. After a second
   change a yes stops the set as shown (LWSM-1498). It also holds `holder_identity`,
   the same PID-and-start-time identity for the one holder a disclosure
@@ -822,7 +828,7 @@ Added for LWSM-1015, the live log panel. **No spec** — build-first, per
   `ErrorMatcher` (LWSM-1036) decides which lines are errors: a configured
   marker as a literal substring, or a non-zero exit line matched by one
   fixed, linear pattern. The default markers live in `settings.py`, which
-  owns every default and imports no Qt.
+  owns every default.
 - **`src/lwsm/logpanel.py`** — UI layer. `LogPanel`: a heading, a status
   line, a read-only `QPlainTextEdit` and Close. **It owns no reading**; the
   window hands it a `LogSource` from `ProjectController.log_source`, which
@@ -888,7 +894,7 @@ Added for LWSM-1548, the AppImage's self-update, contract in
   so every hide saves the geometry and marks the window hidden in the tray.
   Some desktops read markup in a notification's body and others show it as it
   is, so `_body` swaps the characters that start markup for look-alikes.
-- **`src/lwsm/autostart.py`** — core, no Qt. Start when I log in
+- **`src/lwsm/autostart.py`** — core. Start when I log in
   (LWSM-1585): the XDG autostart entry, whose presence IS the setting, so
   nothing is kept in `settings.json`. Preferences offers the switch to an
   AppImage only and writes the entry only when the switch changed. `is_enabled`

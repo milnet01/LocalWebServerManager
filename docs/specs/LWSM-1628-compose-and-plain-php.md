@@ -99,7 +99,7 @@ frameworks too, and Start, Restart and ticking start-at-login alike.
 
 ### 4.2 Which Compose files count
 
-In a new core module `src/lwsm/compose.py` (no Qt), used by the scanner and the
+In a new core module `src/lwsm/compose.py`, used by the scanner and the
 gate so the two cannot name different files:
 
 ```python
