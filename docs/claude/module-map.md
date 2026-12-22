@@ -803,6 +803,8 @@ Added for LWSM-1015, the live log panel. **No spec** — build-first, per
   window hands it a `LogSource` from `ProjectController.log_source`, which
   picks the file for a child of ours, the journal for a project run by its
   own unit, and flags a `running (foreign)` server's output as unavailable.
+  The open panel moves between those two as the running server does, and keeps
+  the last output of one that has gone (`follows`, LWSM-1637).
   **Follows unless scrolled up**, judged by the scroll bar before each
   append. **Escape is filtered on the view**, because the window's own Escape
   clears the filter box. `MainWindow.show_output` opens it under the list,
@@ -811,7 +813,8 @@ Added for LWSM-1015, the live log panel. **No spec** — build-first, per
   focus chain when parented, which is after the panel was built.
   **Jump to last error and Errors only** (LWSM-1036) search the view's own
   blocks, so a filtered view is searched as shown; turning the filter off
-  redraws from the feed's ring. `_announce` is the seam the tests replace
+  redraws from the feed's ring. A last line that grows is replaced alone in
+  both views, so the reader's place and selection stay (LWSM-1637). `_announce` is the seam the tests replace
   to hear what a screen reader is told.
   **Find and Copy last error** (LWSM-1557) search the view as shown too. A
   search with nothing selected starts at the top (Find previous: the

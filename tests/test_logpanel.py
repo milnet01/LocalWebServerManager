@@ -9,6 +9,7 @@ show, and open from the row by keyboard.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Collection, Iterator
 from pathlib import Path
 
@@ -944,3 +945,94 @@ def test_a_long_unbroken_line_in_the_notice_cannot_widen_the_panel(
     assert panel.status.text().startswith("Copied the last error: ERROR xxx")
     assert "…" in panel.status.text()
     assert len(panel.status.text()) < 400
+
+
+# --- LWSM-1637: the panel shows the output it says it shows ------------------
+
+
+@pytest.mark.parametrize(
+    ("shown", "now", "status", "moves"),
+    [
+        ("file", "unit", ProjectStatus.RUNNING, True),
+        ("unit", "file", ProjectStatus.RUNNING_FOREIGN, True),
+        ("unit", "file", ProjectStatus.STARTING, True),
+        ("file", "unit", ProjectStatus.FAILED, False),
+        ("file", "unit", ProjectStatus.STOPPED, False),
+        ("unit", "file", ProjectStatus.STOPPED, False),
+    ],
+)
+def test_the_panel_follows_the_server_between_our_file_and_its_journal(
+    qtbot, windows, tmp_path, monkeypatch, shown, now, status, moves
+) -> None:
+    """The panel stayed on the old source and said "Following new output." A
+    server that has gone writes nothing new anywhere, so its last words stay."""
+    window, controller, log = log_window(qtbot, windows, tmp_path, {5005: OUR_PID})
+    monkeypatch.setattr("lwsm.logbuffer.LogFeed.start", lambda self: None)
+    sources = {"file": LogSource(file=log), "unit": LogSource(unit="web.service")}
+    source = sources[shown]
+    monkeypatch.setattr(controller, "log_source", lambda path: source)
+    window.show_output(Path("/srv/web"))
+    panel = window._log_panel
+    panel.append_lines(["the last words"])
+    row = dataclasses.replace(controller.row(Path("/srv/web")), status=status)
+    monkeypatch.setattr(controller, "row", lambda path: row)
+
+    window._refresh_log_notice()
+    assert "the last words" in panel.view.toPlainText(), "nothing had changed yet"
+    source = sources[now]
+    window._refresh_log_notice()
+
+    assert (panel._source == source) is moves
+    assert ("the last words" in panel.view.toPlainText()) is not moves
+
+
+def test_errors_only_keeps_the_readers_place_as_the_last_line_grows(
+    qtbot, windows, tmp_path, heard
+) -> None:
+    """A slow progress line redrew the whole view on every step, which dropped
+    the selection and jumped to the bottom."""
+    _, panel = open_panel(qtbot, windows, tmp_path)
+    lines = [f"ERROR number {n}" for n in range(200)]
+    panel.feed._on_text("\n".join([*lines, "50%"]).encode())
+    panel.feed._flush()
+    panel.errors_only.click()
+    bar = panel.view.verticalScrollBar()
+    panel.jump_to_last_error()
+    bar.setValue(3)
+    notice = panel.status.text()
+    selected = panel.view.textCursor().selectedText()
+    assert selected == lines[-1]
+    assert "Paused" in notice
+
+    panel.replace_last_line("51%")
+    panel.replace_last_line("ERROR at 52%")
+    panel.replace_last_line("ERROR at 53%")
+    assert panel.view.toPlainText().splitlines() == [*lines, "ERROR at 53%"]
+    panel.replace_last_line("54%")
+
+    assert panel.view.toPlainText().splitlines() == lines
+    assert bar.value() == 3, "the reader was pulled away"
+    assert panel.status.text() == notice
+    assert panel.view.textCursor().selectedText() == selected
+
+    panel.append_lines(["ERROR new", "noise"])
+    panel.replace_last_line("more noise")
+    assert panel.view.toPlainText().splitlines() == [*lines, "ERROR new"], (
+        "a line that is not shown replaced one that is"
+    )
+
+
+def test_errors_only_can_empty_and_still_follows(qtbot, windows, tmp_path) -> None:
+    _, panel = open_panel(qtbot, windows, tmp_path)
+    panel.errors_only.click()
+    panel.append_lines(["ERROR 1%"])
+    panel.replace_last_line("2%")
+    assert panel.view.document().isEmpty()
+
+    panel.append_lines([f"ERROR {n}" for n in range(300)])
+    panel.replace_last_line("quiet")
+    panel.replace_last_line("ERROR loud")
+
+    assert panel.view.toPlainText().splitlines()[-1] == "ERROR loud"
+    bar = panel.view.verticalScrollBar()
+    assert bar.value() == bar.maximum()

@@ -127,6 +127,9 @@ class LogPanel(QFrame):
         self._failure = ""
         self._following = True
         self._matcher = ErrorMatcher()
+        # With errors only on, whether the output's last line is one of those
+        # shown, and so is the view's last line too.
+        self._last_line_shown = False
         # What the last jump found, shown in the status line until the user
         # goes back to following or opens another project.
         self._notice = ""
@@ -238,6 +241,7 @@ class LogPanel(QFrame):
         self._notice = ""
         self._following = True
         self.view.clear()
+        self._last_line_shown = False
         self._retranslate()
         if source.readable:
             feed = LogFeed(source, self)
@@ -254,13 +258,22 @@ class LogPanel(QFrame):
             self._source = replace(self._source, output_unavailable=unavailable)
             self._show_status()
 
-    def follows(self, source: LogSource) -> bool:
+    def follows(self, source: LogSource, *, serving: bool) -> bool:
         """Whether what is shown is still `source`'s output: the same Compose
         project's containers, or none's. Docker's output that has ended is not,
-        once the containers run again."""
+        once the containers run again.
+
+        A move between our file and a unit's journal counts only while the
+        project is `serving`, running or starting. Once a server has gone,
+        `source` is only where the next one would write, and the one shown
+        holds the last words of the one that went (LWSM-1637).
+        """
         shown = self._source
         ended = bool(self._failure) and source.run != shown.run
-        return shown.compose_project == source.compose_project and not ended
+        moved = serving and (shown.unit, shown.file) != (source.unit, source.file)
+        return (
+            shown.compose_project == source.compose_project and not ended and not moved
+        )
 
     def set_error_markers(self, markers: tuple[str, ...]) -> None:
         """The lines that count as errors, from Preferences (LWSM-1036)."""
@@ -273,12 +286,13 @@ class LogPanel(QFrame):
 
     def append_lines(self, lines: list[str]) -> None:
         """Add lines at the end; keep the reader's place unless at the bottom."""
+        if not lines:
+            return
         if self.errors_only.isChecked():
+            self._last_line_shown = self._matcher.matches(lines[-1])
             lines = [line for line in lines if self._matcher.matches(line)]
             if not lines:
                 return
-        if not lines:
-            return
         bar = self.view.verticalScrollBar()
         following = self._following
         document = self.view.document()
@@ -310,16 +324,25 @@ class LogPanel(QFrame):
         """The last line was a fragment shown when the output went quiet, and
         more of it came: show its new text in its place (LWSM-1608).
 
-        The errors-only view is drawn again from the ring, where the change
-        decides whether the line is shown at all.
+        In the errors-only view the change decides whether the line is shown at
+        all, so it can come and go there. Only that line is touched: a slow
+        progress line changes twice a second, and drawing the view again took
+        the reader's place, selection and notice each time (LWSM-1637).
         """
         if self.errors_only.isChecked():
-            self._redraw()
-            return
+            if not self._last_line_shown:
+                self.append_lines([line])
+                return
+            self._last_line_shown = self._matcher.matches(line)
         cursor = QTextCursor(self.view.document().lastBlock())
         cursor.movePosition(
             QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor
         )
+        if self.errors_only.isChecked() and not self._last_line_shown:
+            cursor.removeSelectedText()
+            # And the break before it; at the top there is none to delete.
+            cursor.deletePreviousChar()
+            return
         cursor.insertText(line)
 
     def jump_to_last_error(self) -> None:
@@ -457,6 +480,7 @@ class LogPanel(QFrame):
         self._notice = ""
         self._following = True
         self.view.clear()
+        self._last_line_shown = False
         self._apply_placeholder()
         self.append_lines(lines)
         self._show_status()

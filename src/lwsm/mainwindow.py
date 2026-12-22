@@ -7203,14 +7203,19 @@ class MainWindow(QMainWindow):
         And follow a Compose project from its start's own output to its
         containers' and back, and again when they next run: the one it no longer
         writes to would stand still and look like a server saying nothing
-        (LWSM-1628 § 4.7).
+        (LWSM-1628 § 4.7). And a project between our log file and its unit's
+        journal, for the same reason (LWSM-1637).
         """
         if self._log_path is None or self._log_panel.isHidden():
             return
         source = self._controller.log_source(self._log_path)
         if source is None:
             return
-        if not self._log_panel.follows(source):
+        row = self._controller.row(self._log_path)
+        serving = row is not None and row.status in (
+            RUNNING_STATES | {ProjectStatus.STARTING}
+        )
+        if not self._log_panel.follows(source, serving=serving):
             name = display_text(self._name_at(self._log_path))
             self._log_panel.open_for(name, source)
             return
