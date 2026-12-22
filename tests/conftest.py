@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import contextlib
 import faulthandler
+import gc
 import glob
 import os
 import sys
@@ -59,6 +60,11 @@ import psutil
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+# As the app does (`maincollect`): a collection on a pool thread, or on xdist's
+# own, can deadlock against the test's Qt calls (LWSM-1580). Each teardown
+# collects what is due instead.
+gc.disable()
 
 
 # How long a child the test already told to stop gets to finish going before it
@@ -177,7 +183,10 @@ def pytest_runtest_teardown(item, nextitem):
     every fixture is torn down. A strayed child is killed as well as reported,
     so one leak fails one test.
     """
+    from lwsm.maincollect import collect_due
+
     result = yield
+    collect_due()
     if _SHARED_STATE in item.stash:
         _assert_left_clean(*item.stash[_SHARED_STATE])
     return result

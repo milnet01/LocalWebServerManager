@@ -690,3 +690,9 @@ removing the meta-package deletes a file Essentials still needs, and
 `import PySide6` then has no `__version__`. A fresh install is unaffected.
 Repair with `uv sync --extra dev --reinstall-package pyside6-essentials
 --reinstall-package shiboken6`. Measured 2026-11-10 (LWSM-1397).
+
+**Trap: never let Python's cycle collector run off the GUI thread.** Freeing
+a QObject on a pool thread can deadlock against a Qt call on the GUI thread,
+inside PySide6 (LWSM-1580). `maincollect` in the app and `conftest.py` in the
+suite turn automatic collection off, so a test that needs a collection calls
+`gc.collect()` on the main thread, and pool work never calls it.

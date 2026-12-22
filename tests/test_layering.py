@@ -38,6 +38,7 @@ CORE_MODULES = [
     "foreign.py",
     "health.py",
     "logbuffer.py",
+    "maincollect.py",
     "openlink.py",
     "placement.py",
     "service.py",

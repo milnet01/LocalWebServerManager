@@ -46,6 +46,8 @@ signaling per
 
 ### Fixed
 
+- **A rare freeze in which the window could stop answering for good.** (LWSM-1580)
+  Python's memory clean-up could run at the wrong moment, on a background thread, and lock up against the window. It now runs only on the window's own thread. It was seen in tests, never reported from real use.
 - **Fewer wrong ports after a scan.** (LWSM-1631)
   A hidden mark that some editors put at the start of a file no longer hides that file's port. ASP.NET Core launch settings with comments are read, and a project that serves only over https shows its real port. A Go project shows the port its server listens on rather than its database's. A project started by its framework no longer says "(sources differ)" because of a database's port in a Docker file.
 - **Reopening the app straight after quitting no longer marks servers as failed.** If you stopped several servers and quit at once, a copy of the app opened within those few seconds could take over a server the old copy was still stopping, then show it failed with a "stopped on its own" notice. The new copy now leaves those servers alone. (LWSM-1508)

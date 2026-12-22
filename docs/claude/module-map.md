@@ -659,6 +659,12 @@ Added later, both core with no Qt at all:
 Added for LWSM-1015, the live log panel. **No spec** — build-first, per
 § Review cadence; `docs/design.md` § Components carries the fold-back:
 
+- **`src/lwsm/maincollect.py`** — core, `QtCore` only. `MainThreadCollector`
+  turns Python's automatic cycle collector off and runs it from a timer on the
+  GUI thread (LWSM-1580): a QObject collected on a pool thread can deadlock
+  against a Qt call on the GUI thread, inside PySide6. `main()` creates it
+  before the first pool thread exists. `tests/conftest.py` does the same,
+  collecting at each test's teardown.
 - **`src/lwsm/logbuffer.py`** — core, `QtCore` only. `LogBuffer` (the ring
   of the last 2000 lines, cleaned of terminal escapes and cut at the 4096
   per-line cap), `LogSource`, `journal_argv`, the two followers and `LogFeed`.

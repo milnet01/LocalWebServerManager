@@ -1164,6 +1164,11 @@ def main(argv: list[str] | None = None) -> int:
         else None
     )
     _forget_bundle_environment(app)
+    # Before the first pool thread exists: a collection on one can freeze the
+    # app for good (LWSM-1580).
+    from lwsm.maincollect import MainThreadCollector
+
+    MainThreadCollector(app)
 
     # Before logging is configured, so a second copy never opens `app.log` at
     # all: two `RotatingFileHandler`s on one file can discard a generation of

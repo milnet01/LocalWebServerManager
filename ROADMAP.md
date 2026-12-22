@@ -17366,7 +17366,7 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   Source: close-findings-2026-12-03 (LWSM-1602 residual).
   Lanes: openlink.
 
-- 📋 [LWSM-1580] **A test worker deadlocked mid garbage collection in MainWindow.__init__, hanging the pre-push gate.**
+- ✅ [LWSM-1580] **A test worker deadlocked mid garbage collection in MainWindow.__init__, hanging the pre-push gate.**
   Seen once, 2026-11-18, in the pre-push gate for LWSM-1550 (machine
   load about 20; three other sessions' gates running). The same code
   passed the full gate minutes before. Worker gw3 sat idle on a futex for
@@ -17413,6 +17413,22 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   waits on, so the next step is native stacks. set_theme beside a running
   poll is what the real app does, so this may freeze the app too.
   Log kept: docs/private/evidence/2026-12-22-LWSM-1580-hang.log.
+  2026-12-22: cause found and reproduced, with native stacks. Python's
+  cycle collector ran on a pool thread and freed a dead QObject. ~QObject
+  holds one of Qt's shared signal locks while PySide6's metaObject()
+  override waits for the GIL; the main thread holds the GIL inside a Qt
+  call (setStyleSheet, a constructor) and waits for that lock. PySide6
+  alone hangs the same way, 7 of 8 runs within 0.25 s, so it is not our
+  code. The note above saying "not garbage collecting" was wrong: the
+  deadline's dump never prints that label. Fits 2026-12-22 exactly and
+  2026-11-18 probably; 2026-11-30 left no stack. No route was found by
+  which a user hits it, but nothing ruled one out.
+  Fix: src/lwsm/maincollect.py collects on the GUI thread only; the tests
+  do the same. The stress run hung 3 times in about 1450 rounds before
+  and 0 in 2672 with it. Not covered: a pool thread dropping the last
+  reference itself, which never hung in the runs.
+  Evidence: docs/private/evidence/LWSM-1580/ (minimal.py is the PySide6-only
+  script). Not reported to PySide6: the user's call.
   **Layman:** Once, a test stopped forever instead of passing or failing, which froze a push until it was stopped by hand.
   Kind: investigate.
   Source: pre-push-hang-2026-11-18.
