@@ -17842,7 +17842,7 @@ on it.
   Source: user-request-2026-11-14.
   Blocked-by: LWSM-1554.
 
-- 📋 [LWSM-1554] **The app loads a translation, follows the system language, and lets you pick one in Settings.**
+- 🚧 [LWSM-1554] **The app loads a translation, follows the system language, and lets you pick one in Settings.**
   User request 2026-11-14: translate the app into multiple languages.
   This item is the machinery: a QTranslator installed at start-up, Qt's
   own translations loaded beside it, the translation files built and
@@ -17954,26 +17954,31 @@ on it.
   Source: website-session request, 2026-12-22.
   Lanes: docs, scripts.
 
-- 📋 [LWSM-1648] **A project you stop reads "port blocked" for up to a second.**
+- ✅ [LWSM-1648] **A project you stop reads "port blocked" for up to a second.**
   Seen in the released 0.8.0 (2026-12-22): Stop on a running row showed
   "port blocked" for about a second, then "stopped". The wider word also
   moves the columns, so the buttons jump sideways and back. Stop all in the
   same setup went from "stopping" straight to "stopped".
 
-  Likely cause, not proven: the last port reading is older than the stop,
-  so it still shows the port held.
+  Cause: the supervisor lets go of its child before it signals it, so a poll
+  during the stop saw a stranger on the port, and that was allowed to end
+  "stopping".
   Picture: docs/private/evidence/stop-flash-and-port-window-0.8.0/.
+  Fixed 2026-12-22 (51d6c67): only a free port ends "stopping", or the
+  first poll sent after the stop has reported.
   **Layman:** Pressing Stop briefly shows an orange "port blocked" warning, although nothing is wrong.
   Kind: fix.
   Source: trailer recording, 2026-12-22.
   Lanes: controller.
 
-- 📋 [LWSM-1649] **The port lookup cuts off its answer at large text sizes.**
+- ✅ [LWSM-1649] **The port lookup cuts off its answer at large text sizes.**
   Seen in the released 0.8.0 at text size 200% (2026-12-22): asking about
   port 3000 gives an answer longer than two lines, but the window is too
   small for it. The third line is cut in half. The window should grow to fit
   the answer.
   Picture: docs/private/evidence/stop-flash-and-port-window-0.8.0/.
+  Fixed 2026-12-22 (3a275bb): the window's minimum height follows the
+  answer, up to the screen's height.
   **Layman:** At 200% text, the "What's using a port" window is too small to show its whole answer.
   Kind: accessibility.
   Source: trailer recording, 2026-12-22.
