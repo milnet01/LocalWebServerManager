@@ -9229,3 +9229,120 @@ def test_a_link_led_elsewhere_is_followed_after_a_rescan(linked, tmp_path) -> No
     controller.set_records(controller.records())
     assert controller._records_of([tmp_path / "next"]) == {path}
     assert controller._records_of([tmp_path / "folder"]) == set()
+
+
+# --- LWSM-1635: what a Start, a Restart and Stop all check first ---------------
+
+
+def test_a_unit_start_asks_about_its_port_first(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """design.md § Data flow starts every Start with the pre-flight. A unit's went
+    straight to systemd: on a held port it failed there, with no holder named and
+    no other port offered.
+
+    Dies on starting the unit unasked."""
+    drive = RecordingDrive()
+    adopted(monkeypatch, drive, None)
+    bound = replace(startable(), argv=(), unit="project-a.service")
+    supervisor = FakeSupervisor(refusal=PortAlreadyBound(5005))
+    controller = supervised(controllers, [bound], FakeProbe(), supervisor)
+    messages = told(controller)
+    taken: list[Path] = []
+    controller.port_taken.connect(taken.append)
+
+    assert controller.start_project(PROJECT_A) is False
+
+    assert len(messages) == 1 and "5005" in messages[0]
+    assert taken == [PROJECT_A]
+    assert controller._overlays == {}
+    assert controller._service_pool.waitForDone(5000)
+    assert drive.calls == []
+
+
+@pytest.mark.parametrize("kind", ["child", "unit"])
+def test_a_restart_onto_a_claimed_port_stops_nothing(
+    qtbot, controllers, monkeypatch, kind: str
+) -> None:
+    """ADR-0005 refuses a later claimant's Start. A child's Restart stopped it and
+    was refused then; a unit's was not refused at all.
+
+    Dies on asking after the stop, or not for a unit."""
+    drive = RecordingDrive()
+    adopted(monkeypatch, drive, "project-a.service" if kind == "unit" else None)
+    supervisor = FakeSupervisor()
+    first = startable("first", 6006)
+    ours = replace(startable(), unit="project-a.service" if kind == "unit" else None)
+    probe = HoldingProbe({5005: 1290})
+    controller = supervised(controllers, [first, ours], probe, supervisor)
+    if kind == "child":
+        controller.start_project(PROJECT_A)
+    one_poll(qtbot, controller)
+    controller.set_records([first, replace(ours, port_override=6006)])
+    messages = told(controller)
+
+    controller.restart_project(PROJECT_A)
+
+    assert len(messages) == 1 and "is claimed by first" in messages[0]
+    assert controller._service_pool.waitForDone(5000)
+    assert (drive.calls, supervisor.stopped) == ([], [])
+
+
+def test_stop_all_stops_what_has_not_come_up_yet(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """Our own server that was still starting, or whose port a stranger took, was
+    neither stopped nor named: the user was told all were, and one came up later.
+
+    Dies on looking at running rows alone."""
+    adopted(monkeypatch, RecordingDrive(), None)
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, project: False)
+    supervisor = FakeSupervisor()
+    names = ["starting", "failed", "unseen", "stopping", "stopped", "blocked"]
+    records = [startable(name, 5000 + n) for n, name in enumerate(names)]
+    records[2] = replace(records[2], port=None)
+    unit = replace(startable("unit", 5010), argv=(), unit="unit.service")
+    probe = HoldingProbe({5001: 4242, 5005: 4242})
+    controller = supervised(controllers, [*records, unit], probe, supervisor)
+    for one in records[:4]:
+        controller.start_project(one.path)
+    controller.start_project(unit.path)
+    one_poll(qtbot, controller)
+    controller.stop_project(records[3].path)
+    assert controller.rows()[1].status is ProjectStatus.FAILED
+    assert controller.rows()[2].status is ProjectStatus.UNKNOWN
+
+    ours, left = controller.stop_all_split()
+
+    assert [row.name for row in ours] == ["starting", "failed", "unseen", "unit"]
+    assert left == []
+    supervisor.stopped.clear()
+    controller.stop_all([row.path for row in controller.rows()])
+    assert supervisor.stopped == [one.path for one in records[:3]]
+    assert controller.rows()[-1].status is ProjectStatus.STOPPING
+
+
+def test_a_held_login_start_whose_port_is_a_stranger_s_is_missed(
+    compose_world,
+) -> None:
+    """LWSM-1628 § 4.9: it waits for Docker to say who holds the port, and is then
+    a missed one. It was dropped with nothing said."""
+    world = compose_world(start_at_login=True)
+    world.has(held={8080})
+    world.controller.request_login_starts()
+    world.settle()
+    world.settle()
+    assert world.status is PORT_BLOCKED
+    assert world.controller.login_missed == ("site",)
+
+
+def test_stop_all_leaves_a_stop_at_work_alone(compose_world) -> None:
+    """Its containers are up until Docker is done, so the row is still ours."""
+    world = compose_world()
+    world.has(WEB, held={8080})
+    world.settle()
+    assert len(world.controller.stop_all_split()[0]) == 1
+    world.controller.stop_project(world.folder)
+    assert world.controller.rows()[0].supervised
+    assert world.controller.stop_all_split() == ([], [])
+    world.wait(lambda: not world.controller._compose_stopping)

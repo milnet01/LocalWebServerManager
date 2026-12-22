@@ -734,7 +734,8 @@ correctness one, and the poll skips a tick rather than queueing.
    without a shell. A new one is asked about once, as a changed
    launcher is (ADR-0003), and one that cannot be split refuses the
    start rather than running the detected launcher.
-   **A `systemd` project takes a different path**: the launcher is
+   **A `systemd` project takes a different path** after the same
+   pre-flight: the launcher is
    `systemctl --user start <unit>`, and because systemd starts the
    unit in its own environment rather than the caller's, **both
    variables travel in the drop-in** — `Environment=PORT=…` and
@@ -783,7 +784,8 @@ on what is still up (LWSM-1628 § 4.10).
 
 **Restarting.** Stop, then Start — the same two flows in
 sequence, so a restart has no state of its own and no new failure
-mode. A `systemd` project uses `systemctl --user restart <unit>`
+mode. Where another project claims the port (ADR-0005), so that the Start
+would be refused, nothing is stopped. A `systemd` project uses `systemctl --user restart <unit>`
 instead, because delegating the sequencing to systemd avoids
 racing its own restart policy. ADR-0003's verb table is canonical
 for both.

@@ -665,8 +665,13 @@ class RowView:
 
 
 def _stoppable(row: RowView) -> bool:
-    """A running row Stop all may stop: one this app runs (LWSM-1035)."""
-    return row.managed or row.supervised
+    """A row Stop all may stop: a server this app runs (LWSM-1035). Also one still
+    starting, through its unit too, or whose port another has: left alone it
+    could come up after the user was told that all had been stopped."""
+    if row.status is ProjectStatus.STOPPING:
+        return False
+    starting = row.status is ProjectStatus.STARTING
+    return row.managed or row.supervised or (starting and row.service_start)
 
 
 def _port_seen_by_our_group(record: ProjectRecord, ours: frozenset[int]) -> int | None:
@@ -2327,25 +2332,23 @@ class ProjectController(QObject):
         # this session has seen it running (LWSM-1028): its `argv` is empty by
         # design, so without this it would read as having no launcher.
         unit = self._adopted_unit(path) or record.unit
-        if unit is not None:
-            # ADR-0003's amendment: a project systemd already owns is started
-            # through systemd. Spawning its launcher here would put a second
-            # server on the port that systemd knows nothing about, which is
-            # what that amendment was written to prevent — and it is checked
-            # before `argv`, because such a project need not have a launcher
-            # recorded at all.
-            self._set_overlay(path, ProjectStatus.STARTING, service=True, timed=True)
-            self._run_service_verb(path, "start", unit, adopted=unit != record.unit)
-            return True
-        argv = _start_argv(record)
+        # ADR-0003's amendment: a project systemd already owns is started
+        # through systemd. Spawning its launcher here would put a second
+        # server on the port that systemd knows nothing about, which is
+        # what that amendment was written to prevent — and it is checked
+        # before `argv`, because such a project need not have a launcher
+        # recorded at all.
+        argv = _start_argv(record) if unit is None else ()
         if isinstance(argv, str):
             self.action_failed.emit(path, argv)
             return False
         chosen = browsers.by_id(self._browsers, record.browser)
         override = _chosen_port(record)
-        in_docker = self._is_compose(record)
+        in_docker = unit is None and self._is_compose(record)
         try:
-            if in_docker:
+            if unit is not None:
+                self._supervisor.preflight(record.effective_port, record.socket_path)
+            elif in_docker:
                 self._start_compose(record, argv, unattended=unattended)
             else:
                 self._supervisor.start(
@@ -2399,6 +2402,10 @@ class ProjectController(QObject):
                 path, f"{display_text(record.name)}: {display_text(str(exc))}"
             )
             return False
+        if unit is not None:
+            self._set_overlay(path, ProjectStatus.STARTING, service=True, timed=True)
+            self._run_service_verb(path, "start", unit, adopted=unit != record.unit)
+            return True
         if override is None:
             self._started_on.pop(path, None)
         else:
@@ -2512,9 +2519,14 @@ class ProjectController(QObject):
 
         Sequenced through the stop's completion rather than run back to back:
         starting before the old process has released the port is exactly what
-        the pre-flight check would then refuse.
+        the pre-flight check would then refuse. What that start is sure to be
+        refused for is asked first, while the server still runs.
         """
         record = self._record(path)
+        claimed = None if record is None else self._claim_refusal(record)
+        if claimed is not None:
+            self.action_failed.emit(path, claimed)
+            return
         if self._supervisor is not None and (
             path in self._running()
             or (record is not None and self._stops_in_docker(record))
@@ -2617,9 +2629,14 @@ class ProjectController(QObject):
             self._login_held.discard(path)
             if path in self._compose_actions or not record.start_at_login:
                 continue
-            if undecided or (
-                statuses.get(path) is ProjectStatus.STOPPED
-                and not self.start_project(path, unattended=True)
+            status = statuses.get(path)
+            if (
+                undecided
+                or status is ProjectStatus.PORT_BLOCKED
+                or (
+                    status is ProjectStatus.STOPPED
+                    and not self.start_project(path, unattended=True)
+                )
             ):
                 missed.append(record.name)
         self._login_held &= {record.path for record in self._records}
@@ -2680,19 +2697,20 @@ class ProjectController(QObject):
         """What Stop all would stop, and what it would leave running.
 
         It stops what a row's own Stop stops without asking: a server this app
-        runs, `managed` or `supervised`, as `MainWindow._may_act_on` reads
-        them. Any other running server keeps its row's guarded Stop
-        (ADR-0004), so it is left, and named, rather than stopped in a batch.
+        runs, whether or not it has come up (`_stoppable`). Any other running
+        server keeps its row's guarded Stop (ADR-0004), so it is left, and
+        named, rather than stopped in a batch.
         """
-        running = [row for row in self.rows() if row.status in RUNNING_STATES]
-        ours = [row for row in running if _stoppable(row)]
-        return ours, [row for row in running if not _stoppable(row)]
+        rows = self.rows()
+        return [row for row in rows if _stoppable(row)], [
+            row for row in rows if row.status in RUNNING_STATES and not _stoppable(row)
+        ]
 
     def stop_all(self, paths: Iterable[Path]) -> None:
-        """Stop each of `paths` that is still ours and running; the user saw them."""
+        """Stop each of `paths` that is still ours to stop; the user saw them."""
         for path in paths:
             row = self.row(path)
-            if row is not None and row.status in RUNNING_STATES and _stoppable(row):
+            if row is not None and _stoppable(row):
                 self.stop_project(path)
 
     def confirm_and_start(self, path: Path, fingerprint: str) -> str | None:
