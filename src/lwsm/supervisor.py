@@ -1,9 +1,9 @@
 """Spawning and reaping the servers this manager starts.
 
-Core module — no Qt at all, not even QtCore (`docs/standards/coding-overrides.md § O1`),
-like `ports.py`. Stop needs a worker thread and a plain `ThreadPoolExecutor` is
-enough for one; making this a `QObject` would put a Qt dependency into the one
-module that spawns processes for a living.
+Core module — of Qt, only `message.py`'s marker (`docs/standards/coding-overrides.md
+§ O1`), like `ports.py`. Stop needs a worker thread and a plain `ThreadPoolExecutor`
+is enough for one; making this a `QObject` would tie the one module that spawns
+processes for a living to an event loop.
 
 Contract: [`ADR-0003`](../../docs/decisions/0003-launch-via-project-scripts.md),
 `docs/design.md § Observability` for the log files, and ADR-0006 for
@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import psutil
+from PySide6.QtCore import QT_TRANSLATE_NOOP
 
 from lwsm import boundedpath, compose, openlink
 from lwsm.applog import (
@@ -48,6 +49,7 @@ from lwsm.applog import (
     prepare_state_dir,
 )
 from lwsm.configfile import display_text
+from lwsm.message import Message, joined, why
 from lwsm.ports import ProbeError, SupportsSnapshot
 from lwsm.settings import DEFAULT_LOG_MAX_MIB
 from lwsm.stores import StartedEntry, StartedStore, TrustStore
@@ -67,6 +69,7 @@ from lwsm.trust import (
     refuse_two_readings,
     settings_files,
     unknown_shape,
+    unreadable_launcher,
     validate_launcher,
 )
 
@@ -149,7 +152,9 @@ class PortAlreadyBound(SupervisorError):
     """
 
     def __init__(self, port: int, holder: int | None = None):
-        super().__init__(f"port {port} is already bound")
+        super().__init__(
+            Message(QT_TRANSLATE_NOOP("Core", "port %1 is already bound"), port)
+        )
         self.port = port
         self.holder = holder
 
@@ -162,7 +167,9 @@ class SocketAlreadyBound(SupervisorError):
     """
 
     def __init__(self, path: str, holder: int | None = None):
-        super().__init__(f"socket {path} is already in use")
+        super().__init__(
+            Message(QT_TRANSLATE_NOOP("Core", "socket %1 is already in use"), path)
+        )
         self.path = path
         self.holder = holder
 
@@ -899,14 +906,23 @@ class Supervisor:
                 resolved_project in self._registry.processes
                 or resolved_project in self._registry.starting
             ):
-                raise AlreadyRunning(f"{name} is already running under this manager")
+                raise AlreadyRunning(
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core", "%1 is already running under this manager"
+                        ),
+                        name,
+                    )
+                )
             if resolved_project in self._registry.stopping:
                 # Reproduced 2026-08-25: without this a Start arriving inside
                 # the grace window spawns a SECOND child, the in-flight stop
                 # then kills the old group while the new child holds the port,
                 # and `_port_after_stop` reports the manager's own server as
                 # one it did not start.
-                raise AlreadyRunning(f"{name} is still stopping")
+                raise AlreadyRunning(
+                    Message(QT_TRANSLATE_NOOP("Core", "%1 is still stopping"), name)
+                )
             left = [
                 proc
                 for proc in self._registry.stragglers.pop(resolved_project, [])
@@ -916,8 +932,16 @@ class Supervisor:
                 self._registry.stragglers[resolved_project] = left
                 pids = ", ".join(str(proc.pid) for proc in left)
                 raise AlreadyRunning(
-                    f"{name}: {len(left)} process(es) survived the last stop and "
-                    f"are still running: {pids}"
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core",
+                            "%1: %2 process(es) survived the last stop and "
+                            "are still running: %3",
+                        ),
+                        name,
+                        len(left),
+                        pids,
+                    )
                 )
             self._registry.starting.add(resolved_project)
 
@@ -1016,10 +1040,7 @@ class Supervisor:
                 and bounded_regular_bytes(validate_launcher(resolved_project, path))
                 is None
             ):
-                raise LauncherRefused(
-                    f"{path} is unreadable, so a change to it could not "
-                    "re-arm the trust gate"
-                )
+                raise LauncherRefused(unreadable_launcher(path))
         refuse_two_readings(resolved_project, argv)
         launcher = launcher_path(resolved_project, argv)
         if launcher is not None:
@@ -1028,10 +1049,7 @@ class Supervisor:
             # but not read fingerprinted as its argv alone, so one
             # confirmation outlived every later rewrite (LWSM-1509).
             if bounded_regular_bytes(launcher) is None:
-                raise LauncherRefused(
-                    f"{launcher} is unreadable, so a change to it could "
-                    "not re-arm the trust gate"
-                )
+                raise LauncherRefused(unreadable_launcher(launcher))
         elif is_script_run(argv):
             # The untrusted content of this shape is `package.json`, so it
             # meets the same refusals a launcher file does: rewritable by
@@ -1209,7 +1227,11 @@ class Supervisor:
         with self._actions_lock:
             folders = {run.managed.project for run in self._ups.values()}
             if given in self._ups or resolved in folders:
-                raise AlreadyRunning(f"{name} is already being started")
+                raise AlreadyRunning(
+                    Message(
+                        QT_TRANSLATE_NOOP("Core", "%1 is already being started"), name
+                    )
+                )
         command = self._checked_compose_command(resolved, argv)
         log_path = self.log_path_for(resolved, name)
         fd = self._open_log(log_path)
@@ -1341,9 +1363,16 @@ class Supervisor:
         # the spawn is quick.
         with self._actions_lock:
             if self._closing:
-                raise SupervisorError("the app is closing")
+                raise SupervisorError(
+                    Message(QT_TRANSLATE_NOOP("Core", "the app is closing"))
+                )
             if resolved in self._actions:
-                raise AlreadyRunning(f"{name} is already running a command")
+                raise AlreadyRunning(
+                    Message(
+                        QT_TRANSLATE_NOOP("Core", "%1 is already running a command"),
+                        name,
+                    )
+                )
             log_path = self.log_path_for(resolved, name)
             fd = self._open_log(log_path)
             try:
@@ -1754,24 +1783,32 @@ class Supervisor:
         if check_port and not self._closing:
             bound, warning = self._port_after_stop(managed)
         shown = display_text(managed.name)
+        warnings = [] if warning is None else [warning]
         if unsignalled:
             refused = ", ".join(str(pid) for pid in sorted(set(unsignalled)))
-            refused_warning = (
-                f"{shown} stopped, but {len(set(unsignalled))} process(es) "
-                f"could not be signalled: {refused}"
-            )
-            warning = (
-                refused_warning if warning is None else f"{warning}; {refused_warning}"
+            warnings.append(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "%1 stopped, but %2 process(es) could not be signalled: %3",
+                    ),
+                    shown,
+                    len(set(unsignalled)),
+                    refused,
+                )
             )
         if stragglers:
-            straggler_warning = (
-                f"{shown} stopped, but {len(stragglers)} process(es) in "
-                f"its group were still running afterwards: {stragglers}"
-            )
-            warning = (
-                straggler_warning
-                if warning is None
-                else f"{warning}; {straggler_warning}"
+            warnings.append(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "%1 stopped, but %2 process(es) in its group were still "
+                        "running afterwards: %3",
+                    ),
+                    shown,
+                    len(stragglers),
+                    stragglers,
+                )
             )
         log.info(
             "stopped %s: terminated %r, killed %r, exit %s",
@@ -1785,7 +1822,7 @@ class Supervisor:
             killed=tuple(killed),
             exit_code=exit_code,
             port_still_bound=bound,
-            warning=warning,
+            warning=joined(warnings) or None,
         )
 
     def _escalate(
@@ -2111,7 +2148,11 @@ class Supervisor:
         try:
             bound = self._probe.snapshot().is_bound(managed.port)
         except ProbeError as exc:
-            return False, f"could not check port {managed.port} after stopping: {exc}"
+            return False, Message(
+                QT_TRANSLATE_NOOP("Core", "could not check port %1 after stopping: %2"),
+                managed.port,
+                why(exc),
+            )
         if not bound:
             return False, None
         # Says WHAT was observed, never whose the holder is. Nothing here asks
@@ -2120,10 +2161,14 @@ class Supervisor:
         # (LWSM-1225). `design.md` asks for the port to be reported as held by
         # a process the user cannot inspect, rather than for an owner to be
         # invented.
-        return True, (
-            f"{display_text(managed.name)} stopped, but port {managed.port} is "
-            "still bound; "
-            "nothing was signalled for whatever holds it"
+        return True, Message(
+            QT_TRANSLATE_NOOP(
+                "Core",
+                "%1 stopped, but port %2 is still bound; "
+                "nothing was signalled for whatever holds it",
+            ),
+            display_text(managed.name),
+            managed.port,
         )
 
     def _socket_after_stop(self, name: str, socket: str) -> tuple[bool, str | None]:
@@ -2132,12 +2177,22 @@ class Supervisor:
         try:
             snapshot = self._probe.snapshot((socket,))
         except ProbeError as exc:
-            return False, f"could not check {shown} after stopping: {exc}"
+            return False, Message(
+                QT_TRANSLATE_NOOP("Core", "could not check %1 after stopping: %2"),
+                shown,
+                why(exc),
+            )
         if snapshot.socket_unread(socket):
-            return False, f"could not check {shown} after stopping"
+            return False, Message(
+                QT_TRANSLATE_NOOP("Core", "could not check %1 after stopping"), shown
+            )
         if not snapshot.socket_bound(socket):
             return False, None
-        return True, f"{display_text(name)} stopped, but {shown} is still in use"
+        return True, Message(
+            QT_TRANSLATE_NOOP("Core", "%1 stopped, but %2 is still in use"),
+            display_text(name),
+            shown,
+        )
 
     def reap_exited(self) -> dict[Path, int | None]:
         """Drop every entry whose process group is entirely gone (LWSM-1165).

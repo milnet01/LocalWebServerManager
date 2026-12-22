@@ -8,8 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from core_translator import core_translated
 from lwsm import autostart
-from lwsm.configfile import ConfigFileError
+from lwsm.configfile import ConfigFileError, quoted
+from lwsm.message import shown, why
 
 NAME = "io.github.milnet01.LocalWebServerManager"
 
@@ -182,3 +184,31 @@ def test_a_pipe_at_the_entry_s_path_does_not_hold_the_app(tmp_path) -> None:
         pytest.fail("reading the entry waited on the pipe")
 
     assert answers == [False]
+
+
+@pytest.mark.gui
+def test_a_refused_login_entry_is_told_in_the_users_language(
+    qapp, tmp_path: Path, monkeypatch
+) -> None:
+    """LWSM-1478."""
+    entry = tmp_path / "x.desktop"
+    with pytest.raises(ConfigFileError) as unwritable:
+        autostart.enable(entry, "/x/a\nb", "Name", NAME)
+
+    def denied(self: Path, missing_ok: bool = False) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "unlink", denied)
+        with pytest.raises(ConfigFileError) as kept:
+            autostart.disable(entry)
+
+    assert str(unwritable.value) == (
+        "the app's path holds a control character, which a login entry cannot name"
+    )
+    assert str(kept.value) == (
+        f"{quoted(str(entry))}: could not be removed (Permission denied)"
+    )
+    with core_translated():
+        assert shown(why(unwritable.value)) == f"<{unwritable.value}>"
+        assert shown(why(kept.value)) == f"<{kept.value}>"

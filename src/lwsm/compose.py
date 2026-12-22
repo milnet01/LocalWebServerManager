@@ -1,6 +1,7 @@
 """Docker Compose: a project's files, what they run, and what Docker is asked.
 
-Core module — no Qt at all (`docs/standards/coding-overrides.md § O1`). Contract:
+Core module — of Qt, only `message.py`'s marker
+(`docs/standards/coding-overrides.md § O1`). Contract:
 `docs/specs/LWSM-1628-compose-and-plain-php.md` §§ 4.2 to 4.8.
 
 Everything that asks Docker takes an injected `run` (`Run`), so no test needs
@@ -28,9 +29,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple, Protocol
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
 from lwsm import boundedpath
 from lwsm.applog import get_logger
 from lwsm.configfile import display_text
+from lwsm.message import Message, why
 
 log = get_logger(__name__)
 
@@ -110,12 +114,19 @@ def command_on(files: tuple[str, ...], argv: tuple[str, ...]) -> tuple[str, ...]
     return (*_with_files(files), "up", "--detach", _KEEP_ORPHANS, *build)
 
 
+def no_compose_file(project: Path) -> str:
+    """What is said of a folder that holds none of `COMPOSE_FILES`."""
+    return Message(
+        QT_TRANSLATE_NOOP("Core", "%1 holds no Compose file (%2)"),
+        project,
+        ", ".join(COMPOSE_FILES),
+    )
+
+
 def _files_or_raise(project: Path) -> tuple[str, ...]:
     names = compose_files(project)
     if not names:
-        raise NoComposeFile(
-            f"{project} holds no Compose file ({', '.join(COMPOSE_FILES)})"
-        )
+        raise NoComposeFile(no_compose_file(project))
     return names
 
 
@@ -647,7 +658,11 @@ def _read_both(
                     continue
                 taken[key.fd] += chunk
                 if len(taken[key.fd]) > MAX_ANSWER_BYTES:
-                    raise OSError("its answer is too large to read")
+                    raise OSError(
+                        Message(
+                            QT_TRANSLATE_NOOP("Core", "its answer is too large to read")
+                        )
+                    )
     out, err = taken.values()
     return bytes(out), bytes(err)
 
@@ -768,7 +783,13 @@ def _read(run: Run, folders: _Folders) -> tuple[Container, ...]:
             or len(row) != len(_FIELDS)
             or not all(isinstance(value, str) for value in row)
         ):
-            raise DockerError("Docker did not answer in a form this app can read")
+            raise DockerError(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "Docker did not answer in a form this app can read"
+                    )
+                )
+            )
         identifier, state, image, ports, project, folder, oneoff = row
         if _ID.fullmatch(identifier) is None:
             continue
@@ -883,15 +904,36 @@ def _asked(run: Run, argv: tuple[str, ...], timeout: float) -> Completed:
     return done
 
 
+def _cleaned(exc: Exception) -> str:
+    """What `exc` says, by `display_text`: of a `Message` each value, so that it can
+    still be translated."""
+    said = why(exc)
+    if isinstance(said, Message):
+        return said.mapped(display_text)
+    return display_text(said)
+
+
 def _no_answer(exc: Exception) -> DockerError:
     """What a docker command that could not run to its end is told as."""
     if isinstance(exc, subprocess.TimeoutExpired):
         return DockerError(
-            f"Docker did not answer within {exc.timeout:g} seconds", timed_out=True
+            Message(
+                QT_TRANSLATE_NOOP("Core", "Docker did not answer within %1 seconds"),
+                f"{exc.timeout:g}",
+            ),
+            timed_out=True,
         )
     if isinstance(exc, FileNotFoundError):
-        return DockerError("Docker did not answer: it is not installed")
-    return DockerError(f"Docker did not answer: {display_text(str(exc))}")
+        return DockerError(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "Docker did not answer: it is not installed")
+            )
+        )
+    return DockerError(_did_not_answer(_cleaned(exc)))
+
+
+def _did_not_answer(because: str) -> str:
+    return Message(QT_TRANSLATE_NOOP("Core", "Docker did not answer: %1"), because)
 
 
 def _sentence(error: str) -> str:
@@ -905,19 +947,24 @@ def _sentence(error: str) -> str:
     ]
     # First: a refusal mentions connecting too.
     if any("permission denied" in line and "connect" in line for line in said):
-        return (
-            "Your account may not use Docker. An administrator can add it to the "
-            '"docker" group; log out and in afterwards. Anyone in that group has '
-            "full control of this computer."
+        return Message(
+            QT_TRANSLATE_NOOP(
+                "Core",
+                "Your account may not use Docker. An administrator can add it to the "
+                '"docker" group; log out and in afterwards. Anyone in that group has '
+                "full control of this computer.",
+            )
         )
     if any("failed to connect" in line or "cannot connect" in line for line in said):
-        return "Docker is not running. Start it, then try again."
+        return Message(
+            QT_TRANSLATE_NOOP(
+                "Core", "Docker is not running. Start it, then try again."
+            )
+        )
     line = next((one.strip() for one in error.splitlines() if one.strip()), "")
-    return (
-        f"Docker did not answer: {display_text(line)}"
-        if line
-        else ("Docker did not answer")
-    )
+    if line:
+        return _did_not_answer(display_text(line))
+    return Message(QT_TRANSLATE_NOOP("Core", "Docker did not answer"))
 
 
 def start_checks(
@@ -931,30 +978,56 @@ def start_checks(
     try:
         plugin = run(("docker", "compose", "version"), timeout=COMPOSE_READ_TIMEOUT)
     except FileNotFoundError:
-        raise DockerError(
-            f"{name} runs in Docker, and Docker is not installed. Install Docker "
-            "and its Compose plugin, then press Start again."
-            + (" This version cannot use Podman instead." if podman else "")
-        ) from None
+        if podman:
+            missing = QT_TRANSLATE_NOOP(
+                "Core",
+                "%1 runs in Docker, and Docker is not installed. Install Docker "
+                "and its Compose plugin, then press Start again. This version cannot "
+                "use Podman instead.",
+            )
+        else:
+            missing = QT_TRANSLATE_NOOP(
+                "Core",
+                "%1 runs in Docker, and Docker is not installed. Install Docker "
+                "and its Compose plugin, then press Start again.",
+            )
+        raise DockerError(Message(missing, name)) from None
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         raise _no_answer(exc) from None
     if plugin.returncode != 0:
         raise DockerError(
-            "Docker is installed, but its Compose plugin is not. Install the "
-            "plugin; most systems call it docker-compose-plugin, "
-            "docker-compose-v2 or docker-compose."
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "Docker is installed, but its Compose plugin is not. Install the "
+                    "plugin; most systems call it docker-compose-plugin, "
+                    "docker-compose-v2 or docker-compose.",
+                )
+            )
         )
     shared = _project_name(run, project, name, port)
     ours = resolved_project(project)
     # Read last, since `config` may take long: what is made after this is missed.
     for one in read(run):
         if one.project == shared and one.folder != ours:
-            where = "another folder" if one.folder is None else display_text(one.folder)
+            where = (
+                Message(QT_TRANSLATE_NOOP("Core", "another folder"))
+                if one.folder is None
+                else display_text(one.folder)
+            )
             raise DockerError(
-                f"{name} was not started: Docker already has containers called "
-                f"{shared} from {where}, and starting would replace them. Add a "
-                "line such as name: my-site at the top of this project's Compose "
-                "file, or remove the other containers."
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "%1 was not started: Docker already has containers called "
+                        "%2 from %3, and starting would replace them. Add a "
+                        "line such as name: my-site at the top of this project's "
+                        "Compose file, or remove the other containers.",
+                    ),
+                    name,
+                    shared,
+                    where,
+                )
             )
 
 
@@ -971,11 +1044,18 @@ def _project_name(run: Run, project: Path, name: str, port: int | None) -> str:
             port=port,
         )
     except NoComposeFile as exc:
-        raise DockerError(display_text(str(exc))) from None
+        raise DockerError(_cleaned(exc)) from None
     except subprocess.TimeoutExpired:
         raise DockerError(
-            f"Docker Compose did not finish reading {name}'s files within "
-            f"{COMPOSE_CONFIG_TIMEOUT} seconds"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "Docker Compose did not finish reading %1's files "
+                    "within %2 seconds",
+                ),
+                name,
+                COMPOSE_CONFIG_TIMEOUT,
+            )
         ) from None
     except (OSError, ValueError) as exc:
         raise _no_answer(exc) from None
@@ -986,8 +1066,14 @@ def _project_name(run: Run, project: Path, name: str, port: int | None) -> str:
     found = answer.get("name") if isinstance(answer, dict) else None
     if not isinstance(found, str) or _PROJECT_NAME.fullmatch(found) is None:
         raise DockerError(
-            f"Docker Compose cannot read {name}'s files. To see why, run "
-            "docker compose config in its folder."
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "Docker Compose cannot read %1's files. To see why, run "
+                    "docker compose config in its folder.",
+                ),
+                name,
+            )
         )
     return found
 
@@ -1015,7 +1101,13 @@ def stop(
         if not exc.timed_out:
             raise
         raise DockerError(
-            f"{name} is still stopping: Docker had not finished after "
-            f"{COMPOSE_STOP_TIMEOUT} seconds",
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1 is still stopping: Docker had not finished after %2 seconds",
+                ),
+                name,
+                COMPOSE_STOP_TIMEOUT,
+            ),
             timed_out=True,
         ) from None

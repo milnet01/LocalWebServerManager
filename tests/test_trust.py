@@ -17,6 +17,9 @@ from pathlib import Path
 
 import pytest
 
+from core_translator import core_translated
+from lwsm import trust
+from lwsm.message import shown, why
 from lwsm.ports import PortSnapshot
 from lwsm.supervisor import Supervisor
 from lwsm.trust import (
@@ -963,3 +966,180 @@ def test_the_tool_a_package_json_names_is_part_of_the_yes(
 
     with pytest.raises(LauncherUntrusted):
         supervisor.check_launcher(project, ("yarn", "run", "dev"))
+
+
+# --- LWSM-1478: what the window can say in the user's language -----------------
+
+
+def _executable(path: Path, mode: int = 0o700) -> None:
+    path.write_text("#!/bin/sh\n", encoding="utf-8")
+    path.chmod(mode)
+
+
+def _outside(project: Path) -> str:
+    _executable(project.parent / "other.sh")
+    (project / "start.sh").symlink_to(project.parent / "other.sh")
+    return (
+        f"{project}/start.sh resolves to {project.parent}/other.sh, "
+        "outside the project directory"
+    )
+
+
+def _missing(project: Path) -> str:
+    return (
+        f"cannot read {project}/start.sh: [Errno 2] No such file or directory: "
+        f"'{project}/start.sh'"
+    )
+
+
+def _folder(project: Path) -> str:
+    (project / "start.sh").mkdir()
+    return f"{project}/start.sh is not a regular file"
+
+
+def _huge(project: Path) -> str:
+    _executable(project / "start.sh")
+    with (project / "start.sh").open("ab") as file:
+        file.truncate(trust.MAX_LAUNCHER_BYTES + 1)
+    return (
+        f"{project}/start.sh is larger than {trust.MAX_LAUNCHER_BYTES} bytes, so it "
+        "cannot be fingerprinted whole and a change past the cap would not re-arm "
+        "the trust gate"
+    )
+
+
+def _writable(project: Path) -> str:
+    _executable(project / "start.sh", 0o722)
+    return (
+        f"{project}/start.sh is group- or other-writable: another account could "
+        "change what it says after you confirm it. To fix this, run: "
+        f"chmod go-w {project}/start.sh"
+    )
+
+
+def _writable_folder(project: Path) -> str:
+    _executable(project / "start.sh")
+    project.chmod(0o777)
+    return (
+        f"{project} is group- or other-writable without the sticky bit: another "
+        "account could replace a file in it after you confirm it. To fix this, "
+        f"run: chmod go-w {project}"
+    )
+
+
+def _unreadable(project: Path) -> str:
+    _executable(project / "start.sh", 0o300)
+    return (
+        f"{project}/start.sh is unreadable, so a change to it could not re-arm the "
+        "trust gate"
+    )
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    "arrange",
+    [
+        _outside,
+        _missing,
+        _folder,
+        _huge,
+        _writable,
+        _writable_folder,
+        _unreadable,
+    ],
+)
+def test_a_refused_launcher_is_told_in_the_users_language(
+    qapp, project: Path, supervisor: Supervisor, arrange
+) -> None:
+    said = arrange(project)
+
+    with pytest.raises(LauncherRefused) as refused:
+        supervisor.check_launcher(project, ("./start.sh",))
+
+    assert str(refused.value) == said
+    with core_translated():
+        assert shown(why(refused.value)) == f"<{said}>"
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("argv", "said"),
+    [
+        (("bash", "-x", "start.sh"), "the app cannot check what `bash -x start.sh`"),
+        (("npm", "run", "dev"), "package.json has no readable `dev` script, or"),
+        (("node", "link/../serve.mjs"), "`link/../serve.mjs` can mean two different"),
+        (("docker", "compose", "up"), "{project} holds no Compose file (compose.yaml,"),
+    ],
+)
+def test_a_refused_command_is_told_in_the_users_language(
+    qapp, project: Path, supervisor: Supervisor, argv, said
+) -> None:
+    (project / "package.json").write_text("{}", encoding="utf-8")
+    (project / "serve.mjs").write_text("", encoding="utf-8")
+    (project.parent / "far" / "in").mkdir(parents=True)
+    (project / "link").symlink_to(project.parent / "far" / "in")
+
+    with pytest.raises(LauncherRefused) as refused:
+        supervisor.check_launcher(project, argv)
+
+    assert str(refused.value).startswith(said.format(project=project))
+    with core_translated():
+        assert shown(why(refused.value)) == f"<{refused.value}>"
+
+
+@pytest.mark.gui
+def test_a_file_of_another_account_is_told_in_the_users_language(
+    qapp, project: Path, monkeypatch
+) -> None:
+    _executable(project / "start.sh")
+    owner = project.stat().st_uid
+    with monkeypatch.context() as patched:
+        patched.setattr(trust.os, "getuid", lambda: owner + 1)
+        with pytest.raises(LauncherRefused) as owned:
+            trust.validate_launcher(project, project / "start.sh")
+        with pytest.raises(LauncherRefused) as folder:
+            trust._refuse_replaceable_directory(project)
+
+    assert str(owned.value) == (
+        f"{project}/start.sh is owned by uid {owner}, who can rewrite it after it is "
+        "confirmed"
+    )
+    assert str(folder.value) == (
+        f"{project} is owned by uid {owner}, who can replace the launcher after it is "
+        "confirmed"
+    )
+    with core_translated():
+        assert shown(why(owned.value)) == f"<{owned.value}>"
+        assert shown(why(folder.value)) == f"<{folder.value}>"
+
+
+@pytest.mark.gui
+def test_an_unconfirmed_launcher_is_told_in_the_users_language(
+    qapp, project: Path, supervisor: Supervisor
+) -> None:
+    _executable(project / "start.sh")
+    with pytest.raises(LauncherUntrusted) as asked:
+        supervisor.check_launcher(project, ("./start.sh",))
+
+    said = f"{project}/start.sh has not been confirmed for this project"
+    assert str(asked.value) == said
+    assert asked.value.argv == ("./start.sh",)
+    with core_translated():
+        assert shown(why(asked.value)) == f"<{said}>"
+
+
+@pytest.mark.gui
+def test_the_apps_own_lines_in_the_question_are_translated(qapp, project: Path) -> None:
+    """Never a line of the file, which only looks like one of them."""
+    forged = "(this file is used; what it holds is not shown)"
+    _scripts(project, dev="vite")
+    lines = [forged] + [f"a{n}=1" for n in range(MAX_SETTINGS_LINES + 6)]
+    (project / ".npmrc").write_text("\n".join(lines), encoding="utf-8")
+    (project / ".env").write_text("A=1\n", encoding="utf-8")
+    npm = launcher_confirmation(project, ("npm", "run", "dev"))[1]
+    bun = launcher_confirmation(project, ("bun", "run", "dev"))[1]
+
+    with core_translated():
+        assert shown(npm[1][1]) == forged
+        assert shown(npm[-1][1]) == "<(this file is used; 7 more lines not shown)>"
+        assert shown(dict(bun)[".env"]) == f"<{forged}>"

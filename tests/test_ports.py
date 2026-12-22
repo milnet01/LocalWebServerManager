@@ -20,8 +20,10 @@ from pathlib import Path
 import psutil
 import pytest
 
+from core_translator import core_translated
 from lwsm import ports as ports_module
 from lwsm import sockdiag
+from lwsm.message import shown, why
 from lwsm.ports import PortProbe, PortSnapshot, ProbeError, free_port
 
 
@@ -1045,3 +1047,22 @@ def test_a_service_is_named_beside_the_manager_that_listens_for_it(
 
     assert ports_module._one_server({1, 4242}) == 4242
     assert ports_module._one_server({1}) == 1
+
+
+@pytest.mark.gui
+def test_an_unread_table_is_told_in_the_users_language(qapp, monkeypatch) -> None:
+    """LWSM-1478."""
+
+    def denied(**_: object) -> list:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(psutil, "net_connections", denied)
+    with pytest.raises(ProbeError) as failed:
+        PortProbe().snapshot()
+
+    said = (
+        "could not read the socket table: PermissionError: [Errno 13] Permission denied"
+    )
+    assert str(failed.value) == said
+    with core_translated():
+        assert shown(why(failed.value)) == f"<{said}>"

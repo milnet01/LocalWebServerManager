@@ -33,11 +33,13 @@ from unittest import mock
 import psutil
 import pytest
 
+from core_translator import core_translated
 from lwsm import openlink
 from lwsm import stores as stores_module
 from lwsm import supervisor as supervisor_module
 from lwsm.configfile import ConfigFileNotDurable, quoted
 from lwsm.foreign import looks_like
+from lwsm.message import Message, shown, why
 from lwsm.ports import PortProbe, PortSnapshot, ProbeError
 from lwsm.registry import socket_path_ok
 from lwsm.stores import StartedEntry, StartedStore, TrustStore
@@ -58,6 +60,7 @@ from lwsm.trust import (
     MAX_LAUNCHER_BYTES,
     LauncherRefused,
     LauncherUntrusted,
+    SupervisorError,
     launcher_fingerprint,
     launcher_path,
     validate_launcher,
@@ -5615,3 +5618,145 @@ def test_a_compose_start_is_found_by_the_link_it_was_asked_through(
 
     assert done.event.wait(20) and done.outcome.stopped
     assert not supervisor.compose_up_running(link)
+
+
+# --- LWSM-1478: what the window can say in the user's language -----------------
+
+
+def _start_refusal(sup: Supervisor, project: Path) -> str:
+    with pytest.raises(AlreadyRunning) as refused:
+        sup.start(project, name="demo", argv=["./start.sh"], port=None)
+    return why(refused.value)
+
+
+@pytest.mark.gui
+def test_a_start_refused_for_an_earlier_one_is_told_in_the_users_language(
+    qapp, supervisor: Supervisor, project: Path
+) -> None:
+    key = project.resolve()
+    registry = supervisor._registry
+    registry.starting.add(key)
+    starting = _start_refusal(supervisor, project)
+    registry.starting.clear()
+    registry.stopping.add(key)
+    stopping = _start_refusal(supervisor, project)
+    registry.stopping.clear()
+    registry.stragglers[key] = [psutil.Process()]
+    left = _start_refusal(supervisor, project)
+    registry.stragglers.clear()
+
+    assert starting == "demo is already running under this manager"
+    assert stopping == "demo is still stopping"
+    assert left == (
+        "demo: 1 process(es) survived the last stop and are still running: "
+        f"{os.getpid()}"
+    )
+    with core_translated():
+        for said in (starting, stopping, left):
+            assert shown(said) == f"<{said}>"
+
+
+@pytest.mark.gui
+def test_a_taken_port_or_socket_is_told_in_the_users_language(qapp) -> None:
+    with core_translated():
+        for refusal, said in (
+            (PortAlreadyBound(8000, 7), "port 8000 is already bound"),
+            (SocketAlreadyBound(SOCKET, 7), f"socket {SOCKET} is already in use"),
+        ):
+            assert str(refusal) == said
+            assert shown(why(refusal)) == f"<{said}>"
+            assert refusal.holder == 7
+
+
+@pytest.mark.gui
+def test_a_command_refused_is_told_in_the_users_language(
+    qapp, tmp_path: Path, project: Path
+) -> None:
+    sup = Supervisor(probe=FakeProbe(), log_dir=tmp_path / "logs")
+
+    def refusal() -> str:
+        with pytest.raises(SupervisorError) as refused:
+            sup.run_action(
+                project,
+                "demo",
+                "x",
+                ("true",),
+                None,
+                timeout=1,
+                on_done=lambda _: None,
+            )
+        return why(refused.value)
+
+    sup._actions[project.resolve()] = mock.sentinel.running
+    running = refusal()
+    sup._actions.clear()
+    sup.close()
+    closing = refusal()
+
+    assert running == "demo is already running a command"
+    assert closing == "the app is closing"
+    with core_translated():
+        assert shown(running) == f"<{running}>"
+        assert shown(closing) == f"<{closing}>"
+
+
+@pytest.mark.gui
+@pytest.mark.integration
+def test_every_part_of_a_stop_warning_is_translated(
+    qapp, supervisor: Supervisor, project: Path, monkeypatch
+) -> None:
+    """Three warnings joined, the first with the probe's own reason inside it."""
+
+    class Unreadable:
+        def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
+            raise ProbeError(Message("no table: %1", "gone"))
+
+    def escalate(key, managed, members, grace, on_wait, unsignalled):
+        unsignalled.append(4242424)
+        return [], [77]
+
+    write_launcher(project, "exit 0\n")
+    supervisor.trust.confirm(project, launcher_fingerprint(project, ("./start.sh",)))
+    managed = supervisor.start(project, name="demo", argv=["./start.sh"], port=None)
+    managed.port = 9999
+    monkeypatch.setattr(supervisor, "_probe", Unreadable())
+    monkeypatch.setattr(supervisor, "_escalate", escalate)
+    warning = supervisor.stop(project).warning
+
+    port = "could not check port 9999 after stopping"
+    refused = "demo stopped, but 1 process(es) could not be signalled: 4242424"
+    left = "demo stopped, but 1 process(es) in its group were still running"
+    assert warning == f"{port}: no table: gone; {refused}; {left} afterwards: [77]"
+    with core_translated():
+        assert shown(warning) == (
+            f"<<<{port}: <no table: gone>>; <{refused}>>; <{left} afterwards: [77]>>"
+        )
+
+
+@pytest.mark.gui
+def test_a_port_or_socket_left_bound_is_told_in_the_users_language(
+    qapp, tmp_path: Path
+) -> None:
+    probe = SocketProbe(held=True)
+    sup = Supervisor(probe=probe, log_dir=tmp_path / "logs")
+    managed = mock.Mock(socket=None, port=3000)
+    managed.name = "demo"
+    port = sup._port_after_stop(managed)[1]
+    held = sup._socket_after_stop("demo", SOCKET)[1]
+    probe.read = False
+    unread = sup._socket_after_stop("demo", SOCKET)[1]
+    probe.failure = ProbeError(Message("no table: %1", "gone"))
+    failed = sup._socket_after_stop("demo", SOCKET)[1]
+    sup.close()
+
+    assert port == (
+        "demo stopped, but port 3000 is still bound; "
+        "nothing was signalled for whatever holds it"
+    )
+    assert held == f"demo stopped, but {SOCKET} is still in use"
+    assert unread == f"could not check {SOCKET} after stopping"
+    assert failed == f"{unread}: no table: gone"
+    with core_translated():
+        for said in (port, held, unread):
+            assert shown(said) == f"<{said}>"
+        assert shown(failed) == f"<{unread}: <no table: gone>>"

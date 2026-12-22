@@ -1,6 +1,7 @@
 """Start when I log in: the XDG autostart entry for this app (LWSM-1585).
 
-Core module — no Qt at all (`docs/standards/coding-overrides.md § O1`).
+Core module — of Qt, only `message.py`'s marker
+(`docs/standards/coding-overrides.md § O1`).
 
 **The entry's presence is the setting.** Nothing is stored in
 `settings.json`, so the switch can never disagree with what the desktop will
@@ -12,6 +13,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
 from lwsm.applog import get_logger
 from lwsm.configfile import (
     ConfigFileError,
@@ -19,6 +22,7 @@ from lwsm.configfile import (
     read_bounded,
     write_atomically,
 )
+from lwsm.message import Message
 from lwsm.registry import default_projects_path
 
 log = get_logger(__name__)
@@ -103,7 +107,13 @@ def exec_argument(launcher: str) -> str:
     """
     if any(ord(c) < 0x20 or ord(c) == 0x7F for c in launcher):
         raise ConfigFileError(
-            "the app's path holds a control character, which a login entry cannot name"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "the app's path holds a control character, "
+                    "which a login entry cannot name",
+                )
+            )
         )
     escaped = launcher.replace("%", "%%")
     for reserved in ("\\", '"', "`", "$"):
@@ -164,6 +174,10 @@ def disable(path: Path) -> None:
         path.unlink(missing_ok=True)
     except OSError as exc:
         raise ConfigFileError(
-            f"{quoted(str(path))}: could not be removed ({exc.strerror or exc})"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: could not be removed (%2)"),
+                quoted(str(path)),
+                exc.strerror or exc,
+            )
         ) from exc
     log.info("login entry removed: %s", path)

@@ -1,10 +1,11 @@
 """The trust gate: which launchers run, and what a confirmation binds to.
 
-Core module — no Qt at all (`docs/standards/coding-overrides.md § O1`). A
-discovered launcher is untrusted until the user confirms it (LWSM-1046,
-ADR-0003 § Trust). This module decides whether a launcher is acceptable at all
-(`validate_launcher`), fingerprints what a confirmation is bound to
-(`launcher_fingerprint`, with the `npm run` material), and holds the refusals
+Core module — of Qt, only `message.py`'s marker
+(`docs/standards/coding-overrides.md § O1`). A discovered launcher is untrusted
+until the user confirms it (LWSM-1046, ADR-0003 § Trust). This module decides
+whether a launcher is acceptable at all (`validate_launcher`), fingerprints what a
+confirmation is bound to (`launcher_fingerprint`, with the `npm run` material), and
+holds the refusals
 `start()` raises. `stores.TrustStore` keeps the confirmations; `supervisor.py`
 spawns. `SupervisorError` is defined here, as the root of the refusals both
 modules raise, so this module need not import the one that imports it.
@@ -22,7 +23,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
 from lwsm import compose
+from lwsm.message import Message
 
 # A launcher is somebody else's file, so reading it to fingerprint it is a
 # bounded read like every other. Larger than `scanner.py`'s cap because this is
@@ -72,7 +76,10 @@ class LauncherUntrusted(SupervisorError):
         changed: bool = False,
     ):
         super().__init__(
-            f"{resolved or argv[0]} has not been confirmed for this project"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1 has not been confirmed for this project"),
+                resolved or argv[0],
+            )
         )
         self.resolved = resolved
         self.argv = argv
@@ -181,9 +188,24 @@ def is_script_run(argv: tuple[str, ...]) -> bool:
 
 def no_script_reason(argv: tuple[str, ...]) -> str:
     """Why a script run is refused whose `launcher_confirmation` shows nothing."""
-    return (
-        f"package.json has no readable `{argv[2]}` script, or "
-        "a script or a settings file around it could not be read"
+    return Message(
+        QT_TRANSLATE_NOOP(
+            "Core",
+            "package.json has no readable `%1` script, or "
+            "a script or a settings file around it could not be read",
+        ),
+        argv[2],
+    )
+
+
+def unreadable_launcher(path: Path) -> str:
+    """Why a file the gate has to fingerprint is refused when it cannot be read."""
+    return Message(
+        QT_TRANSLATE_NOOP(
+            "Core",
+            "%1 is unreadable, so a change to it could not re-arm the trust gate",
+        ),
+        path,
     )
 
 
@@ -536,8 +558,15 @@ def refuse_two_readings(project: Path, argv: tuple[str, ...]) -> None:
                 is_file and not os.path.samefile(one, other)
             ):
                 raise LauncherRefused(
-                    f"`{word}` can mean two different files, because this program "
-                    "may ignore a link before `..`. Write the path without `..`"
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core",
+                            "`%1` can mean two different files, because this program "
+                            "may ignore a link before `..`. Write the path without "
+                            "`..`",
+                        ),
+                        word,
+                    )
                 )
 
 
@@ -673,13 +702,17 @@ def unknown_shape(argv: tuple[str, ...]) -> str:
     command = " ".join(argv)
     if len(command) > 60:
         command = command[:57] + "..."
-    return (
-        f"the app cannot check what `{command}` runs. It can check a file of the "
-        "project (./serve.sh, with any options), one file with no options after "
-        "a program known to run it (python3 app.py), `npm run` and a script name "
-        "(or pnpm, yarn, bun), `make` and a target with no options, and some "
-        "frameworks' own commands. For anything else, put the command in a "
-        "file called start.sh and use ./start.sh"
+    return Message(
+        QT_TRANSLATE_NOOP(
+            "Core",
+            "the app cannot check what `%1` runs. It can check a file of the "
+            "project (./serve.sh, with any options), one file with no options after "
+            "a program known to run it (python3 app.py), `npm run` and a script name "
+            "(or pnpm, yarn, bun), `make` and a target with no options, and some "
+            "frameworks' own commands. For anything else, put the command in a "
+            "file called start.sh and use ./start.sh",
+        ),
+        command,
     )
 
 
@@ -740,19 +773,29 @@ def validate_launcher(project: Path, launcher: Path) -> Path:
     try:
         resolved = Path(launcher).resolve()
     except OSError as exc:
-        raise LauncherRefused(f"cannot resolve {launcher}: {exc}") from exc
+        raise LauncherRefused(
+            Message(QT_TRANSLATE_NOOP("Core", "cannot resolve %1: %2"), launcher, exc)
+        ) from exc
 
     if not resolved.is_relative_to(project_resolved):
         raise LauncherRefused(
-            f"{launcher} resolves to {resolved}, outside the project directory"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1 resolves to %2, outside the project directory"
+                ),
+                launcher,
+                resolved,
+            )
         )
     try:
         info = os.stat(resolved)
     except OSError as exc:
-        raise LauncherRefused(f"cannot read {resolved}: {exc}") from exc
+        raise LauncherRefused(_cannot_read(resolved, exc)) from exc
 
     if not stat.S_ISREG(info.st_mode):
-        raise LauncherRefused(f"{resolved} is not a regular file")
+        raise LauncherRefused(
+            Message(QT_TRANSLATE_NOOP("Core", "%1 is not a regular file"), resolved)
+        )
     # Size, because the fingerprint is a bounded read. Hashing the first
     # `MAX_LAUNCHER_BYTES` of a larger file leaves everything past the cap out
     # of the digest, so a change there never re-arms the gate ADR-0003 re-arms
@@ -761,15 +804,28 @@ def validate_launcher(project: Path, launcher: Path) -> Path:
     # fingerprints anything (LWSM-1227).
     if info.st_size > _most_bytes(resolved):
         raise LauncherRefused(
-            f"{resolved} is larger than {_most_bytes(resolved)} bytes, so it "
-            "cannot be fingerprinted whole and a change past the cap would "
-            "not re-arm the trust gate"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1 is larger than %2 bytes, so it "
+                    "cannot be fingerprinted whole and a change past the cap would "
+                    "not re-arm the trust gate",
+                ),
+                resolved,
+                _most_bytes(resolved),
+            )
         )
     if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
         raise LauncherRefused(
-            f"{resolved} is group- or other-writable: another account could "
-            "change what it says after you confirm it. To fix this, run: "
-            f"chmod go-w {shlex.quote(str(resolved))}"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1 is group- or other-writable: another account could "
+                    "change what it says after you confirm it. To fix this, run: %2",
+                ),
+                resolved,
+                f"chmod go-w {shlex.quote(str(resolved))}",
+            )
         )
     # Ownership, which nothing checked. A file we do not own can be rewritten
     # by whoever does, whatever its mode says. Root is allowed: a root-owned
@@ -777,8 +833,14 @@ def validate_launcher(project: Path, launcher: Path) -> Path:
     # system-installed one (LWSM-1226).
     if info.st_uid not in (os.getuid(), 0):
         raise LauncherRefused(
-            f"{resolved} is owned by uid {info.st_uid}, who can rewrite it "
-            "after it is confirmed"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1 is owned by uid %2, who can rewrite it after it is confirmed",
+                ),
+                resolved,
+                info.st_uid,
+            )
         )
     # And every DIRECTORY from the launcher's up to the project root, because
     # replacing a file needs write permission on its directory rather than on
@@ -821,6 +883,10 @@ def validate_launcher(project: Path, launcher: Path) -> Path:
     return resolved
 
 
+def _cannot_read(path: Path, exc: OSError) -> str:
+    return Message(QT_TRANSLATE_NOOP("Core", "cannot read %1: %2"), path, exc)
+
+
 # Linux's limit on symlinks followed in one resolution (`SYMLOOP_MAX`).
 _MAX_SYMLINK_HOPS = 40
 
@@ -857,11 +923,18 @@ def _lookup_directories(project: Path, launcher: Path) -> list[Path]:
         if candidate.is_symlink():
             hops += 1
             if hops > _MAX_SYMLINK_HOPS:
-                raise LauncherRefused(f"{launcher}: too many levels of symbolic links")
+                raise LauncherRefused(
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core", "%1: too many levels of symbolic links"
+                        ),
+                        launcher,
+                    )
+                )
             try:
                 target = os.readlink(candidate)
             except OSError as exc:
-                raise LauncherRefused(f"cannot read {candidate}: {exc}") from exc
+                raise LauncherRefused(_cannot_read(candidate, exc)) from exc
             parts = list(Path(target).parts) + parts
         else:
             current = candidate
@@ -873,18 +946,32 @@ def _refuse_replaceable_directory(directory: Path) -> None:
     try:
         info = os.stat(directory)
     except OSError as exc:
-        raise LauncherRefused(f"cannot read {directory}: {exc}") from exc
+        raise LauncherRefused(_cannot_read(directory, exc)) from exc
     if info.st_uid not in (os.getuid(), 0):
         raise LauncherRefused(
-            f"{directory} is owned by uid {info.st_uid}, who can replace "
-            "the launcher after it is confirmed"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1 is owned by uid %2, who can replace "
+                    "the launcher after it is confirmed",
+                ),
+                directory,
+                info.st_uid,
+            )
         )
     writable = info.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
     if writable and not info.st_mode & stat.S_ISVTX:
         raise LauncherRefused(
-            f"{directory} is group- or other-writable without the sticky "
-            "bit: another account could replace a file in it after you confirm "
-            f"it. To fix this, run: chmod go-w {shlex.quote(str(directory))}"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1 is group- or other-writable without the sticky "
+                    "bit: another account could replace a file in it after you confirm "
+                    "it. To fix this, run: %2",
+                ),
+                directory,
+                f"chmod go-w {shlex.quote(str(directory))}",
+            )
         )
 
 
@@ -894,17 +981,12 @@ def checked_compose_files(project: Path) -> tuple[str, ...]:
     no main file: Compose would then search the parent folders."""
     names = compose.compose_files(project)
     if not names:
-        raise LauncherRefused(
-            f"{project} holds no Compose file ({', '.join(compose.COMPOSE_FILES)})"
-        )
+        raise LauncherRefused(compose.no_compose_file(project))
     if is_there(project / compose.ENV_FILE):
         names += (compose.ENV_FILE,)
     for name in names:
         if bounded_regular_bytes(validate_launcher(project, project / name)) is None:
-            raise LauncherRefused(
-                f"{project / name} is unreadable, so a change to it could not "
-                "re-arm the trust gate"
-            )
+            raise LauncherRefused(unreadable_launcher(project / name))
     return names
 
 
@@ -1058,7 +1140,16 @@ def _settings_shown(settings: _Settings) -> tuple[tuple[str, str], ...]:
         if content is None:
             continue
         if hidden:
-            shown.append((name, "(this file is used; what it holds is not shown)"))
+            shown.append(
+                (
+                    name,
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core", "(this file is used; what it holds is not shown)"
+                        )
+                    ),
+                )
+            )
             continue
         text = content.decode("utf-8", "replace")
         lines = [line for line in text.splitlines() if line.strip()]
@@ -1066,7 +1157,15 @@ def _settings_shown(settings: _Settings) -> tuple[tuple[str, str], ...]:
         left_out = len(lines) - MAX_SETTINGS_LINES
         if left_out > 0:
             shown.append(
-                (name, f"(this file is used; {left_out} more lines not shown)")
+                (
+                    name,
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core", "(this file is used; %1 more lines not shown)"
+                        ),
+                        left_out,
+                    ),
+                )
             )
     return tuple(shown)
 

@@ -7,11 +7,13 @@ Contract: `docs/specs/LWSM-1029-custom-actions.md`. Core module, no display:
 from __future__ import annotations
 
 import json
+import os
 import random
 from pathlib import Path
 
 import pytest
 
+from core_translator import core_translated
 from lwsm import actions
 from lwsm.actions import (
     MAX_ACTIONS,
@@ -27,6 +29,7 @@ from lwsm.actions import (
     store,
 )
 from lwsm.configfile import canonical_json
+from lwsm.message import shown, why
 from lwsm.trust import LauncherRefused
 
 
@@ -475,3 +478,128 @@ def test_a_folder_given_to_node_is_no_file(project: Path) -> None:
 
     (project / "app.js").write_text("one\n", encoding="utf-8")
     assert command_fingerprint(project, argv) != before
+
+
+# --- LWSM-1478: what the window can say in the user's language -----------------
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("kind", "change", "said"),
+    [
+        ("open_file", {"label": None}, "label is missing or not text"),
+        ("open_file", {"label": " "}, "label must be 1 to 60 characters"),
+        ("open_file", {"label": "a\nb"}, "label holds a control or format character"),
+        (
+            "open_file",
+            {"kind": "x\n"},
+            "kind 'x\\n' is not one of open_file, open_url, run_command",
+        ),
+        ("open_file", {"path": ""}, "path must be text of 1 to 4096 characters"),
+        ("open_file", {"path": "a\0"}, "path holds a NUL character"),
+        ("open_file", {"needs_server": 1}, "needs_server must be true or false"),
+        ("open_url", {"url": ""}, "url must be text of 1 to 2048 characters"),
+        ("open_url", {"url": "http://["}, "url is not a valid web address"),
+        ("open_url", {"url": "ftp://x"}, "url must start with http:// or https://"),
+        ("open_url", {"url": "http:"}, "url names no host"),
+        ("open_url", {"url": "http://a@x"}, "url carries a user name or password"),
+        (
+            "open_url",
+            {"url": "http://x:1"},
+            "url names a port, and the project's port was asked for",
+        ),
+        ("run_command", {"argv": []}, "argv must be a list of 1 to 64 strings"),
+    ],
+)
+def test_a_broken_entry_is_told_in_the_users_language(qapp, kind, change, said) -> None:
+    entry = only(**VALID[kind] | change)
+
+    assert isinstance(entry, Broken) and entry.reason == said
+    with core_translated():
+        assert shown(entry.reason) == f"<{said}>"
+
+
+@pytest.mark.gui
+def test_an_entry_that_is_no_entry_is_told_in_the_users_language(qapp) -> None:
+    broken = parse(("{", "[]", *["{}"] * (MAX_ACTIONS - 1)))
+    reasons = [broken[0].reason, broken[1].reason, broken[MAX_ACTIONS].reason]
+
+    assert reasons == [
+        "not valid JSON",
+        "not a JSON object",
+        "more than 10 actions; only the first are used",
+    ]
+    with core_translated():
+        assert [shown(one) for one in reasons] == [f"<{one}>" for one in reasons]
+
+
+@pytest.mark.gui
+def test_the_name_of_a_wrong_argument_is_translated_inside_the_reason(qapp) -> None:
+    entry = only(**VALID["run_command"] | {"argv": [""]})
+
+    assert entry.reason == "an argv element must be text of 1 to 4096 characters"
+    with core_translated():
+        assert shown(entry.reason) == (
+            "<<an argv element> must be text of 1 to 4096 characters>"
+        )
+
+
+def _entries(root: Path) -> dict[str, str]:
+    """A file for each refusal, and what is said of it."""
+    (root / "x.desktop").write_text("", encoding="utf-8")
+    (root / "run.sh").write_text("", encoding="utf-8")
+    (root / "run.sh").chmod(0o700)
+    (root / "dark").write_text("", encoding="utf-8")
+    (root / "dark").chmod(0)
+    os.mkfifo(root / "pipe")
+    return {
+        "gone": "'gone' does not exist",
+        "/": "'/' is outside the project",
+        "pipe": "'pipe' is neither a folder nor a regular file",
+        "dark": "'dark' cannot be read (Permission denied)",
+        "x.desktop": "'x.desktop' is a desktop entry, which opening would run",
+        "run.sh": "'run.sh' is executable, which opening could run",
+    }
+
+
+@pytest.mark.gui
+def test_a_file_not_opened_is_told_in_the_users_language(qapp, tmp_path: Path) -> None:
+    for name, said in _entries(tmp_path).items():
+        with pytest.raises(ActionRefused) as refused:
+            resolve_file(tmp_path, OpenFile("x", name))
+
+        assert str(refused.value) == said
+        with core_translated():
+            assert shown(why(refused.value)) == f"<{said}>"
+
+
+@pytest.mark.gui
+def test_a_page_not_opened_is_told_in_the_users_language(qapp) -> None:
+    for url, said in (
+        ("http://x", "the project has no port to open the page on"),
+        ("http://x:1", "url names a port, and the project's port was asked for"),
+    ):
+        with pytest.raises(ActionRefused) as refused:
+            build_url(OpenUrl("x", url, with_port=True), None)
+
+        assert str(refused.value) == said
+        with core_translated():
+            assert shown(why(refused.value)) == f"<{said}>"
+
+
+@pytest.mark.gui
+def test_an_unreadable_command_file_is_told_in_the_users_language(
+    qapp, tmp_path: Path
+) -> None:
+    script = tmp_path / "x.sh"
+    script.write_text("", encoding="utf-8")
+    script.chmod(0o300)
+    with pytest.raises(LauncherRefused) as refused:
+        command_fingerprint(tmp_path, ("./x.sh",))
+
+    said = (
+        f"{script} is unreadable, so a change to it could not re-arm the confirmation"
+    )
+    assert str(refused.value) == said
+    with core_translated():
+        assert shown(why(refused.value)) == f"<{said}>"

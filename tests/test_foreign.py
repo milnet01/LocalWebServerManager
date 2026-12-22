@@ -17,6 +17,7 @@ from pathlib import Path
 import psutil
 import pytest
 
+from core_translator import core_translated
 from lwsm import boundedpath, foreign
 from lwsm.foreign import (
     Member,
@@ -26,6 +27,7 @@ from lwsm.foreign import (
     looks_like,
     stop_tree,
 )
+from lwsm.message import shown, why
 
 
 class FakeProcess:
@@ -594,3 +596,43 @@ def test_the_signals_sent_to_a_stranger_are_in_the_log(caplog) -> None:
     )
     assert caplog.records[-1].levelname == "WARNING"
     assert caplog.records[-1].getMessage().endswith("still running [30]")
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("pid", "holder", "said"),
+    [
+        (10, None, "the server has already stopped"),
+        (
+            10,
+            FakeProcess(10, raise_on={"children": PermissionError(13, "denied")}),
+            "its processes cannot be inspected ([Errno 13] denied)",
+        ),
+        (
+            10,
+            FakeProcess(10, raise_on={"create_time": PermissionError(13, "denied")}),
+            "process 10 cannot be inspected ([Errno 13] denied)",
+        ),
+        (
+            1,
+            FakeProcess(1),
+            "process 1 is part of the system or of your login session, "
+            "which this manager never stops",
+        ),
+        (os.getpid(), FakeProcess(os.getpid()), "the set includes this manager itself"),
+    ],
+    # Fixed: an id made from our own PID differs between pytest's workers.
+    ids=["gone", "unlisted", "unread", "system", "own"],
+)
+def test_a_refused_tree_is_told_in_the_users_language(qapp, pid, holder, said) -> None:
+    """LWSM-1478."""
+    with pytest.raises(TreeRefused) as refused:
+        enumerate_tree(
+            pid,
+            process=lookup(*([] if holder is None else [holder])),
+            read_cgroup=lambda _pid: "",
+        )
+
+    assert str(refused.value) == said
+    with core_translated():
+        assert shown(why(refused.value)) == f"<{said}>"

@@ -17,8 +17,10 @@ from pathlib import Path
 
 import pytest
 
+from core_translator import core_translated
 from lwsm import service
 from lwsm.configfile import ConfigFileError, ConfigFileNotDurable
+from lwsm.message import shown
 from lwsm.service import (
     UNIT_VERB_TIMEOUT_SECONDS,
     VERBS,
@@ -1126,3 +1128,75 @@ def test_a_stop_that_worked_stays_one_where_its_sockets_cannot_be_read() -> None
 
     outcome = drive_unit("stop", "a.service", run=run)
     assert outcome.ok and outcome.listening == ()
+
+
+def _absent(argv, **kwargs):
+    raise FileNotFoundError("systemctl")
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("outcome", "said"),
+    [
+        (
+            lambda: drive_unit("stop", "a.service", run=_absent),
+            "systemctl is not installed",
+        ),
+        (
+            lambda: drive_unit("stop", "a.service", run=_timeout),
+            f"systemctl stop did not finish within {UNIT_VERB_TIMEOUT_SECONDS:.0f} "
+            "seconds",
+        ),
+        (
+            lambda: drive_unit("stop", "a.service", run=FakeRun(returncode=1)),
+            "systemctl stop failed",
+        ),
+        (
+            lambda: drive_unit("stop", "-M.service", run=FakeRun()),
+            "refusing to drive '-M.service': not a drivable unit name",
+        ),
+        (
+            lambda: service.set_drop_in("-M.service", 4321),
+            "refusing '-M.service': not a drivable unit name",
+        ),
+        (
+            lambda: service.clear_drop_in("-M.service"),
+            "refusing '-M.service': not a drivable unit name",
+        ),
+    ],
+)
+def test_a_failed_verb_is_told_in_the_users_language(qapp, outcome, said) -> None:
+    """LWSM-1478. The last three pass through a `ValueError`."""
+    reason = outcome().reason
+
+    assert reason == said
+    with core_translated():
+        assert shown(reason) == f"<{said}>"
+
+
+@pytest.mark.gui
+def test_systemds_own_words_are_not_translated(qapp) -> None:
+    reason = drive_unit("stop", "a.service", run=FakeRun(1, stderr="No.")).reason
+    with core_translated():
+        assert shown(reason) == "No."
+
+
+@pytest.mark.gui
+def test_a_drop_in_that_did_not_work_is_told_in_the_users_language(
+    qapp, reloads, monkeypatch
+) -> None:
+    """LWSM-1478."""
+    monkeypatch.setattr(service, "drop_in_seen", lambda unit, path: False)
+    folder = service.drop_in_path("a.service").parent
+    unread = service.set_drop_in("a.service", 4321).reason
+    service.drop_in_path("a.service").mkdir(parents=True)
+    kept = service.clear_drop_in("a.service").reason
+
+    assert unread == (
+        f"systemd did not read the port setting written to {folder}; "
+        "XDG_CONFIG_HOME may differ between this app and your user's service manager"
+    )
+    assert kept == "could not remove 50-lwsm-port.conf (Is a directory)"
+    with core_translated():
+        assert shown(unread) == f"<{unread}>"
+        assert shown(kept) == f"<{kept}>"
