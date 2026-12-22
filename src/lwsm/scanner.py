@@ -1508,6 +1508,10 @@ class _Launcher:
     argv: tuple[str, ...]
     unit: str | None = None
     port: PortFinding | None = None
+    # Which of `_settle_port`'s sources outrank a framework's default in `port`.
+    outranks_default: frozenset[PortRule] = frozenset(
+        {PortRule.ENV_FILE, PortRule.COMPOSE}
+    )
 
 
 def _match_systemd(
@@ -1616,7 +1620,10 @@ def _read_project_file(
             return None
         return _read_lines(path, deadline, note)
     except OSError as exc:
-        note(f"{quoted}: {filename} cannot be read ({exc.strerror or exc})")
+        # A name out of `_root_files` is the project's own, and may hold a
+        # newline or a character that reverses the text after it.
+        shown = filename if filename.isprintable() else _quoted(filename)
+        note(f"{quoted}: {shown} cannot be read ({exc.strerror or exc})")
         return None
 
 
@@ -1869,12 +1876,18 @@ def _match_named_file(
 # LWSM-1023 — launcher rules 5 to 11: one framework each
 # --------------------------------------------------------------------------
 
-# Root `.go` files examined for the main package.
+# Root `.go` files examined for the main package, and the characters read from
+# them in all; the file that passes the second is the last. Without it 32 files
+# of blank lines at `MAX_SOURCE_FILE_BYTES` took 13 s, most of the scan's budget,
+# and with it 1.3 s (measured 2026-12-22).
 MAX_GO_FILES = 32
+MAX_GO_CHARS = 512 * 1024
 
 # Laravel's .env also holds DB_PORT=3306, REDIS_PORT=6379 and MAIL_PORT, each of
 # which port rule 2 accepts. Only the variable `artisan serve` reads counts.
-_LARAVEL_PORT = re.compile(r"""^\s*SERVER_PORT\s*=\s*(["']?)(\d{1,5})\1\s*(?:\#.*)?$""")
+_LARAVEL_PORT = re.compile(
+    r"""^\s*(?:export\s+)?SERVER_PORT\s*=\s*(["']?)(\d{1,5})\1\s*(?:\#.*)?$"""
+)
 # Jekyll's _config.yml may hold livereload_port, which port rule 2 accepts.
 # Only the top-level key `port`, at column 0.
 _JEKYLL_PORT = re.compile(r"""^port\s*:\s*(["']?)(\d{1,5})\1\s*(?:\#.*)?$""")
@@ -1909,7 +1922,42 @@ def _port_from(pattern: re.Pattern[str], group: int) -> Callable[[str], int | No
 _LARAVEL_RULES = ((_port_from(_LARAVEL_PORT, 2), PortRule.ASSIGNMENT),)
 _JEKYLL_RULES = ((_port_from(_JEKYLL_PORT, 2), PortRule.ASSIGNMENT),)
 _GO_RULES = (*_BOTH_RULES, (_port_from(_GO_ADDRESS, 1), PortRule.EXPLICIT))
-_http_port = _port_from(_HTTP_PORT, 1)
+
+
+def _framework_launcher(
+    kind: LauncherKind,
+    argv: tuple[str, ...],
+    framework: str,
+    port: PortFinding | None = None,
+    outranks_default: frozenset[PortRule] = frozenset(),
+) -> _Launcher:
+    """A launcher of rules 5 to 10: the port its own files declare, else the
+    framework's default. A compose file describes containers and only Rails reads
+    `PORT`, so by default no general source outranks that default: a project
+    whose compose file runs its database would be given the database's port, and
+    the running database taken for the project (LWSM-1023 § 4.3)."""
+    return _Launcher(
+        kind=kind,
+        argv=argv,
+        port=port or _framework_finding(framework),
+        outranks_default=outranks_default,
+    )
+
+
+def _read_framework_file(
+    candidate: Path,
+    filename: str,
+    quoted: str,
+    deadline: Deadline,
+    note: Callable[[str], None],
+) -> list[str] | None:
+    """`_read_project_file` less a leading byte order mark, which hides the first
+    line from a pattern anchored at its start. Not done in the shared reader: it
+    would change the port an older rule finds."""
+    lines = _read_project_file(candidate, filename, quoted, deadline, note)
+    if lines:
+        lines[0] = lines[0].removeprefix("\N{ZERO WIDTH NO-BREAK SPACE}")
+    return lines
 
 
 def _is_marker(
@@ -1957,12 +2005,11 @@ def _match_laravel(
 ) -> _Launcher | None:
     if not _is_marker(candidate, "artisan", quoted, note):
         return None
-    lines = _read_project_file(candidate, ".env", quoted, deadline, note) or []
-    port = _scan_source(".env", lines, deadline=deadline, rules=_LARAVEL_RULES)
-    return _Launcher(
-        kind=LauncherKind.PHP,
-        argv=("php", "artisan", "serve"),
-        port=port or _framework_finding("Laravel"),
+    # No reason from here: `_settle_port` reads `.env` too, and says it.
+    lines = _read_framework_file(candidate, ".env", quoted, deadline, lambda _: None)
+    port = _scan_source(".env", lines or [], deadline=deadline, rules=_LARAVEL_RULES)
+    return _framework_launcher(
+        LauncherKind.PHP, ("php", "artisan", "serve"), "Laravel", port
     )
 
 
@@ -1977,10 +2024,12 @@ def _match_rails(
     if not os.access(candidate / "bin/rails", os.X_OK):
         note(f"{quoted}: bin/rails is not executable")
         return None
-    return _Launcher(
-        kind=LauncherKind.RUBY,
-        argv=("./bin/rails", "server"),
-        port=_framework_finding("Rails"),
+    # Rails reads `PORT`, and the app starts it with `PORT` set.
+    return _framework_launcher(
+        LauncherKind.RUBY,
+        ("./bin/rails", "server"),
+        "Rails",
+        outranks_default=frozenset({PortRule.ENV_FILE}),
     )
 
 
@@ -1989,10 +2038,8 @@ def _match_django(
 ) -> _Launcher | None:
     if not _is_marker(candidate, "manage.py", quoted, note):
         return None
-    return _Launcher(
-        kind=LauncherKind.PYTHON,
-        argv=("python3", "manage.py", "runserver"),
-        port=_framework_finding("Django"),
+    return _framework_launcher(
+        LauncherKind.PYTHON, ("python3", "manage.py", "runserver"), "Django"
     )
 
 
@@ -2002,27 +2049,21 @@ def _match_hugo(
     config = hugo_config(candidate)
     if config is None or not _is_marker(candidate, config, quoted, note):
         return None
-    return _Launcher(
-        kind=LauncherKind.HUGO,
-        argv=("hugo", "server"),
-        port=_framework_finding("Hugo"),
-    )
+    return _framework_launcher(LauncherKind.HUGO, ("hugo", "server"), "Hugo")
 
 
 def _match_jekyll(
     candidate: Path, quoted: str, deadline: Deadline, note: Callable[[str], None]
 ) -> _Launcher | None:
-    config = _read_project_file(candidate, "_config.yml", quoted, deadline, note)
+    config = _read_framework_file(candidate, "_config.yml", quoted, deadline, note)
     if config is None:
         return None
-    gems = _read_project_file(candidate, "Gemfile", quoted, deadline, note)
+    gems = _read_framework_file(candidate, "Gemfile", quoted, deadline, note)
     if gems is None or not any(_JEKYLL_GEM.match(strip_comment(line)) for line in gems):
         return None
     port = _scan_source("_config.yml", config, deadline=deadline, rules=_JEKYLL_RULES)
-    return _Launcher(
-        kind=LauncherKind.RUBY,
-        argv=("bundle", "exec", "jekyll", "serve"),
-        port=port or _framework_finding("Jekyll"),
+    return _framework_launcher(
+        LauncherKind.RUBY, ("bundle", "exec", "jekyll", "serve"), "Jekyll", port
     )
 
 
@@ -2044,11 +2085,11 @@ def _match_dotnet(
     lines = _read_project_file(candidate, name, quoted, deadline, note)
     if lines is None or not any(_WEB_SDK.search(line) for line in lines):
         return None
-    return _Launcher(
-        kind=LauncherKind.DOTNET,
-        argv=("dotnet", "run", "--project", name),
-        port=_launch_settings_port(candidate, quoted, note)
-        or _framework_finding("ASP.NET Core"),
+    return _framework_launcher(
+        LauncherKind.DOTNET,
+        ("dotnet", "run", "--project", name),
+        "ASP.NET Core",
+        _launch_settings_port(candidate, quoted, note),
     )
 
 
@@ -2074,11 +2115,18 @@ def _launch_settings_port(
     if not isinstance(urls, str):
         return None
     for url in urls.split(";"):
-        if url.strip().lower().startswith("http://"):
-            port = _http_port(url.strip())
-            if port is None:
-                return None
-            return PortFinding(port=port, rule=PortRule.EXPLICIT, source=filename)
+        address = url.strip()
+        if address[:7].lower() != "http://":
+            continue
+        # Matched once, at its start, and not when over the cap: a search retries
+        # at every `http://` inside, which on one long value is quadratic.
+        if len(address) > MAX_SOURCE_LINE_CHARS:
+            return None
+        match = _HTTP_PORT.match(address)
+        port = int(match.group(1)) if match else 0
+        if not PORT_RANGE[0] <= port <= PORT_RANGE[1]:
+            return None
+        return PortFinding(port=port, rule=PortRule.EXPLICIT, source=filename)
     return None
 
 
@@ -2087,8 +2135,7 @@ def _go_package(lines: Sequence[str]) -> str | None:
     code, so the first text that is not a comment decides."""
     in_comment = False
     for line in lines:
-        # Go accepts a byte order mark at the start of a file.
-        text = line.removeprefix("\N{ZERO WIDTH NO-BREAK SPACE}").strip()
+        text = line.strip()
         while in_comment or text.startswith("/*"):
             _, closed, text = text.partition("*/")
             in_comment = not closed
@@ -2110,15 +2157,23 @@ def _match_go(
     names = [
         name
         for name in _root_files(candidate, ".go", deadline, note)
-        if not name.endswith("_test.go")
+        # The go tool ignores a file whose name starts with either character.
+        if not name.endswith("_test.go") and not name.startswith(("_", "."))
     ]
     names.sort(key=lambda name: (name != "main.go", name))
     if len(names) > MAX_GO_FILES:
         note(f"{quoted}: only {MAX_GO_FILES} of its {len(names)} Go files were read")
     launcher: _Launcher | None = None
+    examined = 0
     for name in names[:MAX_GO_FILES]:
-        lines = _read_project_file(candidate, name, quoted, deadline, note)
-        if lines is None or _go_package(lines) != "main":
+        if examined >= MAX_GO_CHARS:
+            note(f"{quoted}: its Go files are too long to read in full")
+            break
+        lines = _read_framework_file(candidate, name, quoted, deadline, note)
+        if lines is None:
+            continue
+        examined += sum(len(line) + 1 for line in lines)
+        if _go_package(lines) != "main":
             continue
         port = _scan_source(name, lines, deadline=deadline, rules=_GO_RULES)
         launcher = _Launcher(kind=LauncherKind.GO, argv=("go", "run", "."), port=port)
@@ -2212,7 +2267,7 @@ def _readme_port(lines: Sequence[str], source: str) -> PortFinding | None:
 def _settle_port(
     candidate: Path,
     quoted: str,
-    launcher_port: PortFinding | None,
+    launcher: _Launcher,
     deadline: Deadline,
     note: Callable[[str], None],
 ) -> tuple[PortFinding | None, tuple[PortFinding, ...]]:
@@ -2221,7 +2276,9 @@ def _settle_port(
     Ranked by how directly each source says what the server binds: a port the
     launcher declares, then `.env.local` (which overrides `.env` by
     convention), `.env`, the compose mapping, a framework's default, and last
-    the README, which describes the project rather than running it.
+    the README, which describes the project rather than running it. A source
+    outside the launcher's `outranks_default` ranks below the default, because
+    the command would not serve on what it names.
 
     A framework default that is outranked is not reported as a conflict:
     nobody wrote it, and a declared port overriding it is the ordinary case.
@@ -2248,18 +2305,22 @@ def _settle_port(
     read("README.md", _readme_port)
 
     declared = default = None
-    if launcher_port is not None:
-        if launcher_port.rule is PortRule.FRAMEWORK_DEFAULT:
-            default = launcher_port
+    if launcher.port is not None:
+        if launcher.port.rule is PortRule.FRAMEWORK_DEFAULT:
+            default = launcher.port
         else:
-            declared = launcher_port
+            declared = launcher.port
+    general = [
+        *found.get(PortRule.ENV_FILE, ()),
+        *found.get(PortRule.COMPOSE, ()),
+    ]
     ranked = [
         finding
         for finding in (
             declared,
-            *found.get(PortRule.ENV_FILE, ()),
-            *found.get(PortRule.COMPOSE, ()),
+            *(f for f in general if f.rule in launcher.outranks_default),
             default,
+            *(f for f in general if f.rule not in launcher.outranks_default),
             *found.get(PortRule.README, ()),
         )
         if finding is not None
@@ -2517,7 +2578,7 @@ def scan(
                         port, conflicts = launcher.port, ()
                     else:
                         port, conflicts = _settle_port(
-                            candidate, quoted, launcher.port, deadline, named_note
+                            candidate, quoted, launcher, deadline, named_note
                         )
                 except OSError as exc:
                     # Contained per candidate, and deliberately at the class

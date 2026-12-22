@@ -4026,14 +4026,31 @@ def test_a_near_marker_matches_no_rule(
         '{"profiles": {"a": {"commandName": "Project", "applicationUrl": 5}}}',
         '{"profiles": {"a": {"commandName": "Project",'
         ' "applicationUrl": "http://localhost:99999"}}}',
+        '{"profiles": {"a": {"commandName": "Project",'
+        ' "applicationUrl": "http://[http://localhost:5999"}}}',
+        '{"profiles": {"a": {"commandName": "Project",'
+        f' "applicationUrl": "http://{"a" * 240_000}:5999"}}}}}}',
     ],
-    ids=["list", "malformed", "nested", "number", "no-url", "url-type", "range"],
+    ids=[
+        "list",
+        "malformed",
+        "nested",
+        "number",
+        "no-url",
+        "url-type",
+        "range",
+        "second-address-in-one",
+        "long",
+    ],
 )
 def test_launch_settings_that_name_no_port_leave_the_default(
     tmp_path: Path, settings: str
 ) -> None:
     """LWSM-1023 § 4.3: the file is somebody else's, so each container is
-    type-checked and no shape of it raises out of the scan."""
+    type-checked and no shape of it raises out of the scan. The last two hold its
+    cost: an address is matched once, at its start, and one over the line cap not
+    at all, because a search over one long value took quadratic time and no
+    deadline check could interrupt it."""
     make_project(
         tmp_path,
         "proj",
@@ -4090,12 +4107,153 @@ def test_a_go_project_past_the_file_cap_is_said(tmp_path: Path, monkeypatch) -> 
     """LWSM-1023 § 4.1: a read cut short is a reason, never a clean "no port"."""
     monkeypatch.setattr(scanner, "MAX_GO_FILES", 2)
     files = {f"f{n}.go": "package main\n" for n in range(3)}
+    files["f2.go"] += "const port = 7001\n"
     make_project(tmp_path, "proj", {"go.mod": "module x\n", **files})
 
     result = scan_root(tmp_path)
 
+    # The only port is in the file past the cap, so none was read.
+    assert by_name(result)["proj"].port is None
     assert by_name(result)["proj"].read_cleanly is False
     assert any("only 2 of its 3 Go files" in reason for reason in result.skipped)
+
+
+def test_a_go_project_past_the_total_cap_is_said(tmp_path: Path, monkeypatch) -> None:
+    """LWSM-1023 § 4.1: 32 files at the per-file cap took 13 s of the 20 s scan
+    budget (measured 2026-12-22), so later projects lost their rows."""
+    monkeypatch.setattr(scanner, "MAX_GO_CHARS", 40)
+    files = {f"f{n}.go": "package main\n" + "\n" * 10 for n in range(3)}
+    files["f2.go"] += "const port = 7001\n"
+    make_project(tmp_path, "proj", {"go.mod": "module x\n", **files})
+
+    result = scan_root(tmp_path)
+
+    assert by_name(result)["proj"].port is None
+    assert by_name(result)["proj"].read_cleanly is False
+    assert any("too long to read in full" in reason for reason in result.skipped)
+
+
+def test_a_go_file_the_go_tool_ignores_is_not_read(tmp_path: Path) -> None:
+    """`go help packages`: a file whose name begins with `_` or `.` is ignored."""
+    ignored = {
+        "_old.go": "package main\nconst port = 7001\n",
+        ".x.go": "package main\nconst port = 7002\n",
+    }
+    make_project(tmp_path, "used", {"go.mod": "", **ignored, "a.go": "package main\n"})
+    make_project(tmp_path, "unused", {"go.mod": "", **ignored})
+
+    found = by_name(scan_root(tmp_path))
+
+    assert found["used"].port is None
+    assert "unused" not in found
+
+
+@pytest.mark.parametrize(
+    "name",
+    [b"a\nb.go", "a\N{RIGHT-TO-LEFT OVERRIDE}b.go".encode(), b"a\xffb.go"],
+    ids=["newline", "bidi", "not-utf-8"],
+)
+def test_a_listed_file_name_reaches_a_reason_escaped(
+    tmp_path: Path, name: bytes
+) -> None:
+    """A listed name is the project's own, and the first-run screen joins the
+    reasons into one label, where a newline would forge a line."""
+    project = make_project(
+        tmp_path, "proj", {"go.mod": "module x\n", "main.go": "package main\n"}
+    )
+    too_large = b"\n" * (scanner.MAX_SOURCE_FILE_BYTES + 1)
+    (project / os.fsdecode(name)).write_bytes(too_large)
+
+    result = scan_root(tmp_path)
+
+    refused = [reason for reason in result.skipped if "cannot be read" in reason]
+    assert len(refused) == 1
+    assert refused[0].isprintable(), ascii(refused[0])
+
+
+BOM = "\N{ZERO WIDTH NO-BREAK SPACE}"
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        ({"artisan": "", ".env": "export SERVER_PORT=8010\n"}, 8010),
+        ({"artisan": "", ".env": f"{BOM}SERVER_PORT=8010\n"}, 8010),
+        ({"_config.yml": f"{BOM}port: 4100\n", "Gemfile": "gem 'jekyll'\n"}, 4100),
+        ({"_config.yml": "port: 4100\n", "Gemfile": f"{BOM}gem 'jekyll'\n"}, 4100),
+        ({"go.mod": "", "main.go": f"{BOM}package main\nconst port = 7001\n"}, 7001),
+    ],
+    ids=["export", "bom-env", "bom-config", "bom-gemfile", "bom-go"],
+)
+def test_an_export_or_a_byte_order_mark_hides_no_setting(
+    tmp_path: Path, files: dict[str, str], expected: int
+) -> None:
+    make_project(tmp_path, "proj", files)
+
+    project = by_name(scan_root(tmp_path)).get("proj")
+
+    assert project is not None
+    assert project.port is not None
+    assert project.port.port == expected
+
+
+def test_an_unreadable_laravel_env_is_said_once(tmp_path: Path) -> None:
+    """Its own port rule and the general `PORT` rule both read `.env`."""
+    root = tmp_path / "root"
+    project = make_project(root, "proj", {"artisan": ""})
+    (project / ".env").symlink_to(tmp_path / "elsewhere")
+
+    result = scan_root(root)
+
+    assert by_name(result)["proj"].read_cleanly is False
+    assert len([r for r in result.skipped if ".env cannot be read" in r]) == 1
+
+
+COMPOSE_DB = {"compose.yml": "services:\n  db:\n    ports:\n      - 5432:5432\n"}
+RAILS = {"bin/rails": "", "config/application.rb": ""}
+
+
+@pytest.mark.parametrize(
+    ("files", "port", "ignored"),
+    [
+        ({"artisan": ""}, 8000, [3001, 5432]),
+        (RAILS, 3001, [5432]),
+        ({"manage.py": ""}, 8000, [3001, 5432]),
+        ({"hugo.toml": ""}, 1313, [3001, 5432]),
+        ({"_config.yml": "", "Gemfile": "gem 'jekyll'\n"}, 4000, [3001, 5432]),
+        ({"site.csproj": WEB_CSPROJ}, 5000, [3001, 5432]),
+        ({"go.mod": "", "main.go": "package main\n"}, 3001, [5432]),
+        ({"serve.py": "import django\n"}, 3001, [5432]),
+    ],
+    ids=["laravel", "rails", "django", "hugo", "jekyll", "dotnet", "go", "rule-3"],
+)
+def test_a_source_the_command_ignores_never_outranks_its_default(
+    tmp_path: Path, files: dict[str, str], port: int, ignored: list[int]
+) -> None:
+    """LWSM-1023 § 4.3. The number is still reported (`design.md` § Robustness,
+    measure 3), so the user can see what disagrees. Rules 3 and 11 keep the
+    older ranking."""
+    make_project(
+        tmp_path,
+        "proj",
+        {**files, **COMPOSE_DB, ".env": "PORT=3001\n"},
+        *(["bin/rails"] if files is RAILS else []),
+    )
+
+    project = by_name(scan_root(tmp_path))["proj"]
+
+    assert project.port is not None
+    assert project.port.port == port
+    assert [conflict.port for conflict in project.port_conflicts] == ignored
+
+
+def test_a_compose_file_never_outranks_the_rails_default(tmp_path: Path) -> None:
+    make_project(tmp_path, "proj", {**RAILS, **COMPOSE_DB}, "bin/rails")
+
+    port = by_name(scan_root(tmp_path))["proj"].port
+
+    assert port is not None
+    assert (port.port, port.source) == (3000, "Rails")
 
 
 def test_listing_a_project_is_bounded_and_flat(tmp_path: Path, monkeypatch) -> None:
@@ -4112,8 +4270,10 @@ def test_listing_a_project_is_bounded_and_flat(tmp_path: Path, monkeypatch) -> N
     ]
     assert reasons == []
 
+    # Every entry matches, so a listing that goes on returns more than the cap.
+    many = make_project(tmp_path, "many", {f"f{n}.go": "" for n in range(5)})
     monkeypatch.setattr(scanner, "MAX_ROOT_ENTRIES", 2)
-    assert len(scanner._root_files(project, ".go", ample, reasons.append)) <= 2
+    assert len(scanner._root_files(many, ".go", ample, reasons.append)) == 2
     assert any("more than 2 entries" in reason for reason in reasons)
 
     spent = scanner.Deadline(expires_at=0.0, now=lambda: 0.0)

@@ -478,7 +478,11 @@ descending order of how much they actually buy:
    `.env.local` `PORT=`, a systemd unit's `Environment=` and
    `ExecStart` arguments, a `docker-compose.yml` `ports:`
    mapping, and — lowest confidence — a `localhost:NNNN` in the
-   project's `README.md`. Each detected value carries **where it
+   project's `README.md`. For launcher rules 5 to 10 one of these
+   outranks the framework's default only where the detected command
+   would serve on it (LWSM-1023 § 4.3): a compose file that runs a
+   project's database does not say where `manage.py runserver`
+   listens. Each detected value carries **where it
    came from**, shown in the UI, so a wrong guess is diagnosable
    ("port 5000 — from a framework default") rather than
    mysterious.

@@ -14,7 +14,6 @@ import pytest
 from lwsm.ports import PortSnapshot
 from lwsm.supervisor import Supervisor
 from lwsm.trust import (
-    HUGO_CONFIG_FILES,
     LauncherRefused,
     LauncherUntrusted,
     hugo_config,
@@ -71,8 +70,14 @@ def supervisor(tmp_path: Path) -> Iterator[Supervisor]:
             '{"scripts": {"dev": "vite"}}\n',
             "4e9924f2305d8ad39215945e5b138ad354bd0492a20f02a86db5c43b576a7f41",
         ),
+        (
+            ("dotnet", "out/App.dll"),
+            "out/App.dll",
+            "MZ\n",
+            "64e6dc55c133570597da4f800a8ad362546cff18b8726adb2a9f4089a1faff61",
+        ),
     ],
-    ids=["path", "python", "node", "npm"],
+    ids=["path", "python", "node", "npm", "dotnet-app"],
 )
 def test_existing_shapes_keep_their_fingerprints(
     project: Path, argv: tuple[str, ...], filename: str, content: str, digest: str
@@ -80,6 +85,7 @@ def test_existing_shapes_keep_their_fingerprints(
     """INV-3 of LWSM-1023: each digest was computed by 0.7.0's `trust.py`, and a
     change to one asks every user to confirm that launcher again. A conformance
     test: it passed before the item too."""
+    (project / filename).parent.mkdir(exist_ok=True)
     (project / filename).write_text(content, encoding="utf-8")
 
     assert launcher_fingerprint(project, argv) == digest
@@ -94,6 +100,7 @@ def test_existing_shapes_keep_their_fingerprints(
         (("bundle", "exec", "jekyll", "serve"), "Gemfile"),
         (("go", "run", "."), "go.mod"),
         (("dotnet", "run", "--project", "site.csproj"), "site.csproj"),
+        (("dotnet", "out/App.DLL"), "out/App.DLL"),
         (("hugo", "server"), "hugo.toml"),
         (("./bin/rails", "server"), "bin/rails"),
     ],
@@ -148,12 +155,21 @@ def test_a_near_shape_is_still_refused(
 
 def test_the_hugo_configuration_is_the_first_name_hugo_reads(project: Path) -> None:
     """LWSM-1023 § 4.1: a `config.*` name counts only beside `archetypes`, because
-    many tools keep a `config.toml`."""
+    many tools keep a `config.toml`. The order is Hugo's own
+    (`ValidConfigFileExtensions` in its config/configLoader.go)."""
     assert hugo_config(project) is None
     (project / "config.toml").write_text("", encoding="utf-8")
     assert hugo_config(project) is None
     (project / "archetypes").mkdir()
     assert hugo_config(project) == "config.toml"
-    for name in reversed(HUGO_CONFIG_FILES[:3]):
+    (project / "config.toml").unlink()
+    # Each name added in turn hides the ones Hugo reads after it.
+    for name in reversed(
+        [
+            f"{stem}.{extension}"
+            for stem in ("hugo", "config")
+            for extension in ("toml", "yaml", "yml", "json")
+        ]
+    ):
         (project / name).write_text("", encoding="utf-8")
         assert hugo_config(project) == name

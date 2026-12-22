@@ -317,6 +317,16 @@ CORPUS: tuple[FixtureProject, ...] = (
         why="INV-8: port rule 2 would read the database's port",
     ),
     FixtureProject(
+        name="laravel-env-port",
+        files={"artisan": "#!/usr/bin/env php\n", ".env": "PORT=3000\n"},
+        kind=LauncherKind.PHP,
+        argv=("php", "artisan", "serve"),
+        port=8000,
+        rule=PortRule.FRAMEWORK_DEFAULT,
+        source="Laravel",
+        why="`artisan serve` does not read PORT",
+    ),
+    FixtureProject(
         name="rails-new",
         files={
             "bin/rails": '#!/usr/bin/env ruby\nrequire "rails/commands"\n',
@@ -344,6 +354,20 @@ CORPUS: tuple[FixtureProject, ...] = (
         rule=PortRule.FRAMEWORK_DEFAULT,
         source="Django",
         why="the project template in github.com/django/django",
+    ),
+    FixtureProject(
+        name="django-postgres-compose",
+        files={
+            "manage.py": "#!/usr/bin/env python\n",
+            "docker-compose.yml": "services:\n  db:\n    image: postgres\n"
+            '    ports:\n      - "5432:5432"\n',
+        },
+        kind=LauncherKind.PYTHON,
+        argv=("python3", "manage.py", "runserver"),
+        port=8000,
+        rule=PortRule.FRAMEWORK_DEFAULT,
+        source="Django",
+        why="the compose file runs the database, not `manage.py runserver`",
     ),
     FixtureProject(
         name="hugo-basic",

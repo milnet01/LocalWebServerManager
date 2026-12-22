@@ -88,13 +88,17 @@ because `_is_plain_file`'s `lstat` follows a symlinked directory.
 | 8 | the file `trust.hugo_config` names (§ 4.6), when it is a regular file | `HUGO` | `("hugo", "server")` | that file |
 | 9 | regular `_config.yml`, and a regular `Gemfile` with a `gem` line naming `jekyll` or `github-pages` | `RUBY` | `("bundle", "exec", "jekyll", "serve")` | `Gemfile` |
 | 10 | exactly one regular `*.csproj`, and its text holds the SDK name `Microsoft.NET.Sdk.Web` as a whole token | `DOTNET` | `("dotnet", "run", "--project", "<name>.csproj")` | that `.csproj` |
-| 11 | regular `go.mod`, and at least one root `*.go` file (not `*_test.go`) whose first `package` clause is `package main` | `GO` | `("go", "run", ".")` | `go.mod` |
+| 11 | regular `go.mod`, and at least one root `*.go` file (not `*_test.go`, nor one named `_*` or `.*`, which the go tool ignores) whose first `package` clause is `package main` | `GO` | `("go", "run", ".")` | `go.mod` |
 
-`HUGO_CONFIG_FILES` is `hugo.toml`, `hugo.yaml`, `hugo.json`, then the
-names Hugo read before 0.110, `config.toml`, `config.yaml`, `config.json`.
+`HUGO_CONFIG_FILES` is `hugo.toml`, `hugo.yaml`, `hugo.yml`, `hugo.json`,
+then the names Hugo read before 0.110, `config.toml`, `config.yaml`,
+`config.yml`, `config.json`: Hugo's own order, so the gate names the file
+Hugo reads.
 A `config.*` name counts only beside an `archetypes` directory, because a
 bare `config.toml` is common to many tools.
-Source: https://gohugo.io/configuration/introduction/
+Source: https://gohugo.io/configuration/introduction/ and
+`ValidConfigFileExtensions` in
+https://github.com/gohugoio/hugo/blob/master/config/configLoader.go
 
 Rule 9's `gem` test reads a line whose first word is `gem`, after
 `scanner.strip_comment`, and needs the quoted gem name to be exactly
@@ -104,16 +108,21 @@ Rule 10 counts `.csproj` files in one listing of the project directory
 (§ 4.5). Two or more is not a match, with the reason "holds N project
 files; set a Start command". Nor is a name with an unprintable character: it
 is the one part of a detected `argv` taken from the project, and a lone
-surrogate in it could not be saved.
+surrogate in it could not be saved. A listed name that holds one is escaped
+in a skip reason, as a candidate's name is.
 
 A marker of rules 5, 7, 8 or 11 that is there but is not a regular file is not
 a match, with a reason, as a symlinked `start.sh` is.
 
 Rule 11 checks at most `MAX_GO_FILES = 32` root `.go` files, in name order
-with `main.go` first. It takes `go.mod`, not a `.go` file, as the trust
-file: `go run .` builds every file of the package, and `go.mod` is the one
-fixed name whose change alters what runs (its `toolchain` and `replace`
-lines).
+with `main.go` first, and stops, with a reason, after the file that brings
+the characters read to `MAX_GO_CHARS = 512 * 1024`: 32 files at the per-file
+cap could spend most of the scan's budget. It takes `go.mod`, not a `.go`
+file, as the trust file: `go run .` builds every file of the package, and
+`go.mod` is a fixed name whose change can alter what runs (its `toolchain`
+and `replace` lines). It is not the only such name: a `go.work` can redirect
+rule 11's command, and a `.bundle/config` rule 9's, and the gate watches
+neither.
 
 ### 4.2 Match order
 
@@ -142,7 +151,22 @@ lines).
 ### 4.3 Where each kind's port comes from
 
 The new launcher's own port (`_Launcher.port`) first, then
-`scanner._settle_port`'s other sources as today.
+`scanner._settle_port`'s other sources.
+
+**For rules 5 to 10 such a source outranks the framework's default only where
+the detected command would serve on it** (`_Launcher.outranks_default`):
+
+- **A compose file never does.** It describes containers, not what
+  `manage.py runserver` binds. A Django project whose compose file runs only
+  its database would get 5432, and the app would take the running database
+  for the project.
+- **`PORT` in `.env` or `.env.local` does for Rails alone**, which reads
+  `PORT` and is started with it set. The other five frameworks ignore it.
+- The README ranks below every default already.
+
+A source held below the default is still reported as a conflict when it
+disagrees (`design.md` § Robustness, measure 3). Rules 0 to 4 and rule 11,
+which has no default, rank these sources as before.
 
 | # | Port-bearing content | Rule recorded | Default (port rule 3) |
 |---|---|---|---|
@@ -161,7 +185,9 @@ general rules misread those files:
 ```python
 # Laravel's .env also holds DB_PORT=3306, REDIS_PORT=6379 and MAIL_PORT, each of
 # which port rule 2 accepts. Only the variable `artisan serve` reads counts.
-_LARAVEL_PORT = re.compile(r"""^\s*SERVER_PORT\s*=\s*(["']?)(\d{1,5})\1\s*(?:\#.*)?$""")
+_LARAVEL_PORT = re.compile(
+    r"""^\s*(?:export\s+)?SERVER_PORT\s*=\s*(["']?)(\d{1,5})\1\s*(?:\#.*)?$"""
+)
 # Jekyll's _config.yml may hold livereload_port, which port rule 2 accepts.
 # Only the top-level key `port`, at column 0.
 _JEKYLL_PORT = re.compile(r"""^port\s*:\s*(["']?)(\d{1,5})\1\s*(?:\#.*)?$""")
@@ -171,6 +197,9 @@ _GO_ADDRESS = re.compile(
 )
 ```
 
+- **A byte order mark** at the start of `.env`, `_config.yml`, the `Gemfile`
+  or a `.go` file is dropped before rules 5, 9 and 11 read it. The shared
+  reader keeps it, so no older rule's result changes.
 - **Rule 11** offers each line to port rule 1, then port rule 2, then
   `_GO_ADDRESS` (recorded `EXPLICIT`), through `scanner._scan_source`. Port
   rule 2 already reads Go's `port := "8080"` through its `:` separator.
@@ -179,7 +208,8 @@ _GO_ADDRESS = re.compile(
   type-checking each container. It takes the first entry of `profiles`, in
   document order, whose `commandName` is `"Project"` (the one `dotnet run`
   uses), splits its `applicationUrl` on `;`, and takes the port of the first
-  `http://` URL. Source:
+  `http://` URL, matched once at its start; a URL over
+  `MAX_SOURCE_LINE_CHARS` gives none. Source:
   https://learn.microsoft.com/en-us/aspnet/core/fundamentals/environments
 - **Astro** is evidence for rule 2's default when `astro` is an exact key of
   `dependencies` or `devDependencies`, or a whole word in the chosen script:
@@ -228,9 +258,11 @@ existing two-element interpreter form:
 HUGO_CONFIG_FILES: tuple[str, ...] = (
     "hugo.toml",
     "hugo.yaml",
+    "hugo.yml",
     "hugo.json",
     "config.toml",
     "config.yaml",
+    "config.yml",
     "config.json",
 )
 
@@ -265,10 +297,12 @@ refuses a named symlink that leaves the project.
   format.
 - A prefix with a different argument in a fixed position matches no shape:
   `python3 manage.py migrate` is still refused, as `bash -x start.sh` is.
-- `go`, `dotnet`, `bundle` and `hugo` take a subcommand, never a file, so an
-  argv starting with one that matches no whole prefix names no file, as
-  `npm` does. Without this, `dotnet run` would reach the two-element form
-  and name a file called `run`.
+- `go`, `dotnet`, `bundle` and `hugo` take a subcommand, so an argv starting
+  with one that matches no whole prefix names no file, as `npm` does. Without
+  this, `dotnet run` would reach the two-element form and name a file called
+  `run`. **One exception:** `dotnet <path>.dll` runs that file, so it keeps
+  the two-element form and the fingerprint 0.7.0 gave it. `dotnet` ignores
+  the case of `.dll`, and so does this test.
 - The Start command window's help and refusal name these commands beside
   `./serve.sh` and `npm run`, since it accepts what `launcher_path` names.
 - The trust dialog shows the named file as the resolved path, as it does
@@ -355,10 +389,10 @@ read, and its `why` names the sample.
 
 - **INV-3** — The shapes 0.7.0 accepts fingerprint as they did:
   `launcher_fingerprint` of `./start.sh`, `python3 serve.py`,
-  `node serve.mjs` and `npm run dev` over fixed file bytes equals a digest
-  recorded from the 0.7.0 code.
+  `node serve.mjs`, `npm run dev` and `dotnet out/App.dll` over fixed file
+  bytes equals a digest recorded from the 0.7.0 code.
   *Test:* `tests/test_trust.py::test_existing_shapes_keep_their_fingerprints`,
-  four recorded digests.
+  one recorded digest for each.
   *Breaks when:* `_SHAPES` changes which file the two-element form names,
   or a marker changes, and every confirmed project is asked again.
 
@@ -470,6 +504,9 @@ this item must keep at its new shapes; INV-11 states `_open_source`'s.
 - **A Go project whose only `package main` file is excluded by a build
   constraint** (`//go:build ignore`, common for a generator script) is
   detected, and `go run .` fails with Go's own message in the log.
+- **A Lumen project** ships an `artisan` file and matches rule 5, but
+  `laravel/lumen-framework` registers no `serve` command, so Start fails with
+  artisan's own message in the log. The user writes a `start.sh` (rule 1).
 - **A layout the rules do not reach**: a Go `main` package under `cmd/`, two
   `.csproj` files, a Hugo site with a bare `config.toml` and no
   `archetypes`, a Jekyll site with no `Gemfile`. Not detected by the new
@@ -550,6 +587,7 @@ docstrings say so.
 | INV-10 | `tests/test_scanner.py` corpus test (`dotnet-profiles`) |
 | INV-11 | `tests/test_scanner.py::test_a_new_rule_follows_no_symlink` |
 | INV-12 | `tests/test_registry.py::test_an_exported_profile_holds_only_kinds_0_7_reads` |
+| § 4.3 a source the command ignores stays below the default | `tests/test_scanner.py::test_a_source_the_command_ignores_never_outranks_its_default`, and the corpus (`django-postgres-compose`, `laravel-env-port`) |
 | § 4.4 defaults match each framework | **nothing** — the samples are read, not run |
 | § 4.9 fixtures match their samples | **nothing** — checked once, at build time |
 | § 13 0.7.0 runs `./bin/rails server` under its own gate | **nothing** — no 0.7.0 build in the test suite |
@@ -597,7 +635,7 @@ Back on 0.8.0, a rescan restores `kind`.
 
 Rules 10 and 11 add one directory listing per candidate that reaches them,
 bounded by `MAX_ROOT_ENTRIES`, and rule 11 reads at most `MAX_GO_FILES`
-files. Every other new read is one named file, under the existing per-file
+files and stops once it has read `MAX_GO_CHARS` characters. Every other new read is one named file, under the existing per-file
 and per-line caps and the scan budget. No new dependency.
 
 ## 15. Open questions

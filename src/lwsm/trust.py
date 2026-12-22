@@ -81,13 +81,16 @@ def is_npm_run(argv: tuple[str, ...]) -> bool:
     return len(argv) == 3 and argv[0] == "npm" and argv[1] == "run"
 
 
+# In the order Hugo looks for them, so the gate names the file it reads.
 HUGO_CONFIG_FILES: tuple[str, ...] = (
     "hugo.toml",
     "hugo.yaml",
+    "hugo.yml",
     "hugo.json",
     # The names Hugo read before 0.110.
     "config.toml",
     "config.yaml",
+    "config.yml",
     "config.json",
 )
 
@@ -113,8 +116,9 @@ def hugo_config(project: Path) -> str | None:
 # A known command prefix, and where its file is: argv[i], a fixed name, or a
 # function of the project. Further arguments may follow the prefix; they are
 # part of the fingerprinted argv like every other argument. `go run .` and
-# `bundle exec` build from many files, so each is bound to the one fixed name
-# whose change alters what runs (LWSM-1023 § 4.6).
+# `bundle exec` build from many files, so each is bound to one fixed name whose
+# change can alter what runs. It is not the only one: a `go.work` or a
+# `.bundle/config` can redirect them too (LWSM-1023 § 4.1).
 _SHAPES: tuple[
     tuple[tuple[str, ...], int | str | Callable[[Path], str | None]], ...
 ] = (
@@ -126,12 +130,18 @@ _SHAPES: tuple[
     (("hugo", "server"), hugo_config),
 )
 
-# Commands whose arguments are subcommands, never files. Named explicitly
-# because a two-element `npm run` or `dotnet run` otherwise matches the
-# interpreter form on length alone, and a project holding a file called `run`
-# would have the gate vouching for a file that has nothing to do with what
-# executes.
+# Commands whose first argument is a subcommand and not a file, but for
+# `_is_dotnet_app`. Named explicitly because a two-element `npm run` or
+# `dotnet run` otherwise matches the interpreter form on length alone, and a
+# project holding a file called `run` would have the gate vouching for a file
+# that has nothing to do with what executes.
 _SUBCOMMAND_ONLY = frozenset({"npm", "go", "dotnet", "bundle", "hugo"})
+
+
+def _is_dotnet_app(argv: tuple[str, ...]) -> bool:
+    """`dotnet out/App.dll`: `dotnet` runs a first argument ending in `.dll`, in
+    any case, as a program rather than looking it up as a subcommand."""
+    return len(argv) == 2 and argv[0] == "dotnet" and argv[1].lower().endswith(".dll")
 
 
 def _shape_file(project: Path, argv: tuple[str, ...]) -> str | None:
@@ -180,7 +190,7 @@ def launcher_path(project: Path, argv: tuple[str, ...]) -> Path | None:
     if named is not None:
         return _as_written(project, named)
     # `_npm_material` below is what covers `npm run`'s content.
-    if argv[0] in _SUBCOMMAND_ONLY:
+    if argv[0] in _SUBCOMMAND_ONLY and not _is_dotnet_app(argv):
         return None
     # The interpreter form: one PATH-resolved command, one file it opens.
     if len(argv) == 2:
