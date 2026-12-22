@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1632 -->
+<!-- ants-roadmap-id-high-water: LWSM=1633 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17502,6 +17502,11 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   grace, and its ports are held outside the process group); plain
   `php -S` has no marker file and no default port. See
   docs/specs/LWSM-1023-more-server-kinds.md's deferrals.
+  2026-12-22: spec accepted (c1c83d0, docs/specs/LWSM-1628-compose-and-plain-php.md),
+  two builds: plain PHP first, then Compose. If Compose is late, 0.8.0
+  ships with PHP only. For the Compose builder, from the review:
+  _overlay_ends needs a Compose branch; a stale reading still in flight
+  must not settle a row; _shape_file must see the whole argv.
   **Layman:** Recognise Docker Compose projects and simple PHP servers, which need their own stop and detection rules.
   Kind: feature.
   Source: user-decision-2026-12-07.
@@ -17597,6 +17602,18 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   **Layman:** A project that only serves secure https pages opens in the browser, instead of showing an error page.
   Kind: enhancement.
   Source: LWSM-1631-build-2026-12-22.
+
+- 📋 [LWSM-1633] **A start script that runs docker compose up reads failed while it serves, and Stop leaves its containers up.**
+  Priority: 4.
+  From reading the code, not yet reproduced. A start.sh that runs
+  docker compose up is a script project (launcher rule 1). Docker's root
+  process holds the port, not our child, so the row can read failed; Stop
+  kills the compose command after the 5 s grace while containers get 10 s,
+  so they stay up (LWSM-1628 § 2). Reproduce first. Build after LWSM-1628's
+  Compose half, whose container reading (§ 4.5) may answer it.
+  **Layman:** If your own start script launches Docker containers, the app can say it failed when it is working, and Stop does not stop it.
+  Kind: fix.
+  Source: LWSM-1628-spec-2026-12-22.
 
 ## 0.9.0 — Ready to translate
 
