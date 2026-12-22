@@ -136,7 +136,9 @@ def pytest_runtest_protocol(item, nextitem):
     if _DEADLINE_DUMP not in config.stash:
         folder = _deadline_dir(config)
         folder.mkdir(parents=True, exist_ok=True)
-        config.stash[_DEADLINE_DUMP] = open(folder / f"{os.getpid()}.txt", "w")
+        dump = open(folder / f"{os.getpid()}.txt", "w")
+        config.stash[_DEADLINE_DUMP] = dump
+        config.add_cleanup(dump.close)
     faulthandler.dump_traceback_later(
         TEST_DEADLINE_SECONDS, exit=True, file=config.stash[_DEADLINE_DUMP]
     )

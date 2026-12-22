@@ -29,6 +29,7 @@ import pytest
 
 import lwsm
 from lwsm import scanner, trust
+from lwsm.configfile import quoted
 from lwsm.scanner import (
     Confidence,
     DetectedProject,
@@ -2261,10 +2262,12 @@ def test_a_missing_scan_root_does_not_blank_the_result(tmp_path: Path) -> None:
     good.mkdir()
     make_project(good, "proj", {"serve.py": "PORT = 8000\n"})
 
-    result = scanner.scan([tmp_path / "gone", good], units=FakeUnits())
+    gone = tmp_path / "gone"
+    result = scanner.scan([gone, good], units=FakeUnits())
 
     assert len(result.projects) == 1
-    assert any("gone" in reason for reason in result.skipped)
+    # As the reason shows it: a long path is clipped.
+    assert any(quoted(str(gone)) in reason for reason in result.skipped)
 
 
 def test_an_unreadable_hop_target_costs_the_port_not_the_project(

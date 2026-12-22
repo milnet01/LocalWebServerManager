@@ -153,3 +153,7 @@ markers = [
 # Warnings are failures. This project is small enough that the alternative —
 # a warning nobody reads until it becomes a break — has no upside.
 filterwarnings = ["error"]
+# Keep the last run's folders only: `/tmp` is often RAM. Not the policy "failed",
+# which deletes a folder while the test's patches of `os` may still be in force.
+# A longer folder elsewhere breaks the tests that bind a unix socket.
+tmp_path_retention_count = 1
