@@ -3869,24 +3869,13 @@ class MainWindow(QMainWindow):
             # From the menu, the exclusive group ticked the refused entry
             # before this ran, so the tick goes back to the size in force
             # (review-code 2026-10-08 L07-M2).
-            current = self._text_size_actions.get(self._text_scale)
-            if current is not None:
-                current.setChecked(True)
-            else:
-                # The size in force sits between the steps and ticks nothing,
-                # so there is no tick to put back: take the refused one off
-                # (LWSM-1529).
-                checked = self._text_size_group.checkedAction()
-                if checked is not None:
-                    checked.setChecked(False)
+            self._tick_text_size()
             return
         self._text_scale = percent
         font = app.font()
         font.setPointSizeF(self._base_point_size * percent / 100)
         app.setFont(font)
-        action = self._text_size_actions.get(percent)
-        if action is not None:
-            action.setChecked(True)
+        self._tick_text_size()
         if not remember or self._save_text_scale is None:
             return
         self._save_setting(
@@ -3900,6 +3889,17 @@ class MainWindow(QMainWindow):
                 "ProjectRow", "The text size was saved, but may not survive a crash: %1"
             ),
         )
+
+    def _tick_text_size(self) -> None:
+        """Tick the size in force; one between the steps, which a profile or a
+        hand edit can set, ticks nothing (LWSM-1529, LWSM-1637)."""
+        current = self._text_size_actions.get(self._text_scale)
+        if current is not None:
+            current.setChecked(True)
+            return
+        checked = self._text_size_group.checkedAction()
+        if checked is not None:
+            checked.setChecked(False)
 
     def _save_setting[T](
         self,

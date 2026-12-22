@@ -16191,6 +16191,18 @@ def test_holding_enter_acts_once(qtbot) -> None:
     assert stops == [True]
 
 
+def test_a_text_size_between_the_steps_leaves_no_step_ticked(
+    qtbot, built, app_font
+) -> None:
+    window, _ = scaled_window(qtbot, built)
+    window._text_size_actions[150].trigger()
+
+    window.set_text_scale(130, remember=False)
+
+    ticked = [p for p, a in window._text_size_actions.items() if a.isChecked()]
+    assert ticked == []
+
+
 def test_a_start_up_offer_is_said_once(qtbot, built, release_key, spoken) -> None:
     """Shown in the strip alone, it was never heard. A check the user asked for
     opens the update window, which says it."""
