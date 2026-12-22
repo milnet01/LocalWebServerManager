@@ -23,7 +23,15 @@ from functools import partial
 from pathlib import Path
 from typing import NamedTuple, Protocol
 
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import (
+    QT_TRANSLATE_NOOP,
+    QObject,
+    QRunnable,
+    Qt,
+    QThreadPool,
+    QTimer,
+    Signal,
+)
 
 from lwsm import actions, boundedpath, browsers, compose, health, openlink
 from lwsm.composewatch import ComposeWatch, Endpoint
@@ -37,6 +45,7 @@ from lwsm.foreign import (
     stop_tree,
 )
 from lwsm.logbuffer import LogSource
+from lwsm.message import Message, joined, why
 from lwsm.ports import PortSnapshot, ProbeError, SupportsSnapshot, free_port
 from lwsm.registry import (
     OVERRIDE_PORT_RANGE,
@@ -563,12 +572,15 @@ def _holder_phrase(holder: int | None) -> str:
     line of text with no dialog around it to keep the two apart (LWSM-1013).
     """
     if holder is None:
-        return "a process that cannot be inspected"
+        return Message(QT_TRANSLATE_NOOP("Core", "a process that cannot be inspected"))
     exe = describe_holder(holder).exe
     if exe is None:
         # Exited since the snapshot, or its program is unreadable to us.
-        return f"process {holder}, whose program could not be read"
-    return f"{display_text(exe)} (PID {holder})"
+        return Message(
+            QT_TRANSLATE_NOOP("Core", "process %1, whose program could not be read"),
+            holder,
+        )
+    return Message(QT_TRANSLATE_NOOP("Core", "%1 (PID %2)"), display_text(exe), holder)
 
 
 # The most of a refusal a row shows. Longer than a name's bound, because it ends
@@ -576,37 +588,76 @@ def _holder_phrase(holder: int | None) -> str:
 MAX_REFUSAL_CHARS = 1000
 
 
-def _reason(exc: Exception) -> str:
-    """Why something was refused, cleaned for the row."""
-    if not isinstance(exc, LauncherRefused):
-        return display_text(str(exc))
-    text = clean_display_text(str(exc))
+def _cleaned(text: str, clean: Callable[[str], str] = display_text) -> str:
+    """`clean(text)`, still a `Message` where `clean` cut nothing off.
+
+    One that was cut is plain English: a cut sentence has no template.
+    """
+    plain = clean(text)
+    if isinstance(text, Message):
+        whole = text.mapped(clean_display_text)
+        if whole == plain:
+            return whole
+    return plain
+
+
+def _clean_refusal(text: str) -> str:
+    text = clean_display_text(text)
     if len(text) <= MAX_REFUSAL_CHARS:
         return text
     return text[: MAX_REFUSAL_CHARS - 3] + "..."
 
 
+def _reason(exc: Exception) -> str:
+    """Why something was refused, cleaned for the row."""
+    refused = isinstance(exc, LauncherRefused)
+    return _cleaned(why(exc), _clean_refusal if refused else display_text)
+
+
+def _about(name: str, said: str) -> str:
+    """`said`, naming the project it is about."""
+    return Message(QT_TRANSLATE_NOOP("Core", "%1: %2"), display_text(name), said)
+
+
+def _verb_failed(verb: str, name: str, reason: str) -> str:
+    """Why a start, restart or stop of `name` came to nothing."""
+    values = (display_text(name), reason)
+    if verb == "start":
+        return Message(QT_TRANSLATE_NOOP("Core", "could not start %1: %2"), *values)
+    if verb == "restart":
+        return Message(QT_TRANSLATE_NOOP("Core", "could not restart %1: %2"), *values)
+    return Message(QT_TRANSLATE_NOOP("Core", "could not stop %1: %2"), *values)
+
+
 def _port_conflict(name: str, refusal: PortAlreadyBound) -> str:
     """The conflict warning: the pre-flight refusal, naming who is in the way."""
-    return (
-        f"{name}: port {refusal.port} is in use by "
-        f"{_holder_phrase(refusal.holder)} — free it, or change "
-        "this project's port"
+    return Message(
+        QT_TRANSLATE_NOOP(
+            "Core",
+            "%1: port %2 is in use by %3 — free it, or change this project's port",
+        ),
+        name,
+        refusal.port,
+        _holder_phrase(refusal.holder),
     )
 
 
 def _socket_conflict(name: str, refusal: SocketAlreadyBound) -> str:
     """`_port_conflict` for a project on a unix socket (LWSM-1020 § 4.5)."""
-    return (
-        f"{name}: {display_text(refusal.path)} is in use by "
-        f"{_holder_phrase(refusal.holder)} — free it, or change "
-        "this project's socket"
+    return Message(
+        QT_TRANSLATE_NOOP(
+            "Core",
+            "%1: %2 is in use by %3 — free it, or change this project's socket",
+        ),
+        name,
+        display_text(refusal.path),
+        _holder_phrase(refusal.holder),
     )
 
 
-def _endpoint_noun(record: ProjectRecord | None) -> str:
-    """What a message about who holds the project's endpoint calls it."""
-    return "port" if record is None or record.socket_path is None else "socket"
+def _on_socket(record: ProjectRecord | None) -> bool:
+    """Whether a message about the project's endpoint calls it a socket, not a port."""
+    return record is not None and record.socket_path is not None
 
 
 def _chosen_port(record: ProjectRecord) -> int | None:
@@ -626,15 +677,23 @@ def _start_argv(record: ProjectRecord) -> tuple[str, ...] | str:
     try:
         argv = record.effective_argv
     except ValueError as exc:
-        return (
-            f"{name} was not started: its start command cannot be used, "
-            f"because {exc} — change it with Start command… in its menu"
+        return Message(
+            QT_TRANSLATE_NOOP(
+                "Core",
+                "%1 was not started: its start command cannot be used, "
+                "because %2 — change it with Start command… in its menu",
+            ),
+            name,
+            why(exc),
         )
     if not argv:
         # An honest refusal rather than a guess. The launcher is a detected
         # field, so the answer is a rescan, and saying so is more use than
         # "failed to start".
-        return f"{name} has no launcher recorded — run Rescan first"
+        return Message(
+            QT_TRANSLATE_NOOP("Core", "%1 has no launcher recorded — run Rescan first"),
+            name,
+        )
     return argv
 
 
@@ -1033,7 +1092,13 @@ class _SnapshotTask(QRunnable):
             # As wide as the language allows rather than as wide as the failures
             # predicted: nothing may leave `run()` (see `_emit_or_log`).
             log.exception("the port probe raised an unexpected exception")
-            failure = ProbeError(f"the port probe failed: {type(exc).__name__}: {exc}")
+            failure = ProbeError(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "the port probe failed: %1: %2"),
+                    type(exc).__name__,
+                    why(exc),
+                )
+            )
             failure.__cause__ = exc
             self.signals.failed.emit(failure)
         else:
@@ -1370,7 +1435,7 @@ class _ServiceTask(QRunnable):
                 ok=False,
                 verb=self._verb,
                 unit=self._unit,
-                reason=str(self._conflict),
+                reason=why(self._conflict),
                 conflict=self._conflict,
             )
         if starting:
@@ -1391,7 +1456,9 @@ class _ServiceTask(QRunnable):
                 ok=False,
                 verb=self._verb,
                 unit=self._unit,
-                reason="a later Stop took its place",
+                reason=Message(
+                    QT_TRANSLATE_NOOP("Core", "a later Stop took its place")
+                ),
                 rejected=True,
             )
         else:
@@ -1429,10 +1496,21 @@ class _ServiceTask(QRunnable):
         if belongs:
             return None
         reason = (
-            f"could not read {self._unit} to check it belongs to this project"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "could not read %1 to check it belongs to this project"
+                ),
+                self._unit,
+            )
             if belongs is None
-            else f"the server runs inside {self._unit}, whose unit file, folder "
-            "and command all lie outside this project, so it was left alone"
+            else Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "the server runs inside %1, whose unit file, folder "
+                    "and command all lie outside this project, so it was left alone",
+                ),
+                self._unit,
+            )
         )
         return UnitOutcome(
             ok=False, verb=self._verb, unit=self._unit, reason=reason, unbound=True
@@ -1461,7 +1539,7 @@ class _ServiceTask(QRunnable):
         except BaseException as exc:
             log.warning("systemctl %s %s raised", self._verb, self._unit, exc_info=True)
             outcome = UnitOutcome(
-                ok=False, verb=self._verb, unit=self._unit, reason=str(exc)
+                ok=False, verb=self._verb, unit=self._unit, reason=why(exc)
             )
         if self._bound:
             outcome = replace(outcome, bound=True)
@@ -1544,7 +1622,7 @@ class _TreeStopTask(QRunnable):
             outcome = _tree_outcome(stop_tree(self._tree))
         except BaseException as exc:
             log.warning("a foreign stop raised", exc_info=True)
-            outcome = UnitOutcome(ok=False, verb="stop", unit="", reason=str(exc))
+            outcome = UnitOutcome(ok=False, verb="stop", unit="", reason=why(exc))
         self._signals.done.emit(self._path, outcome, self._action)
 
 
@@ -1553,11 +1631,23 @@ def _tree_outcome(done: TreeOutcome) -> UnitOutcome:
     problems = []
     if done.refused:
         refused = ", ".join(str(pid) for pid in done.refused)
-        problems.append(f"process(es) {refused} could not be signalled")
+        problems.append(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "process(es) %1 could not be signalled"),
+                refused,
+            )
+        )
     if done.left:
         left = ", ".join(str(pid) for pid in done.left)
-        problems.append(f"process(es) {left} were still running afterwards")
-    return UnitOutcome(ok=done.ok, verb="stop", unit="", reason="; ".join(problems))
+        problems.append(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "process(es) %1 were still running afterwards"
+                ),
+                left,
+            )
+        )
+    return UnitOutcome(ok=done.ok, verb="stop", unit="", reason=joined(problems))
 
 
 class _ComposeSignals(QObject):
@@ -1716,8 +1806,9 @@ class ProjectController(QObject):
     # § Accessibility`: "a message in a far-off status bar is invisible to
     # someone whose lens is on a button" (LWSM-1032). Carried on the signal
     # rather than recovered from the text, which would be string-matching a
-    # project name back out of a sentence.
-    action_failed = Signal(object, str)
+    # project name back out of a sentence. `object`, because a `str` argument
+    # delivers a `Message` as plain English.
+    action_failed = Signal(object, object)
     # An action that COMPLETED, carrying the verb rather than a sentence: the
     # window composes the wording, so the string stays translatable and this
     # stays a fact — the same split `confirmation_required` already uses.
@@ -2401,20 +2492,32 @@ class ProjectController(QObject):
         """
         if self._snapshot is None:
             if self._last_error is not None:
-                return "Port status cannot be read right now."
-            return "Port status has not been read yet. Try again in a moment."
+                return Message(
+                    QT_TRANSLATE_NOOP("Core", "Port status cannot be read right now.")
+                )
+            return Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "Port status has not been read yet. Try again in a moment."
+                )
+            )
         if not self._snapshot.is_bound(port):
-            return f"Nothing is listening on port {port}."
+            return Message(
+                QT_TRANSLATE_NOOP("Core", "Nothing is listening on port %1."), port
+            )
         if not self._snapshot.answers_localhost(port):
             # `holders` covers only the addresses `localhost` reaches, so a
             # holder here is not looked for. Saying "another user's" would be
             # inventing an owner, which design.md forbids.
-            return (
-                f"Port {port} is in use on a network address other than "
-                "localhost, by a process this app does not identify."
+            return Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "Port %1 is in use on a network address other than "
+                    "localhost, by a process this app does not identify.",
+                ),
+                port,
             )
         holder = self._snapshot.holder(port)
-        answer = f"Port {port} is in use by {_holder_phrase(holder)}"
+        phrase = _holder_phrase(holder)
         for record in self._records:
             # A holder is recorded for every row. Only one of these states says it
             # is the project's own server (ADR-0004).
@@ -2424,8 +2527,17 @@ class ProjectController(QObject):
                 and self._statuses.get(record.path)
                 in (ProjectStatus.RUNNING, ProjectStatus.RUNNING_FOREIGN)
             ):
-                return f"{answer}, the server of {display_text(record.name)}."
-        return f"{answer}."
+                return Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "Port %1 is in use by %2, the server of %3."
+                    ),
+                    port,
+                    phrase,
+                    display_text(record.name),
+                )
+        return Message(
+            QT_TRANSLATE_NOOP("Core", "Port %1 is in use by %2."), port, phrase
+        )
 
     def suggested_port(self, path: Path) -> int | None:
         """A port to offer this project, or None if none can be vouched for.
@@ -2466,11 +2578,26 @@ class ProjectController(QObject):
         claimant = self._port_claimed_by(record)
         if claimant is None:
             return None
-        noun = _endpoint_noun(record)
-        return (
-            f"{display_text(record.name)}: {noun} {display_text(str(record.endpoint))} "
-            f"is claimed by {display_text(claimant.name)} — change one of "
-            f"their {noun}s first"
+        values = (
+            display_text(record.name),
+            display_text(str(record.endpoint)),
+            display_text(claimant.name),
+        )
+        if _on_socket(record):
+            return Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: socket %2 is claimed by %3 — change one of their "
+                    "sockets first",
+                ),
+                *values,
+            )
+        return Message(
+            QT_TRANSLATE_NOOP(
+                "Core",
+                "%1: port %2 is claimed by %3 — change one of their ports first",
+            ),
+            *values,
         )
 
     def _port_claimed_by(self, record: ProjectRecord) -> ProjectRecord | None:
@@ -2509,7 +2636,12 @@ class ProjectController(QObject):
         if record is None or self._supervisor is None:
             self.action_failed.emit(
                 path,
-                f"cannot start {display_text(path.name)}: nothing to start it with",
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "cannot start %1: nothing to start it with"
+                    ),
+                    display_text(path.name),
+                ),
             )
             return False
         claimed = self._claim_refusal(record)
@@ -2559,7 +2691,12 @@ class ProjectController(QObject):
                 said = _port_conflict(display_text(record.name), refusal)
                 # The holder may be the project's own server, which Docker did not
                 # say. So no `port_taken`: another port would start a second one.
-                self.action_failed.emit(path, f"{self._compose_error} {said}")
+                self.action_failed.emit(
+                    path,
+                    Message(
+                        QT_TRANSLATE_NOOP("Core", "%1 %2"), self._compose_error, said
+                    ),
+                )
                 return False
             self._say_conflict(record, refusal)
             return False
@@ -2567,25 +2704,19 @@ class ProjectController(QObject):
             self._say_conflict(record, refusal)
             return False
         except SupervisorError as exc:
-            self.action_failed.emit(
-                path, f"{display_text(record.name)}: {_reason(exc)}"
-            )
+            self.action_failed.emit(path, _about(record.name, _reason(exc)))
             return False
         except OSError as exc:
             # The log file could not be opened. Distinct from SupervisorError
             # because it is about this machine rather than about the project.
-            self.action_failed.emit(
-                path, f"{display_text(record.name)}: {display_text(str(exc))}"
-            )
+            self.action_failed.emit(path, _about(record.name, _cleaned(why(exc))))
             return False
         except Exception as exc:
             # Anything else would escape a slot Qt invoked, a click or a
             # restart's `_on_stopped`, which PySide6 swallows: the user would
             # be told nothing (LWSM-1454).
             log.warning("starting %s raised", path, exc_info=True)
-            self.action_failed.emit(
-                path, f"{display_text(record.name)}: {display_text(str(exc))}"
-            )
+            self.action_failed.emit(path, _about(record.name, _cleaned(why(exc))))
             return False
         # Resolved again: the child is held under the folder a link names now.
         self._resolved.pop(path, None)
@@ -2652,8 +2783,14 @@ class ProjectController(QObject):
         if unattended:
             self.action_failed.emit(
                 record.path,
-                f"{display_text(record.name)} was not started at login: "
-                "its launcher is new or has changed — press Start to see it",
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "%1 was not started at login: its launcher is new or has "
+                        "changed — press Start to see it",
+                    ),
+                    display_text(record.name),
+                ),
             )
             return
         self.confirmation_required.emit(record.path, refusal)
@@ -2678,7 +2815,12 @@ class ProjectController(QObject):
             self._restarting.discard(path)
             self.action_failed.emit(
                 path,
-                f"cannot stop {display_text(path.name)}: nothing is supervising it",
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "cannot stop %1: nothing is supervising it"
+                    ),
+                    display_text(path.name),
+                ),
             )
             return
         if self._stops_in_docker(record):
@@ -2707,9 +2849,7 @@ class ProjectController(QObject):
             log.warning("stopping %s raised", path, exc_info=True)
             self._restarting.discard(path)
             self._clear_overlay(path)
-            self.action_failed.emit(
-                path, f"{display_text(record.name)}: {display_text(str(exc))}"
-            )
+            self.action_failed.emit(path, _about(record.name, _cleaned(why(exc))))
 
     def stop_foreign_tree(
         self, path: Path, tree: Tree, *, disclosed_holder: HolderIdentity | None = None
@@ -2723,7 +2863,10 @@ class ProjectController(QObject):
         if self._record(path) is None:
             self.action_failed.emit(
                 path,
-                f"cannot stop {display_text(path.name)}: it is no longer listed",
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "cannot stop %1: it is no longer listed"),
+                    display_text(path.name),
+                ),
             )
             return
         if self.holder_changed(path, disclosed_holder):
@@ -2883,7 +3026,10 @@ class ProjectController(QObject):
         """
         record = self._record(path)
         if record is None or self._supervisor is None:
-            return f"cannot start {display_text(path.name)}: nothing to start it with"
+            return Message(
+                QT_TRANSLATE_NOOP("Core", "cannot start %1: nothing to start it with"),
+                display_text(path.name),
+            )
         claimed = self._claim_refusal(record)
         if claimed is not None:
             return claimed
@@ -2899,13 +3045,13 @@ class ProjectController(QObject):
         except LauncherUntrusted as refusal:
             return refusal
         except (LauncherRefused, OSError) as exc:
-            return f"{display_text(record.name)}: {_reason(exc)}"
+            return _about(record.name, _reason(exc))
         except Exception as exc:
             # The caller is a menu slot, where PySide6 would swallow it and
             # leave the box ticked with nothing said (`start_project`'s
             # LWSM-1454 reason).
             log.warning("checking the launcher of %s raised", path, exc_info=True)
-            return f"{display_text(record.name)}: {display_text(str(exc))}"
+            return _about(record.name, _cleaned(why(exc)))
         return None
 
     def confirm_trust(self, path: Path, fingerprint: str) -> str | None:
@@ -2944,8 +3090,13 @@ class ProjectController(QObject):
                 name = path.name if row is None else row.name
                 self.action_failed.emit(
                     path,
-                    f"{display_text(name)} was not stopped: it changed after "
-                    "Stop all asked",
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core",
+                            "%1 was not stopped: it changed after Stop all asked",
+                        ),
+                        display_text(name),
+                    ),
                 )
 
     def _own_unit_may_run(self, row: RowView) -> bool:
@@ -2985,21 +3136,36 @@ class ProjectController(QObject):
         record = self._record(path)
         if record is None or self._supervisor is None:
             self.action_failed.emit(
-                path, f"cannot run a command for {display_text(path.name)}"
+                path,
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "cannot run a command for %1"),
+                    display_text(path.name),
+                ),
             )
             return False
         name = display_text(record.name)
         action = actions.at(record.actions, index)
         if not isinstance(action, actions.RunCommand):
-            self.action_failed.emit(path, f"{name}: that menu entry is not a command")
+            self.action_failed.emit(
+                path,
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: that menu entry is not a command"),
+                    name,
+                ),
+            )
             return False
         if path in self._action_running:
-            self.action_failed.emit(path, f"{name} is already running a command")
+            self.action_failed.emit(
+                path,
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1 is already running a command"), name
+                ),
+            )
             return False
         try:
             fingerprint = actions.command_fingerprint(record.path, action.argv)
         except (LauncherRefused, OSError) as exc:
-            self.action_failed.emit(path, f"{name}: {_reason(exc)}")
+            self.action_failed.emit(path, _about(name, _reason(exc)))
             return False
         if not self._supervisor.trust.is_command_confirmed(record.path, fingerprint):
             self.command_confirmation_required.emit(path, index, fingerprint)
@@ -3029,8 +3195,12 @@ class ProjectController(QObject):
         except (SupervisorError, OSError) as exc:
             self.action_failed.emit(
                 path,
-                f"{name}: {display_text(label)} failed to start: "
-                f"{display_text(str(exc))}",
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: %2 failed to start: %3"),
+                    name,
+                    display_text(label),
+                    _cleaned(why(exc)),
+                ),
             )
             return False
         self._action_running.add(path)
@@ -3059,7 +3229,11 @@ class ProjectController(QObject):
         as it was, so that is a reason too. Raises `revoke`'s
         `TrustNotWithdrawn`."""
         if self._supervisor is None:
-            return "no trust store is open, so nothing was withdrawn"
+            return Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "no trust store is open, so nothing was withdrawn"
+                )
+            )
         return self._supervisor.trust.revoke(path)
 
     def log_source(self, path: Path) -> LogSource | None:
@@ -3138,8 +3312,8 @@ class ProjectController(QObject):
         if disclosed is None:
             return False
         record = self._record(path)
-        noun = _endpoint_noun(record)
-        held = f"{display_text(path.name)}'s {noun}"
+        name = display_text(path.name)
+        on_socket = _on_socket(record)
         pid, started = disclosed
         if self._holders.get(path) == pid and (
             started is None or holder_identity(pid) == disclosed
@@ -3151,15 +3325,46 @@ class ProjectController(QObject):
             # refused, since nothing can confirm it is the one disclosed.
             self.action_failed.emit(
                 path,
-                f"the {noun} table cannot be read right now, so the server holding "
-                f"{held} could not be checked again — "
-                "nothing was done; try again",
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "the socket table cannot be read right now, so the server "
+                        "holding %1's socket could not be checked again — nothing "
+                        "was done; try again",
+                    ),
+                    name,
+                )
+                if on_socket
+                else Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "the port table cannot be read right now, so the server "
+                        "holding %1's port could not be checked again — nothing "
+                        "was done; try again",
+                    ),
+                    name,
+                ),
             )
             return True
         self.action_failed.emit(
             path,
-            f"the server holding {held} changed while "
-            "you were deciding — nothing was done; try again",
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "the server holding %1's socket changed while you were "
+                    "deciding — nothing was done; try again",
+                ),
+                name,
+            )
+            if on_socket
+            else Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "the server holding %1's port changed while you were "
+                    "deciding — nothing was done; try again",
+                ),
+                name,
+            ),
         )
         return True
 
@@ -3210,8 +3415,14 @@ class ProjectController(QObject):
         if unit is None:
             self.action_failed.emit(
                 path,
-                f"{display_text(record.name)} was not started by this manager "
-                "and is not a systemd user service, so it cannot be stopped from here",
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "%1 was not started by this manager and is not a systemd "
+                        "user service, so it cannot be stopped from here",
+                    ),
+                    display_text(record.name),
+                ),
             )
             return
         # Held before the verb runs, not after: once the unit stops, nothing
@@ -3311,8 +3522,7 @@ class ProjectController(QObject):
                 else:
                     self.action_failed.emit(
                         path,
-                        f"could not {outcome.verb} {display_text(path.name)}: "
-                        f"{display_text(outcome.reason)}",
+                        _verb_failed(outcome.verb, path.name, _cleaned(outcome.reason)),
                     )
             elif isinstance(outcome, UnitOutcome):
                 # Exclusive with the failure above: one click must not put a
@@ -3321,9 +3531,15 @@ class ProjectController(QObject):
                 if outcome.listening:
                     self.action_failed.emit(
                         path,
-                        f"{display_text(path.name)} has stopped, but "
-                        f"{display_text(', '.join(outcome.listening))} still listens "
-                        "for it, so the next connection starts it again",
+                        Message(
+                            QT_TRANSLATE_NOOP(
+                                "Core",
+                                "%1 has stopped, but %2 still listens for it, so "
+                                "the next connection starts it again",
+                            ),
+                            display_text(path.name),
+                            display_text(", ".join(outcome.listening)),
+                        ),
                     )
                 else:
                     self.action_done.emit(path, outcome.verb)
@@ -3400,15 +3616,15 @@ class ProjectController(QObject):
         if isinstance(outcome, BaseException):
             self._clear_overlay(path)
             self.action_failed.emit(
-                path,
-                f"could not stop {display_text(path.name)}: "
-                f"{display_text(str(outcome))}",
+                path, _verb_failed("stop", path.name, _cleaned(why(outcome)))
             )
             return
         if isinstance(outcome, StopOutcome):
             if outcome.warning:
                 # A bound port after a stop is a warning, never a second signal.
-                self.action_failed.emit(path, clean_display_text(outcome.warning))
+                self.action_failed.emit(
+                    path, _cleaned(outcome.warning, clean_display_text)
+                )
             if outcome.port_still_bound:
                 # Terminal (LWSM-1134): our child is gone and the port is
                 # still held, so every poll from here reports `running` and
@@ -3983,8 +4199,20 @@ class ProjectController(QObject):
         self._clear_overlay(path)
         # The server has stopped, so its Open link is spent (LWSM-1619).
         openlink.discard(path)
+        name = display_text(path.name)
         self.action_failed.emit(
-            path, f"{display_text(path.name)} did not stay up: its service is {state}"
+            path,
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1 did not stay up: its service is failed"),
+                name,
+            )
+            if state == "failed"
+            else Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1 did not stay up: its service is inactive"
+                ),
+                name,
+            ),
         )
 
     def _on_snapshot(
@@ -4009,12 +4237,18 @@ class ProjectController(QObject):
                 log.exception("statuses could not be updated from the port table")
                 self._apply_error = message
                 self.action_failed.emit(
-                    None, f"statuses could not be updated: {message}"
+                    None,
+                    Message(
+                        QT_TRANSLATE_NOOP("Core", "statuses could not be updated: %1"),
+                        message,
+                    ),
                 )
             return
         if self._apply_error is not None:
             self._apply_error = None
-            self.action_failed.emit(None, "statuses are updating again")
+            self.action_failed.emit(
+                None, Message(QT_TRANSLATE_NOOP("Core", "statuses are updating again"))
+            )
 
     def _apply_snapshot(
         self, snapshot: PortSnapshot, resolved: _Resolved | None
@@ -4037,7 +4271,10 @@ class ProjectController(QObject):
         # saying the table is unreadable long after it was readable again
         # (LWSM-1203). Read BEFORE the flush, which clears it.
         if self._last_error is not None:
-            self.action_failed.emit(None, "port status is readable again")
+            self.action_failed.emit(
+                None,
+                Message(QT_TRANSLATE_NOOP("Core", "port status is readable again")),
+            )
         self._flush_repeated_error()
         previous = self._statuses
         in_docker = self._observe_compose(snapshot)
@@ -4330,7 +4567,9 @@ class ProjectController(QObject):
         pending = self._overlays.get(path) is ProjectStatus.STARTING
         if pending or supervisor.compose_up_running(path):
             # A second would take the first one's place, and its result.
-            raise AlreadyRunning("it is already being started")
+            raise AlreadyRunning(
+                Message(QT_TRANSLATE_NOOP("Core", "it is already being started"))
+            )
         supervisor.preflight(record.effective_port, record.socket_path)
         supervisor.check_launcher(path.resolve(), argv)
         number, lock = self._next_compose_action(path)
@@ -4436,7 +4675,7 @@ class ProjectController(QObject):
             if why is None:
                 self._script_containers.pop(path, None)
                 if warning is not None:
-                    self.action_failed.emit(path, clean_display_text(warning))
+                    self.action_failed.emit(path, _cleaned(warning, clean_display_text))
             if why is not None:
                 self._clear_overlay(path)
                 self._say_docker_problem(path, why, warning)
@@ -4447,15 +4686,20 @@ class ProjectController(QObject):
             self.projects_changed.emit()
 
     def _say_docker_problem(
-        self, path: Path, why: object, warning: str | None = None
+        self, path: Path, problem: object, warning: str | None = None
     ) -> None:
         """`warning` is told first: a row shows only its latest message."""
-        said = clean_display_text(str(why))
-        if not isinstance(why, compose.DockerError):
+        said = why(problem) if isinstance(problem, BaseException) else str(problem)
+        said = _cleaned(said, clean_display_text)
+        if not isinstance(problem, compose.DockerError):
             # That one is a whole sentence; any other names no project.
-            said = f"{display_text(path.name)}: {said}"
+            said = _about(path.name, said)
         if warning is not None:
-            said = f"{clean_display_text(warning)}. {said}"
+            said = Message(
+                QT_TRANSLATE_NOOP("Core", "%1. %2"),
+                _cleaned(warning, clean_display_text),
+                said,
+            )
         self.action_failed.emit(path, said)
 
     def _judge_compose_starts(self) -> None:
@@ -4497,7 +4741,11 @@ class ProjectController(QObject):
         down, self._compose_down = self._compose_down, []
         for path in down:
             self.action_failed.emit(
-                path, f"{display_text(path.name)} did not stay up: its log says why"
+                path,
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1 did not stay up: its log says why"),
+                    display_text(path.name),
+                ),
             )
 
     def _observe_compose(self, snapshot: PortSnapshot) -> frozenset[Path]:
@@ -4581,7 +4829,7 @@ class ProjectController(QObject):
         if self._stopped:
             return
         failed = isinstance(result, BaseException)
-        said = display_text(str(result)) if failed else None
+        said = _cleaned(why(result)) if failed else None
         if said != self._compose_error:
             self._compose_error = said
             if said is None:
@@ -4758,7 +5006,7 @@ class ProjectController(QObject):
         # message rather than by count, because a *different* failure is news.
         # Cleaned once, for the log line and the banner alike: the text is an
         # arbitrary exception's.
-        message = display_text(str(exc))
+        message = _cleaned(why(exc))
         if message == self._last_error:
             self._repeated_errors += 1
         else:
@@ -4777,7 +5025,12 @@ class ProjectController(QObject):
             # Behind the same suppression as the log line, and for the same
             # reason: at one poll a second, reporting every failure would be a
             # message banner nobody can read rather than a warning.
-            self.action_failed.emit(None, f"port status unavailable: {message}")
+            self.action_failed.emit(
+                None,
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "port status unavailable: %1"), message
+                ),
+            )
         # Handed `self._statuses`, the same object it compares against, so the
         # change branch is false every time — deliberately. Nothing derived HAS
         # changed, which is the point of INV-4b. What this call is here for is

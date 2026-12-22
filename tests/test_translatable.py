@@ -15,22 +15,16 @@ from __future__ import annotations
 import ast
 import subprocess
 import xml.etree.ElementTree as ET
+from collections.abc import Collection
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-SOURCES = [
-    REPO / "src" / "lwsm" / "mainwindow.py",
-    REPO / "src" / "lwsm" / "settingsdialog.py",
-    REPO / "src" / "lwsm" / "portlookup.py",
-    REPO / "src" / "lwsm" / "firstrun.py",
-    REPO / "src" / "lwsm" / "logpanel.py",
-    REPO / "src" / "lwsm" / "updatedialog.py",
-    REPO / "src" / "lwsm" / "actionsdialog.py",
-    REPO / "src" / "lwsm" / "startcommanddialog.py",
-    REPO / "src" / "lwsm" / "themedialog.py",
-]
+SOURCES = sorted((REPO / "src" / "lwsm").glob("*.py"))
+# `shown()` translates a template held in a variable, on purpose: each one is
+# marked where it is written (LWSM-1478).
+DRAWS_A_VARIABLE = REPO / "src" / "lwsm" / "message.py"
 
 
 @pytest.fixture(scope="module")
@@ -90,6 +84,9 @@ def test_each_module_uses_exactly_one_context(extracted) -> None:
         "ActionsDialog",
         "StartCommandDialog",
         "QuestionDialog",
+        # The entry point's own sentences, and the core modules' (LWSM-1478).
+        "Startup",
+        "Core",
     }, sorted(extracted)
 
 
@@ -266,7 +263,9 @@ def test_a_recovered_fragment_is_extractable(extracted, context, source) -> None
     )
 
 
-@pytest.mark.parametrize("path", SOURCES, ids=lambda p: p.name)
+@pytest.mark.parametrize(
+    "path", [p for p in SOURCES if p != DRAWS_A_VARIABLE], ids=lambda p: p.name
+)
 def test_every_translate_call_passes_literals_for_context_and_source(
     path: Path,
 ) -> None:
@@ -295,3 +294,176 @@ def test_every_translate_call_passes_literals_for_context_and_source(
         f"{path.name}: lupdate would skip these calls, so their strings are "
         f"not extractable and no translator can reach them: {offenders}"
     )
+
+
+# --- LWSM-1478: the core modules' `Message`s --------------------------------
+
+
+def _called(node: ast.AST) -> str:
+    """The last part of the name `node` calls, or "" for anything else."""
+    if not isinstance(node, ast.Call):
+        return ""
+    func = node.func
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return func.id if isinstance(func, ast.Name) else ""
+
+
+def _is_marked(node: ast.AST) -> bool:
+    """Whether `node` is `QT_TRANSLATE_NOOP("Core", <literal>)`."""
+    return (
+        isinstance(node, ast.Call)
+        and _called(node) == "QT_TRANSLATE_NOOP"
+        and len(node.args) == 2
+        and all(
+            isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+            for arg in node.args
+        )
+        and ast.literal_eval(node.args[0]) == "Core"
+    )
+
+
+def _is_glued(node: ast.AST) -> bool:
+    """Whether `node` builds a plain `str` out of parts, on either branch."""
+    if isinstance(node, ast.IfExp):
+        return _is_glued(node.body) or _is_glued(node.orelse)
+    return isinstance(node, ast.JoinedStr) or (
+        isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Mod))
+    )
+
+
+# Templates marked where they are chosen or named, then handed on. The names are
+# exact, so any other variable is still an offence.
+HANDED_ON = {
+    "compose.py": {"missing"},
+    "configfile.py": {"self._tail"},
+    "settings.py": {"not_whole"},
+}
+
+
+def _message_offences(
+    source: str, handed_on: Collection[str] = frozenset()
+) -> list[str]:
+    """Each place in `source` that would lose a core sentence's translation."""
+    offences = []
+    for node in ast.walk(ast.parse(source)):
+        if _called(node) == "Message":
+            assert isinstance(node, ast.Call)
+            if not node.args or not (
+                _is_marked(node.args[0]) or ast.unparse(node.args[0]) in handed_on
+            ):
+                offences.append(f"{node.lineno}: a template lupdate cannot see")
+        if isinstance(node, ast.JoinedStr) and any(
+            _called(part) in ("translate", "QT_TRANSLATE_NOOP", "Message")
+            for part in ast.walk(node)
+        ):
+            offences.append(f"{node.lineno}: a translation inside an f-string")
+        if (
+            isinstance(node, ast.Call)
+            and ast.unparse(node.func).endswith("action_failed.emit")
+            and any(_is_glued(arg) for arg in node.args)
+        ):
+            offences.append(f"{node.lineno}: a glued sentence sent to the window")
+    return offences
+
+
+@pytest.mark.parametrize("path", SOURCES, ids=lambda p: p.name)
+def test_every_core_sentence_keeps_its_translation(path: Path) -> None:
+    """LWSM-1478. Nothing fails at run time when one does not: the user just
+    reads English."""
+    source = path.read_text(encoding="utf-8")
+    assert _message_offences(source, HANDED_ON.get(path.name, ())) == []
+
+
+MARKED = 'QT_TRANSLATE_NOOP("Core", "no %1")'
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        'Message("no %1", x)',
+        "Message(template, x)",
+        "Message()",
+        'Message(f"no {x}")',
+        'Message(QT_TRANSLATE_NOOP("Other", "no %1"), x)',
+        'Message(QT_TRANSLATE_NOOP("Core", template), x)',
+        'Message(QT_TRANSLATE_NOOP("Core", "a" if x else "b"))',
+        'Message(QT_TRANSLATE_NOOP("Core", f"no {x}"))',
+        "message.Message(template, x)",
+        'f\'{QCoreApplication.translate("Ctx", "no")} {x}\'',
+        f"f'{{x}}: {{{MARKED}}}'",
+        f"f'{{x}}: {{Message({MARKED}, x)}}'",
+        'self.action_failed.emit(path, f"no {x}")',
+        'self.action_failed.emit(path, "no " + x)',
+        'controller.action_failed.emit(path, "no %s" % x)',
+        'self.action_failed.emit(path, y if x else f"no {x}")',
+    ],
+)
+def test_the_message_guard_sees_a_planted_offence(expression: str) -> None:
+    assert _message_offences(f"def f(self, x):\n    {expression}\n")
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        f"Message({MARKED}, x)",
+        f'Message({MARKED}, f"{{x}}")',
+        'Message(QT_TRANSLATE_NOOP("Core", "no " "%1"), x)',
+        f"self.action_failed.emit(path, Message({MARKED}, x + y))",
+        'log.info(f"no {x}")',
+    ],
+)
+def test_the_message_guard_passes_a_marked_one(expression: str) -> None:
+    assert _message_offences(f"def f(self, x):\n    {expression}\n") == []
+
+
+def test_a_template_handed_on_is_allowed_by_its_exact_name() -> None:
+    source = "Message(chosen, x)\nMessage(other, x)\n"
+    assert _message_offences(source, {"chosen"}) == ["2: a template lupdate cannot see"]
+
+
+def test_every_core_template_is_extracted(extracted) -> None:
+    """The extractor's own answer, for what the guard above reads off the source."""
+    written = {
+        ast.literal_eval(node.args[1])
+        for path in SOURCES
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call) and _is_marked(node)
+    }
+    assert "%1; %2" in written, "the walk found no template in message.py"
+    assert written == extracted["Core"]
+
+
+def _flattened(source: str) -> list[str]:
+    """Each `str()` of a caught exception that is not in a log call."""
+    tree = ast.parse(source)
+    logged = {
+        id(part)
+        for call in ast.walk(tree)
+        if isinstance(call, ast.Call) and ast.unparse(call.func).startswith("log.")
+        for part in ast.walk(call)
+    }
+    return [
+        f"{node.lineno}: {ast.unparse(node)}"
+        for handler in ast.walk(tree)
+        if isinstance(handler, ast.ExceptHandler) and handler.name
+        for node in ast.walk(handler)
+        if isinstance(node, ast.Call)
+        and id(node) not in logged
+        and ast.unparse(node) == f"str({handler.name})"
+    ]
+
+
+@pytest.mark.parametrize("name", ["controller.py", "mainwindow.py", "__main__.py"])
+def test_an_exception_s_text_is_taken_with_why(name: str) -> None:
+    """`str(exc)` gives English even where `exc` was raised with a `Message`."""
+    source = (REPO / "src" / "lwsm" / name).read_text(encoding="utf-8")
+    assert _flattened(source) == []
+
+
+def test_the_exception_guard_sees_a_planted_offence() -> None:
+    planted = (
+        "try:\n    pass\nexcept OSError as exc:\n"
+        "    log.info('%s', str(exc))\n    show(str(exc))\n"
+    )
+    assert _flattened(planted) == ["5: str(exc)"]

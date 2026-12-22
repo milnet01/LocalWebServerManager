@@ -24,10 +24,12 @@ from pathlib import Path
 import pytest
 
 from banner import message_of
+from coretranslator import marked, unmarked
 from lwsm import __main__ as entry
 from lwsm import __version__, applog, configfile, scanroots
 from lwsm.__main__ import build_window, main
 from lwsm.configfile import ConfigFileError
+from lwsm.message import Message
 from lwsm.profile import folders_on_disk
 from lwsm.settings import DEFAULT_ERROR_MARKERS
 from theme_samples import harbour, theme_of, write_json
@@ -4430,3 +4432,186 @@ def test_a_file_that_names_no_folder_is_not_a_hand_edit(
         assert "by hand" not in message_of(window)
     finally:
         controller.stop()
+
+
+# --- LWSM-1478: what the window says at start and after Preferences ------------
+
+
+@pytest.mark.gui
+def test_the_restored_backup_is_said_translated_and_logged_in_english(
+    qtbot, tmp_path, caplog
+) -> None:
+    projects = _damaged_with_backup(tmp_path)
+
+    with marked(), caplog.at_level(logging.WARNING):
+        window, controller = build_window(projects, ask_restore=lambda _saved_at: True)
+        qtbot.addWidget(window)
+        controller.stop()
+
+        assert message_of(window) == (
+            "«the project list could not be read, so its backup was restored; the "
+            "file that could not be read was kept beside it»"
+        )
+    said = [record.getMessage() for record in caplog.records]
+    assert (
+        "project list: the project list could not be read, so its backup was "
+        "restored; the file that could not be read was kept beside it"
+    ) in said
+
+
+@pytest.mark.gui
+def test_why_the_list_or_its_backup_could_not_be_read_is_said_translated(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    from lwsm import registry
+
+    projects = _damaged_with_backup(tmp_path)
+
+    def refuse(_path: Path) -> None:
+        raise registry.RegistryError(Message("%1 is damaged", "it"))
+
+    monkeypatch.setattr(registry, "load_projects", refuse)
+    monkeypatch.setattr(registry, "restore_backup", refuse)
+
+    with marked():
+        for agrees in (True, False):
+            window, controller = build_window(
+                projects, ask_restore=lambda _at, yes=agrees: yes
+            )
+            qtbot.addWidget(window)
+            controller.stop()
+            assert message_of(window) == "«it is damaged»"
+
+
+@pytest.mark.gui
+def test_what_applying_a_profile_did_is_said_translated(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """Every part of the sentence, with the settings file refusing the save."""
+    from lwsm import profile
+    from lwsm.profile import ProfileExtras
+    from lwsm.settings import default_settings_path
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setattr(profile, "MAX_PROFILE_SCAN_ROOTS", 2)
+    write_json(default_settings_path(), {"schema_version": 1, "text_scale": "150"})
+    asleep, gone = tmp_path / "asleep", tmp_path / "gone"
+    there = [tmp_path / name for name in ("one", "two", "three", "four")]
+    for folder in there:
+        folder.mkdir()
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    window.set_scan_roots((there[0],))
+    extras = ProfileExtras({"poll_interval_ms": 3000}, (asleep, gone, *there), ())
+    try:
+        with marked(None, "Core", "Startup"):
+            said = window._apply_profile_extras(
+                extras, True, folders_on_disk((gone, *there))
+            )
+    finally:
+        controller.stop()
+
+    assert "«Preferences loaded.»" in said
+    assert f"«Not added, missing here or unusable: '{gone}'.»" in said
+    assert f"«Not added, did not answer in time: '{asleep}'.»" in said
+    assert "«Not added, past the limit of 2 scan folders: " in said
+    assert "«Settings could not be saved: «refusing to overwrite the" in said
+    assert unmarked(said).startswith("Preferences loaded. Added ")
+
+
+@pytest.mark.parametrize(("count", "noun"), [(1, "folder"), (2, "folders")])
+@pytest.mark.gui
+def test_the_added_folders_are_counted_in_one_sentence(
+    qtbot, tmp_path, monkeypatch, count: int, noun: str
+) -> None:
+    from lwsm.profile import ProfileExtras
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    new = [tmp_path / f"new{number}" for number in range(count)]
+    for folder in new:
+        folder.mkdir()
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        with marked(None, "Startup"):
+            said = window._apply_profile_extras(
+                ProfileExtras(None, tuple(new), ()), False, folders_on_disk(new)
+            )
+    finally:
+        controller.stop()
+
+    assert said == f"«Added {count} scan {noun}.»"
+
+
+@pytest.mark.gui
+def test_why_the_first_folder_was_not_remembered_is_said_translated(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    chosen = tmp_path / "work"
+    chosen.mkdir()
+    window, controller = first_run_window(qtbot, tmp_path, monkeypatch)
+    window.set_scan_roots((tmp_path / "nowhere",))
+
+    def refuse() -> None:
+        raise ConfigFileError(Message("%1 is full", "the disk"))
+
+    monkeypatch.setattr(window, "save_scan_roots", refuse)
+    notes: list[str] = []
+    monkeypatch.setattr(window, "start_rescan", notes.append)
+    try:
+        with marked():
+            entry.start_first_run(window, lambda _window: str(chosen))
+    finally:
+        controller.stop()
+
+    assert notes[0].endswith("«the disk is full»")
+
+
+def test_why_a_theme_file_is_not_used_is_said_translated() -> None:
+    from types import SimpleNamespace
+
+    def refused(name: str) -> SimpleNamespace:
+        return SimpleNamespace(file_name=name, reason=Message("%1 has no name", name))
+
+    store = SimpleNamespace(
+        refused=[refused("imported-a.json"), refused("b.json")],
+        not_read=[],
+        themes={},
+    )
+
+    with marked():
+        chosen, other = entry._theme_notices(store, "imported-a")
+
+    assert "«imported-a.json has no name»" in chosen
+    assert other.endswith("«b.json has no name»")
+
+
+@pytest.mark.gui
+def test_why_a_profile_s_parts_were_not_kept_is_said_translated(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    from types import SimpleNamespace
+
+    from lwsm import scanroots
+    from lwsm.configfile import ConfigFileNotDurable
+    from lwsm.profile import ProfileExtras
+
+    def refuse(*_args, **_kwargs) -> None:
+        raise ConfigFileNotDurable(Message("%1 is full", "the disk"))
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setattr(scanroots, "save_scan_roots", refuse)
+    new = tmp_path / "new"
+    new.mkdir()
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    monkeypatch.setattr(window, "add_theme", refuse)
+    extras = ProfileExtras({}, (new,), (), theme=SimpleNamespace(theme_id="x"))
+    try:
+        with marked():
+            said = window._apply_profile_extras(extras, True, folders_on_disk((new,)))
+    finally:
+        controller.stop()
+
+    assert "so yours was not changed: «the disk is full»" in said, said
+    assert "may not survive a crash: «the disk is full»" in said, said

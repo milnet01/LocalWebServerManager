@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from lwsm.mainwindow import MIN_TARGET_PX, _filled
+from lwsm.message import shown
 
 # Every user-visible string here goes through the one context
 # "PortLookupDialog", repeated as a literal because `pyside6-lupdate` skips a
@@ -129,7 +130,7 @@ class PortLookupDialog(QDialog):
         port, ok = self._port.validator().locale().toInt(self._port.text())
         answered = ok and self._port.hasAcceptableInput()
         if answered:
-            text = self._lookup(port)
+            text = shown(self._lookup(port))
         else:
             text = _filled(
                 QCoreApplication.translate(

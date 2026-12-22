@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from PySide6.QtCore import (
+    QT_TRANSLATE_NOOP,
     QCoreApplication,
     QEvent,
     QKeyCombination,
@@ -127,6 +128,9 @@ from lwsm.controls import (
 )
 from lwsm.foreign import HolderIdentity, Tree, TreeRefused, enumerate_tree
 from lwsm.logpanel import LogPanel
+from lwsm.message import Message, why
+from lwsm.message import filled as _filled
+from lwsm.message import shown as _shown
 from lwsm.outline import focus_ring_width, install_outline_style
 from lwsm.placement import Rect, centre_in
 from lwsm.registry import (
@@ -361,24 +365,6 @@ def _json_name(chosen: str) -> str:
     return chosen if Path(chosen).suffix.lower() == ".json" else f"{chosen}.json"
 
 
-def _filled(template: str, *values: str) -> str:
-    """Substitute `%1`, `%2`, ... in ONE pass.
-
-    Chained `.replace()` calls rescan what they just wrote, so a value holding
-    `%2` captures the next substitution into itself. That was LWSM-1181 in the
-    trust dialog and LWSM-1260 in the message banner, both fed by names taken from
-    a scanned directory. `re.sub` never rescans its own output.
-
-    A placeholder with no value is left as written rather than raising: these
-    are message-banner paths, and several of them are already reporting a
-    failure.
-    """
-    fields = {f"%{index}": value for index, value in enumerate(values, start=1)}
-    return _PLACEHOLDER.sub(
-        lambda match: fields.get(match.group(), match.group()), template
-    )
-
-
 def _suggestion_note(current: int | None, suggested: int | None) -> str:
     """What the port entry says about its starting number (LWSM-1037).
 
@@ -402,9 +388,6 @@ def _suggestion_note(current: int | None, suggested: int | None) -> str:
         str(current),
         str(suggested),
     )
-
-
-_PLACEHOLDER = re.compile(r"%[1-9]")
 
 
 # Characters that change how the trust prompt is laid out rather than adding a
@@ -1781,6 +1764,7 @@ class ProjectRow(QFrame):
         is — a row failure replaces the status message, and without this it
         reached a screen reader as nothing at all (L1-M1).
         """
+        message = _shown(message)
         if not message:
             # An empty label would sit in the accessibility tree unnamed
             # (LWSM-1071); no message means no label.
@@ -3834,7 +3818,9 @@ class MainWindow(QMainWindow):
             if previous is not None and group != previous:
                 self._theme_menu.addSeparator()
             previous = group
-            self._make_theme_entry(self._theme_menu.addAction(theme.label), name)
+            self._make_theme_entry(
+                self._theme_menu.addAction(_shown(theme.label)), name
+            )
         self._build_own_theme_entries()
 
     def _make_theme_entry(self, action: QAction, theme_id: str) -> None:
@@ -4085,10 +4071,10 @@ class MainWindow(QMainWindow):
             save(value)
         except SettingsNotDurable as exc:
             log.warning("the %s was saved but not made durable: %s", what, exc)
-            self.set_status_message(not_durable.replace("%1", str(exc)))
+            self.set_status_message(not_durable.replace("%1", _shown(why(exc))))
         except (ConfigFileError, OSError) as exc:
             log.warning("the %s could not be saved: %s", what, exc)
-            self.set_status_message(failed.replace("%1", str(exc)))
+            self.set_status_message(failed.replace("%1", _shown(why(exc))))
         except Exception:
             log.exception("the %s could not be saved: an internal error", what)
             self.set_status_message(
@@ -4195,7 +4181,7 @@ class MainWindow(QMainWindow):
                 THEMES[DEFAULT_THEME].label,
             )
         )
-        # These entries ARE translated, unlike the theme labels beside them:
+        # These entries ARE translated, unlike most theme labels beside them:
         # a percentage is written differently in different locales, and the
         # placeholder is what lets a translator move the sign to the other side
         # of the number.
@@ -4462,7 +4448,7 @@ class MainWindow(QMainWindow):
             except ThemeRefused as exc:
                 for reason in exc.reasons:
                     log.info("theme import: %s", reason)
-                self._ask_theme(themedialog.refusal(exc.reasons))
+                self._ask_theme(themedialog.refusal([_shown(r) for r in exc.reasons]))
                 return
             problems = shortfalls(theme.colours)
             replaces = self._replaced_by(theme)
@@ -4477,7 +4463,7 @@ class MainWindow(QMainWindow):
                 doubt = self.add_theme(theme)
             except ConfigFileError as exc:
                 log.warning("the theme could not be imported: %s", exc)
-                self._show_theme_failure(themedialog.not_imported(str(exc)))
+                self._show_theme_failure(themedialog.not_imported(_shown(why(exc))))
                 return
         log.info("a theme was imported")
         self._switch_theme(
@@ -4499,7 +4485,7 @@ class MainWindow(QMainWindow):
         saving the choice: its own message would otherwise be replaced."""
         saved = self.set_theme(theme_id)
         parts = said if saved else (*said, self._banner_text.text())
-        self.set_status_message(" ".join(part for part in parts if part))
+        self.set_status_message(" ".join(_shown(part) for part in parts if part))
 
     def _replaced_by(self, theme: ThemeFile) -> Replaced | None:
         """What keeping `theme` would write over, or None."""
@@ -4514,7 +4500,9 @@ class MainWindow(QMainWindow):
         from lwsm.themedialog import builtin_name_reason
 
         if self._theme_store is None:
-            raise ConfigFileError("there is no folder to keep it in")
+            raise ConfigFileError(
+                Message(QT_TRANSLATE_NOOP("Core", "there is no folder to keep it in"))
+            )
         if is_builtin_name(theme.name):
             raise ConfigFileError(builtin_name_reason(theme.name))
         doubt = ""
@@ -4525,7 +4513,7 @@ class MainWindow(QMainWindow):
             log.warning("the theme was saved but not made durable: %s", exc)
             doubt = QCoreApplication.translate(
                 "ProjectRow", "Its file was saved, but may not survive a crash: %1"
-            ).replace("%1", str(exc))
+            ).replace("%1", _shown(why(exc)))
         self._list_own_themes()
         return doubt
 
@@ -4560,7 +4548,7 @@ class MainWindow(QMainWindow):
         still_named = unusable is not None and file_name == f"{unusable}.json"
         question = themedialog.remove_question(
             shown,
-            reason,
+            _shown(reason),
             in_use=in_use,
             only_copy=store.may_be_only_copy(file_name),
         )
@@ -4571,7 +4559,7 @@ class MainWindow(QMainWindow):
                 store.remove(file_name)
             except ConfigFileError as exc:
                 log.warning("the theme could not be removed: %s", exc)
-                self._show_theme_failure(themedialog.not_removed(str(exc)))
+                self._show_theme_failure(themedialog.not_removed(_shown(why(exc))))
                 return
         log.info("a theme was removed")
         self._list_own_themes()
@@ -4609,11 +4597,11 @@ class MainWindow(QMainWindow):
             template = QCoreApplication.translate(
                 "ProjectRow", "Theme saved to %1, but may not survive a crash: %2"
             )
-            self.set_status_message(_filled(template, chosen, str(exc)))
+            self.set_status_message(_filled(template, chosen, _shown(why(exc))))
             return
         except ConfigFileError as exc:
             log.warning("the theme file could not be saved: %s", exc)
-            self._show_theme_failure(not_saved(str(exc)))
+            self._show_theme_failure(not_saved(_shown(why(exc))))
             return
         log.info("the theme was saved to a file")
         self.set_status_message(_filled(template, chosen))
@@ -4752,7 +4740,7 @@ class MainWindow(QMainWindow):
                         "Profile saved to %1, but may not survive a crash: %2",
                     ),
                     chosen,
-                    str(exc),
+                    _shown(why(exc)),
                 )
             )
             return
@@ -4761,7 +4749,7 @@ class MainWindow(QMainWindow):
             self.set_status_message(
                 QCoreApplication.translate(
                     "ProjectRow", "Profile not saved: %1"
-                ).replace("%1", str(exc))
+                ).replace("%1", _shown(why(exc)))
             )
             return
         except Exception:
@@ -4823,7 +4811,7 @@ class MainWindow(QMainWindow):
                 and self._ask_about_preferences(extras)
             )
         except RegistryError as exc:
-            self._refuse_import(str(exc))
+            self._refuse_import(why(exc))
             return
         except Exception:
             # As `_export_profile`: a menu slot drops what escapes it.
@@ -4985,7 +4973,7 @@ class MainWindow(QMainWindow):
         log.warning("the profile could not be imported: %s", detail)
         self.set_status_message(
             QCoreApplication.translate("ProjectRow", "Profile not loaded: %1").replace(
-                "%1", detail
+                "%1", _shown(detail)
             )
         )
 
@@ -5326,7 +5314,7 @@ class MainWindow(QMainWindow):
         digits, and this window's numbers use the locale's. So there is no
         plural form, which is a decision for when a translation exists.
         """
-        first = notices[0]
+        first = _shown(notices[0])
         if len(notices) == 1:
             return first
         return _filled(
@@ -5450,6 +5438,8 @@ class MainWindow(QMainWindow):
         is as unseen (LWSM-1637): the banner says it, naming the project since
         no row does, and the row keeps it for when it is back.
         """
+        # Drawn first, so that the name is looked for in what the user reads.
+        message = _shown(message)
         row = self._rows.get(path)
         if row is None:
             self.set_status_message(message)
@@ -5490,7 +5480,7 @@ class MainWindow(QMainWindow):
             )
             self._rows_layout.insertWidget(0, label)
             self._load_error = label
-        self._load_error.setText(text)
+        self._load_error.setText(_shown(text))
         self.set_status_message(text)
 
     def shows_load_error(self) -> bool:
@@ -5809,6 +5799,7 @@ class MainWindow(QMainWindow):
         The name is kept from when this was the status bar, so its callers
         did not change (LWSM-1345).
         """
+        text = _shown(text)
         self._banner_text.setText(text)
         if text:
             self._banner.setVisible(True)
@@ -5883,7 +5874,7 @@ class MainWindow(QMainWindow):
             # can pass the clip (LWSM-1613).
             _no_layout_forgery(" ".join(repr(argument) for argument in argv)),
             "\n".join(
-                f"{_no_layout_forgery(label)}: {_no_layout_forgery(text)}"
+                f"{_no_layout_forgery(label)}: {_no_layout_forgery(_shown(text))}"
                 for label, text in npm_shown
             ),
             "" if port is None else str(port),
@@ -6426,7 +6417,7 @@ class MainWindow(QMainWindow):
                     _filled(
                         QCoreApplication.translate("ProjectRow", "cannot stop %1: %2"),
                         display_text(path.name),
-                        str(exc),
+                        _shown(why(exc)),
                     ),
                 )
                 return True
@@ -6729,7 +6720,7 @@ class MainWindow(QMainWindow):
                             "not be saved (%2)",
                         )
                         .replace("%1", name)
-                        .replace("%2", display_text(problem)),
+                        .replace("%2", display_text(_shown(problem))),
                     )
                     return
         records = [
@@ -7021,7 +7012,7 @@ class MainWindow(QMainWindow):
                         "ProjectRow", "%1: nothing was opened — %2"
                     ),
                     self._name_at(path),
-                    display_text(str(refusal)),
+                    display_text(_shown(why(refusal))),
                 )
             )
             return
@@ -7078,7 +7069,7 @@ class MainWindow(QMainWindow):
                 "could not be saved (%2)",
             ),
             self._name_at(path),
-            display_text(problem),
+            display_text(_shown(problem)),
         )
 
     def _confirm_command_dialog(self, path: Path, argv: tuple[str, ...]) -> bool:
@@ -7254,7 +7245,7 @@ class MainWindow(QMainWindow):
                         "app closes: the change could not be saved (%2)",
                     ),
                     name,
-                    problem,
+                    _shown(problem),
                 )
             )
             return
@@ -7781,7 +7772,7 @@ class MainWindow(QMainWindow):
                         "ProjectRow", "%1 — saved, but may not survive a crash: %2"
                     ),
                     message,
-                    str(exc),
+                    _shown(why(exc)),
                 )
             except RegistryError as exc:
                 saved = False
@@ -7789,7 +7780,7 @@ class MainWindow(QMainWindow):
                 message = _filled(
                     QCoreApplication.translate("ProjectRow", "%1 — not saved: %2"),
                     message,
-                    str(exc),
+                    _shown(why(exc)),
                 )
             if set_aside is not None:
                 notice = _filled(

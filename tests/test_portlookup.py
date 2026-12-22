@@ -8,10 +8,12 @@ shows.
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QLocale, Qt
+from PySide6.QtCore import QEvent, QLocale, Qt
 from PySide6.QtWidgets import QApplication, QDialogButtonBox, QPushButton
 
+from coretranslator import marked
 from lwsm.mainwindow import MIN_TARGET_PX
+from lwsm.message import Message
 from lwsm.portlookup import PortLookupDialog
 
 pytestmark = pytest.mark.gui
@@ -185,3 +187,17 @@ def test_the_hint_writes_the_range_in_the_locales_digits(qtbot) -> None:
     assert want_max != str(MAX_PORT), "the locale does not change digits"
     assert want_min in text and want_max in text, text
     assert str(MAX_PORT) not in text, text
+
+
+def test_the_answer_is_drawn_in_the_language_the_window_is_in(qtbot) -> None:
+    """LWSM-1478. A language change draws it again, so it must not be kept drawn."""
+    dialog = PortLookupDialog(lookup=lambda port: Message("port %1 is free", port))
+    qtbot.addWidget(dialog)
+    dialog._port.setText("5005")
+    assert dialog._result.text() == "port 5005 is free"
+
+    with marked():
+        QApplication.sendEvent(dialog, QEvent(QEvent.Type.LanguageChange))
+
+        assert dialog._result.text() == "«port 5005 is free»"
+        assert dialog._port.accessibleDescription() == "«port 5005 is free»"

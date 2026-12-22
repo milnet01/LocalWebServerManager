@@ -17,6 +17,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QPlainTextEdit
 
+from coretranslator import marked
 from lwsm import controller as controller_module
 from lwsm.controller import (
     RUNNING_STATES,
@@ -26,6 +27,7 @@ from lwsm.controller import (
 )
 from lwsm.logbuffer import LogSource
 from lwsm.mainwindow import MIN_TARGET_PX, MainWindow, ProjectRow
+from lwsm.message import Message
 from lwsm.ports import PortSnapshot, ProbeError
 from lwsm.registry import ProjectRecord
 from lwsm.theme import Theme
@@ -1104,3 +1106,19 @@ def test_a_port_reading_that_failed_does_not_move_the_panel(
 
     assert panel._source == sources[ours]
     assert "my place" in panel.view.toPlainText()
+
+
+def test_a_failure_detail_that_is_a_sentence_is_drawn_translated(qtbot) -> None:
+    """LWSM-1478. Cleaned after it is translated, so the bound holds on both."""
+    from lwsm.logpanel import LogPanel
+
+    panel = LogPanel()
+    qtbot.addWidget(panel)
+    panel.open_for("web", LogSource())
+
+    with marked():
+        panel._on_failed("compose-failed", Message("%1 is not a name", "x\n"))
+
+    detail = f"«x{chr(0xFFFD)} is not a name»"
+    assert f"Docker's output cannot be read: {detail}" in panel.status.text()
+    panel.close_panel()
