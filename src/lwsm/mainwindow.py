@@ -5268,6 +5268,10 @@ class MainWindow(QMainWindow):
         self._load_error.setText(text)
         self.set_status_message(text)
 
+    def shows_load_error(self) -> bool:
+        """Whether the list holds `show_load_error`'s text instead of projects."""
+        return self._load_error is not None
+
     # --- LWSM-1548: the AppImage's self-update ---------------------------------
 
     def check_for_updates(self, manual: bool) -> None:

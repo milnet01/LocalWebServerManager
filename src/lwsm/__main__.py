@@ -1393,10 +1393,13 @@ def main(argv: list[str] | None = None) -> int:
         return True
 
     has_tray = try_tray()
-    # LWSM-1585. Not on a first run, whose scan and question need the window.
+    # LWSM-1585. Not on a first run, whose scan and question need the window,
+    # nor when the project list could not be read: only the window says so.
     # With no tray yet, held hidden while `look_for_tray` waits for one, then
     # shown: a hidden window with no tray could not be reached (LWSM-1595).
-    start_hidden = args.hidden and not window.is_first_run()
+    start_hidden = (
+        args.hidden and not window.is_first_run() and not window.shows_load_error()
+    )
     if start_hidden:
         window.start_in_tray()
         # A login launch starts what the user ticked (LWSM-1027). In time: the

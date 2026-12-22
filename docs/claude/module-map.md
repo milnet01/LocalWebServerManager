@@ -836,7 +836,7 @@ Added for LWSM-1548, the AppImage's self-update, contract in
   (LWSM-1596). `enable` and `disable` log to app.log. The entry
   runs the AppImage with `--hidden`; `main` then calls
   `MainWindow.start_in_tray` instead of showing the window, unless this is a
-  first run, and the restore question brings it forward. With no tray yet the
+  first run or the project list could not be read, and the restore question brings it forward. With no tray yet the
   window is shown once `TRAY_WAIT_MS` passes without one. It also calls
   `ProjectController.request_login_starts`: the first poll starts, unattended,
   each `start_at_login` project it reads stopped, and leaves those out of the

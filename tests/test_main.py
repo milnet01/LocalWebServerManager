@@ -3507,7 +3507,12 @@ def test_main_hidden_starts_in_the_tray_only_where_there_is_one(
 
 
 def _main_with_a_late_tray(
-    qtbot, monkeypatch, tmp_path: Path, args: list[str], tray_after: int | None
+    qtbot,
+    monkeypatch,
+    tmp_path: Path,
+    args: list[str],
+    tray_after: int | None,
+    projects_text: str = '{"schema_version": 1, "projects": []}\n',
 ) -> dict[str, object]:
     """Run `main` where the desktop's tray answers "no" until the
     `tray_after`-th ask (None: never), as at login before the tray host has
@@ -3523,7 +3528,7 @@ def _main_with_a_late_tray(
     projects = tmp_path / "config" / "localwebservermanager" / "projects.json"
     projects.parent.mkdir(parents=True)
     projects.parent.chmod(0o700)
-    projects.write_text('{"schema_version": 1, "projects": []}\n', encoding="utf-8")
+    projects.write_text(projects_text, encoding="utf-8")
     real_install = tray.install_tray
     asks: list[bool] = []
 
@@ -3592,6 +3597,19 @@ def test_a_hidden_start_with_no_tray_ever_shows_the_window(
     assert seen["visible"] is True
     assert seen["hidden_in_tray"] is False
     assert seen["quits_on_last_close"] is True
+
+
+@pytest.mark.gui
+def test_a_hidden_start_shows_a_project_list_that_cannot_be_read(
+    qtbot, monkeypatch, tmp_path: Path
+) -> None:
+    """LWSM-1638. Nothing is listed, so nothing starts and nothing is missed: the
+    tray said "No projects running", and the reason sat in a hidden window."""
+    seen = _main_with_a_late_tray(
+        qtbot, monkeypatch, tmp_path, ["--hidden"], 1, projects_text="{ damaged"
+    )
+    assert seen["visible"] is True
+    assert seen["hidden_in_tray"] is False
 
 
 @pytest.mark.gui
