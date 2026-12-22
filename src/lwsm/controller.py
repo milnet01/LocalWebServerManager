@@ -346,10 +346,6 @@ RUNNING_STATES = frozenset(
 # finished binding reads as stopped — so a slow start would flicker straight back
 # to `stopped` and the overlay would protect nothing.
 #
-# The number of a snapshot that will never be sent: no evidence until it is known
-# from when there is some.
-_NO_SNAPSHOT_YET = sys.maxsize
-
 # A start settles on any derived state that says it has ended, one way or
 # another: a server answering (ours, on the wrong port, or someone else's), a
 # blocked port, or a failure. A stop settles once the port is ours no longer.
@@ -367,6 +363,10 @@ _OVERLAY_SETTLES_ON = {
         {ProjectStatus.STOPPED, ProjectStatus.PORT_BLOCKED}
     ),
 }
+
+# The number of a snapshot that will never be sent: no evidence until it is known
+# from when there is some.
+_NO_SNAPSHOT_YET = sys.maxsize
 
 
 # What a Compose project's own containers, serving a browser, make its row read
@@ -4552,7 +4552,9 @@ class ProjectController(QObject):
         self._snapshot = None
         for path, since in list(self._over_from.items()):
             if self._snapshots_sent >= since:
-                self._clear_overlay(path)  # `_command_is_over`, the outage second
+                # Its command was over before the outage, and no poll can say so
+                # now (`_command_is_over` has the outage that came first).
+                self._clear_overlay(path)
         if self._managed or self._holders:
             self._managed = set()
             self._holders = {}
