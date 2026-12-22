@@ -9,7 +9,7 @@ A question that times out leaves its thread blocked. While it is, the same one
 is not asked again, so a mount that stays down costs one thread per question
 rather than one per poll. Past `MAX_STUCK` of them nothing new is asked.
 
-Core, no Qt.
+Core module: `QtCore` only marks its one sentence for translation.
 """
 
 from __future__ import annotations
@@ -22,6 +22,10 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import Future
 from contextlib import suppress
 from itertools import batched
+
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
+from lwsm.message import Message
 
 RESOLVE_SECONDS = 2.0
 MAX_STUCK = 64
@@ -37,7 +41,11 @@ _stuck: dict[str, threading.Thread] = {}
 
 
 def _no_answer(about: str) -> TimeoutError:
-    return TimeoutError(errno.ETIMEDOUT, "did not answer in time", about)
+    return TimeoutError(
+        errno.ETIMEDOUT,
+        Message(QT_TRANSLATE_NOOP("Core", "did not answer in time")),
+        about,
+    )
 
 
 def _start[T](

@@ -1,7 +1,7 @@
 """Detect projects, their launchers and their declared ports.
 
-Core module — no Qt at all, not even QtCore (`docs/standards/coding-overrides.md § O1`),
-matching `ports.py`, because nothing here emits a signal. Contract:
+Core module: `QtCore` only marks its sentences for translation
+(`docs/standards/coding-overrides.md § O1`). Contract:
 `docs/specs/LWSM-1006-scanner-detection.md`.
 
 Everything this module reads belongs to somebody else, so it ships the bounds
@@ -29,13 +29,16 @@ import time
 import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from functools import partial
+from functools import partial, reduce
 from pathlib import Path
 from typing import Protocol
+
+from PySide6.QtCore import QT_TRANSLATE_NOOP
 
 import lwsm
 from lwsm import boundedpath, compose
 from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, BoundedReasons, display_text
+from lwsm.message import Message
 from lwsm.registry import DECLARED_PORT_RANGE, LauncherKind, PortFinding, PortRule
 from lwsm.trust import hugo_config, launcher_path, php_server, plain_words
 
@@ -84,7 +87,9 @@ MAX_SKIP_REASONS = 100
 
 # The tail of the second budget, for plain files and dot-named entries
 # (LWSM-1384). Named so `firstrun.worth_showing` can recognise it.
-MINOR_TAIL = "and {count} more files and hidden folders, not shown"
+MINOR_TAIL = str(
+    QT_TRANSLATE_NOOP("Core", "and %1 more files and hidden folders, not shown")
+)
 
 # Entries read from one scan root, or from one project's own directory
 # (`_root_files`). Each is held until the sort, so without a
@@ -301,7 +306,11 @@ def _open_source(path: Path) -> int:
     """
     parts = Path(path).parts
     if not parts or parts[0] != os.sep:
-        raise OSError(errno.EINVAL, "not an absolute path", str(path))
+        raise OSError(
+            errno.EINVAL,
+            Message(QT_TRANSLATE_NOOP("Core", "not an absolute path")),
+            str(path),
+        )
     walk = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW
     fd = os.open(os.sep, walk)
     try:
@@ -337,11 +346,19 @@ def _checked_descriptor(path: Path) -> int:
         # which is how `registry.py` leaked 50 descriptors in 50 calls.
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
-            raise OSError(errno.EINVAL, "not a regular file", str(path))
+            raise OSError(
+                errno.EINVAL,
+                Message(QT_TRANSLATE_NOOP("Core", "not a regular file")),
+                str(path),
+            )
         if info.st_size > MAX_SOURCE_FILE_BYTES:
             raise OSError(
                 errno.EFBIG,
-                f"too large: {info.st_size} bytes, limit {MAX_SOURCE_FILE_BYTES}",
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "too large: %1 bytes, limit %2"),
+                    info.st_size,
+                    MAX_SOURCE_FILE_BYTES,
+                ),
                 str(path),
             )
     except BaseException:
@@ -374,15 +391,21 @@ def _read_bytes(path: Path) -> bytes:
         raw = handle.read(MAX_SOURCE_FILE_BYTES + 1)
     if len(raw) > MAX_SOURCE_FILE_BYTES:
         raise OSError(
-            errno.EFBIG, f"too large: over {MAX_SOURCE_FILE_BYTES} bytes", str(path)
+            errno.EFBIG,
+            Message(
+                QT_TRANSLATE_NOOP("Core", "too large: over %1 bytes"),
+                MAX_SOURCE_FILE_BYTES,
+            ),
+            str(path),
         )
     return raw
 
 
 def _cut_short_reason(path: Path) -> str:
-    return (
-        f"{_quoted(path.name)}: a line over {MAX_SOURCE_LINE_CHARS} characters "
-        "was cut short"
+    return Message(
+        QT_TRANSLATE_NOOP("Core", "%1: a line over %2 characters was cut short"),
+        _quoted(path.name),
+        MAX_SOURCE_LINE_CHARS,
     )
 
 
@@ -426,7 +449,10 @@ def _read_lines(
             if raw.tell() > MAX_SOURCE_FILE_BYTES:
                 raise OSError(
                     errno.EFBIG,
-                    f"too large: over {MAX_SOURCE_FILE_BYTES} bytes",
+                    Message(
+                        QT_TRANSLATE_NOOP("Core", "too large: over %1 bytes"),
+                        MAX_SOURCE_FILE_BYTES,
+                    ),
                     str(path),
                 )
             complete = chunk.endswith("\n")
@@ -920,13 +946,19 @@ def _accept_hop(
         # OSError rejects that file and continues" rule does not catch it and
         # the whole scan raises. `registry.py` already refuses a NUL in a path,
         # and its comment names P03 as the consumer; the guard did not arrive.
-        return None, f"hop target {_quoted(token)} contains a NUL byte"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "hop target %1 contains a NUL byte"),
+            _quoted(token),
+        )
     written = (root if base is None else base) / token
     # Within a time limit: a project's file can name a folder on a dead mount,
     # which would hold the whole scan.
     resolved = boundedpath.resolve(written)
     if resolved is None:
-        return None, f"hop target {_quoted(token)} cannot be resolved"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "hop target %1 cannot be resolved"),
+            _quoted(token),
+        )
     target = Path(resolved)
     try:
         contained = os.path.commonpath([str(root), str(target)]) == str(root)
@@ -935,19 +967,34 @@ def _accept_hop(
     if not contained:
         # What stops `exec python3 ../../../.ssh/config` being read and its
         # contents surfacing in the UI as a detected value.
-        return None, f"hop target {_quoted(token)} is outside the project"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "hop target %1 is outside the project"),
+            _quoted(token),
+        )
     parts = target.relative_to(root).parts
     if any(part in EXCLUDED_DIR_NAMES for part in parts):
-        return None, f"hop target {_quoted(token)} is under an excluded directory"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "hop target %1 is under an excluded directory"),
+            _quoted(token),
+        )
     if len(parts) > MAX_HOP_DEPTH:
-        return None, f"hop target {_quoted(token)} is more than {MAX_HOP_DEPTH} deep"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "hop target %1 is more than %2 deep"),
+            _quoted(token),
+            MAX_HOP_DEPTH,
+        )
     if target == importer:
-        return None, f"hop target {_quoted(token)} is the launcher itself"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "hop target %1 is the launcher itself"),
+            _quoted(token),
+        )
     if written.is_symlink():
         # Constraints 1-5 all pass for an in-project symlink whose target is
         # also in-project, and `O_NOFOLLOW` would then refuse it unread — a
         # rejection with no reason attached to the thing that caused it.
-        return None, f"hop target {_quoted(token)} is a symlink"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "hop target %1 is a symlink"), _quoted(token)
+        )
     return target, None
 
 
@@ -973,7 +1020,11 @@ def _accept_hop_contained(
         return _accept_hop(token, root, importer, base)
     except OSError as exc:
         return None, (
-            f"hop target {_quoted(token)} cannot be examined ({exc.strerror or exc})"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "hop target %1 cannot be examined (%2)"),
+                _quoted(token),
+                exc.strerror or exc,
+            )
         )
 
 
@@ -1096,7 +1147,13 @@ def _import_hop_port(
         return _walk_imports(candidate, importer, lines, deadline, hop_note)
     finally:
         if held > 1:
-            note(f"{_quoted(candidate.name)}: {held - 1} more import hops refused")
+            note(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: %2 more import hops refused"),
+                    _quoted(candidate.name),
+                    held - 1,
+                )
+            )
 
 
 def _walk_imports(
@@ -1137,8 +1194,13 @@ def _walk_imports(
                 # clean `None` as "declares no port" (review-code 2026-10-08
                 # L04-M3).
                 note(
-                    f"{_quoted(candidate.name)}: stopped following imports "
-                    f"after {MAX_IMPORT_HOPS} files"
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core", "%1: stopped following imports after %2 files"
+                        ),
+                        _quoted(candidate.name),
+                        MAX_IMPORT_HOPS,
+                    )
                 )
                 return None
             target, reason = _accept_hop_contained(
@@ -1162,7 +1224,13 @@ def _walk_imports(
                 # single in-project module. It is not worth a reason either.
                 continue
             except OSError as exc:
-                note(f"{_quoted(specifier)} cannot be read ({exc.strerror or exc})")
+                note(
+                    Message(
+                        QT_TRANSLATE_NOOP("Core", "%1 cannot be read (%2)"),
+                        _quoted(specifier),
+                        exc.strerror or exc,
+                    )
+                )
                 continue
             hops += 1
             found = _scan_source(
@@ -1258,7 +1326,11 @@ def _hop_target(
                 # here let `exec node server.js public` stop at the directory
                 # and never reach `server.js` (L4-M2).
                 if refusal is None:
-                    refusal = f"{_quoted(token)} cannot be read ({exc.strerror or exc})"
+                    refusal = Message(
+                        QT_TRANSLATE_NOOP("Core", "%1 cannot be read (%2)"),
+                        _quoted(token),
+                        exc.strerror or exc,
+                    )
                 continue
         # LWSM-1183 — "the last invocation" is the last one that RESOLVES, not
         # the last line carrying the keyword. A line can hold the keyword and
@@ -1374,10 +1446,19 @@ class SystemctlUnits:
             # user D-Bus session the command exits 1 with empty stdout, and a
             # ValueError is not an OSError.
             raise OSError(
-                errno.EIO, f"systemctl produced no usable JSON ({exc})"
+                errno.EIO,
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "systemctl produced no usable JSON (%1)"),
+                    exc,
+                ),
             ) from exc
         if not isinstance(listed, list):
-            raise OSError(errno.EIO, "systemctl's unit list is not a list")
+            raise OSError(
+                errno.EIO,
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "systemctl's unit list is not a list")
+                ),
+            )
         return [
             entry["unit_file"]
             for entry in listed
@@ -1416,7 +1497,12 @@ class SystemctlUnits:
             # is NOT an OSError. Translating them here is what stops a hung or
             # session-less systemctl raising out of `scan()`.
             raise OSError(
-                errno.EIO, f"systemctl failed ({type(exc).__name__}: {exc})"
+                errno.EIO,
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "systemctl failed (%1: %2)"),
+                    type(exc).__name__,
+                    exc,
+                ),
             ) from exc
         return completed.stdout
 
@@ -1452,7 +1538,12 @@ class _UnitLookup:
     def _disable(self, exc: OSError) -> None:
         self._disabled = True
         self._note(
-            f"systemctl is unavailable ({exc.strerror or exc}); no unit is bound"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "systemctl is unavailable (%1); no unit is bound"
+                ),
+                exc.strerror or exc,
+            )
         )
 
     def names(self) -> list[str]:
@@ -1535,7 +1626,13 @@ def _match_systemd(
         if _unescape_unit_name(stem) != raw_name:
             continue
         if not valid_unit_name(listed):
-            note(f"{quoted}: unit {_quoted(listed)} is not a usable unit name")
+            note(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: unit %2 is not a usable unit name"),
+                    quoted,
+                    _quoted(listed),
+                )
+            )
             continue
         props = units.properties(listed)
         if props is None:
@@ -1550,7 +1647,13 @@ def _match_systemd(
             # worth one line — and it is the only observable that separates a
             # masked unit from an absent one, both of which exit 0 with an
             # empty FragmentPath.
-            note(f"{quoted}: unit {_quoted(listed)} is masked")
+            note(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: unit %2 is masked"),
+                    quoted,
+                    _quoted(listed),
+                )
+            )
             continue
         if not any(
             bound_inside(props[field], candidate)
@@ -1559,7 +1662,15 @@ def _match_systemd(
             # A real unit belonging to someone else, carrying this project's
             # name — the `mkdir <scan root>/project-a` case the step exists for,
             # and the one branch an operator will want to see.
-            note(f"{quoted}: unit {_quoted(listed)} is not bound to this directory")
+            note(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "%1: unit %2 is not bound to this directory"
+                    ),
+                    quoted,
+                    _quoted(listed),
+                )
+            )
             continue
         return _Launcher(
             kind=LauncherKind.SYSTEMD,
@@ -1635,7 +1746,14 @@ def _read_project_file(
         # A name out of `_root_files` is the project's own, and may hold a
         # newline or a character that reverses the text after it.
         shown = filename if filename.isprintable() else _quoted(filename)
-        note(f"{quoted}: {shown} cannot be read ({exc.strerror or exc})")
+        note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: %2 cannot be read (%3)"),
+                quoted,
+                shown,
+                exc.strerror or exc,
+            )
+        )
         return None
 
 
@@ -1650,7 +1768,13 @@ def _match_shell(
         if not os.access(path, os.X_OK):
             # Running it would fail at spawn time with a message about a file
             # the user never chose.
-            note(f"{quoted}: {filename} is not executable")
+            note(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: %2 is not executable"),
+                    quoted,
+                    filename,
+                )
+            )
             continue
         return _Launcher(
             kind=LauncherKind.SHELL,
@@ -1763,7 +1887,14 @@ def _read_json_object(
             return None
         raw = _read_bytes(path)
     except OSError as exc:
-        note(f"{quoted}: {filename} cannot be read ({exc.strerror or exc})")
+        note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: %2 cannot be read (%3)"),
+                quoted,
+                filename,
+                exc.strerror or exc,
+            )
+        )
         return None
     try:
         # utf-8-sig: an editor-added BOM is invisible in that editor, and
@@ -1771,10 +1902,23 @@ def _read_json_object(
         text = raw.decode("utf-8-sig")
         data = json.loads(_plain_json(text) if relaxed else text)
     except (ValueError, RecursionError) as exc:
-        note(f"{quoted}: {filename} cannot be parsed ({type(exc).__name__})")
+        note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: %2 cannot be parsed (%3)"),
+                quoted,
+                filename,
+                type(exc).__name__,
+            )
+        )
         return None
     if not isinstance(data, dict):
-        note(f"{quoted}: {filename}'s top level is not an object")
+        note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: %2's top level is not an object"),
+                quoted,
+                filename,
+            )
+        )
         return None
     return data
 
@@ -1791,7 +1935,12 @@ def _match_node_package(
         return None
     scripts = data.get("scripts")
     if not isinstance(scripts, dict):
-        note(f"{quoted}: package.json has no 'scripts' object")
+        note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: package.json has no 'scripts' object"),
+                quoted,
+            )
+        )
         return None
 
     # `dev` can be present and INVALID — "", null and {} are all trivially
@@ -1805,7 +1954,14 @@ def _match_node_package(
             chosen = (key, value)
             break
     if chosen is None:
-        note(f"{quoted}: package.json has no usable 'dev' or 'start' script")
+        note(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1: package.json has no usable 'dev' or 'start' script"
+                ),
+                quoted,
+            )
+        )
         return None
 
     dependencies: set[str] = set()
@@ -1814,14 +1970,28 @@ def _match_node_package(
         if isinstance(block, dict):
             dependencies.update(block)
         elif block is not None:
-            note(f"{quoted}: package.json's {field} is not an object")
+            note(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: package.json's %2 is not an object"),
+                    quoted,
+                    field,
+                )
+            )
 
     if len(chosen[1]) > MAX_SOURCE_LINE_CHARS:
         # `_node_package_port` clips the script, the same discard `_read_lines`
         # reports for a launcher.
         note(
-            f"{quoted}: package.json's {chosen[0]} script is over "
-            f"{MAX_SOURCE_LINE_CHARS} characters and was cut short"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: package.json's %2 script is over %3 characters and "
+                    "was cut short",
+                ),
+                quoted,
+                chosen[0],
+                MAX_SOURCE_LINE_CHARS,
+            )
         )
 
     return _Launcher(
@@ -2004,7 +2174,13 @@ def _is_marker(
     if _is_plain_file(candidate / filename):
         return True
     if os.path.lexists(candidate / filename):
-        note(f"{quoted}: {filename} is not a regular file")
+        note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: %2 is not a regular file"),
+                quoted,
+                filename,
+            )
+        )
     return False
 
 
@@ -2025,14 +2201,27 @@ def _root_files(
                     raise _BudgetExpired
                 if count >= MAX_ROOT_ENTRIES:
                     note(
-                        f"{quoted}: holds more than {MAX_ROOT_ENTRIES} entries; "
-                        "the rest were not examined"
+                        Message(
+                            QT_TRANSLATE_NOOP(
+                                "Core",
+                                "%1: holds more than %2 entries; the rest were "
+                                "not examined",
+                            ),
+                            quoted,
+                            MAX_ROOT_ENTRIES,
+                        )
                     )
                     break
                 if entry.name.endswith(suffix) and entry.is_file(follow_symlinks=False):
                     names.append(entry.name)
     except OSError as exc:
-        note(f"{quoted}: cannot be listed ({exc.strerror or exc})")
+        note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: cannot be listed (%2)"),
+                quoted,
+                exc.strerror or exc,
+            )
+        )
     return sorted(names)
 
 
@@ -2058,7 +2247,11 @@ def _match_rails(
         if _read_project_file(candidate, filename, quoted, deadline, note) is None:
             return None
     if not os.access(candidate / "bin/rails", os.X_OK):
-        note(f"{quoted}: bin/rails is not executable")
+        note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: bin/rails is not executable"), quoted
+            )
+        )
         return None
     # Rails reads `PORT`, and the app starts it with `PORT` set.
     return _framework_launcher(
@@ -2110,13 +2303,26 @@ def _match_dotnet(
     if not names:
         return None
     if len(names) > 1:
-        note(f"{quoted}: holds {len(names)} project files; set a Start command")
+        note(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1: holds %2 project files; set a Start command"
+                ),
+                quoted,
+                len(names),
+            )
+        )
         return None
     name = names[0]
     if not name.isprintable():
         # The one rule whose argv holds a name taken from the project. A lone
         # surrogate in it could not be saved, and would cost the whole row.
-        note(f"{quoted}: the project file's name cannot be used")
+        note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: the project file's name cannot be used"),
+                quoted,
+            )
+        )
         return None
     lines = _read_project_file(candidate, name, quoted, deadline, note)
     if lines is None or not any(_WEB_SDK.search(line) for line in lines):
@@ -2232,12 +2438,26 @@ def _match_go(
     ]
     names.sort(key=lambda name: (name != "main.go", name))
     if len(names) > MAX_GO_FILES:
-        note(f"{quoted}: only {MAX_GO_FILES} of its {len(names)} Go files were read")
+        note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: only %2 of its %3 Go files were read"),
+                quoted,
+                MAX_GO_FILES,
+                len(names),
+            )
+        )
     launcher: _Launcher | None = None
     examined = 0
     for name in names[:MAX_GO_FILES]:
         if examined >= MAX_GO_CHARS:
-            note(f"{quoted}: its Go files are too long to read in full")
+            note(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "%1: its Go files are too long to read in full"
+                    ),
+                    quoted,
+                )
+            )
             break
         lines = _read_project_file(candidate, name, quoted, deadline, note)
         if lines is None:
@@ -2283,8 +2503,15 @@ def _match_composer(
             continue
         if not _serves_own_file(candidate, argv):
             note(
-                f"{quoted}: composer.json's {key} script serves no regular file "
-                "of the project"
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "%1: composer.json's %2 script serves no regular file of "
+                        "the project",
+                    ),
+                    quoted,
+                    key,
+                )
             )
             return None
         return _Launcher(
@@ -2362,20 +2589,41 @@ def _match_compose(
     if not web.found:
         if web.unclear:
             note(
-                f"{quoted}: {names[0]} uses extends, include, << or a one-line "
-                "map, which this app does not read, and no other service in it "
-                "is a web server"
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "%1: %2 uses extends, include, << or a one-line map, "
+                        "which this app does not read, and no other service in "
+                        "it is a web server",
+                    ),
+                    quoted,
+                    names[0],
+                )
             )
         elif web.profiled:
             note(
-                f"{quoted}: the web server in {names[0]} has a profiles key, so "
-                "docker compose up alone does not start it"
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "%1: the web server in %2 has a profiles key, so docker "
+                        "compose up alone does not start it",
+                    ),
+                    quoted,
+                    names[0],
+                )
             )
         elif web.on_host_network:
             note(
-                f"{quoted}: {names[0]} puts a service on this computer's own "
-                "network (network_mode: host), so Docker does not say which port "
-                "it uses"
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "%1: %2 puts a service on this computer's own network "
+                        "(network_mode: host), so Docker does not say which port "
+                        "it uses",
+                    ),
+                    quoted,
+                    names[0],
+                )
             )
         return None
     port = None
@@ -2483,9 +2731,16 @@ def _settle_port(
         and PortRule.ENV_FILE not in found
     ):
         note(
-            f"{quoted}: {unfollowed} may give its port by extends, include, an "
-            "alias, an x- key or no services key, which this app does not read, "
-            "so its port is not known"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: %2 may give its port by extends, include, an alias, "
+                    "an x- key or no services key, which this app does not "
+                    "read, so its port is not known",
+                ),
+                quoted,
+                unfollowed,
+            )
         )
         return None, ()
     general = [
@@ -2512,10 +2767,25 @@ def _settle_port(
         and finding.rule is not PortRule.FRAMEWORK_DEFAULT
     )
     if conflicts:
-        others = ", ".join(f"{c.port} from {c.source}" for c in conflicts)
+        others = reduce(
+            lambda whole, part: Message(
+                QT_TRANSLATE_NOOP("Core", "%1, %2"), whole, part
+            ),
+            [
+                Message(QT_TRANSLATE_NOOP("Core", "%1 from %2"), c.port, c.source)
+                for c in conflicts
+            ],
+        )
         note(
-            f"{quoted}: port sources disagree; using {winner.port} from "
-            f"{winner.source}, also {others}"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1: port sources disagree; using %2 from %3, also %4"
+                ),
+                quoted,
+                winner.port,
+                winner.source,
+                others,
+            )
         )
     return winner, conflicts
 
@@ -2613,7 +2883,10 @@ def scan(
     filesystem instead, and are refused.
     """
     deadline = Deadline(expires_at=now() + budget_seconds, now=now)
-    bounded = BoundedReasons(MAX_SKIP_REASONS, "and {count} more problems, not shown")
+    bounded = BoundedReasons(
+        MAX_SKIP_REASONS,
+        str(QT_TRANSLATE_NOOP("Core", "and %1 more problems, not shown")),
+    )
     # Plain files and dot-named entries get a budget of their own (LWSM-1384).
     # The first-run dialog hides them, so sharing one budget let a root full of
     # them push real folders' reasons into the uncounted tail. The log still
@@ -2661,9 +2934,15 @@ def scan(
                             # projects past the cap were never seen, and must
                             # not be reported missing.
                             note(
-                                f"{_quoted(str(root))}: holds more than "
-                                f"{MAX_ROOT_ENTRIES} entries; the rest were "
-                                "not examined"
+                                Message(
+                                    QT_TRANSLATE_NOOP(
+                                        "Core",
+                                        "%1: holds more than %2 entries; the rest were "
+                                        "not examined",
+                                    ),
+                                    _quoted(str(root)),
+                                    MAX_ROOT_ENTRIES,
+                                )
                             )
                             unlistable.append(Path(root))
                             break
@@ -2674,7 +2953,13 @@ def scan(
                 # blank the result. `ValueError` is a NUL in the root, which
                 # failed the whole scan (review-code 2026-10-08 L04-L2).
                 why = getattr(exc, "strerror", None) or exc
-                note(f"{_quoted(str(root))}: cannot be listed ({why})")
+                note(
+                    Message(
+                        QT_TRANSLATE_NOOP("Core", "%1: cannot be listed (%2)"),
+                        _quoted(str(root)),
+                        why,
+                    )
+                )
                 # Recorded as a value as well as a reason: LWSM-1131's merge has
                 # to distinguish "this root hid an unknown number of projects"
                 # from an ordinary per-entry skip, and parsing the reason string
@@ -2700,10 +2985,20 @@ def scan(
                         # subdirectory but still lists it, and walking one as
                         # the top follows it — so that flag is not the guard at
                         # candidate level; this is.
-                        entry_note(f"{quoted}: is a symlink, refused")
+                        entry_note(
+                            Message(
+                                QT_TRANSLATE_NOOP("Core", "%1: is a symlink, refused"),
+                                quoted,
+                            )
+                        )
                         continue
                     if not entry.is_dir(follow_symlinks=False):
-                        minor_note(f"{quoted}: is not a directory")
+                        minor_note(
+                            Message(
+                                QT_TRANSLATE_NOOP("Core", "%1: is not a directory"),
+                                quoted,
+                            )
+                        )
                         continue
                     candidate = Path(entry.path).resolve()
                     # `is_symlink` answered from the listing, and `resolve`
@@ -2714,38 +3009,68 @@ def scan(
                     if root_real is None:
                         root_real = Path(root).resolve()
                     if candidate != root_real / raw_name:
-                        entry_note(f"{quoted}: is a symlink, refused")
+                        entry_note(
+                            Message(
+                                QT_TRANSLATE_NOOP("Core", "%1: is a symlink, refused"),
+                                quoted,
+                            )
+                        )
                         continue
                 except OSError as exc:
-                    entry_note(f"{quoted}: cannot be examined ({exc.strerror or exc})")
+                    entry_note(
+                        Message(
+                            QT_TRANSLATE_NOOP("Core", "%1: cannot be examined (%2)"),
+                            quoted,
+                            exc.strerror or exc,
+                        )
+                    )
                     continue
 
                 if own is not None and candidate in own.parents:
                     # Once P01's launcher exists the manager would otherwise
                     # list and offer to launch itself.
-                    entry_note(f"{quoted}: is this application's own directory")
+                    entry_note(
+                        Message(
+                            QT_TRANSLATE_NOOP(
+                                "Core", "%1: is this application's own directory"
+                            ),
+                            quoted,
+                        )
+                    )
                     continue
                 if candidate in seen:
                     # Two scan roots may overlap, or one may sit inside another.
                     # ADR-0005 makes the absolute path the identity, so two
                     # records sharing one is a malformed result.
-                    entry_note(f"{quoted}: already scanned under another root")
+                    entry_note(
+                        Message(
+                            QT_TRANSLATE_NOOP(
+                                "Core", "%1: already scanned under another root"
+                            ),
+                            quoted,
+                        )
+                    )
                     continue
                 seen.add(candidate)
 
                 problems_before = problems
-                prefix = f"{quoted}: "
 
                 def named_note(
                     reason: str,
-                    prefix: str = prefix,
+                    quoted: str = quoted,
                     entry_note: Callable[[str], None] = entry_note,
                 ) -> None:
                     # Every reason names its folder (known-issue-017): the
                     # first-run screen shows them to the user, and a hop
                     # refusal reached it naming no project at all. Default
                     # arguments, not a closure over the loop variables.
-                    entry_note(reason if reason.startswith(prefix) else prefix + reason)
+                    entry_note(
+                        reason
+                        if reason.startswith(f"{quoted}: ")
+                        else Message(
+                            QT_TRANSLATE_NOOP("Core", "%1: %2"), quoted, reason
+                        )
+                    )
 
                 try:
                     launcher = _detect(
@@ -2766,7 +3091,14 @@ def scan(
                     # Its launcher is unknown, not gone: said as a folder that
                     # could not be listed, so the merge leaves the record alone
                     # and does not call it missing.
-                    entry_note(f"{quoted}: cannot be examined (no answer in time)")
+                    entry_note(
+                        Message(
+                            QT_TRANSLATE_NOOP(
+                                "Core", "%1: cannot be examined (no answer in time)"
+                            ),
+                            quoted,
+                        )
+                    )
                     unlistable.append(candidate)
                     continue
                 except OSError as exc:
@@ -2779,10 +3111,20 @@ def scan(
                     # only. Four call sites had already been found; patching
                     # those four would leave the fifth. `_BudgetExpired` is not
                     # an `OSError`, so INV-5's abandonment still propagates.
-                    entry_note(f"{quoted}: cannot be examined ({exc.strerror or exc})")
+                    entry_note(
+                        Message(
+                            QT_TRANSLATE_NOOP("Core", "%1: cannot be examined (%2)"),
+                            quoted,
+                            exc.strerror or exc,
+                        )
+                    )
                     continue
                 if launcher is None:
-                    entry_note(f"{quoted}: no launcher matched")
+                    entry_note(
+                        Message(
+                            QT_TRANSLATE_NOOP("Core", "%1: no launcher matched"), quoted
+                        )
+                    )
                     continue
                 projects.append(
                     DetectedProject(

@@ -6,7 +6,10 @@ from pathlib import Path
 
 import pytest
 
+from capitals_translator import in_capitals
 from lwsm import scanroots
+from lwsm.configfile import ConfigFileError
+from lwsm.message import shown, why
 
 
 def test_an_unreadable_scan_roots_file_is_logged_and_the_fallback_used(
@@ -45,3 +48,29 @@ def test_a_line_naming_a_user_with_a_nul_is_skipped(tmp_path: Path) -> None:
     config.write_bytes(b"~a\x00b/sites\n/srv/sites\n")
 
     assert scanroots.default_scan_roots(config) == (Path("/srv/sites"),)
+
+
+# --- LWSM-1478: what the window shows is translated -------------------------
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("root", "said"),
+    [
+        ("sites", "a scan root must be an absolute path"),
+        ("/a\0b", "a scan root cannot hold a NUL or text that is not UTF-8"),
+        (
+            "/a ",
+            "a scan root cannot start or end with whitespace, or contain a line break",
+        ),
+    ],
+)
+def test_a_refused_folder_is_translated(
+    tmp_path: Path, qapp, root: str, said: str
+) -> None:
+    with pytest.raises(ConfigFileError) as caught:
+        scanroots.save_scan_roots([Path(root)], tmp_path / "scan-roots")
+
+    assert str(caught.value) == f"{Path(root)!r}: {said}"
+    with in_capitals():
+        assert shown(why(caught.value)) == f"{Path(root)!r}: {said.upper()}"

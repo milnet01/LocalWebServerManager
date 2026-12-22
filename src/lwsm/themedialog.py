@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from lwsm import message
 from lwsm.configfile import display_text
 from lwsm.contrast import Shortfall
 from lwsm.controls import Application
@@ -208,11 +209,11 @@ def profile_question(
 
 
 def _notice(title: str, heading: str, lines: Sequence[str]) -> Question:
-    """Something to read, with only a way out."""
+    """Something to read, with only a way out. A line may be a `Message`."""
     return Question(
         title=title,
         heading=heading,
-        lines=tuple(lines),
+        lines=tuple(message.shown(line) for line in lines),
         accept=None,
         reject=QCoreApplication.translate("QuestionDialog", "&Close"),
     )
@@ -292,7 +293,7 @@ def remove_question(
     """
     lines = []
     if reason:
-        lines.append(reason)
+        lines.append(message.shown(reason))
     if in_use:
         lines.append(
             QCoreApplication.translate(

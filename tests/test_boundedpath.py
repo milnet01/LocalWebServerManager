@@ -9,7 +9,9 @@ from pathlib import Path
 
 import pytest
 
+from capitals_translator import in_capitals
 from lwsm import boundedpath
+from lwsm.message import shown
 
 
 @pytest.fixture
@@ -112,3 +114,18 @@ def test_a_group_that_answers_costs_no_time(tmp_path) -> None:
     found = boundedpath.ask_all({p: lambda p=p: os.path.realpath(p) for p in paths})
 
     assert list(found) == paths
+
+
+# --- LWSM-1478: what the window shows is translated -------------------------
+
+
+@pytest.mark.gui
+def test_a_question_with_no_answer_says_so_in_the_users_language(hung, qapp) -> None:
+    with pytest.raises(TimeoutError) as caught:
+        boundedpath.ask(
+            "/mnt/dead/x", lambda: os.path.realpath("/mnt/dead/x"), seconds=0.1
+        )
+
+    assert caught.value.strerror == "did not answer in time"
+    with in_capitals():
+        assert shown(caught.value.strerror) == "DID NOT ANSWER IN TIME"

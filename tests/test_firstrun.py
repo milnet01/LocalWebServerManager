@@ -10,8 +10,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QDialog
+from PySide6.QtCore import QEvent
+from PySide6.QtWidgets import QApplication, QDialog
 
+from capitals_translator import in_capitals
 from lwsm import firstrun, scanner
 from lwsm.firstrun import FirstRunDialog, describe
 from lwsm.mainwindow import MIN_TARGET_PX
@@ -326,3 +328,25 @@ def test_ask_passes_the_flag_to_the_dialog(qtbot, monkeypatch) -> None:
     chosen = firstrun.ask_first_run([project("web")], (), None, units_unavailable=True)
 
     assert chosen == []
+
+
+# --- LWSM-1478: what the window shows is translated -------------------------
+
+
+def test_the_not_added_list_is_filtered_in_english_and_drawn_translated(
+    qtbot, tmp_path
+) -> None:
+    """The filter knows the scanner's English, so a translation must neither
+    bring the hidden lines back nor hide the shown one."""
+    for index in range(scanner.MAX_SKIP_REASONS + 5):
+        (tmp_path / f"f-{index:04d}.txt").write_text("")
+    (tmp_path / ".cache").mkdir()
+    (tmp_path / "notes").mkdir()
+
+    with in_capitals():
+        result = scanner.scan([tmp_path], units=FakeUnits())
+        dialog = build(qtbot, [], result.skipped)
+        assert dialog._skipped.text() == "'notes': NO LAUNCHER MATCHED"
+
+    QApplication.sendEvent(dialog, QEvent(QEvent.Type.LanguageChange))
+    assert dialog._skipped.text() == "'notes': no launcher matched"

@@ -8,16 +8,25 @@ pin the sequence once; each caller's own tests pin its wording.
 
 from __future__ import annotations
 
+import errno
 from pathlib import Path
 
 import pytest
 
+from capitals_translator import in_capitals
 from lwsm.configfile import (
     MAX_FILE_BYTES,
+    MAX_REASON_CHARS,
+    BoundedReasons,
     ConfigFileError,
     JsonFileRefused,
     load_json_object,
+    quoted,
+    quoted_error,
+    refuse_existing_target,
+    write_atomically,
 )
+from lwsm.message import Message, shown, why
 
 
 def write(tmp_path: Path, text: str | bytes) -> Path:
@@ -110,7 +119,7 @@ def test_bounded_reasons_keeps_the_first_cap_and_counts_the_rest() -> None:
     was dropped is always said once anything was."""
     from lwsm.configfile import BoundedReasons
 
-    bounded = BoundedReasons(cap=2, tail="and {count} more, not shown")
+    bounded = BoundedReasons(cap=2, tail="and %1 more, not shown")
     for n in range(5):
         bounded.note(f"r{n}")
 
@@ -120,7 +129,7 @@ def test_bounded_reasons_keeps_the_first_cap_and_counts_the_rest() -> None:
 def test_bounded_reasons_says_nothing_extra_when_nothing_was_dropped() -> None:
     from lwsm.configfile import BoundedReasons
 
-    bounded = BoundedReasons(cap=2, tail="and {count} more, not shown")
+    bounded = BoundedReasons(cap=2, tail="and %1 more, not shown")
     bounded.note("only")
 
     assert bounded.close() == ["only"]
@@ -215,3 +224,82 @@ def test_a_first_write_makes_the_directories_it_created_durable(
 
     for directory in (tmp_path, tmp_path / "a", tmp_path / "a" / "b"):
         assert str(directory) in synced, f"{directory} was not synced"
+
+
+# --- LWSM-1478: what the window shows is translated -------------------------
+
+
+@pytest.mark.gui
+def test_a_quoted_message_is_english_quoted_and_its_translation_quoted(qapp) -> None:
+    said = Message("it's %1, not %2", "a\nb", Message("empty"))
+
+    assert quoted(said) == quoted(str(said)) == '"it\'s a\\nb, not empty"'
+    assert shown(quoted(said)) == quoted(said), "no translator, so the English"
+    with in_capitals():
+        assert shown(quoted(said)) == '"IT\'S a\\nb, NOT EMPTY"'
+        assert shown(Message("gone: %1", quoted(said))) == (
+            'GONE: "IT\'S a\\nb, NOT EMPTY"'
+        )
+        cleaned = quoted(said).mapped(lambda value: value.replace("a", "z"))
+        assert shown(cleaned) == '"IT\'S z\\nb, NOT EMPTY"'
+
+
+@pytest.mark.gui
+def test_a_quoted_message_keeps_the_bound_when_it_is_translated(qapp) -> None:
+    said = Message("cannot read %1", "\U000e0001" * 5000)
+
+    with in_capitals():
+        translated = shown(quoted(said))
+
+    assert translated.startswith("'CANNOT READ ")
+    assert len(translated) == len(quoted(said)) == MAX_REASON_CHARS + 1
+
+
+@pytest.mark.gui
+def test_an_error_quoted_whole_keeps_its_translation(tmp_path: Path, qapp) -> None:
+    said = Message("%1: is a symlink", "x")
+    ours = OSError(errno.EINVAL, Message("not a regular file"), "/x")
+    theirs = OSError(errno.EACCES, "Permission denied", "/x")
+
+    for exc in (ConfigFileError(said), ours, theirs):
+        assert quoted_error(exc) == quoted(str(exc))
+    with in_capitals():
+        assert shown(quoted_error(ConfigFileError(said))) == "'x: IS A SYMLINK'"
+        assert shown(quoted_error(ours)) == ("\"[ERRNO 22] NOT A REGULAR FILE: '/x'\"")
+        assert shown(quoted_error(theirs)) == quoted(str(theirs))
+
+
+@pytest.mark.gui
+def test_a_refused_target_and_an_oversized_write_are_translated(
+    tmp_path: Path, qapp
+) -> None:
+    link = tmp_path / "link"
+    link.symlink_to(tmp_path)
+
+    with pytest.raises(ConfigFileError) as target:
+        refuse_existing_target(link)
+    with pytest.raises(ConfigFileError) as size:
+        write_atomically(tmp_path / "f", b"x" * (MAX_FILE_BYTES + 1), prefix=".f-")
+
+    assert str(target.value) == f"'{link}': is a symlink; refusing to replace it"
+    with in_capitals():
+        assert shown(why(target.value)) == (
+            f"'{link}': IS A SYMLINK; REFUSING TO REPLACE IT"
+        )
+        assert shown(why(size.value)) == (
+            f"'{tmp_path / 'f'}': TOO LARGE TO WRITE: {MAX_FILE_BYTES + 1} BYTES, "
+            f"LIMIT {MAX_FILE_BYTES}; NOT WRITTEN"
+        )
+
+
+@pytest.mark.gui
+def test_the_tail_of_a_bounded_list_is_translated(qapp) -> None:
+    bounded = BoundedReasons(cap=1, tail="and %1 more, not shown")
+    for reason in ("a", "b", "c"):
+        bounded.note(reason)
+
+    with in_capitals():
+        assert [shown(reason) for reason in bounded.close()] == [
+            "a",
+            "AND 2 MORE, NOT SHOWN",
+        ]

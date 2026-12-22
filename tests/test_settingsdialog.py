@@ -22,6 +22,7 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication, QDialogButtonBox
 
+from capitals_translator import in_capitals
 from lwsm.mainwindow import MIN_TARGET_PX
 from lwsm.settings import (
     DEFAULT_ERROR_MARKERS,
@@ -697,3 +698,18 @@ def test_a_held_enter_still_types_lines_in_the_markers(qtbot) -> None:
     _hold_enter(dialog._markers)
 
     assert dialog._markers.blockCount() == before + 2
+
+
+# --- LWSM-1478: what the window shows is translated -------------------------
+
+
+def test_why_a_folder_was_not_added_is_translated(qtbot) -> None:
+    dialog = build(qtbot, chooser=lambda: "/srv/bad ")
+
+    with in_capitals():
+        dialog._add_root()
+
+    assert dialog._roots_problem.text() == (
+        "'/srv/bad ' was not added: A SCAN ROOT CANNOT START OR END WITH "
+        "WHITESPACE, OR CONTAIN A LINE BREAK."
+    )

@@ -29,6 +29,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol, TypeGuard
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
 from lwsm import applog
 from lwsm.configfile import (
     MAX_DISPLAY_NAME_CHARS,
@@ -42,10 +44,12 @@ from lwsm.configfile import (
     is_writable_text,
     load_json_object,
     quoted,
+    quoted_error,
     read_bounded,
     refuse_existing_target,
     write_atomically,
 )
+from lwsm.message import Message, joined, why
 
 log = applog.get_logger(__name__)
 
@@ -399,9 +403,11 @@ def parse_start_command(text: str) -> tuple[str, ...]:
     try:
         argv = tuple(shlex.split(text))
     except ValueError as exc:
-        raise ValueError(f"it cannot be read ({exc})") from None
+        raise ValueError(
+            Message(QT_TRANSLATE_NOOP("Core", "it cannot be read (%1)"), exc)
+        ) from None
     if not argv:
-        raise ValueError("it is empty")
+        raise ValueError(Message(QT_TRANSLATE_NOOP("Core", "it is empty")))
     return argv
 
 
@@ -509,7 +515,12 @@ def default_projects_path() -> Path:
             # rare, but real in a stripped container, and it happened before any
             # window or log existed. RegistryError is what the caller already
             # turns into an empty window with a reason (INV-15).
-            raise RegistryError(f"cannot locate a home directory ({exc})") from exc
+            raise RegistryError(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "cannot locate a home directory (%1)"),
+                    exc,
+                )
+            ) from exc
     return base / "localwebservermanager" / "projects.json"
 
 
@@ -533,7 +544,14 @@ def _port_or_reason(
     if not _is_int(value) or not low <= value <= high:
         # quoted, not {value!r}: repr escapes but does not clip, and a 200 KB
         # string in `port` produced a 200,038-character reason (LWSM-1102).
-        return None, f"{name}: {field} {quoted(value)} is not an integer {low}-{high}"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "%1: %2 %3 is not an integer %4-%5"),
+            name,
+            field,
+            quoted(value),
+            low,
+            high,
+        )
     return value, None
 
 
@@ -557,9 +575,19 @@ def _string_or_reason(
     if value is None:
         return None, None
     if not isinstance(value, str):
-        return None, f"{name}: {field} {quoted(value)} is not a string"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "%1: %2 %3 is not a string"),
+            name,
+            field,
+            quoted(value),
+        )
     if not is_writable_text(value):
-        return None, f"{name}: {field} {quoted(value)} holds an unpaired surrogate"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "%1: %2 %3 holds an unpaired surrogate"),
+            name,
+            field,
+            quoted(value),
+        )
     return value, None
 
 
@@ -576,7 +604,12 @@ def _bool_or_reason(value: object, field: str, name: str) -> tuple[bool, str | N
     if value is None:
         return False, None
     if type(value) is not bool:
-        return False, f"{name}: {field} {quoted(value)} is not true or false"
+        return False, Message(
+            QT_TRANSLATE_NOOP("Core", "%1: %2 %3 is not true or false"),
+            name,
+            field,
+            quoted(value),
+        )
     return value, None
 
 
@@ -587,8 +620,15 @@ def _health_path_or_reason(value: object, name: str) -> tuple[str | None, str | 
         return None, reason
     if not health_path_ok(page):
         return None, (
-            f"{name}: health_path {quoted(page)} is not a page starting with / "
-            "and holding only URL path characters"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: health_path %2 is not a page starting with / and "
+                    "holding only URL path characters",
+                ),
+                name,
+                quoted(page),
+            )
         )
     return page, None
 
@@ -600,8 +640,16 @@ def _socket_path_or_reason(value: object, name: str) -> tuple[str | None, str | 
         return None, reason
     if not socket_path_ok(path):
         return None, (
-            f"{name}: socket_path {quoted(path)} is not a path starting with / "
-            f"of at most {MAX_SOCKET_PATH_BYTES} bytes with no control characters"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: socket_path %2 is not a path starting with / of at "
+                    "most %3 bytes with no control characters",
+                ),
+                name,
+                quoted(path),
+                MAX_SOCKET_PATH_BYTES,
+            )
         )
     return path, None
 
@@ -611,12 +659,21 @@ def _kind_or_reason(value: object, name: str) -> tuple[LauncherKind | None, str 
     if value is None:
         return None, None
     if not isinstance(value, str):
-        return None, f"{name}: kind {quoted(value)} is not a string"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "%1: kind %2 is not a string"),
+            name,
+            quoted(value),
+        )
     try:
         return LauncherKind(value), None
     except ValueError:
         known = ", ".join(sorted(member.value for member in LauncherKind))
-        return None, f"{name}: kind {quoted(value)} is not one of {known}"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "%1: kind %2 is not one of %3"),
+            name,
+            quoted(value),
+            known,
+        )
 
 
 def _argv_or_reason(value: object, name: str) -> tuple[tuple[str, ...], str | None]:
@@ -630,9 +687,17 @@ def _argv_or_reason(value: object, name: str) -> tuple[tuple[str, ...], str | No
     if value is None:
         return (), None
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        return (), f"{name}: argv {quoted(value)} is not a list of strings"
+        return (), Message(
+            QT_TRANSLATE_NOOP("Core", "%1: argv %2 is not a list of strings"),
+            name,
+            quoted(value),
+        )
     if not all(is_writable_text(item) for item in value):
-        return (), f"{name}: argv {quoted(value)} holds an unpaired surrogate"
+        return (), Message(
+            QT_TRANSLATE_NOOP("Core", "%1: argv %2 holds an unpaired surrogate"),
+            name,
+            quoted(value),
+        )
     return tuple(value), None
 
 
@@ -654,7 +719,11 @@ def _actions_or_reason(value: object, name: str) -> tuple[tuple[str, ...], str |
     if value is None:
         return (), None
     if not isinstance(value, list):
-        return (), f"{name}: actions {quoted(value)} is not a list"
+        return (), Message(
+            QT_TRANSLATE_NOOP("Core", "%1: actions %2 is not a list"),
+            name,
+            quoted(value),
+        )
     try:
         return tuple(canonical_json(element) for element in value), None
     except (TypeError, ValueError, RecursionError):
@@ -673,7 +742,11 @@ def _actions_or_reason(value: object, name: str) -> tuple[tuple[str, ...], str |
         # two call sites doing the same thing should not disagree about which
         # exceptions that thing raises, and the margin above is a property of
         # CPython's C scanner rather than anything this file guarantees.
-        return (), f"{name}: actions {quoted(value)} could not be re-serialised"
+        return (), Message(
+            QT_TRANSLATE_NOOP("Core", "%1: actions %2 could not be re-serialised"),
+            name,
+            quoted(value),
+        )
 
 
 # The three keys of one stored port finding.
@@ -688,16 +761,27 @@ def _finding_or_reason(value: object) -> tuple[PortFinding | None, str | None]:
     render time, because this file is hand-editable.
     """
     if not isinstance(value, dict) or set(value) != _FINDING_KEYS:
-        return None, "is not an object holding exactly port, rule and source"
+        return None, Message(
+            QT_TRANSLATE_NOOP(
+                "Core", "is not an object holding exactly port, rule and source"
+            )
+        )
     port = value["port"]
     low, high = DECLARED_PORT_RANGE
     if not _is_int(port) or not low <= port <= high:
-        return None, f"port {quoted(port)} is not an integer {low}-{high}"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "port %1 is not an integer %2-%3"),
+            quoted(port),
+            low,
+            high,
+        )
     rule = value["rule"]
     # Lower-case only, so the file has one spelling per rule.
     member = PortRule.__members__.get(rule.upper()) if isinstance(rule, str) else None
     if member is None or rule != member.name.lower():
-        return None, f"rule {quoted(rule)} is not a known rule"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "rule %1 is not a known rule"), quoted(rule)
+        )
     source = value["source"]
     if (
         not isinstance(source, str)
@@ -705,8 +789,11 @@ def _finding_or_reason(value: object) -> tuple[PortFinding | None, str | None]:
         or not is_writable_text(source)
     ):
         return None, (
-            f"source {quoted(source)} is not text of 1-{MAX_DISPLAY_NAME_CHARS} "
-            "characters"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "source %1 is not text of 1-%2 characters"),
+                quoted(source),
+                MAX_DISPLAY_NAME_CHARS,
+            )
         )
     return PortFinding(port=port, rule=member, source=source), None
 
@@ -726,30 +813,80 @@ def _provenance_or_reason(
         if port_from is not None and port_from.port != port:
             # An older build changed `port` and carried this through `unknown`
             # untouched, or a hand edit did (INV-2).
-            port_from, why = None, f"names port {port_from.port}, not the stored port"
+            port_from, why = (
+                None,
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "names port %1, not the stored port"),
+                    port_from.port,
+                ),
+            )
         if why:
-            return None, (), "port_from", f"{name}: port_from {why}"
+            return (
+                None,
+                (),
+                "port_from",
+                Message(QT_TRANSLATE_NOOP("Core", "%1: port_from %2"), name, why),
+            )
     if raw_conflicts is None or raw_conflicts == []:
         return port_from, (), "port_conflicts", None
-    reason = f"{name}: port_conflicts "
     if not isinstance(raw_conflicts, list):
-        return port_from, (), "port_conflicts", reason + "is not an array"
+        return (
+            port_from,
+            (),
+            "port_conflicts",
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: port_conflicts is not an array"), name
+            ),
+        )
     if len(raw_conflicts) > MAX_PORT_CONFLICTS:
         return (
             port_from,
             (),
             "port_conflicts",
-            reason + f"holds more than {MAX_PORT_CONFLICTS} entries",
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1: port_conflicts holds more than %2 entries"
+                ),
+                name,
+                MAX_PORT_CONFLICTS,
+            ),
         )
     if port_from is None:
-        return None, (), "port_conflicts", reason + "is set without port_from"
+        return (
+            None,
+            (),
+            "port_conflicts",
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1: port_conflicts is set without port_from"
+                ),
+                name,
+            ),
+        )
     conflicts: list[PortFinding] = []
     for element in raw_conflicts:
         finding, why = _finding_or_reason(element)
         if finding is None:
-            return port_from, (), "port_conflicts", reason + f"entry {why}"
+            return (
+                port_from,
+                (),
+                "port_conflicts",
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: port_conflicts entry %2"), name, why
+                ),
+            )
         if finding.port == port_from.port:
-            return port_from, (), "port_conflicts", reason + "repeats the stored port"
+            return (
+                port_from,
+                (),
+                "port_conflicts",
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "%1: port_conflicts repeats the stored port"
+                    ),
+                    name,
+                ),
+            )
         conflicts.append(finding)
     return port_from, tuple(conflicts), "port_conflicts", None
 
@@ -785,7 +922,11 @@ def _unknown_or_reason(
     if not lost:
         return kept, None
     return kept, (
-        f"{name}: unrecognised keys could not be kept ({quoted(', '.join(lost))})"
+        Message(
+            QT_TRANSLATE_NOOP("Core", "%1: unrecognised keys could not be kept (%2)"),
+            name,
+            quoted(", ".join(lost)),
+        )
     )
 
 
@@ -807,16 +948,30 @@ def _added_or_reason(value: object, name: str) -> tuple[str | None, str | None]:
     if value is None:
         return None, None
     if not isinstance(value, str):
-        return None, f"{name}: added {quoted(value)} is not a string"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "%1: added %2 is not a string"),
+            name,
+            quoted(value),
+        )
     try:
         parsed = datetime.fromisoformat(value)
     except ValueError:
-        return None, f"{name}: added {quoted(value)} is not an RFC 3339 instant"
+        return None, Message(
+            QT_TRANSLATE_NOOP("Core", "%1: added %2 is not an RFC 3339 instant"),
+            name,
+            quoted(value),
+        )
     if parsed.tzinfo is None:
         return (
             None,
-            f"{name}: added {quoted(value)} has no time-zone offset, "
-            "so it denotes no instant",
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: added %2 has no time-zone offset, so it denotes no instant",
+                ),
+                name,
+                quoted(value),
+            ),
         )
     return value, None
 
@@ -842,15 +997,32 @@ def _refusal_reason(path: Path, refused: JsonFileRefused) -> str:
     where = quoted(str(path))
     cause = refused.cause
     if refused.stage == "unreadable" and isinstance(cause, OSError):
-        return f"{where}: cannot be read ({cause.strerror or cause})"
+        return Message(
+            QT_TRANSLATE_NOOP("Core", "%1: cannot be read (%2)"),
+            where,
+            cause.strerror or cause,
+        )
     if refused.stage == "not_utf8":
-        return f"{where}: not valid UTF-8 ({cause})"
+        return Message(
+            QT_TRANSLATE_NOOP("Core", "%1: not valid UTF-8 (%2)"), where, cause
+        )
     if refused.stage == "not_json":
-        return f"{where}: not valid JSON ({cause})"
-    if refused.stage == "not_object":
+        return Message(
+            QT_TRANSLATE_NOOP("Core", "%1: not valid JSON (%2)"), where, cause
+        )
+    if refused.stage == "not_object" or cause is None:
         # json.loads happily returns a list or a string; nothing raises for these.
-        return f"{where}: top level is {refused.found}, not an object"
-    return f"{where}: cannot be parsed ({type(cause).__name__}: {cause})"
+        return Message(
+            QT_TRANSLATE_NOOP("Core", "%1: top level is %2, not an object"),
+            where,
+            refused.found,
+        )
+    return Message(
+        QT_TRANSLATE_NOOP("Core", "%1: cannot be parsed (%2: %3)"),
+        where,
+        type(cause).__name__,
+        why(cause),
+    )
 
 
 def load_projects(path: Path) -> LoadResult:
@@ -867,7 +1039,11 @@ def load_projects(path: Path) -> LoadResult:
         # Not "unreadable": that would leave a clean machine permanently unable
         # to persist anything — the write gate would refuse to create the very
         # file whose absence it is reading.
-        raise RegistryMissing(f"{quoted(str(path))}: does not exist yet") from exc
+        raise RegistryMissing(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: does not exist yet"), quoted(str(path))
+            )
+        ) from exc
     except JsonFileRefused as exc:
         raise RegistryError(_refusal_reason(path, exc)) from exc
     data = loaded.data
@@ -881,25 +1057,46 @@ def load_projects(path: Path) -> LoadResult:
         # the worst of the three: this string is raised, so it reaches both the
         # log and the message banner with no per-reason bound anywhere in its path
         # (LWSM-1114).
-        raise (RegistryNewer if newer else RegistryError)(
-            f"{quoted(str(path))}: schema_version {quoted(version)} "
-            f"is not {SCHEMA_VERSION}"
-            + (
-                "; it was written by a newer version of this app, so it is left alone"
-                if newer
-                else "; refusing to guess at its contents"
+        if newer:
+            raise RegistryNewer(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "%1: schema_version %2 is not %3; it was written by a "
+                        "newer version of this app, so it is left alone",
+                    ),
+                    quoted(str(path)),
+                    quoted(version),
+                    SCHEMA_VERSION,
+                )
+            )
+        raise RegistryError(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: schema_version %2 is not %3; refusing to guess at "
+                    "its contents",
+                ),
+                quoted(str(path)),
+                quoted(version),
+                SCHEMA_VERSION,
             )
         )
 
     projects = data.get("projects")
     if not isinstance(projects, list):
         raise RegistryError(
-            f"{quoted(str(path))}: 'projects' is {type(projects).__name__}, not a list"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: 'projects' is %2, not a list"),
+                quoted(str(path)),
+                type(projects).__name__,
+            )
         )
 
     records: list[ProjectRecord] = []
     bounded = BoundedReasons(
-        MAX_REASONS, "and {count} more problems in this file, not shown"
+        MAX_REASONS,
+        str(QT_TRANSLATE_NOOP("Core", "and %1 more problems in this file, not shown")),
     )
     reasons = bounded.reasons
     top_level_unknown, top_level_lost = encode_each(
@@ -907,8 +1104,12 @@ def load_projects(path: Path) -> LoadResult:
     )
     if top_level_lost:
         reasons.append(
-            "unrecognised top-level keys could not be kept "
-            f"({quoted(', '.join(top_level_lost))})"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "unrecognised top-level keys could not be kept (%1)"
+                ),
+                quoted(", ".join(top_level_lost)),
+            )
         )
     rows_refused = 0
     refused_values: set[tuple[Path, str]] = set()
@@ -947,7 +1148,15 @@ def load_projects(path: Path) -> LoadResult:
         # nothing (known-issue-002, LWSM-1322).
         over = len(projects) - MAX_RECORDS
         rows_refused += over
-        note(f"{over} project(s) past the first {MAX_RECORDS} were not loaded")
+        note(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1 project(s) past the first %2 were not loaded"
+                ),
+                over,
+                MAX_RECORDS,
+            )
+        )
         projects = projects[:MAX_RECORDS]
 
     # Last-wins is what `json` does and what the user sees in their editor is
@@ -956,43 +1165,99 @@ def load_projects(path: Path) -> LoadResult:
         # Whole rows, not one value: refused like any other, so no save writes
         # over the only file that holds them. Deeper in the file the name means
         # nothing, and a repeat there is one value.
-        refuse_row('"projects" is in the file twice; only the last list was read')
+        refuse_row(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    '"projects" is in the file twice; only the last list was read',
+                )
+            )
+        )
     for key in loaded.duplicate_keys:
-        note(f"duplicate key {quoted(key)}; the last value was used")
+        note(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "duplicate key %1; the last value was used"),
+                quoted(key),
+            )
+        )
 
     for index, entry in enumerate(projects):
         if not isinstance(entry, dict):
-            refuse_row(f"projects[{index}]: not an object, skipped")
+            refuse_row(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "projects[%1]: not an object, skipped"),
+                    index,
+                )
+            )
             continue
 
         raw_name = entry.get("name")
         if not isinstance(raw_name, str) or not raw_name:
-            refuse_row(f"projects[{index}]: 'name' must be a non-empty string")
+            refuse_row(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "projects[%1]: 'name' must be a non-empty string"
+                    ),
+                    index,
+                )
+            )
             continue
         if not is_writable_text(raw_name):
             # Refused here, by name, rather than by every later save failing
             # to encode it (review-code 2026-10-01 L5-M1).
-            refuse_row(f"projects[{index}]: 'name' holds an unpaired surrogate")
+            refuse_row(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "projects[%1]: 'name' holds an unpaired surrogate"
+                    ),
+                    index,
+                )
+            )
             continue
 
         name = quoted(raw_name)
 
         raw_path = entry.get("path")
         if not isinstance(raw_path, str) or not raw_path:
-            refuse_row(f"{name}: 'path' must be a non-empty string")
+            refuse_row(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: 'path' must be a non-empty string"),
+                    name,
+                )
+            )
             continue
         if not is_writable_text(raw_path):
-            refuse_row(f"{name}: path {quoted(raw_path)} holds an unpaired surrogate")
+            refuse_row(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "%1: path %2 holds an unpaired surrogate"
+                    ),
+                    name,
+                    quoted(raw_path),
+                )
+            )
             continue
         if "\x00" in raw_path:
             # It passes is_absolute() and would load, but every later os call on
             # it raises ValueError — and P03 passes this path as a spawn cwd.
-            refuse_row(f"{name}: path {quoted(raw_path)} contains a NUL byte")
+            refuse_row(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: path %2 contains a NUL byte"),
+                    name,
+                    quoted(raw_path),
+                )
+            )
             continue
 
         project_path = Path(raw_path)
         if not project_path.is_absolute():
-            refuse_row(f"{name}: path {quoted(raw_path)} is not absolute")
+            refuse_row(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: path %2 is not absolute"),
+                    name,
+                    quoted(raw_path),
+                )
+            )
             continue
         if project_path.parts[:1] == ("//",):
             # POSIX gives EXACTLY two leading slashes an implementation-defined
@@ -1001,7 +1266,13 @@ def load_projects(path: Path) -> LoadResult:
             # so both loaded, two records under one identity. Three or more
             # slashes collapse; two do not. Refused rather than normalised, for
             # the same reason as '..' below.
-            refuse_row(f"{name}: path {quoted(raw_path)} must not begin with '//'")
+            refuse_row(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: path %2 must not begin with '//'"),
+                    name,
+                    quoted(raw_path),
+                )
+            )
             continue
         if ".." in project_path.parts:
             # PurePath keeps '..', so /srv/a and /srv/c/../a are unequal and both
@@ -1009,12 +1280,24 @@ def load_projects(path: Path) -> LoadResult:
             # malformed file. Refused rather than normalised: collapsing '..'
             # lexically is wrong when a component is a symlink, and this path
             # becomes a spawn cwd in P03.
-            refuse_row(f"{name}: path {quoted(raw_path)} must not contain '..'")
+            refuse_row(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: path %2 must not contain '..'"),
+                    name,
+                    quoted(raw_path),
+                )
+            )
             continue
         if project_path in seen:
             # ADR-0005 makes the absolute path the identity, so two records
             # sharing one is a malformed file, not a merge question.
-            refuse_row(f"{name}: path {quoted(raw_path)} is already registered")
+            refuse_row(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1: path %2 is already registered"),
+                    name,
+                    quoted(raw_path),
+                )
+            )
             continue
         seen.add(project_path)
 
@@ -1252,7 +1535,13 @@ def _encoded(
             # The reader refuses rows past this, so a file written with more
             # would load read-only next time — the "written and then found
             # unreadable" case the byte bound below exists for (L5-L1).
-            raise ValueError(f"{len(records)} records, over the {MAX_RECORDS} limit")
+            raise ValueError(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1 records, over the %2 limit"),
+                    len(records),
+                    MAX_RECORDS,
+                )
+            )
         payload: dict[str, object] = {
             "schema_version": SCHEMA_VERSION,
             "projects": [_serialised(record) for record in records],
@@ -1272,16 +1561,26 @@ def _encoded(
         data = text.encode("utf-8")
     except (TypeError, ValueError, UnicodeEncodeError) as exc:
         raise RegistryError(
-            f"{quoted(str(path))}: cannot be serialised "
-            f"({type(exc).__name__}: {quoted(str(exc))})"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: cannot be serialised (%2: %3)"),
+                quoted(str(path)),
+                type(exc).__name__,
+                quoted_error(exc),
+            )
         ) from exc
 
     if len(data) > MAX_FILE_BYTES:
         # Refused before anything is written, rather than written and then found
         # unreadable on the next start by the reader's own cap.
         raise RegistryError(
-            f"{quoted(str(path))}: would be {len(data)} bytes, over the "
-            f"{MAX_FILE_BYTES} limit; not written"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1: would be %2 bytes, over the %3 limit; not written"
+                ),
+                quoted(str(path)),
+                len(data),
+                MAX_FILE_BYTES,
+            )
         )
     return data
 
@@ -1309,21 +1608,40 @@ def _refuse_unwritable_load(path: Path, load: LoadResult | RegistryError) -> Non
         return
     if isinstance(load, RegistryError):
         raise RegistryError(
-            f"{quoted(str(path))}: not writing over a registry that could not be "
-            f"loaded ({quoted(str(load))})"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: not writing over a registry that could not be loaded (%2)",
+                ),
+                quoted(str(path)),
+                quoted_error(load),
+            )
         )
     if (
         load.path is not None
         and _resolve_or_lexical(load.path)[0] != (_resolve_or_lexical(path)[0])
     ):
         raise RegistryError(
-            f"{quoted(str(path))}: not writing; the load that would license it "
-            f"was read from {quoted(str(load.path))}"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: not writing; the load that would license it was read from %2",
+                ),
+                quoted(str(path)),
+                quoted(str(load.path)),
+            )
         )
     if load.rows_refused:
         raise RegistryError(
-            f"{quoted(str(path))}: not writing; {load.rows_refused} row(s) were "
-            "refused at load and would be deleted by a write"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: not writing; %2 row(s) were refused at load and "
+                    "would be deleted by a write",
+                ),
+                quoted(str(path)),
+                load.rows_refused,
+            )
         )
 
 
@@ -1358,7 +1676,7 @@ def save_projects(
     try:
         refuse_existing_target(path)
     except ConfigFileError as exc:
-        raise RegistryError(str(exc)) from exc
+        raise RegistryError(why(exc)) from exc
     # A first run read no file, so absent is its fingerprint and a file that
     # is there now was written by hand (LWSM-1495). A load built with no
     # digest at all has nothing to compare against.
@@ -1380,24 +1698,33 @@ def save_projects(
         # The exception replaces the return value, so it carries the set-aside
         # file in its text: otherwise the one save that moved a hand edit
         # would be the one that did not say where.
-        kept = "" if set_aside is None else f"; {set_aside_notice(set_aside)}"
-        raise RegistryNotDurable(f"{exc}{kept}", set_aside) from exc
+        raise RegistryNotDurable(
+            _with_set_aside(why(exc), set_aside), set_aside
+        ) from exc
     except ConfigFileError as exc:
         # Converted rather than propagated: this function's contract, § 6 and
         # four tests all promise `RegistryError`, and `ConfigFileError` is its
         # base, so an `except RegistryError` would not catch it.
         # The copy was made before the write failed, so the refusal says where
         # it is (LWSM-1525), as the not-durable branch does.
-        kept = "" if set_aside is None else f"; {set_aside_notice(set_aside)}"
-        raise RegistryError(f"{exc}{kept}") from exc
+        raise RegistryError(_with_set_aside(why(exc), set_aside)) from exc
     return set_aside
+
+
+def _with_set_aside(said: str, set_aside: Path | None) -> str:
+    """`said`, and where the hand edit was kept when one was."""
+    return said if set_aside is None else joined([said, set_aside_notice(set_aside)])
 
 
 def set_aside_notice(set_aside: Path) -> str:
     """What a save that moved a hand edit tells the user (LWSM-1434)."""
-    return (
-        "the list was changed outside the app since it was read; "
-        f"that version is kept as {quoted(str(set_aside))}"
+    return Message(
+        QT_TRANSLATE_NOOP(
+            "Core",
+            "the list was changed outside the app since it was read; "
+            "that version is kept as %1",
+        ),
+        quoted(str(set_aside)),
     )
 
 
@@ -1443,8 +1770,15 @@ def _set_aside_if_edited(path: Path, expected: str | None) -> Path | None:
         return None
     except OSError as exc:
         raise RegistryError(
-            f"{quoted(str(path))}: not writing; could not check whether it was "
-            f"changed outside the app ({quoted(str(exc))})"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: not writing; could not check whether it was changed "
+                    "outside the app (%2)",
+                ),
+                quoted(str(path)),
+                quoted_error(exc),
+            )
         ) from exc
     if expected is not None and _digest(current) == expected:
         return None
@@ -1476,8 +1810,15 @@ def _set_aside_if_edited(path: Path, expected: str | None) -> Path | None:
             log.warning("the set-aside hand edit may not be durable: %s", exc)
     except (ConfigFileError, OSError) as exc:
         raise RegistryError(
-            f"{quoted(str(path))}: not writing; it was changed outside the app "
-            f"and that version could not be kept ({quoted(str(exc))})"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: not writing; it was changed outside the app and "
+                    "that version could not be kept (%2)",
+                ),
+                quoted(str(path)),
+                quoted_error(exc),
+            )
         ) from exc
     log.warning("%s: %s", quoted(str(path)), set_aside_notice(aside))
     return aside
@@ -1559,8 +1900,13 @@ def _back_up(path: Path, raw: bytes) -> None:
         log.warning("the project list's backup may not be durable: %s", exc)
     except ConfigFileError as exc:
         raise RegistryError(
-            f"{quoted(str(path))}: not writing; its backup could not be saved "
-            f"({quoted(str(exc))})"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1: not writing; its backup could not be saved (%2)"
+                ),
+                quoted(str(path)),
+                quoted_error(exc),
+            )
         ) from exc
 
 
@@ -1589,7 +1935,11 @@ def restore_backup(path: Path) -> LoadResult:
         saved = read_bounded(backup_path(path))
     except OSError as exc:
         raise RegistryError(
-            f"{quoted(str(path))}: its backup could not be read ({quoted(str(exc))})"
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: its backup could not be read (%2)"),
+                quoted(str(path)),
+                quoted_error(exc),
+            )
         ) from exc
     not_durable = False
     set_aside: Path | None = None
@@ -1615,7 +1965,7 @@ def restore_backup(path: Path) -> LoadResult:
         # Written, so the restore goes on, and said (L03-L1).
         not_durable = True
     except (ConfigFileError, OSError) as exc:
-        kept = ""
+        kept: list[str] = []
         if set_aside is not None:
             try:
                 # `path` was never moved, so the copy is surplus; if the failed
@@ -1625,17 +1975,25 @@ def restore_backup(path: Path) -> LoadResult:
                 else:
                     set_aside.rename(path)
             except OSError as back_exc:
-                kept = (
-                    f"; the damaged file is kept as {quoted(str(set_aside))} "
-                    f"({quoted(str(back_exc))})"
-                )
-        raise RegistryError(
-            f"{quoted(str(path))}: the backup could not be restored "
-            f"({quoted(str(exc))}){kept}"
-        ) from exc
+                kept = [
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core", "the damaged file is kept as %1 (%2)"
+                        ),
+                        quoted(str(set_aside)),
+                        quoted_error(back_exc),
+                    )
+                ]
+        failed = Message(
+            QT_TRANSLATE_NOOP("Core", "%1: the backup could not be restored (%2)"),
+            quoted(str(path)),
+            quoted_error(exc),
+        )
+        raise RegistryError(joined([failed, *kept])) from exc
     try:
         loaded = load_projects(path)
     except RegistryError as exc:
+        kept = []
         # The backup read but does not load: undo, as for a failed write, so
         # the damaged file is where it was and the next launch offers the same
         # backup again (LWSM-1525). `os.replace` puts it over the copy just
@@ -1646,24 +2004,33 @@ def restore_backup(path: Path) -> LoadResult:
             else:
                 path.unlink()
         except OSError as back_exc:
-            kept = (
-                f"; the damaged file is kept as {quoted(str(set_aside))} "
-                f"({quoted(str(back_exc))})"
-                if set_aside is not None
-                else ""
-            )
-        else:
-            kept = ""
-        raise RegistryError(
-            f"{quoted(str(path))}: the backup could not be restored "
-            f"({quoted(str(exc))}){kept}"
-        ) from exc
+            if set_aside is not None:
+                kept = [
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core", "the damaged file is kept as %1 (%2)"
+                        ),
+                        quoted(str(set_aside)),
+                        quoted_error(back_exc),
+                    )
+                ]
+        failed = Message(
+            QT_TRANSLATE_NOOP("Core", "%1: the backup could not be restored (%2)"),
+            quoted(str(path)),
+            quoted_error(exc),
+        )
+        raise RegistryError(joined([failed, *kept])) from exc
     if not_durable:
         loaded = replace(
             loaded,
             reasons=[
-                "the restored list was written, but its safety on disk could "
-                "not be confirmed",
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "the restored list was written, but its safety on disk "
+                        "could not be confirmed",
+                    )
+                ),
                 *loaded.reasons,
             ],
         )
@@ -1951,7 +2318,7 @@ def _merge_tally() -> tuple[
     their reasons alike (LWSM-1007 INV-6, LWSM-1361).
     """
     counts: dict[str, int] = dict.fromkeys(OUTCOMES, 0)
-    bounded = BoundedReasons(MAX_REASONS, "and {count} more merge notes, not shown")
+    bounded = BoundedReasons(MAX_REASONS, "and %1 more merge notes, not shown")
     note = bounded.note
 
     def flag(outcome: str, reason: str) -> None:
@@ -2315,11 +2682,23 @@ def export_profile(
     opens the body refuses that in the words the user needs.
     """
     if not records:
-        raise RegistryError(f"{quoted(str(path))}: there are no projects to export")
+        raise RegistryError(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1: there are no projects to export"),
+                quoted(str(path)),
+            )
+        )
     if isinstance(load, RegistryError) and not isinstance(load, RegistryMissing):
         raise RegistryError(
-            f"{quoted(str(path))}: not exporting a profile from a registry that "
-            f"could not be loaded ({quoted(str(load))})"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: not exporting a profile from a registry that could "
+                    "not be loaded (%2)",
+                ),
+                quoted(str(path)),
+                quoted_error(load),
+            )
         )
     if isinstance(load, LoadResult) and load.path is not None:
         # Over the registry this would skip `save_projects`' backup and gate
@@ -2331,8 +2710,14 @@ def export_profile(
             _resolve_or_lexical(backup_path(load.path))[0],
         }:
             raise RegistryError(
-                f"{quoted(str(path))}: not exporting over the project list or "
-                "its backup; choose another file"
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "%1: not exporting over the project list or its backup; "
+                        "choose another file",
+                    ),
+                    quoted(str(path)),
+                )
             )
     # Only fields an import would apply: `NEVER_IMPORTED_FIELDS` and `unknown`
     # never are, on either branch, so a refusal of one erases nothing anywhere
@@ -2354,19 +2739,43 @@ def export_profile(
         # `test_a_dropped_field_does_not_block_an_export` pins.
         refused = ", ".join(sorted(erasing))
         # The user has no way to set `added`; the next save drops its refusal.
-        way_out = (
-            ". Set it again on its project; to leave it empty, set it to "
-            "anything and then clear it"
-        )
+        if erasing == {"added"}:
+            raise RegistryError(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "%1: not exporting; the stored value of %2 was refused at "
+                        "load, and a profile carrying it would erase a good one "
+                        "when imported",
+                    ),
+                    quoted(str(path)),
+                    refused,
+                )
+            )
         raise RegistryError(
-            f"{quoted(str(path))}: not exporting; the stored value of "
-            f"{refused} was refused at load, and a profile carrying it would "
-            f"erase a good one when imported{way_out if erasing != {'added'} else ''}"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: not exporting; the stored value of %2 was refused at "
+                    "load, and a profile carrying it would erase a good one "
+                    "when imported. Set it again on its project; to leave it "
+                    "empty, set it to anything and then clear it",
+                ),
+                quoted(str(path)),
+                refused,
+            )
         )
     if isinstance(load, LoadResult) and load.rows_refused:
         raise RegistryError(
-            f"{quoted(str(path))}: not exporting; {load.rows_refused} row(s) "
-            "were refused at load and the profile would be incomplete"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: not exporting; %2 row(s) were refused at load and "
+                    "the profile would be incomplete",
+                ),
+                quoted(str(path)),
+                load.rows_refused,
+            )
         )
 
     readable = [
@@ -2381,11 +2790,11 @@ def export_profile(
     except ConfigFileNotDurable as exc:
         # Written, and the caller must be able to say so, as `save_projects`
         # does (known-issue-047, L5-L4).
-        raise RegistryNotDurable(str(exc)) from exc
+        raise RegistryNotDurable(why(exc)) from exc
     except ConfigFileError as exc:
         # Converted for `save_projects`' reason: this function promises the
         # narrow type, and `except RegistryError` does not catch its base.
-        raise RegistryError(str(exc)) from exc
+        raise RegistryError(why(exc)) from exc
 
 
 # The one user field `user_half_applied` does not restore; see its docstring.

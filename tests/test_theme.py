@@ -21,6 +21,7 @@ import pytest
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QWidget
 
+from capitals_translator import in_capitals
 from lwsm import themefile
 from lwsm.contrast import (
     HIGH_CONTRAST_FLOOR,
@@ -35,6 +36,7 @@ from lwsm.contrast import (
     shortfalls,
 )
 from lwsm.controller import ProjectStatus
+from lwsm.message import shown
 from lwsm.outline import OutlineStyle, install_outline_style
 from lwsm.theme import (
     DEFAULT_THEME,
@@ -1103,3 +1105,22 @@ def test_an_imported_theme_saves_under_its_own_name() -> None:
     file = theme_of(harbour())
 
     assert theme_file(imported_theme(file)) == file
+
+
+# --- LWSM-1478: what the window shows is translated -------------------------
+
+
+@pytest.mark.gui
+def test_only_the_high_contrast_labels_are_translated(qapp) -> None:
+    """The rest are proper names, which are data (finbreak's INV-13). A theme
+    saved to a file is named in English, since its id comes from the name."""
+    with in_capitals():
+        labels = {name: shown(theme.label) for name, theme in PALETTES.items()}
+        saved = theme_file(PALETTES["highcontrast-dark"])
+
+    assert {name: label for name, label in labels.items() if label.isupper()} == {
+        "highcontrast-light": "HIGH CONTRAST (LIGHT)",
+        "highcontrast-dark": "HIGH CONTRAST (DARK)",
+    }
+    assert PALETTES["highcontrast-dark"].label == "High contrast (dark)"
+    assert saved.name == "My High contrast (dark)"

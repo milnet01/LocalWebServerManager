@@ -17,9 +17,11 @@ from pathlib import Path
 
 import pytest
 
+from capitals_translator import in_capitals
 from lwsm import configfile, settings
-from lwsm.configfile import ConfigFileError
-from lwsm.settings import Settings, SettingsError
+from lwsm.configfile import ConfigFileError, ConfigFileNotDurable
+from lwsm.message import Message, shown, why
+from lwsm.settings import Settings, SettingsError, SettingsNotDurable
 
 
 def write(path: Path, document: object) -> Path:
@@ -1316,3 +1318,95 @@ def test_settings_json_reasons_still_say_what_they_fall_back_to(
     assert reason.endswith(
         ("; using the default", f"; using {Settings().text_scale}")
     ), reason
+
+
+# --- LWSM-1478: what the window shows is translated -------------------------
+
+
+@pytest.mark.gui
+def test_every_field_refusal_is_translated_whole(tmp_path: Path, qapp) -> None:
+    """Two sentences to a reason: what is wrong, and what is used instead."""
+    result = settings.load(
+        write(
+            tmp_path / "settings.json",
+            {
+                "schema_version": settings.SCHEMA_VERSION,
+                "theme": 5,
+                "text_scale": 101,
+                "poll_interval_ms": "fast",
+                "width": 1.5,
+                "x": [],
+                "log_max_mib": 0,
+                "maximized": 1,
+                "error_markers": [""],
+                "update_skip": "new",
+            },
+        )
+    )
+    sizes = ", ".join(str(step) for step in settings.TEXT_SIZE_STEPS)
+
+    assert "theme: 5 is not a string; using the default" in result.reasons
+    assert "width: 1.5 is not a whole number of pixels; using the default" in (
+        result.reasons
+    )
+    with in_capitals():
+        assert [shown(reason) for reason in result.reasons] == [
+            "THEME: 5 IS NOT A STRING; USING THE DEFAULT",
+            "poll_interval_ms: 'fast' IS NOT A WHOLE NUMBER OF MILLISECONDS; "
+            "USING THE DEFAULT",
+            f"log_max_mib: 0 IS OUTSIDE {settings.MIN_LOG_MAX_MIB}-"
+            f"{settings.MAX_LOG_MAX_MIB}; USING THE DEFAULT",
+            "x: [] IS NOT A WHOLE COORDINATE; USING THE DEFAULT",
+            "width: 1.5 IS NOT A WHOLE NUMBER OF PIXELS; USING THE DEFAULT",
+            f"TEXT_SCALE 101 IS NOT ONE OF THE OFFERED SIZES {sizes}; "
+            f"USING {Settings().text_scale}",
+            "maximized: 1 IS NOT TRUE OR FALSE; USING THE DEFAULT",
+            "ERROR_MARKERS HAS AN EMPTY ENTRY, WHICH WOULD MATCH EVERY LINE; "
+            "USING THE DEFAULT",
+            "UPDATE_SKIP: 'new' IS NOT A VERSION SUCH AS 0.6.0; SKIPPING NOTHING",
+        ]
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("body", "said"),
+    [
+        ("[]", "IS list, NOT AN OBJECT"),
+        ('{"a": NaN}', "IS NOT VALID JSON ('NaN IS NOT A JSON VALUE')"),
+    ],
+)
+def test_a_refused_document_is_translated(
+    tmp_path: Path, qapp, body: str, said: str
+) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text(body, encoding="utf-8")
+
+    [reason] = settings.load(path).reasons
+
+    assert reason.startswith(f"'{path}': is ")
+    with in_capitals():
+        assert shown(reason) == f"'{path}': {said}"
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("raised", "caught_as"),
+    [
+        (ConfigFileError, SettingsError),
+        (ConfigFileNotDurable, SettingsNotDurable),
+    ],
+)
+def test_a_failed_save_keeps_the_writers_reason_translatable(
+    tmp_path: Path, qapp, monkeypatch, raised, caught_as
+) -> None:
+    def fail(*_args, **_kwargs):
+        raise raised(Message("%1: could not be written (%2)", "f", "No space"))
+
+    monkeypatch.setattr(settings, "write_atomically", fail)
+
+    with pytest.raises(caught_as) as caught:
+        settings.save(tmp_path / "settings.json", Settings())
+
+    assert str(caught.value) == "f: could not be written (No space)"
+    with in_capitals():
+        assert shown(why(caught.value)) == "f: COULD NOT BE WRITTEN (No space)"

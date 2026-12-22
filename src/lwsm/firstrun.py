@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 from lwsm.mainwindow import MIN_TARGET_PX, _filled
+from lwsm.message import shown
 from lwsm.registry import ProjectRecord
 from lwsm.scanner import MINOR_TAIL
 
@@ -52,17 +53,18 @@ def _launcher(record: ProjectRecord) -> str:
 def worth_showing(reason: str) -> bool:
     """Whether one scan reason belongs in the dialog's "Not added" list.
 
-    Read from the reason's wording, because `ScanResult.skipped` is strings:
-    every per-entry reason opens with the entry's `repr`, so a dot-name opens
-    `'.` or `".`. The filter lives here, not in the scanner, because the merge
-    and the log read the scanner's reasons whole. `test_firstrun.py` runs the
-    real scanner so a reworded reason fails there rather than reappearing here.
+    Read from the reason's English wording, never its `shown()` one, because
+    `ScanResult.skipped` is strings: every per-entry reason opens with the
+    entry's `repr`, so a dot-name opens `'.` or `".`. The filter lives here,
+    not in the scanner, because the merge and the log read the scanner's reasons
+    whole. `test_firstrun.py` runs the real scanner so a reworded reason fails
+    there rather than reappearing here.
     """
     if reason.endswith(": is not a directory"):
         return False
     # The tail of the scanner's second budget, which holds only lines this
     # filter hides (LWSM-1384).
-    if reason.endswith(MINOR_TAIL.split("{count}", 1)[1]):
+    if reason.endswith(MINOR_TAIL.split("%1", 1)[1]):
         return False
     return not reason.startswith(("'.", '".'))
 
@@ -121,8 +123,8 @@ class FirstRunDialog(QDialog):
         heading = self._skipped_title.font()
         heading.setBold(True)
         self._skipped_title.setFont(heading)
-        skipped = [reason for reason in skipped if worth_showing(reason)]
-        self._skipped = QLabel("\n".join(skipped))
+        self._reasons = [reason for reason in skipped if worth_showing(reason)]
+        self._skipped = QLabel()
         # Plain and selectable, as `MainWindow.show_load_error` does: these
         # carry folder names from somebody else's tree.
         self._skipped.setTextFormat(Qt.TextFormat.PlainText)
@@ -133,8 +135,8 @@ class FirstRunDialog(QDialog):
         )
         column.addWidget(self._skipped_title)
         column.addWidget(self._skipped)
-        self._skipped_title.setVisible(bool(skipped))
-        self._skipped.setVisible(bool(skipped))
+        self._skipped_title.setVisible(bool(self._reasons))
+        self._skipped.setVisible(bool(self._reasons))
         column.addStretch(1)
 
         scroll = QScrollArea()
@@ -191,6 +193,7 @@ class FirstRunDialog(QDialog):
                 "FirstRunDialog", "Not added, or not fully read:"
             )
         )
+        self._skipped.setText("\n".join(shown(reason) for reason in self._reasons))
         for record, box in zip(self._records, self._boxes, strict=True):
             # `&` doubled: a check box reads a lone one as a keyboard shortcut,
             # and a folder name is not the place for one. Here rather than at
