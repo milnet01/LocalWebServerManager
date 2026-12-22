@@ -1,6 +1,6 @@
 """Stopping a server this manager did not start — ADR-0004's foreign path.
 
-Core, no Qt at all, like `service.py`. LWSM-1301.
+Core; of Qt, only `message.py`'s marker, like `service.py`. LWSM-1301.
 
 A server started by hand in a terminal is no systemd unit, so `service.py` has
 no name to drive it by. ADR-0004 § Consequences sets the rule this module
@@ -28,9 +28,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import psutil
+from PySide6.QtCore import QT_TRANSLATE_NOOP
 
 from lwsm import boundedpath
 from lwsm.applog import get_logger
+from lwsm.message import Message
 from lwsm.service import SESSION_UNIT
 from lwsm.supervisor import (
     GRACE_SECONDS,
@@ -113,7 +115,12 @@ def _own_lineage() -> frozenset[int]:
         pids.update(parent.pid for parent in psutil.Process().parents())
     except (psutil.Error, OSError) as exc:
         raise TreeRefused(
-            f"this manager's own processes cannot be inspected ({exc})"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "this manager's own processes cannot be inspected (%1)"
+                ),
+                exc,
+            )
         ) from None
     return frozenset(pids)
 
@@ -157,9 +164,13 @@ def enumerate_tree(
         holder = make(holder_pid)
         descendants = holder.children(recursive=True)
     except psutil.NoSuchProcess:
-        raise TreeRefused("the server has already stopped") from None
+        raise TreeRefused(_already_stopped()) from None
     except (psutil.Error, OSError) as exc:
-        raise TreeRefused(f"its processes cannot be inspected ({exc})") from None
+        raise TreeRefused(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "its processes cannot be inspected (%1)"), exc
+            )
+        ) from None
     own = _own_lineage()
     members: list[Member] = []
     handles: list[psutil.Process] = []
@@ -168,18 +179,32 @@ def enumerate_tree(
         # misname it.
         if _system_process(proc.pid, read_cgroup):
             raise TreeRefused(
-                f"process {proc.pid} is part of the system or of your login "
-                "session, which this manager never stops"
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "process %1 is part of the system or of your login "
+                        "session, which this manager never stops",
+                    ),
+                    proc.pid,
+                )
             )
         if proc.pid in own:
-            raise TreeRefused("the set includes this manager itself")
+            raise TreeRefused(
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "the set includes this manager itself")
+                )
+            )
         try:
             started = proc.create_time()
         except psutil.NoSuchProcess:
             continue  # exited while we looked: nothing to name or stop
         except (psutil.Error, OSError) as exc:
             raise TreeRefused(
-                f"process {proc.pid} cannot be inspected ({exc})"
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "process %1 cannot be inspected (%2)"),
+                    proc.pid,
+                    exc,
+                )
             ) from None
         members.append(
             Member(
@@ -191,8 +216,12 @@ def enumerate_tree(
         )
         handles.append(proc)
     if not members:
-        raise TreeRefused("the server has already stopped")
+        raise TreeRefused(_already_stopped())
     return Tree(members=tuple(members), handles=tuple(handles))
+
+
+def _already_stopped() -> str:
+    return Message(QT_TRANSLATE_NOOP("Core", "the server has already stopped"))
 
 
 def _ask[T](question: Callable[[], T]) -> T | None:

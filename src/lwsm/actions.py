@@ -1,7 +1,7 @@
 """Each project's own menu entries: open a file, open a page, run a command.
 
-Core module — `QtCore` only (for `QUrl` and `QMimeDatabase`), never
-`QtWidgets` (`docs/standards/coding-overrides.md § O1`). Contract:
+Core module — `QtCore` only (for `QUrl`, `QMimeDatabase` and `message.py`'s
+marker), never `QtWidgets` (`docs/standards/coding-overrides.md § O1`). Contract:
 [`LWSM-1029`](../../docs/specs/LWSM-1029-custom-actions.md).
 
 `registry.py` stores a record's `actions` opaquely, one canonical-JSON string
@@ -25,9 +25,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QMimeDatabase, QUrl
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QMimeDatabase, QUrl
 
 from lwsm.configfile import canonical_json, quoted
+from lwsm.message import Message, why
 from lwsm.trust import (
     LauncherRefused,
     as_node_finds,
@@ -106,19 +107,27 @@ def parse(stored: tuple[str, ...]) -> tuple[Action | Broken, ...]:
         if index >= MAX_ACTIONS:
             parsed.append(
                 Broken(
-                    text, f"more than {MAX_ACTIONS} actions; only the first are used"
+                    text,
+                    Message(
+                        QT_TRANSLATE_NOOP(
+                            "Core", "more than %1 actions; only the first are used"
+                        ),
+                        MAX_ACTIONS,
+                    ),
                 )
             )
             continue
         try:
             value = json.loads(text)
         except (TypeError, ValueError, RecursionError):
-            parsed.append(Broken(text, "not valid JSON"))
+            parsed.append(
+                Broken(text, Message(QT_TRANSLATE_NOOP("Core", "not valid JSON")))
+            )
             continue
         try:
             parsed.append(_action(value, text))
         except _Invalid as refusal:
-            parsed.append(Broken(text, str(refusal)))
+            parsed.append(Broken(text, why(refusal)))
     return tuple(parsed)
 
 
@@ -161,11 +170,17 @@ def _fields(action: Action | Broken) -> dict[str, object]:
 
 def _action(value: object, text: str) -> Action:
     if not isinstance(value, dict):
-        raise _Invalid("not a JSON object")
+        raise _Invalid(Message(QT_TRANSLATE_NOOP("Core", "not a JSON object")))
     label = _label(value.get("label"))
     kind = value.get("kind")
     if kind not in KINDS:
-        raise _Invalid(f"kind {quoted(kind)} is not one of {', '.join(KINDS)}")
+        raise _Invalid(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "kind %1 is not one of %2"),
+                quoted(kind),
+                ", ".join(KINDS),
+            )
+        )
     server = _flag(value, "needs_server")
     if kind == "open_file":
         return OpenFile(
@@ -181,10 +196,16 @@ def _action(value: object, text: str) -> Action:
         return OpenUrl(label, str(url), with_port, server, text)
     argv = value.get("argv")
     if not isinstance(argv, list) or not 1 <= len(argv) <= MAX_ARGV:
-        raise _Invalid(f"argv must be a list of 1 to {MAX_ARGV} strings")
+        raise _Invalid(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "argv must be a list of 1 to %1 strings"),
+                MAX_ARGV,
+            )
+        )
+    element = Message(QT_TRANSLATE_NOOP("Core", "an argv element"))
     return RunCommand(
         label,
-        tuple(_text(arg, "an argv element", MAX_ARG_CHARS) for arg in argv),
+        tuple(_text(arg, element, MAX_ARG_CHARS) for arg in argv),
         server,
         text,
     )
@@ -192,22 +213,41 @@ def _action(value: object, text: str) -> Action:
 
 def _label(value: object) -> str:
     if not isinstance(value, str):
-        raise _Invalid("label is missing or not text")
+        raise _Invalid(
+            Message(QT_TRANSLATE_NOOP("Core", "label is missing or not text"))
+        )
     label = value.strip()
     if not 1 <= len(label) <= MAX_LABEL_CHARS:
-        raise _Invalid(f"label must be 1 to {MAX_LABEL_CHARS} characters")
+        raise _Invalid(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "label must be 1 to %1 characters"),
+                MAX_LABEL_CHARS,
+            )
+        )
     # A control character forges a line in the log's marker; a format
     # character can reverse what is drawn after it in the menu.
     if any(unicodedata.category(char) in ("Cc", "Cf") for char in label):
-        raise _Invalid("label holds a control or format character")
+        raise _Invalid(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "label holds a control or format character")
+            )
+        )
     return label
 
 
 def _text(value: object, what: str, limit: int) -> str:
     if not isinstance(value, str) or not 1 <= len(value) <= limit:
-        raise _Invalid(f"{what} must be text of 1 to {limit} characters")
+        raise _Invalid(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1 must be text of 1 to %2 characters"),
+                what,
+                limit,
+            )
+        )
     if "\0" in value:
-        raise _Invalid(f"{what} holds a NUL character")
+        raise _Invalid(
+            Message(QT_TRANSLATE_NOOP("Core", "%1 holds a NUL character"), what)
+        )
     return value
 
 
@@ -215,25 +255,37 @@ def _flag(value: dict[str, object], key: str) -> bool:
     flag = value.get(key, False)
     # `type`, not `isinstance`: the file is hand-editable, and 1 is not true.
     if type(flag) is not bool:
-        raise _Invalid(f"{key} must be true or false")
+        raise _Invalid(
+            Message(QT_TRANSLATE_NOOP("Core", "%1 must be true or false"), key)
+        )
     return flag
 
 
 def url_refusal(url: object, with_port: bool) -> str | None:
     """Why `url` is not a page an entry may open, or None (spec § 4.3)."""
     if not isinstance(url, str) or not 1 <= len(url) <= MAX_URL_CHARS:
-        return f"url must be text of 1 to {MAX_URL_CHARS} characters"
+        return Message(
+            QT_TRANSLATE_NOOP("Core", "%1 must be text of 1 to %2 characters"),
+            "url",
+            MAX_URL_CHARS,
+        )
     parsed = QUrl(url, QUrl.ParsingMode.StrictMode)
     if not parsed.isValid():
-        return "url is not a valid web address"
+        return Message(QT_TRANSLATE_NOOP("Core", "url is not a valid web address"))
     if parsed.scheme().lower() not in ("http", "https"):
-        return "url must start with http:// or https://"
+        return Message(
+            QT_TRANSLATE_NOOP("Core", "url must start with http:// or https://")
+        )
     if not parsed.host():
-        return "url names no host"
+        return Message(QT_TRANSLATE_NOOP("Core", "url names no host"))
     if parsed.userName() or parsed.password():
-        return "url carries a user name or password"
+        return Message(QT_TRANSLATE_NOOP("Core", "url carries a user name or password"))
     if with_port and parsed.port() != -1:
-        return "url names a port, and the project's port was asked for"
+        return Message(
+            QT_TRANSLATE_NOOP(
+                "Core", "url names a port, and the project's port was asked for"
+            )
+        )
     return None
 
 
@@ -251,7 +303,13 @@ def build_url(action: OpenUrl, port: int | None) -> QUrl:
     url = QUrl(action.url, QUrl.ParsingMode.StrictMode)
     if action.with_port:
         if port is None:
-            raise ActionRefused("the project has no port to open the page on")
+            raise ActionRefused(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "the project has no port to open the page on"
+                    )
+                )
+            )
         url.setPort(port)
     return url
 
@@ -269,28 +327,57 @@ def resolve_file(project: Path, action: OpenFile) -> Path:
     try:
         resolved = joined.resolve(strict=True)
     except (OSError, RuntimeError):
-        raise ActionRefused(f"{shown} does not exist") from None
+        raise ActionRefused(
+            Message(QT_TRANSLATE_NOOP("Core", "%1 does not exist"), shown)
+        ) from None
     if os.path.commonpath([root, resolved]) != str(root):
-        raise ActionRefused(f"{shown} is outside the project")
+        raise ActionRefused(
+            Message(QT_TRANSLATE_NOOP("Core", "%1 is outside the project"), shown)
+        )
     try:
         mode = resolved.stat().st_mode
     except OSError as exc:
-        raise ActionRefused(f"{shown} cannot be read ({exc.strerror})") from None
+        raise ActionRefused(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1 cannot be read (%2)"), shown, exc.strerror
+            )
+        ) from None
     if stat.S_ISDIR(mode):
         return resolved
     if not stat.S_ISREG(mode):
-        raise ActionRefused(f"{shown} is neither a folder nor a regular file")
+        raise ActionRefused(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1 is neither a folder nor a regular file"),
+                shown,
+            )
+        )
     # A desktop entry runs its Exec line when opened, and an executable file
     # may be run by the file manager: opening either is running it. A file
     # whose head cannot be read cannot be shown not to be a desktop entry.
     try:
         desktop_entry = _is_desktop_entry(resolved)
     except OSError as exc:
-        raise ActionRefused(f"{shown} cannot be read ({exc.strerror})") from None
+        raise ActionRefused(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1 cannot be read (%2)"), shown, exc.strerror
+            )
+        ) from None
     if desktop_entry:
-        raise ActionRefused(f"{shown} is a desktop entry, which opening would run")
+        raise ActionRefused(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1 is a desktop entry, which opening would run"
+                ),
+                shown,
+            )
+        )
     if mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH):
-        raise ActionRefused(f"{shown} is executable, which opening could run")
+        raise ActionRefused(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1 is executable, which opening could run"),
+                shown,
+            )
+        )
     return resolved
 
 
@@ -386,7 +473,13 @@ def _checked(project: Path, path: Path) -> bytes:
     content = bounded_regular_bytes(target)
     if content is None:
         raise LauncherRefused(
-            f"{target} is unreadable, so a change to it could not re-arm "
-            "the confirmation"
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1 is unreadable, so a change to it could not re-arm "
+                    "the confirmation",
+                ),
+                target,
+            )
         )
     return content

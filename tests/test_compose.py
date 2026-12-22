@@ -16,9 +16,12 @@ from pathlib import Path
 import psutil
 import pytest
 
+from core_translator import core_translated
 from fake_docker import NO_DAEMON, NO_PERMISSION, FakeDocker, container
 from lwsm import compose
 from lwsm.compose import Completed, DockerError
+from lwsm.configfile import display_text
+from lwsm.message import shown, why
 
 
 @pytest.fixture
@@ -562,3 +565,136 @@ def test_one_container_that_may_not_be_stopped_is_not_about_the_account(
         compose.stop(docker, project, "Site")
 
     assert str(refused.value) == f"Docker did not answer: {error}"
+
+
+# --- LWSM-1478: what the window can say in the user's language -----------------
+
+
+def _refusal(docker: FakeDocker, project: Path, *, podman: bool = False) -> DockerError:
+    with pytest.raises(DockerError) as refused:
+        start(docker, project, podman=podman)
+    return refused.value
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("verb", "failure", "said"),
+    [
+        ("version", FileNotFoundError(), "Site runs in Docker, and Docker is not"),
+        ("version", "no", "Docker is installed, but its Compose plugin is not."),
+        ("ps", NO_DAEMON, "Docker is not running. Start it, then try again."),
+        ("ps", NO_PERMISSION, "Your account may not use Docker."),
+        ("ps", "", "Docker did not answer"),
+        ("ps", FileNotFoundError(), "Docker did not answer: it is not installed"),
+        (
+            "ps",
+            subprocess.TimeoutExpired("docker", 5),
+            "Docker did not answer within 5 seconds",
+        ),
+        ("config", "no", "Docker Compose cannot read Site's files."),
+        (
+            "config",
+            subprocess.TimeoutExpired("docker", 30),
+            "Docker Compose did not finish reading Site's files within 30 seconds",
+        ),
+        # Docker's own words, cleaned, inside a sentence of ours.
+        (
+            "ps",
+            "bad\x9bword\n",
+            "Docker did not answer: bad\N{REPLACEMENT CHARACTER}word",
+        ),
+        (
+            "ps",
+            OSError(5, "bad\x9bword"),
+            "Docker did not answer: [Errno 5] bad\N{REPLACEMENT CHARACTER}word",
+        ),
+    ],
+)
+def test_a_docker_refusal_is_told_in_the_users_language(
+    qapp, project: Path, verb, failure, said
+) -> None:
+    docker = FakeDocker()
+    docker.fails[verb] = failure
+    refusal = _refusal(docker, project)
+
+    assert str(refusal).startswith(said)
+    with core_translated():
+        assert shown(why(refusal)) == f"<{refusal}>"
+
+
+@pytest.mark.gui
+def test_the_podman_sentence_is_one_whole_sentence(qapp, project: Path) -> None:
+    docker = FakeDocker()
+    docker.fails["version"] = FileNotFoundError()
+    refusal = _refusal(docker, project, podman=True)
+
+    assert str(refusal) == (
+        "Site runs in Docker, and Docker is not installed. Install Docker and its "
+        "Compose plugin, then press Start again. This version cannot use Podman "
+        "instead."
+    )
+    with core_translated():
+        assert shown(why(refusal)) == f"<{refusal}>"
+
+
+@pytest.mark.gui
+def test_a_folder_nobody_can_name_is_translated_inside_the_refusal(
+    qapp, project: Path
+) -> None:
+    refusal = _refusal(FakeDocker(container("not a path")), project)
+
+    assert "called site from another folder, and starting" in str(refusal)
+    with core_translated():
+        said = shown(why(refusal))
+    assert said.startswith("<Site was not started")
+    assert "called site from <another folder>, and starting" in said
+
+
+@pytest.mark.gui
+def test_a_missing_file_is_translated_and_its_folder_cleaned(
+    qapp, tmp_path: Path
+) -> None:
+    """The bound is on the folder, so the sentence round it stays whole."""
+    folder = tmp_path / ("a\x9bb" + "c" * 200)
+    folder.mkdir()
+    refusal = _refusal(FakeDocker(), folder)
+
+    cleaned = display_text(str(folder))
+    assert len(cleaned) < len(str(folder)) and "\x9b" not in cleaned
+    assert str(refusal) == (
+        f"{cleaned} holds no Compose file "
+        "(compose.yaml, compose.yml, docker-compose.yml, docker-compose.yaml)"
+    )
+    with core_translated():
+        assert shown(why(refusal)) == f"<{refusal}>"
+
+
+@pytest.mark.gui
+def test_a_late_docker_stop_is_told_in_the_users_language(qapp, project: Path) -> None:
+    docker = FakeDocker(container(project))
+    docker.fails["stop"] = subprocess.TimeoutExpired("docker", 60)
+    with pytest.raises(DockerError) as late:
+        compose.stop(docker, project, "Site")
+
+    said = "Site is still stopping: Docker had not finished after 60 seconds"
+    assert str(late.value) == said
+    with core_translated():
+        assert shown(why(late.value)) == f"<{said}>"
+
+
+@pytest.mark.gui
+@pytest.mark.integration
+def test_an_answer_too_large_is_translated_inside_the_refusal(qapp) -> None:
+    def endless(_argv, *, timeout: float, **_kwargs: object) -> Completed:
+        return run_python("while True: print('x' * 1000)", timeout)
+
+    with pytest.raises(DockerError) as refused:
+        compose.read(endless)
+
+    assert (
+        str(refused.value) == "Docker did not answer: its answer is too large to read"
+    )
+    with core_translated():
+        assert shown(why(refused.value)) == (
+            "<Docker did not answer: <its answer is too large to read>>"
+        )

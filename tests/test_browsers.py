@@ -1,7 +1,7 @@
 """LWSM-1187 — which browsers the desktop offers, and launching one.
 
-No Qt at all, not even `QtCore`: `browsers.py` is core (`coding-overrides.md § O1`), so
-every rule here is exercised with no display and no `qtbot`.
+`browsers.py` is core (`coding-overrides.md § O1`), so every rule here is exercised
+with no display and no `qtbot`.
 """
 
 from __future__ import annotations
@@ -15,9 +15,11 @@ from pathlib import Path
 
 import pytest
 
+from core_translator import core_translated
 from lwsm import browsers
 from lwsm.browsers import Browser, BrowserError
 from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, MAX_FILE_BYTES
+from lwsm.message import shown, why
 
 FIREFOX = """\
 [Desktop Entry]
@@ -1295,3 +1297,25 @@ def test_open_url_reports_a_nul_in_the_arguments_rather_than_raising_valueerror(
         browsers.open_url(
             Browser("b.desktop", "B", ("/bin/true", "a\x00b", "%u")), "http://x/"
         )
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("argv", "url", "said"),
+    [
+        (
+            ("/nonexistent/b",),
+            "http://x/",
+            "could not launch B: [Errno 2] No such file or directory: '/nonexistent/b'",
+        ),
+        (("/bin/b",), "ftp://x/", "refusing to open 'ftp://x/': not an http(s) URL"),
+    ],
+)
+def test_a_refused_open_is_told_in_the_users_language(qapp, argv, url, said) -> None:
+    """LWSM-1478."""
+    with pytest.raises(BrowserError) as refused:
+        browsers.open_url(Browser("b.desktop", "B", argv), url)
+
+    assert str(refused.value) == said
+    with core_translated():
+        assert shown(why(refused.value)) == f"<{said}>"

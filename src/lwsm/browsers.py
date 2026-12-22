@@ -1,8 +1,7 @@
 """The browsers this desktop already knows about, and opening a URL in one.
 
-LWSM-1187. Core module with no Qt at all, not even `QtCore` — the same footing
-as `placement.py` and `scanner.py` (`coding-overrides.md § O1`), so every rule below is
-testable with no display.
+LWSM-1187. Core module; of Qt, only `message.py`'s marker
+(`coding-overrides.md § O1`), so every rule below is testable with no display.
 
 **Nothing here runs a command the user typed, and that is the whole design.**
 The candidates are the desktop's own registered `x-scheme-handler/http`
@@ -41,8 +40,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
 from lwsm import applog
 from lwsm.configfile import ConfigFileError, display_text, quoted, read_bounded
+from lwsm.message import Message
 
 log = applog.get_logger(__name__)
 
@@ -686,7 +688,12 @@ def open_url(browser: Browser, url: str) -> None:
     No `shell=True`, and no string command anywhere — `argv` throughout.
     """
     if not url.startswith(_ALLOWED_SCHEMES):
-        raise BrowserError(f"refusing to open {url!r}: not an http(s) URL")
+        raise BrowserError(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "refusing to open %1: not an http(s) URL"),
+                repr(url),
+            )
+        )
 
     argv = expand(browser.argv, url)
     try:
@@ -700,7 +707,11 @@ def open_url(browser: Browser, url: str) -> None:
     # `ValueError`: `Popen` refuses a NUL in an argument, which a `.desktop`
     # `Exec` line can carry past the scan.
     except (OSError, ValueError) as exc:
-        raise BrowserError(f"could not launch {browser.name}: {exc}") from exc
+        raise BrowserError(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "could not launch %1: %2"), browser.name, exc
+            )
+        ) from exc
     # Reaped, or it stays a zombie until some later `Popen` happens to run
     # `subprocess._cleanup` (LWSM-1279). A daemon thread per launch is the
     # cheapest reaper that touches no signal handling, which `supervisor.py`'s

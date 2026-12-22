@@ -34,11 +34,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QObject, Qt, QTimer, Signal
 
 from lwsm import compose
 from lwsm.applog import get_logger, open_private_regular
 from lwsm.configfile import DISPLAY_CONTROL_CLASS
+from lwsm.message import Message, why
 from lwsm.scanner import MAX_SOURCE_LINE_CHARS, valid_unit_name
 from lwsm.settings import DEFAULT_ERROR_MARKERS
 from lwsm.supervisor import docker_env
@@ -407,7 +408,7 @@ class _Follower:
             self._run()
         except Exception as exc:
             log.exception("the log follower stopped")
-            self._on_error(self._crash_reason, str(exc))
+            self._on_error(self._crash_reason, why(exc))
 
     def _run(self) -> None:
         raise NotImplementedError
@@ -690,7 +691,14 @@ class ComposeFollower(CommandFollower):
     ) -> None:
         argv = compose.log_command(project_name, MAX_LINES)
         if argv is None:
-            raise ValueError(f"refusing to read {project_name!r}: not a Compose name")
+            raise ValueError(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "refusing to read %1: not a Compose name"
+                    ),
+                    repr(project_name),
+                )
+            )
         super().__init__(list(argv), on_text, on_error, popen=popen, env=docker_env())
 
 
@@ -707,7 +715,8 @@ class _FeedRelay(QObject):
     # Bytes, not text: a read can end inside a multi-byte character, and the
     # ring's incremental decoder is what puts it back together.
     text = Signal(object)
-    error = Signal(str, str)
+    # `object`, here and on `LogFeed.failed`: the detail may be a `Message`.
+    error = Signal(str, object)
     # The file was truncated or replaced: what is held of the old text ends.
     restart = Signal()
 
@@ -730,7 +739,7 @@ class LogFeed(QObject):
     last_line_replaced = Signal(str)
     # (reason, detail): one of the module's reason constants, and what the
     # system said.
-    failed = Signal(str, str)
+    failed = Signal(str, object)
 
     def __init__(
         self,
@@ -791,7 +800,7 @@ class LogFeed(QObject):
                 )
             except ValueError as exc:
                 log.warning("not following a Compose project: %s", exc)
-                self._relay.error.emit(COMPOSE_FAILED, str(exc))
+                self._relay.error.emit(COMPOSE_FAILED, why(exc))
                 return
         elif source.file is not None:
             self._follower = FileFollower(

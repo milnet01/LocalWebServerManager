@@ -1,7 +1,8 @@
 """Socket-table inspection: the only place that knows how ports are looked at.
 
-Core module — no Qt at all, not even QtCore (`docs/standards/coding-overrides.md § O1`).
-Contract: `docs/specs/LWSM-1005-vertical-slice.md § 4.2`.
+Core module — of Qt, only `message.py`'s marker
+(`docs/standards/coding-overrides.md § O1`). Contract:
+`docs/specs/LWSM-1005-vertical-slice.md § 4.2`.
 """
 
 from __future__ import annotations
@@ -16,10 +17,12 @@ from itertools import chain
 from typing import Any, Protocol
 
 import psutil
+from PySide6.QtCore import QT_TRANSLATE_NOOP
 
 from lwsm import boundedpath, sockdiag
 from lwsm.applog import get_logger
 from lwsm.configfile import display_text
+from lwsm.message import Message
 from lwsm.service import is_user_manager
 
 log = get_logger(__name__)
@@ -242,7 +245,13 @@ class PortProbe:
             tcp = _tcp_snapshot(psutil.net_connections(kind="tcp"))
         except Exception as exc:
             raise ProbeError(
-                f"could not read the socket table: {type(exc).__name__}: {exc}"
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core", "could not read the socket table: %1: %2"
+                    ),
+                    type(exc).__name__,
+                    exc,
+                )
             ) from exc
         if not sockets:
             return tcp

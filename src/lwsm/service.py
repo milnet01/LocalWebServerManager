@@ -5,9 +5,9 @@ A project whose server is a systemd **user** unit is driven with
 exactly this case: systemd already holds an instance, so spawning a second one
 would fight it for the port.
 
-Core, no Qt at all, like `ports.py`. Every question that reaches the system goes
-through an injected seam, so the tests are the contract rather than a mock of
-one (`testing-overrides.md § T1`).
+Core; of Qt, only `message.py`'s marker, like `ports.py`. Every question that
+reaches the system goes through an injected seam, so the tests are the contract
+rather than a mock of one (`testing-overrides.md § T1`).
 
 **Nothing here signals a process, and that is the point.** ADR-0003 forbids
 signalling a bare PID; a unit name is what makes it unnecessary. `systemctl`
@@ -33,6 +33,8 @@ from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
 from lwsm import boundedpath
 from lwsm.applog import get_logger
 from lwsm.configfile import (
@@ -42,6 +44,7 @@ from lwsm.configfile import (
     display_text,
     write_atomically,
 )
+from lwsm.message import Message, why
 from lwsm.scanner import (
     SystemctlUnits,
     _exec_start_argv,
@@ -348,7 +351,14 @@ def unit_argv(verb: str, unit: str) -> list[str]:
     if verb not in VERBS:
         raise ValueError(f"refusing to drive {verb!r}: not one of {VERBS}")
     if not _drivable(unit):
-        raise ValueError(f"refusing to drive {unit!r}: not a drivable unit name")
+        raise ValueError(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "refusing to drive %1: not a drivable unit name"
+                ),
+                repr(unit),
+            )
+        )
     return ["systemctl", "--user", verb, "--", unit]
 
 
@@ -366,7 +376,7 @@ def drive_unit(verb: str, unit: str, *, run: object = None) -> UnitOutcome:
     try:
         argv = unit_argv(verb, unit)
     except ValueError as exc:
-        return UnitOutcome(ok=False, verb=verb, unit=unit, reason=str(exc))
+        return UnitOutcome(ok=False, verb=verb, unit=unit, reason=why(exc))
 
     outcome = _outcome_of_run(argv, verb, unit, run, rejected_on_failure=True)
     if verb == "stop" and outcome.ok:
@@ -436,7 +446,10 @@ def _outcome_of_run(
         completed = _run_systemctl(argv, run)
     except FileNotFoundError:
         return UnitOutcome(
-            ok=False, verb=verb, unit=unit, reason="systemctl is not installed"
+            ok=False,
+            verb=verb,
+            unit=unit,
+            reason=Message(QT_TRANSLATE_NOOP("Core", "systemctl is not installed")),
         )
     except subprocess.TimeoutExpired:
         # Worded here for every caller: this reason reaches the user (through
@@ -446,8 +459,13 @@ def _outcome_of_run(
             ok=False,
             verb=verb,
             unit=unit,
-            reason=f"systemctl {verb} did not finish within "
-            f"{UNIT_VERB_TIMEOUT_SECONDS:.0f} seconds",
+            reason=Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "systemctl %1 did not finish within %2 seconds"
+                ),
+                verb,
+                f"{UNIT_VERB_TIMEOUT_SECONDS:.0f}",
+            ),
             timed_out=True,
         )
     except OSError as exc:
@@ -459,7 +477,9 @@ def _outcome_of_run(
         ok=False,
         verb=verb,
         unit=unit,
-        reason=_stderr_reason(completed, f"systemctl {verb} failed"),
+        reason=_stderr_reason(
+            completed, Message(QT_TRANSLATE_NOOP("Core", "systemctl %1 failed"), verb)
+        ),
         rejected=rejected_on_failure,
     )
 
@@ -484,8 +504,8 @@ def _stderr_reason(completed: object, fallback: str) -> str:
 # drop-in somebody else wrote.
 DROP_IN_NAME = "50-lwsm-port.conf"
 
-# `openlink.VARIABLE`, copied because this module takes no Qt and `openlink`
-# imports `QtCore`; a test pins the two equal (LWSM-1619).
+# `openlink.VARIABLE`, copied so that this module need not import `openlink`;
+# a test pins the two equal (LWSM-1619).
 OPEN_URL_VARIABLE = "LWSM_OPEN_URL_FILE"
 
 
@@ -504,13 +524,22 @@ def drop_in_path(unit: str) -> Path:
     """Where this app's drop-in for `unit` lives. The name is validated first:
     it becomes a directory name, and `valid_unit_name` admits no `/`."""
     if not _drivable(unit):
-        raise ValueError(f"refusing {unit!r}: not a drivable unit name")
+        raise ValueError(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "refusing %1: not a drivable unit name"),
+                repr(unit),
+            )
+        )
     try:
         base = user_unit_dir()
     except RuntimeError as exc:
         # `Path.home()` with no HOME and no passwd entry. A ValueError, which
         # both callers turn into an outcome (LWSM-1607).
-        raise ValueError(f"no folder for systemd drop-ins: {exc}") from exc
+        raise ValueError(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "no folder for systemd drop-ins: %1"), exc
+            )
+        ) from exc
     return base / f"{unit}.d" / DROP_IN_NAME
 
 
@@ -585,7 +614,7 @@ def set_drop_in(
     try:
         path = drop_in_path(unit)
     except ValueError as exc:
-        return UnitOutcome(ok=False, verb="start", unit=unit, reason=str(exc))
+        return UnitOutcome(ok=False, verb="start", unit=unit, reason=why(exc))
     data = drop_in_text(port, open_url_file).encode("utf-8")
     try:
         write_atomically(path, data, prefix=".lwsm-")
@@ -593,7 +622,7 @@ def set_drop_in(
         # Written, so the start goes on; only a crash could lose it (LWSM-1415).
         log.warning("port drop-in: %s", exc)
     except ConfigFileError as exc:
-        return UnitOutcome(ok=False, verb="start", unit=unit, reason=str(exc))
+        return UnitOutcome(ok=False, verb="start", unit=unit, reason=why(exc))
     reloaded = reload_user_manager()
     if not reloaded.ok:
         _discard(path)
@@ -613,10 +642,14 @@ def set_drop_in(
             ok=False,
             verb="start",
             unit=unit,
-            reason=(
-                f"systemd did not read the port setting written to "
-                f"{path.parent}; XDG_CONFIG_HOME may differ between this app "
-                "and your user's service manager"
+            reason=Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "systemd did not read the port setting written to "
+                    "%1; XDG_CONFIG_HOME may differ between this app "
+                    "and your user's service manager",
+                ),
+                path.parent,
             ),
         )
     return reloaded
@@ -691,7 +724,7 @@ def clear_drop_in(unit: str) -> UnitOutcome:
     try:
         path = drop_in_path(unit)
     except ValueError as exc:
-        return UnitOutcome(ok=False, verb="stop", unit=unit, reason=str(exc))
+        return UnitOutcome(ok=False, verb="stop", unit=unit, reason=why(exc))
     try:
         path.unlink()
     except FileNotFoundError:
@@ -701,7 +734,11 @@ def clear_drop_in(unit: str) -> UnitOutcome:
             ok=False,
             verb="stop",
             unit=unit,
-            reason=f"could not remove {DROP_IN_NAME} ({exc.strerror or exc})",
+            reason=Message(
+                QT_TRANSLATE_NOOP("Core", "could not remove %1 (%2)"),
+                DROP_IN_NAME,
+                exc.strerror or exc,
+            ),
         )
     reloaded = reload_user_manager()
     if reloaded.timed_out:

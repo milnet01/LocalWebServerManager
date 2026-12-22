@@ -18,6 +18,7 @@ from pathlib import Path
 import psutil
 import pytest
 
+from core_translator import core_translated
 from lwsm.compose import log_command
 from lwsm.logbuffer import (
     MAX_LINE_CHARS,
@@ -31,6 +32,7 @@ from lwsm.logbuffer import (
     LogSource,
     journal_argv,
 )
+from lwsm.message import Message, shown
 
 # Follow the file quickly in tests; the real interval is a quarter-second.
 FAST = 0.02
@@ -1006,3 +1008,43 @@ def test_a_string_ended_in_an_unfinished_line_is_ended() -> None:
     ring.feed("\x1b]52;c;abc\n")
     ring.feed("def\x07ok\r50%")
     assert ring.feed("\nnext\n") == ["50%", "next"]
+
+
+@pytest.mark.gui
+def test_a_failure_s_detail_reaches_the_panel_translatable(qtbot) -> None:
+    """LWSM-1478: through both signals, which as `str` deliver plain text."""
+    feed = LogFeed(LogSource(compose_project="--help"))
+    failures: list[tuple[str, str]] = []
+    feed.failed.connect(lambda reason, detail: failures.append((reason, detail)))
+    feed.start()
+    try:
+        qtbot.waitUntil(lambda: bool(failures), timeout=3000)
+    finally:
+        feed.stop()
+
+    ((_reason, detail),) = failures
+    assert detail == "refusing to read '--help': not a Compose name"
+    with core_translated():
+        assert shown(detail) == f"<{detail}>"
+
+
+@pytest.mark.gui
+def test_a_crashed_reader_s_reason_stays_translatable(qapp) -> None:
+    """LWSM-1478."""
+
+    class Failing(FileFollower):
+        def _run(self) -> None:
+            raise OSError(Message("%1 went away", "it"))
+
+    collected = Collected()
+    follower = Failing(Path("/nonexistent/log"), collected.on_text, collected.on_error)
+    follower.start()
+    try:
+        wait_for(lambda: collected.errors)
+    finally:
+        follower.stop()
+
+    detail = collected.errors[0][1]
+    assert detail == "it went away"
+    with core_translated():
+        assert shown(detail) == "<it went away>"
