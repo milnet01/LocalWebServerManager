@@ -166,10 +166,12 @@ class FakeRun:
         self.stdout = stdout
         self.stderr = stderr
         self.argv: list[str] | None = None
+        self.calls: list[list[str]] = []
         self.timeout: float | None = None
 
     def __call__(self, argv, **kwargs):
         self.argv = argv
+        self.calls.append(argv)
         self.timeout = kwargs.get("timeout")
         return subprocess.CompletedProcess(
             argv, self.returncode, self.stdout, self.stderr
@@ -183,7 +185,7 @@ def test_a_stop_drives_systemctl_and_never_a_signal() -> None:
     outcome = drive_unit("stop", "ants-stats.service", run=run)
 
     assert outcome.ok
-    assert run.argv == ["systemctl", "--user", "stop", "--", "ants-stats.service"]
+    assert run.calls[0] == ["systemctl", "--user", "stop", "--", "ants-stats.service"]
     assert run.timeout == UNIT_VERB_TIMEOUT_SECONDS
 
 
@@ -1079,3 +1081,48 @@ def test_a_process_that_has_gone_is_not_the_service_manager() -> None:
         raise FileNotFoundError(pid)
 
     assert not is_user_manager(4242, read_cgroup=gone)
+
+
+@pytest.mark.parametrize(
+    ("cgroup", "inside"),
+    [
+        ("/user@{uid}.service/app.slice/a.service", True),
+        ("/user@{uid}.service/app.slice/a.service/container", True),
+        ("/user@{uid}.service/app.slice/ba.service", False),
+        ("/user@9{uid}.service/app.slice/a.service", False),
+        ("/system.slice/a.service", False),
+        ("", False),
+    ],
+)
+def test_a_unit_s_processes_are_known_below_its_own_cgroup_too(cgroup, inside) -> None:
+    """A container's server runs in a cgroup of its own, below its unit's."""
+    raw = "0::" + cgroup.replace("{uid}", str(os.getuid())) + "\n"
+    ours = service.runs_in_unit(4242, "a.service", read_cgroup=lambda pid: raw)
+    assert ours is inside
+
+
+def test_a_stop_names_the_socket_units_that_start_the_service_again() -> None:
+    """Seen with systemd 262 (2026-12-22): `stop` ends the service with exit 0,
+    its `.socket` unit listens on, and the next connection starts it again."""
+    said = {
+        "stop": "",
+        "show": "a.socket idle.socket a.timer\n",
+        "a.socket": "active\n",
+        "idle.socket": "inactive\n",
+    }
+
+    def run(argv, **_kwargs):
+        asked = argv[-1] if argv[2] == "is-active" else argv[2]
+        return subprocess.CompletedProcess(argv, 0, said[asked], "")
+
+    assert drive_unit("stop", "a.service", run=run).listening == ("a.socket",)
+
+
+def test_a_stop_that_worked_stays_one_where_its_sockets_cannot_be_read() -> None:
+    def run(argv, **_kwargs):
+        if argv[2] != "stop":
+            raise subprocess.TimeoutExpired(argv, 1)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    outcome = drive_unit("stop", "a.service", run=run)
+    assert outcome.ok and outcome.listening == ()

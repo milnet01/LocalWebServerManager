@@ -1032,3 +1032,16 @@ def test_a_silent_socket_folder_is_logged_once(dead_mount, monkeypatch, caplog) 
             probe.snapshot({dead})
 
     assert len([m for m in caplog.messages if dead in m]) == 1
+
+
+def test_a_service_is_named_beside_the_manager_that_listens_for_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """LWSM-1635: an older systemd shows its user manager's descriptors, so a
+    service its `.socket` unit started had two holders and nobody was named: the
+    row read `port blocked`, with no Stop."""
+    monkeypatch.setattr(ports_module, "is_user_manager", lambda pid: pid == 1)
+    monkeypatch.setattr(ports_module.os, "getpgid", lambda pid: pid)
+
+    assert ports_module._one_server({1, 4242}) == 4242
+    assert ports_module._one_server({1}) == 1

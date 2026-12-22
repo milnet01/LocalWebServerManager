@@ -446,9 +446,10 @@ open a unix socket.
 
 ## 6. Failure modes
 
-- **Socket activation** (a systemd `.socket` unit): the listener belongs to
-  the service manager, which does not look like the project, so the row reads
-  `port blocked`. The same is true for a TCP socket unit today.
+- **Socket activation** (a systemd `.socket` unit): while the service does not run,
+  the listener belongs to the service manager, which does not look like the
+  project, so the row reads `port blocked`. Once it runs, it holds the socket too
+  and is the holder. The same is true for a TCP socket unit.
 - **A stale socket file** with no listener reads `stopped` and does not refuse
   Start. A server that refuses to replace it fails, visibly in its log.
 - **The kernel cannot be asked** (no `unix_diag`, a container, a sandbox):

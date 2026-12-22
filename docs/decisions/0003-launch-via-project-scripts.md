@@ -245,22 +245,30 @@ there).
 Which `<unit>`: for stop and restart, the unit of the port's
 holder when the holder can be named, and none when that process is
 in no unit; else a unit adopted earlier this session; else the
-bound unit. Start takes an adopted unit ahead of the bound unit and
+bound unit. The user's service manager, which listens for a service
+that its own `.socket` unit starts, is a holder nobody can name. Start takes an adopted unit ahead of the bound unit and
 the launcher. Adoptions last for the session only. Every unit that
 stop or restart drives, and an adopted unit that start drives, is
 first checked by the rule for adopted units below.
 
 **Before a unit's start** the port or socket is looked at, as before any start,
 but it is refused only where a process that can be named is in the way, is
-neither the unit's own nor the user's service manager, and the unit is not up
-already. A unit started by its own `.socket` unit has the service manager on its
+neither the unit's own nor the user's service manager, and the unit is not
+`active` or `reloading`. `activating` is not enough: a unit waiting for its next
+try reads so, and `systemctl start` then answers 0. A unit started by its own `.socket` unit has the service manager on its
 port before it runs. In every other case `systemctl` decides, and its answer is
 what the user is told.
 
 **A unit's stop does not wait for its start.** systemd replaces a pending start
 by it (`systemctl(1)`, `--job-mode=`, by default `replace`), so Stop is the way
-out of a start that hangs. Where a start was at work the stop is sent again after
-it, for one that had only just been sent.
+out of a start that hangs: before that start has its port, the unit it goes to is
+the adopted or bound one above. Where a start was at work the stop is sent again after
+it, for one that had only just been sent. systemd may have forgotten the unit by
+then and refuse, which does not undo the first stop.
+
+**A stop leaves the service's `.socket` unit listening**, so the next connection
+starts the service again. The app says so in place of "stopped", and the row reads
+`port blocked`.
 
 Port probing is unchanged — ADR-0004 classifies from the socket
 table either way, which is precisely the benefit of deriving

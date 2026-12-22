@@ -48,11 +48,13 @@ from lwsm.registry import (
 from lwsm.service import (
     ENDED_STATES,
     UNIT_VERB_TIMEOUT_SECONDS,
+    UP_STATES,
     UnitOutcome,
     clear_drop_in,
     describe_holder,
     drive_unit,
     is_user_manager,
+    runs_in_unit,
     set_drop_in,
     unit_belongs_to,
     unit_for_pid,
@@ -200,9 +202,10 @@ HEALTH_THREADS = 4
 # Not the health pool: Open would wait behind a slow server's check.
 SCHEME_THREADS = 4
 
-# How many `systemctl` verbs and questions may be at work at once: a Stop must not
-# stand behind other units' slow starts.
+# How many `systemctl` starts, restarts and questions may be at work at once, and
+# how many stops, which must not stand behind slow starts.
 SERVICE_THREADS = 8
+UNIT_STOP_THREADS = 8
 # How many foreign stops may be at work at once, and how long a quit waits for them:
 # the grace before SIGKILL and the wait after it, as for a server of our own. The
 # user said yes to ending exactly those processes (ADR-0004).
@@ -1352,10 +1355,7 @@ class _ServiceTask(QRunnable):
                 return refusal
             self._bound = True
         starting = self._verb in ("start", "restart")
-        if self._conflict is not None and unit_state(self._unit) in (
-            None,
-            *ENDED_STATES,
-        ):
+        if self._conflict is not None and unit_state(self._unit) not in UP_STATES:
             # Where the unit is already up, systemd has nothing to start.
             return UnitOutcome(
                 ok=False,
@@ -1391,7 +1391,10 @@ class _ServiceTask(QRunnable):
             # Again, for a start sent just after the first; a unit already
             # stopped answers at once. Then the clean-up is after that start's.
             self._turns.outlast_start()
-            outcome = drive_unit(self._verb, self._unit)
+            again = drive_unit(self._verb, self._unit)
+            # systemd may have forgotten a unit the first stop ended, and refuse.
+            if again.ok or not outcome.ok or unit_state(self._unit) not in ENDED_STATES:
+                outcome = again
         if outcome.ok or outcome.rejected:
             cleared = clear_drop_in(self._unit)
             if not cleared.ok:
@@ -1936,6 +1939,8 @@ class ProjectController(QObject):
         self._unit_checks_in_flight: dict[Path, int | None] = {}
         self._service_pool = QThreadPool(self)
         self._service_pool.setMaxThreadCount(SERVICE_THREADS)
+        self._unit_stop_pool = QThreadPool(self)
+        self._unit_stop_pool.setMaxThreadCount(UNIT_STOP_THREADS)
         # What the workers can see of a quit.
         self._quitting = threading.Event()
         # Foreign stops, apart from the units': a quit waits longer for them, and
@@ -2625,7 +2630,7 @@ class ProjectController(QObject):
             holder = refusal.holder
             if holder is None or is_user_manager(holder):
                 return None
-            return None if unit_for_pid(holder) == unit else refusal
+            return None if runs_in_unit(holder, unit) else refusal
         except Exception:
             log.info("could not look at %s's port first", unit, exc_info=True)
         return None
@@ -2916,11 +2921,37 @@ class ProjectController(QObject):
         ]
 
     def stop_all(self, paths: Iterable[Path]) -> None:
-        """Stop each of `paths` that is still ours to stop; the user saw them."""
+        """Stop each of `paths`, which the user said yes to, where it is still the
+        project's own server: its unit may have come up since. One left up is told."""
         for path in paths:
             row = self.row(path)
-            if row is not None and _stoppable(row):
+            if row is not None and (_stoppable(row) or self._own_unit_may_run(row)):
                 self.stop_project(path)
+            elif row is None or row.status not in (
+                ProjectStatus.STOPPED,
+                ProjectStatus.STOPPING,
+                ProjectStatus.FAILED,
+            ):
+                name = path.name if row is None else row.name
+                self.action_failed.emit(
+                    path,
+                    f"{display_text(name)} was not stopped: it changed after "
+                    "Stop all asked",
+                )
+
+    def _own_unit_may_run(self, row: RowView) -> bool:
+        """Whether the project's own unit runs, or may: no stranger is named on a
+        port that is held, or nobody can look."""
+        if row.own_unit:
+            return True
+        record = self._record(row.path)
+        unit = self._holder_unit(row.path)
+        return (
+            row.status in (ProjectStatus.UNKNOWN, ProjectStatus.PORT_BLOCKED)
+            and record is not None
+            and unit is not None
+            and unit in (self._adopted_unit(row.path), record.unit)
+        )
 
     def confirm_and_start(self, path: Path, fingerprint: str) -> str | None:
         """The user has seen the resolved path and argv, and said yes.
@@ -3134,10 +3165,11 @@ class ProjectController(QObject):
 
         A NAMED holder in no unit stops here with None. The bound unit's own
         process would sit in that unit's cgroup, so this holder is something
-        else, and driving the bound unit would leave the port held.
+        else, and driving the bound unit would leave the port held. Not so the
+        user's service manager, which listens for a unit's own `.socket` unit.
         """
         pid = self._holders.get(path)
-        if pid is not None:
+        if pid is not None and not is_user_manager(pid):
             return unit_for_pid(pid)
         adopted = self._adopted_unit(path)
         if adopted is not None:
@@ -3198,7 +3230,8 @@ class ProjectController(QObject):
         driven (review-code 2026-10-01 L3-M4)."""
         record = self._record(path)
         port = None if record is None else record.effective_port
-        self._service_pool.start(
+        pool = self._unit_stop_pool if verb == "stop" else self._service_pool
+        pool.start(
             _ServiceTask(
                 path,
                 verb,
@@ -3276,7 +3309,15 @@ class ProjectController(QObject):
                 # Exclusive with the failure above: one click must not put a
                 # success and a failure on screen together, since the user would
                 # believe whichever arrived last.
-                self.action_done.emit(path, outcome.verb)
+                if outcome.listening:
+                    self.action_failed.emit(
+                        path,
+                        f"{display_text(path.name)} has stopped, but "
+                        f"{display_text(', '.join(outcome.listening))} still listens "
+                        "for it, so the next connection starts it again",
+                    )
+                else:
+                    self.action_done.emit(path, outcome.verb)
                 pending_status = self._overlays.get(path)
                 if outcome.verb == "stop":
                     self._command_is_over(path, ProjectStatus.STOPPING)
@@ -3655,7 +3696,7 @@ class ProjectController(QObject):
         # Every queued Stop begins now, and no Start: once begun, systemd carries
         # it out whether or not this app is still there.
         self._quitting.set()
-        self._service_pool.setMaxThreadCount(_QUIT_THREADS)
+        self._unit_stop_pool.setMaxThreadCount(_QUIT_THREADS)
         self._tree_pool.setMaxThreadCount(_QUIT_THREADS)
         self._tree_pool = self._join_or_abandon(
             self._tree_pool,
@@ -3664,9 +3705,15 @@ class ProjectController(QObject):
             TREE_STOP_THREADS,
             TREE_STOP_WAIT_MS,
         )
-        # The service pool needs it more: a `systemctl stop` waits out the
-        # unit's own shutdown, so this is the pool most likely to still be busy
-        # at teardown.
+        # These need it more: a `systemctl stop` waits out the unit's own
+        # shutdown, so its pool is the one most likely to still be busy at
+        # teardown.
+        self._unit_stop_pool = self._join_or_abandon(
+            self._unit_stop_pool,
+            self._service_signals,
+            "a systemctl stop was",
+            UNIT_STOP_THREADS,
+        )
         self._service_pool = self._join_or_abandon(
             self._service_pool,
             self._service_signals,

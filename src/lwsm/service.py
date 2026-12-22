@@ -29,7 +29,7 @@ import shlex
 import stat
 import subprocess
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 
@@ -123,6 +123,9 @@ class UnitOutcome:
     bound: bool = False
     # Why the verb was not sent: somebody else holds the project's port or socket.
     conflict: Exception | None = None
+    # After a stop that worked: the unit's own `.socket` units that still listen
+    # for it, so the next connection starts it again.
+    listening: tuple[str, ...] = ()
 
 
 # A unit under OUR user's service manager, the only kind `--user` drives. Any
@@ -178,14 +181,27 @@ def unit_for_pid(pid: int, *, read_cgroup: object = None) -> str | None:
 
 def is_user_manager(pid: int, *, read_cgroup: object = None) -> bool:
     """Whether `pid` is our user's service manager. It holds the port or socket of
-    a service that its own `.socket` unit starts, before that service runs."""
+    a service that its own `.socket` unit starts, before that service runs. Where
+    its descriptors cannot be read, as with systemd 262, nobody names it."""
+    return _in_cgroup(pid, "init.scope", read_cgroup, below=False)
+
+
+def runs_in_unit(pid: int, unit: str, *, read_cgroup: object = None) -> bool:
+    """Whether `pid` is one of `unit`'s processes, in a cgroup below the unit's
+    too, where a container's are."""
+    return _in_cgroup(pid, unit, read_cgroup, below=True)
+
+
+def _in_cgroup(pid: int, name: str, read_cgroup: object, *, below: bool) -> bool:
+    """Whether `pid` is in the cgroup `name` of our user's service manager."""
     reader = read_cgroup if read_cgroup is not None else _read_cgroup
     try:
         raw = reader(pid)  # type: ignore[operator]
     except (OSError, ValueError):
         return False
     return any(
-        line.endswith(f"/user@{os.getuid()}.service/init.scope")
+        _USER_MANAGER.search(line)
+        and (line.endswith(f"/{name}") or (below and f"/{name}/" in line))
         for line in raw.splitlines()
     )
 
@@ -352,7 +368,36 @@ def drive_unit(verb: str, unit: str, *, run: object = None) -> UnitOutcome:
     except ValueError as exc:
         return UnitOutcome(ok=False, verb=verb, unit=unit, reason=str(exc))
 
-    return _outcome_of_run(argv, verb, unit, run, rejected_on_failure=True)
+    outcome = _outcome_of_run(argv, verb, unit, run, rejected_on_failure=True)
+    if verb == "stop" and outcome.ok:
+        outcome = replace(outcome, listening=_listening_sockets(unit, run))
+    return outcome
+
+
+def _listening_sockets(unit: str, run: object) -> tuple[str, ...]:
+    """The `.socket` units that start `unit` and listen now; none where systemd
+    could not be asked."""
+    try:
+        completed = _run_systemctl(
+            [
+                "systemctl",
+                "--user",
+                "show",
+                "--property=TriggeredBy",
+                "--value",
+                "--",
+                unit,
+            ],
+            run,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ()
+    names = (getattr(completed, "stdout", "") or "").split()
+    return tuple(
+        name
+        for name in names
+        if name.endswith(".socket") and unit_state(name, run=run) == "active"
+    )
 
 
 def _run_systemctl(argv: list[str], run: object) -> object:
@@ -704,6 +749,9 @@ def sweep_drop_ins() -> list[str]:
 # about to be. `activating` and `reloading` are still on their way, and a slow
 # start is not a failure (ADR-0004 § Slowness is not failure).
 ENDED_STATES = frozenset({"failed", "inactive"})
+# And the ones in which it is up, so that `start` has nothing to do. Not
+# `activating`: a unit waiting for its next try, its port taken, reads so too.
+UP_STATES = frozenset({"active", "reloading"})
 
 
 def unit_state(unit: str, *, run: object = None) -> str | None:

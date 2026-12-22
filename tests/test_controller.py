@@ -1238,6 +1238,7 @@ def test_stop_is_bounded_when_a_probe_never_returns(
     [
         ("_pool", "_signals", 1),
         ("_service_pool", "_service_signals", controller_module.SERVICE_THREADS),
+        ("_unit_stop_pool", "_service_signals", controller_module.UNIT_STOP_THREADS),
         ("_tree_pool", "_service_signals", controller_module.TREE_STOP_THREADS),
         ("_health_pool", "_health_signals", controller_module.HEALTH_THREADS),
         ("_scheme_pool", "_scheme_signals", controller_module.SCHEME_THREADS),
@@ -6302,14 +6303,13 @@ def test_stop_all_stops_what_the_app_runs_and_leaves_the_rest(
     assert [row.name for row in left] == ["b"]
     assert left[0].status is ProjectStatus.RUNNING_FOREIGN
 
-    failures: list[object] = []
-    controller.action_failed.connect(lambda path, _text: failures.append(path))
+    messages = told(controller)
     # `b` last, so a stop attempted on it would hold the one overlay slot.
     controller.stop_all([Path("/srv/a"), Path("/srv/b")])
 
     assert supervisor.stopped == [Path("/srv/a")]
     assert controller.row(Path("/srv/b")).status is ProjectStatus.RUNNING_FOREIGN
-    assert Path("/srv/b") not in failures, "Stop all tried the foreign server"
+    assert len(messages) == 1 and "b was not stopped" in messages[0]
 
 
 # --- LWSM-1556: each running row carries its server's CPU and memory ----------
@@ -9516,25 +9516,27 @@ def test_a_quit_waits_for_every_foreign_stop(controllers, monkeypatch) -> None:
 def test_a_quit_begins_the_queued_unit_stops_and_no_start(
     controllers, monkeypatch
 ) -> None:
-    """Two verbs at a time, so a third Stop waited and was lost with the app. A
-    Start or Restart that has not begun is no longer wanted.
+    """A Stop still waiting for its turn was lost with the app. A Start or Restart
+    that has not begun is no longer wanted.
 
     Dies on leaving the queue as it is, and on beginning a start from it."""
     monkeypatch.setattr(controller_module, "STOP_WAIT_MS", 200)
-    drive = HeldDrive(*[True] * 5)
+    names = [f"p{n}" for n in range(controller_module.UNIT_STOP_THREADS + 2)]
+    drive = HeldDrive(*[True] * len(names))
     adopted(monkeypatch, drive, None)
     records = [
-        replace(startable(name), argv=(), unit=f"{name}.service") for name in "abcd"
+        replace(startable(name, 5000 + n), argv=(), unit=f"{name}.service")
+        for n, name in enumerate(names)
     ]
     controller = supervised(controllers, records, FakeProbe(), FakeSupervisor())
-    for name in "abc":
+    for name in names:
         controller.stop_project(Path(f"/srv/{name}"))
-    controller.start_project(Path("/srv/d"))
-    # Waits for the unit's Stop, which is at work.
-    controller._run_service_verb(Path("/srv/a"), "restart", "a.service")
+    # Each waits for its unit's Stop, which is at work.
+    controller.start_project(Path("/srv/p0"))
+    controller._run_service_verb(Path("/srv/p1"), "restart", "p1.service")
     try:
         controller.stop()
-        begun = [("stop", f"{name}.service") for name in "abc"]
+        begun = sorted(("stop", f"{name}.service") for name in names)
         assert sorted(drive.calls) == begun
         drive.release.set()
         assert controller_module.wait_for_abandoned_pools(5000) == 0
@@ -9557,7 +9559,7 @@ def unit_start_on_a_held_port(controllers, monkeypatch, refusal, **patches):
     )
     monkeypatch.setattr(controller_module, "unit_state", lambda unit: "inactive")
     for name, answer in patches.items():
-        monkeypatch.setattr(controller_module, name, answer)
+        monkeypatch.setattr(controller_module, name, answer, raising=False)
     bound = replace(startable(), argv=(), unit=A_UNIT)
     controller = supervised(
         controllers, [bound], FakeProbe(), FakeSupervisor(refusal=refusal)
@@ -9578,16 +9580,24 @@ def unit_start_on_a_held_port(controllers, monkeypatch, refusal, **patches):
             SocketAlreadyBound("/run/a.sock", STRANGER),
             {"is_user_manager": lambda pid: pid == STRANGER},
         ),
-        (PortAlreadyBound(5005, STRANGER), {"unit_for_pid": lambda pid: A_UNIT}),
+        (
+            PortAlreadyBound(5005, STRANGER),
+            {
+                "runs_in_unit": lambda pid, unit: unit == A_UNIT,
+                "unit_state": lambda unit: "activating",
+            },
+        ),
         (PortAlreadyBound(5005, STRANGER), {"unit_state": lambda unit: "active"}),
+        (PortAlreadyBound(5005, STRANGER), {"unit_state": lambda unit: "reloading"}),
     ],
     ids=[
         "nobody named",
         "no port table",
         "its own .socket unit, port",
         "its own .socket unit, socket",
-        "its own process",
+        "its own process, slow to start",
         "already active",
+        "reloading",
     ],
 )
 def test_systemd_decides_about_a_unit_s_start_unless_a_stranger_is_in_the_way(
@@ -9672,6 +9682,7 @@ def gated(controllers, monkeypatch):
         for gate in drive.gates:
             gate.set()
         controller._service_pool.waitForDone(5000)
+        controller._unit_stop_pool.waitForDone(5000)
 
 
 def test_a_unit_s_stop_does_not_wait_for_its_start(qtbot, gated) -> None:
@@ -9727,6 +9738,7 @@ def test_a_unit_s_start_waits_for_its_stop_and_yields_to_a_later_one(
     qtbot.waitUntil(lambda: len(drive.gates) == 2, timeout=5000)
     drive.end(0)
     drive.end(1)
+    assert controller._unit_stop_pool.waitForDone(5000)
     assert controller._service_pool.waitForDone(5000)
     assert drive.calls == [("stop", A_UNIT)] * 2
 
@@ -9913,3 +9925,188 @@ def test_a_quit_gives_every_foreign_stop_its_grace_at_once(
         controller.stop_foreign_tree(Path(f"/srv/{name}"), name)
     controller.stop()
     assert not together.broken
+
+
+# --- LWSM-1635: what a second review of the above found ------------------------
+
+
+@pytest.mark.parametrize("state", ["activating", "deactivating", "failed", None])
+def test_a_unit_not_up_is_not_started_beside_a_stranger(
+    qtbot, controllers, monkeypatch, state
+) -> None:
+    """With `Restart=always` a unit whose port is taken waits for its next try,
+    `activating`, and `systemctl start` answers 0: the user was told nothing.
+
+    Dies on asking only whether the unit has ended."""
+    controller, drive, messages = unit_start_on_a_held_port(
+        controllers,
+        monkeypatch,
+        PortAlreadyBound(5005, STRANGER),
+        unit_state=lambda unit: state,
+    )
+    controller.start_project(PROJECT_A)
+    qtbot.waitUntil(lambda: bool(messages), timeout=5000)
+    assert str(STRANGER) in messages[0] and drive.calls == []
+
+
+@pytest.fixture
+def unit_on_a_port(controllers, monkeypatch):
+    """A project bound to `A_UNIT`, whose port process 1290 holds."""
+    drive = RecordingDrive()
+    adopted(monkeypatch, drive, None)
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, project: False)
+    monkeypatch.setattr(controller_module, "is_user_manager", lambda pid: False)
+    monkeypatch.setattr(controller_module, "unit_state", lambda unit: "active")
+    probe = HoldingProbe({})
+    bound = replace(startable(), argv=(), unit=A_UNIT)
+    controller = supervised(controllers, [bound], probe, FakeSupervisor())
+    return controller, drive, probe
+
+
+@pytest.mark.parametrize("all_of_them", [False, True], ids=["Stop", "Stop all"])
+def test_a_unit_whose_port_the_service_manager_holds_can_be_stopped(
+    qtbot, monkeypatch, unit_on_a_port, all_of_them
+) -> None:
+    """Its `.socket` unit has systemd listen for it. That is no stranger, but Stop
+    said the server was not a user service and did nothing.
+
+    Dies on taking the service manager for a holder in no unit."""
+    controller, drive, probe = unit_on_a_port
+    monkeypatch.setattr(controller_module, "is_user_manager", lambda pid: pid == 1290)
+    messages = told(controller)
+    with qtbot.waitSignal(controller.action_done, timeout=5000):
+        controller.start_project(PROJECT_A)
+    confirmed = [row.path for row in controller.stop_all_split()[0]]
+    assert confirmed == [PROJECT_A]
+    probe.holders = {5005: 1290}
+    one_poll(qtbot, controller)
+    assert controller._holders == {PROJECT_A: 1290}
+
+    if all_of_them:
+        controller.stop_all(confirmed)
+    else:
+        controller.stop_project(PROJECT_A)
+
+    qtbot.waitUntil(lambda: drive.calls[1:] == [("stop", A_UNIT)], timeout=5000)
+    assert messages == []
+
+
+def test_a_stop_says_that_the_next_connection_starts_the_service_again(
+    qtbot, monkeypatch, unit_on_a_port
+) -> None:
+    """ "Stopped" would be untrue: the port still answers, and the server is back
+    with the next connection."""
+    controller, drive, probe = unit_on_a_port
+    probe.holders = {5005: None}
+    monkeypatch.setattr(
+        controller_module,
+        "drive_unit",
+        lambda verb, unit: replace(drive(verb, unit), listening=("a.socket",)),
+    )
+    messages, done = told(controller), []
+    controller.action_done.connect(lambda _path, verb: done.append(verb))
+
+    controller.stop_project(PROJECT_A)
+    qtbot.waitUntil(lambda: bool(messages or done), timeout=5000)
+    assert done == [] and len(messages) == 1
+    assert "a.socket" in messages[0] and "next connection" in messages[0]
+    one_poll(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.PORT_BLOCKED
+
+
+@pytest.mark.parametrize("state", ["inactive", "active"])
+def test_a_unit_gone_by_its_second_stop_was_stopped_by_the_first(
+    qtbot, gated, monkeypatch, state
+) -> None:
+    """systemd forgets some units once they have stopped, and answers a second Stop
+    with "not loaded" (seen 2026-12-22). A unit still up was not stopped.
+
+    Dies on telling the second answer whatever the unit is."""
+    controller, drive = gated
+    monkeypatch.setattr(controller_module, "unit_state", lambda unit: state)
+    messages, done = told(controller), []
+    controller.start_project(PROJECT_A)
+    qtbot.waitUntil(lambda: len(drive.gates) == 1, timeout=5000)
+    controller.stop_project(PROJECT_A)
+    qtbot.waitUntil(lambda: len(drive.gates) == 2, timeout=5000)
+    controller.action_done.connect(lambda _path, verb: done.append(verb))
+
+    drive.ok, drive.rejected, drive.reason = False, True, "Unit not loaded."
+    for number in range(3):
+        qtbot.waitUntil(lambda n=number: len(drive.gates) > n, timeout=5000)
+        drive.end(number)
+    qtbot.waitUntil(lambda: bool(messages or done), timeout=5000)
+    if state == "inactive":
+        assert (messages, done) == ([], ["stop"])
+    else:
+        assert len(messages) == 1 and "not loaded" in messages[0] and done == []
+
+
+@pytest.mark.parametrize("port", [5005, None], ids=["on its port", "no port known"])
+def test_stop_all_stops_a_unit_that_came_up_while_it_asked(
+    qtbot, monkeypatch, unit_on_a_port, port
+) -> None:
+    """It was on the list the user said yes to, and is the project's own server.
+    By then it ran, which only its own Stop covered, so it was left without a word.
+
+    Dies on asking again what a Stop all would list."""
+    controller, drive, probe = unit_on_a_port
+    if port is None:
+        controller.set_records([replace(controller.records()[0], port=None)])
+    monkeypatch.setattr(controller_module, "unit_for_pid", lambda pid: A_UNIT)
+    messages = told(controller)
+    with qtbot.waitSignal(controller.action_done, timeout=5000):
+        controller.start_project(PROJECT_A)
+    confirmed = [row.path for row in controller.stop_all_split()[0]]
+    assert confirmed == [PROJECT_A]
+    probe.holders = {5005: 1290}
+    one_poll(qtbot, controller)
+    up = ProjectStatus.UNKNOWN if port is None else ProjectStatus.RUNNING
+    assert controller.rows()[0].status is up
+
+    controller.stop_all(confirmed)
+
+    qtbot.waitUntil(lambda: drive.calls[1:] == [("stop", A_UNIT)], timeout=5000)
+    assert messages == []
+
+
+def test_stop_all_says_which_server_it_left(qtbot, unit_on_a_port) -> None:
+    """A stranger took the port of a project on the list, and another project went
+    from it. One that has stopped by itself needs no word."""
+    controller, drive, probe = unit_on_a_port
+    messages = told(controller)
+    one_poll(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.STOPPED
+    controller.stop_all([PROJECT_A])
+    assert messages == []
+
+    probe.holders = {5005: 1290}
+    one_poll(qtbot, controller)
+    controller.stop_all([PROJECT_A, Path("/srv/gone")])
+    assert [text.split(" was not stopped")[0] for text in messages] == ["a", "gone"]
+    assert drive.calls == []
+
+
+def test_a_unit_s_stop_does_not_queue_behind_slow_starts(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """Dies on one pool for both."""
+    drive = GatedDrive()
+    adopted(monkeypatch, drive, None)
+    names = [f"p{n}" for n in range(controller_module.SERVICE_THREADS + 1)]
+    records = [
+        replace(startable(name, 5000 + n), argv=(), unit=f"{name}.service")
+        for n, name in enumerate(names)
+    ]
+    controller = supervised(controllers, records, FakeProbe(), FakeSupervisor())
+    try:
+        for name in names[1:]:
+            controller.start_project(Path(f"/srv/{name}"))
+        qtbot.waitUntil(lambda: len(drive.calls) == len(names) - 1, timeout=5000)
+        controller.stop_project(Path("/srv/p0"))
+        qtbot.waitUntil(lambda: ("stop", "p0.service") in drive.calls, timeout=2000)
+    finally:
+        drive.over = True
+        for gate in drive.gates:
+            gate.set()
+        controller._service_pool.waitForDone(5000)

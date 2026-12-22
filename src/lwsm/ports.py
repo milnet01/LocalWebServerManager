@@ -20,6 +20,7 @@ import psutil
 from lwsm import boundedpath, sockdiag
 from lwsm.applog import get_logger
 from lwsm.configfile import display_text
+from lwsm.service import is_user_manager
 
 log = get_logger(__name__)
 
@@ -440,7 +441,12 @@ def _processes_holding(inodes: set[int]) -> dict[int, set[int]]:
 
 
 def _one_server(pids: set[int]) -> int | None:
-    """The one process a set of holders stands for, or None if none does."""
+    """The one process a set of holders stands for, or None if none does.
+
+    The user's service manager keeps the socket of a service its `.socket` unit
+    started, where an older systemd lets it be seen: the service is the server."""
+    if len(pids) > 1:
+        pids = {pid for pid in pids if not is_user_manager(pid)}
     if not pids:
         return None
     return next(iter(pids)) if len(pids) == 1 else _master_of(pids)
