@@ -683,7 +683,8 @@ Added for LWSM-1637. **No spec** — build-first, per § Review cadence:
   it acts on. `MIN_TARGET_PX` and `hold_target_floor` keep targets big enough,
   and `announce` says a message away from the focus. `is_held_enter` is the
   one rule for a repeated Enter; `act_once_on_enter` applies it to a dialog
-  and every control in it, since a button takes the key before its window.
+  and every control in it but a box of several lines, since a button takes the
+  key before its window.
 
 Added for LWSM-1008. **No spec** — build-first, per § Review cadence:
 

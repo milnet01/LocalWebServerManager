@@ -23,7 +23,13 @@ from PySide6.QtGui import (
     QKeyEvent,
     QWheelEvent,
 )
-from PySide6.QtWidgets import QComboBox, QListWidget, QSpinBox, QWidget
+from PySide6.QtWidgets import (
+    QComboBox,
+    QListWidget,
+    QPlainTextEdit,
+    QSpinBox,
+    QWidget,
+)
 
 # The smallest a clickable target may be, in logical pixels at 100 % text
 # (`design-accessibility.md` § Accessibility). A floor, never a size, so the
@@ -68,11 +74,13 @@ def act_once_on_enter(window: QWidget) -> None:
     """Have a held Enter act once in `window`, whichever control has it.
 
     Called once every control is made. Each one is watched, not the window
-    alone: a button takes the key before its window is asked.
+    alone: a button takes the key before its window is asked. A box of several
+    lines is not: there the repeats type.
     """
     repeats = _HeldEnterFilter(window)
     for widget in (window, *window.findChildren(QWidget)):
-        widget.installEventFilter(repeats)
+        if not isinstance(widget, QPlainTextEdit):
+            widget.installEventFilter(repeats)
 
 
 class WheelProofComboBox(QComboBox):

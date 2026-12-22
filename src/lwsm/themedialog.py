@@ -21,7 +21,13 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from PySide6.QtCore import QCoreApplication, QLocale, QRect, Qt, QTextBoundaryFinder
+from PySide6.QtCore import (
+    QCoreApplication,
+    QLocale,
+    QRect,
+    Qt,
+    QTextBoundaryFinder,
+)
 from PySide6.QtGui import QGuiApplication, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
     QDialog,
@@ -473,5 +479,7 @@ def discards_changes(parent: QWidget) -> bool:
 
 def leaves_without_asking(before: Sequence[object], now: Sequence[object]) -> bool:
     """Whether at most one field of a form differs: that one is typed again
-    sooner than a question is answered."""
-    return sum(old != new for old, new in zip(before, now, strict=True)) <= 1
+    sooner than a question is answered. A list never is: many edits of it are
+    still one field."""
+    changed = [new for old, new in zip(before, now, strict=True) if old != new]
+    return len(changed) <= 1 and not any(isinstance(new, tuple) for new in changed)

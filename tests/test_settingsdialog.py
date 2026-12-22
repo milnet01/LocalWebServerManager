@@ -15,6 +15,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QKeyEvent
+from PySide6.QtWidgets import QApplication, QDialogButtonBox
 
 from lwsm.mainwindow import MIN_TARGET_PX
 from lwsm.settings import (
@@ -588,3 +591,63 @@ def test_leaving_asks_once_more_than_one_setting_changed(qtbot, monkeypatch) -> 
     dialog.reject()
     assert len(asked) == 1
     assert not dialog.isVisible()
+
+
+@pytest.mark.parametrize("which", ["folders", "markers"])
+def test_leaving_always_asks_where_a_list_changed(qtbot, monkeypatch, which) -> None:
+    """A list counts as one setting, and its several edits went unasked."""
+    asked: list[ThemeDialog] = []
+
+    def keep(question: ThemeDialog) -> int:
+        asked.append(question)
+        return ThemeDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(ThemeDialog, "exec", keep)
+    dialog = build(qtbot, roots=[Path("/srv/one"), Path("/srv/two")])
+    dialog.show()
+    if which == "folders":
+        dialog._roots.clear()
+    else:
+        dialog._markers.setPlainText("one\ntwo")
+
+    dialog.reject()
+
+    assert len(asked) == 1
+    assert dialog.isVisible()
+
+
+def _hold_enter(where) -> None:
+    for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+        QApplication.sendEvent(
+            where,
+            QKeyEvent(
+                QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier, "\r", True
+            ),
+        )
+
+
+def test_a_held_enter_acts_once_in_preferences(qtbot) -> None:
+    """Held on a button that opened something, it went on to press OK."""
+    chosen: list[None] = []
+    dialog = build(qtbot, roots=[Path("/srv/one")], chooser=lambda: chosen.append(None))
+    with qtbot.waitExposed(dialog):
+        dialog.show()
+    dialog._roots.setCurrentRow(0)
+    ok = dialog._buttons.button(QDialogButtonBox.StandardButton.Ok)
+
+    for where in (dialog._add, dialog._remove, dialog._poll, ok, dialog):
+        _hold_enter(where)
+
+    assert not chosen
+    assert dialog._roots.count() == 1
+    assert dialog.isVisible()
+
+
+def test_a_held_enter_still_types_lines_in_the_markers(qtbot) -> None:
+    """There it is typing, as any held key is."""
+    dialog = build(qtbot)
+    before = dialog._markers.blockCount()
+
+    _hold_enter(dialog._markers)
+
+    assert dialog._markers.blockCount() == before + 2

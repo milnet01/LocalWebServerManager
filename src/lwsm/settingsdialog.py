@@ -57,7 +57,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from lwsm.controls import MIN_TARGET_PX, FocusTrueList, WheelProofSpinBox
+from lwsm.controls import (
+    MIN_TARGET_PX,
+    FocusTrueList,
+    WheelProofSpinBox,
+    act_once_on_enter,
+)
 from lwsm.scanroots import scan_root_problem
 from lwsm.settings import (
     DEFAULT_ERROR_MARKERS,
@@ -249,6 +254,7 @@ class SettingsDialog(QDialog):
         # Set here rather than at construction, so `changeEvent` has one place
         # to go on a language change — the rule `_retranslate_menus` follows.
         self._retranslate()
+        act_once_on_enter(self)
         self._opened_with = self._chosen()
 
     def _chosen(self) -> tuple[object, ...]:
