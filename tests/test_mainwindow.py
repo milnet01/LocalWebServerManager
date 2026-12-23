@@ -243,6 +243,23 @@ def test_two_notices_fit_and_a_long_one_scrolls_inside_the_strip(
     assert window._notices.height() == height
 
 
+def test_a_new_message_is_scrolled_into_view(qtbot, built, release_key) -> None:
+    """LWSM-1640 (16.6). The message is the strip's first notice, so after
+    scrolling down through a long one the next came in out of sight. A change of
+    language is no new message and leaves the reader where they are."""
+    window = _noticed_window(qtbot, built)
+    bar = window._notice_scroll.verticalScrollBar()
+    window.set_status_message(" ".join(["long"] * 400))
+    qtbot.waitUntil(lambda: bar.maximum() > 0, timeout=1000)
+    bar.setValue(bar.maximum())
+
+    window.changeEvent(QEvent(QEvent.Type.LanguageChange))
+    assert bar.value() > 0
+
+    window.set_status_message(" ".join(["next"] * 400))
+    assert bar.value() == 0
+
+
 def test_the_strips_buttons_come_last_in_tab_order(qtbot, built, release_key) -> None:
     """`testing-overrides.md § T8`: tab order follows visual order. Rows join
     the focus chain after the window is built, so a strip at the foot of the

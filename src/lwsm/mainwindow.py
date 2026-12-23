@@ -3547,6 +3547,9 @@ class MainWindow(QMainWindow):
         self._banner_text.setText(text)
         if text:
             self._banner.setVisible(True)
+            # The message is the strip's first notice, and the user may have
+            # scrolled down through the last one.
+            self._notice_scroll.verticalScrollBar().setValue(0)
         else:
             self._hide_notice(self._banner)
         self._show_no_notices()
