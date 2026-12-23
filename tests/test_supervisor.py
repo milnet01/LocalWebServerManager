@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import errno
 import json
+import logging
 import os
 import shutil
 import signal
@@ -28,6 +29,7 @@ import threading
 import time
 from collections.abc import Collection
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import psutil
@@ -3962,6 +3964,47 @@ def test_a_start_whose_boot_time_cannot_be_read_still_succeeds(
         sup.close()
 
 
+def test_an_adoption_whose_boot_time_cannot_be_read_is_refused_not_raised(
+    tmp_path: Path, project: Path, monkeypatch, caplog
+) -> None:
+    """LWSM-1640 (review 05.5): `_adoptable` let the RuntimeError `_record` handles
+    out, and every entry after this one was lost with it."""
+    record = tmp_path / "started.json"
+    first = started_session(tmp_path, record)
+    managed = start_sleeper(first, project)
+    first.close()
+
+    def no_btime() -> float:
+        raise RuntimeError("line 'btime' not found in /proc/stat")
+
+    second = started_session(tmp_path, record)
+    try:
+        with monkeypatch.context() as broken:
+            broken.setattr(psutil, "boot_time", no_btime)
+            assert second.adopt() == frozenset()
+        assert "its start time cannot be compared" in caplog.text
+        assert [entry.project for entry in second.not_adopted] == [project.resolve()]
+    finally:
+        second.close()
+        os.killpg(managed.pid, signal.SIGKILL)
+        _reap(managed.popen)
+
+
+@pytest.mark.parametrize("error", [RuntimeError("no btime"), OSError(5, "I/O error")])
+def test_a_group_nobody_can_vouch_for_is_ended_not_raised(
+    supervisor: Supervisor, monkeypatch, error
+) -> None:
+    """The same read, for a group whose adopted leader has gone."""
+
+    def fail(_proc) -> float:
+        raise error
+
+    monkeypatch.setattr(supervisor_module, "_started_since_boot", fail)
+    managed = SimpleNamespace(handle=object(), vouched_at=100.0)
+
+    assert supervisor._vouched(managed, [object()], 200.0) is False
+
+
 def test_a_stop_after_quit_began_leaves_a_relaunch_s_record_alone(
     tmp_path: Path, project: Path
 ) -> None:
@@ -4892,6 +4935,71 @@ def test_a_command_past_its_limit_is_stopped_as_a_group(
     assert all(wait_until(lambda pid=pid: _gone(pid)) for pid in pids), pids
     log_text = supervisor.log_path_for(project, "demo").read_text(encoding="utf-8")
     assert "--- Slow: stopped after 1 s ---" in log_text
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("what", ["command", "command at close", "compose up"])
+def test_a_command_that_outlives_its_stop_is_named(
+    supervisor: Supervisor, project: Path, composed: Path, monkeypatch, caplog, what
+) -> None:
+    """LWSM-1640 (review 05.2, 05.3). The project's log said "stopped" whatever was
+    still running, and the app's own log nothing of the signals. SIGKILL is made to
+    do nothing, as for a process stuck in the kernel."""
+    monkeypatch.setattr(supervisor_module, "GRACE_SECONDS", 0.3)
+    monkeypatch.setattr(supervisor_module, "KILL_TIMEOUT_SECONDS", 0.3)
+    caplog.set_level(logging.INFO, logger="lwsm")
+    done = _Done()
+    with monkeypatch.context() as stuck:
+        stuck.setattr(psutil.Process, "kill", lambda self: None)
+        if what != "compose up":
+            closing = what == "command at close"
+            folder = project
+            said = (
+                "Slow: stopped: the app is closing"
+                if closing
+                else "Slow: stopped after 1 s"
+            )
+            supervisor.run_action(
+                project,
+                "demo",
+                "Slow",
+                _stubborn(project),
+                None,
+                timeout=60 if closing else 1.0,
+                on_done=done,
+            )
+            pids = _pids(folder)
+            if closing:
+                supervisor.close()
+        else:
+            folder, said = composed, "docker compose up: stopped"
+            docker = shutil.which("docker")
+            assert docker is not None and str(composed.parent) in docker
+            Path(docker).write_text(
+                "#!/bin/sh\ntrap '' TERM\necho $$ > pids.new; mv pids.new pids\n"
+                "while :; do sleep 0.05; done\n",
+                encoding="utf-8",
+            )
+            confirmed(supervisor, composed)
+            supervisor.compose_up(composed, "demo", UP, None, done)
+            pids = _pids(folder)
+            supervisor.stop_compose_up(composed)
+        try:
+            assert done.event.wait(30)
+            text = supervisor.log_path_for(folder, "demo").read_text(encoding="utf-8")
+        finally:
+            os.killpg(pids[0], signal.SIGKILL)
+
+    ending = next(line for line in text.splitlines() if said in line)
+    assert f"{said}; still running: pid " in ending
+    assert str(pids[0]) in ending
+    logged = caplog.text
+    for phase in (
+        "asked a command of demo to end: pids [",
+        "killed a command of demo: pids [",
+        "a command of demo is still running: pids [",
+    ):
+        assert phase in logged
 
 
 @pytest.mark.integration

@@ -1261,8 +1261,9 @@ class Supervisor:
         so it is called on a worker, one call at a time for a project. `project` is
         what the two questions about it below name it by, wherever a link leads then.
 
-        Raises what `check_launcher` does, `AlreadyRunning`, `SupervisorError`
-        once closing, and `OSError` as `start` does.
+        Raises what `check_launcher` does, `AlreadyRunning`, and `OSError` as
+        `start` does. Once closing, the command is left to run and `on_done` is
+        not called.
         """
         given = Path(project)
         resolved = given.resolve()
@@ -1323,11 +1324,12 @@ class Supervisor:
         managed = run.managed
         exit_code: int | None = None
         stopped = False
+        left: list[int] = []
         try:
             while not run.leave and (exit_code := run.popen.poll()) is None:
                 if run.wake.wait(POLL_INTERVAL_SECONDS * 5) and not run.leave:
                     stopped = True
-                    self._stop_action_group(managed, GRACE_SECONDS)
+                    left = self._stop_action_group(managed, GRACE_SECONDS)
                     try:
                         exit_code = run.popen.wait(timeout=KILL_TIMEOUT_SECONDS)
                     except subprocess.TimeoutExpired:
@@ -1336,7 +1338,11 @@ class Supervisor:
                         ).start()
                     break
             if not run.leave:
-                ending = "stopped" if stopped else f"finished (exit {exit_code})"
+                ending = (
+                    "stopped" + _still_running(left)
+                    if stopped
+                    else f"finished (exit {exit_code})"
+                )
                 _write_marker(managed.log_fd, "docker compose up", ending)
         except Exception:
             log.warning(
@@ -1446,6 +1452,7 @@ class Supervisor:
         deadline = self._clock() + run.timeout
         timed_out = closed = False
         exit_code: int | None = None
+        left: list[int] = []
         try:
             while True:
                 exit_code = popen.poll()
@@ -1463,7 +1470,7 @@ class Supervisor:
             if timed_out or closed:
                 # Quit waits on this, so closing gets the short wait; a
                 # timeout has no one waiting and gets a server's grace.
-                self._stop_action_group(
+                left = self._stop_action_group(
                     managed, GRACE_SECONDS if timed_out else KILL_TIMEOUT_SECONDS
                 )
                 try:
@@ -1474,9 +1481,9 @@ class Supervisor:
                     ).start()
                     exit_code = None
             if timed_out:
-                ending = f"stopped after {run.timeout:g} s"
+                ending = f"stopped after {run.timeout:g} s" + _still_running(left)
             elif closed:
-                ending = "stopped: the app is closing"
+                ending = "stopped: the app is closing" + _still_running(left)
             else:
                 ending = f"finished (exit {exit_code})"
             _write_marker(managed.log_fd, run.label, ending)
@@ -1498,23 +1505,38 @@ class Supervisor:
         except Exception:
             log.warning("reporting %s failed", display_text(run.label), exc_info=True)
 
-    def _stop_action_group(self, managed: ManagedProcess, grace: float) -> None:
-        """SIGTERM the command's group, wait `grace`, SIGKILL what is left.
+    def _stop_action_group(self, managed: ManagedProcess, grace: float) -> list[int]:
+        """SIGTERM the command's group, wait `grace`, SIGKILL what is left. Returns
+        the pids still running after that, for the project's log.
 
         `stop`'s signals without its bookkeeping: a command has no port, no
         `started.json` entry, and a survivor must not block the project's
         Start the way `_Registry.stragglers` does.
         """
-        for proc in self._group_members(managed):
+        name = display_text(managed.name)
+        asked = self._group_members(managed)
+        for proc in asked:
             with contextlib.suppress(psutil.Error):
                 proc.terminate()
+        log.info(
+            "asked a command of %s to end: pids %r", name, [one.pid for one in asked]
+        )
         self._wait_for(self._group_members(managed), grace, None)
         survivors = self._group_members(managed)
+        if not survivors:
+            return []
         for proc in survivors:
             with contextlib.suppress(psutil.Error):
                 proc.kill()
-        if survivors:
-            self._wait_for(survivors, KILL_TIMEOUT_SECONDS, None)
+        log.info(
+            "killed a command of %s: pids %r", name, [one.pid for one in survivors]
+        )
+        left = [
+            one.pid for one in self._wait_for(survivors, KILL_TIMEOUT_SECONDS, None)
+        ]
+        if left:
+            log.warning("a command of %s is still running: pids %r", name, left)
+        return left
 
     # -- across a relaunch (LWSM-1428) -----------------------------------
 
@@ -1611,6 +1633,14 @@ class Supervisor:
             why = _identity_refusal(entry, handle)
             if not why and os.getpgid(entry.pid) != entry.pid:
                 why = "pid %d no longer leads its own process group"
+        except RuntimeError as exc:
+            # `psutil.boot_time()`, as `_record` says.
+            log.warning(
+                "not adopting %s: its start time cannot be compared: %s",
+                display_text(entry.name),
+                exc,
+            )
+            return None
         except (psutil.Error, OSError):
             log.info(
                 "not adopting %s: pid %d no longer runs",
@@ -2090,7 +2120,8 @@ class Supervisor:
             for proc in alive:
                 try:
                     started = _started_since_boot(proc)
-                except psutil.Error:
+                except (psutil.Error, OSError, RuntimeError):
+                    # The boot time may be what cannot be read, as in `_record`.
                     continue
                 if started <= vouched - START_TIME_RESOLUTION_SECONDS:
                     managed.vouched_at = checked_at
@@ -2421,6 +2452,13 @@ class Supervisor:
             if managed.popen is not None:
                 managed.popen.poll()
             _close_quietly(managed.log_fd)
+
+
+def _still_running(left: list[int]) -> str:
+    """What a marker adds where a stop left processes of `left` running."""
+    if not left:
+        return ""
+    return f"; still running: pid {', '.join(str(pid) for pid in left)}"
 
 
 def _write_marker(fd: int, label: str, what: str) -> None:

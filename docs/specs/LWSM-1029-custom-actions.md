@@ -198,7 +198,8 @@ set as for a launcher), stdin from `/dev/null`, `start_new_session=True`,
 `_open_log(log_path_for(project, name))`, the same file the log panel follows.
 Before and after the child, the app writes one line to that file:
 `--- Refresh stats now: started ---` and
-`--- Refresh stats now: finished (exit 0) ---`, or `(stopped after 60 s)`.
+`--- Refresh stats now: finished (exit 0) ---`, or `(stopped after 60 s)`,
+with `; still running: pid N` added where a stop left a process.
 Action runs are tracked in their own map, never `_registry.processes`,
 so a run never reads as the project's server and Stop never signals it.
 **A run takes no systemd scope** (decided at build, 2026-12-04): `_spawn`'s
