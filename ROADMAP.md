@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1690 -->
+<!-- ants-roadmap-id-high-water: LWSM=1691 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18823,10 +18823,33 @@ open DS01 debt-sweep items, and the open FP02 review items.
   the machine was often busy, so the cause is unknown. Measure a snapshot
   idle and under load. Separately, log a run of slow checks once with a
   count, not one line each: they crowd out the lines that matter.
+  Measured 2026-12-23, 20 snapshots with about 1,070 processes running and
+  the machine heavily loaded: median 226 ms wall and 84 ms CPU, worst 409 ms.
+  Under a profiler most of the time is psutil reading every open file of
+  every process to match sockets to pids; reading the TCP tables is about a
+  tenth. So the cost follows the number of processes, not of projects.
+  controller.py records ~40 ms against 515 processes on 2026-10-01. An idle
+  reading is still to take. The log half is built on branch lwsm-1690
+  (one line, then a count every ten minutes), held for after 1.0.0.
   **Layman:** The once-a-second check for running sites is sometimes slow, and fills the app's log with the same warning.
   Kind: investigate.
   Source: suggestion-2026-12-23.
   Priority: 3.
+  Lanes: core.
+
+- 📋 [LWSM-1691] **Find who holds each port without reading every program's open files every second.**
+  LWSM-1690 measured about 84 ms of CPU for each one-second poll with 1,070
+  processes, about 8 % of one core, all day. Only the listening sockets matter,
+  and they seldom change. Idea: read the TCP tables each poll, and walk the
+  processes only when the set of listening socket inodes changed; otherwise
+  check that each known holder still has that file open. A holder that passed
+  its socket on, or a pid reused, must never read as still ours (ADR-0004's
+  safe direction), and a worker joining a shared socket must still be seen.
+  Compare results with the full walk over many polls before trusting it.
+  **Layman:** The app uses less of your processor while it sits in the background.
+  Kind: perf.
+  Source: LWSM-1690-measurement-2026-12-23.
+  Priority: 2.
   Lanes: core.
 
 ## 💭 Considered — not scheduled
