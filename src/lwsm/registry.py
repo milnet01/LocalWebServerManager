@@ -2770,19 +2770,22 @@ def _flag_duplicate_ports(
 # item to it and made this spec-first work (`CLAUDE.md` § Review cadence).
 
 
-def is_the_project_list(path: Path, load: LoadResult | RegistryError | None) -> bool:
-    """Whether `path` is the project list `load` came from, or its backup.
+def is_the_project_list(path: Path, project_list: Path | None) -> bool:
+    """Whether `path` is the project list at `project_list`, or its backup.
 
     A file the user saves must be neither. Over the list it would skip
     `save_projects`' backup and gate and drop `unknown`; over the `.bak` it would
     replace the one copy a damaged list is restored from (review-code 2026-11-04
     L02-L2).
+
+    Asked with a path, not a load: a list that failed to load has none, and is
+    the one most worth keeping (LWSM-1696).
     """
-    if not isinstance(load, LoadResult) or load.path is None:
+    if project_list is None:
         return False
     return _resolve_or_lexical(path)[0] in {
-        _resolve_or_lexical(load.path)[0],
-        _resolve_or_lexical(backup_path(load.path))[0],
+        _resolve_or_lexical(project_list)[0],
+        _resolve_or_lexical(backup_path(project_list))[0],
     }
 
 
@@ -2833,7 +2836,8 @@ def export_profile(
                 quoted_error(load),
             )
         )
-    if is_the_project_list(path, load):
+    listed_at = load.path if isinstance(load, LoadResult) else None
+    if is_the_project_list(path, listed_at):
         raise RegistryError(
             Message(
                 QT_TRANSLATE_NOOP(

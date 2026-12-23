@@ -3728,13 +3728,29 @@ def test_a_desktop_that_turns_dark_during_a_question_is_followed_after_it(
     assert looks_like(window, MIDNIGHT)
 
 
-def test_a_theme_is_not_saved_over_the_project_list(qtbot, built, tmp_path) -> None:
-    """LWSM-1672 (15.4). Export profile refuses it, and this did not."""
+@pytest.mark.parametrize("loaded", [True, False], ids=["loaded", "damaged"])
+def test_a_theme_is_not_saved_over_the_project_list(
+    qtbot, built, tmp_path, loaded
+) -> None:
+    """LWSM-1672 (15.4). Export profile refuses it, and this did not. A list that
+    failed to load is refused too: it is the one still to be recovered
+    (LWSM-1696)."""
     projects = tmp_path / "projects.json"
     projects.write_text("the list", encoding="utf-8")
     seams = ThemeSeams(tmp_path / "themes", to_save=str(projects))
+    load = LoadResult([], [], 0, path=projects) if loaded else RegistryError("damaged")
+
+    def no_save(*_args, **_kwargs):
+        # The window's own saves of the list are no part of this. A refused one
+        # also leaves a damaged load damaged.
+        raise RegistryError("not saved")
+
     window = own_theme_window(
-        qtbot, built, seams, load=LoadResult([], [], 0, path=projects)
+        qtbot,
+        built,
+        seams,
+        load=load,
+        projects_file=registry.ProjectsFile(projects, save=no_save),
     )
 
     window._save_theme_action.trigger()

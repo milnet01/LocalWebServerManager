@@ -2398,7 +2398,10 @@ class MainWindow(QMainWindow):
             return
         # As `_export_profile`: Import lists `*.json` only.
         chosen = _json_name(chosen)
-        if registry.is_the_project_list(Path(chosen), self._load):
+        files = self._projects_file
+        if registry.is_the_project_list(
+            Path(chosen), None if files is None else files.path
+        ):
             log.warning(
                 "the theme file was not saved: it would replace the project list"
             )

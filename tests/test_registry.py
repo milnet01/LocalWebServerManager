@@ -5330,3 +5330,13 @@ def test_a_copy_whose_source_cannot_be_opened_leaves_no_descriptor(
 
     assert set(os.listdir("/proc/self/fd")) == before
     assert not (tmp_path / "copy").exists()
+
+
+def test_the_project_list_and_its_backup_are_known_by_their_path(tmp_path) -> None:
+    """LWSM-1696. The path alone says it, so a list that never loaded counts."""
+    listed = tmp_path / "projects.json"
+
+    assert registry.is_the_project_list(listed, listed)
+    assert registry.is_the_project_list(registry.backup_path(listed), listed)
+    assert not registry.is_the_project_list(tmp_path / "theme.json", listed)
+    assert not registry.is_the_project_list(listed, None)
