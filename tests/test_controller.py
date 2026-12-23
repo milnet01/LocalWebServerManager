@@ -4600,6 +4600,32 @@ def test_a_unit_bound_project_starts_through_systemd_with_its_drop_in(
     assert reloads[0] == "daemon-reload"
 
 
+@pytest.mark.parametrize(("port", "passed"), [(1023, False), (1024, True)])
+def test_a_unit_is_not_given_a_port_no_launcher_accepts(
+    qtbot, controllers, monkeypatch, reloads, port: int, passed: bool
+) -> None:
+    """LWSM-1640 (review 22.6): ADR-0002's bound held for a server the app launches,
+    and not for a service."""
+    from lwsm.service import drop_in_path
+
+    seen: list[str] = []
+
+    def drive(verb: str, unit: str, **kwargs: object):
+        seen.append(drop_in_path(unit).read_text(encoding="utf-8"))
+        return RecordingDrive()(verb, unit)
+
+    monkeypatch.setattr(controller_module, "drive_unit", drive)
+    controller = supervised(
+        controllers, [unit_record(port=port)], FakeProbe(), FakeSupervisor()
+    )
+
+    controller.start_project(Path("/srv/a"))
+    qtbot.waitUntil(lambda: bool(seen), timeout=2000)
+
+    assert ("PORT=" in seen[0]) is passed
+    assert "LWSM_MANAGED=1" in seen[0]
+
+
 @pytest.mark.parametrize("verb", ["start", "restart"])
 def test_a_started_unit_loses_its_drop_in_straight_away(
     qtbot, controllers, monkeypatch, reloads, verb

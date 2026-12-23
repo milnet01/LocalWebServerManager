@@ -83,6 +83,7 @@ from lwsm.supervisor import (
     SocketAlreadyBound,
     StopOutcome,
     docker_env,
+    port_to_pass,
     run_docker,
 )
 from lwsm.trust import LauncherRefused, LauncherUntrusted, SupervisorError
@@ -3550,7 +3551,8 @@ class ProjectController(QObject):
         by the scanner, which must pass ADR-0003's binding rule before it is
         driven (review-code 2026-10-01 L3-M4)."""
         record = self._record(path)
-        port = None if record is None else record.effective_port
+        # As a launched server is given it (ADR-0002): nothing below 1024.
+        port = port_to_pass(None if record is None else record.effective_port)
         begun = None if verb == "stop" else threading.Event()
         if begun is not None:
             self._last_start[path] = begun
