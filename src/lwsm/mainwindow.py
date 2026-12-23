@@ -5627,11 +5627,11 @@ class MainWindow(QMainWindow):
                     lambda: _filled(
                         QCoreApplication.translate(
                             "ProjectRow",
-                            "Saved %1 of %2 projects",
+                            "Listed %1 of %2 projects",
                             None,
                             len(merged.records),
                         ),
-                        QLocale().toString(len(chosen)),
+                        QLocale().toString(sum(not r.hidden for r in chosen)),
                         QLocale().toString(len(merged.records)),
                     )
                 ),

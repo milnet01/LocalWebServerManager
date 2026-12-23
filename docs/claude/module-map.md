@@ -767,10 +767,10 @@ Added for LWSM-1008. **No spec** — build-first, per § Review cadence:
 
 - **`src/lwsm/firstrun.py`** — UI layer. `FirstRunDialog`, `ask_first_run`,
   `describe`. With no `projects.json` yet, the first scan's projects are
-  listed here, each ticked, before anything is written; Save returns the
-  ticked records and Not now returns `None`, never `[]`, which would save an
-  empty list. **When the scan's `units_unavailable` is true, no row is ticked**
-  and each carries a note, because no project's unit was looked for, so nothing
+  listed here, each ticked, before anything is written; Save returns every
+  record, the unticked ones hidden and last (LWSM-1673), and Not now returns
+  `None`, never `[]`, which would save an empty list. **When the scan's
+  `units_unavailable` is true, no row is ticked** and each carries a note, because no project's unit was looked for, so nothing
   is added on a guess; `ask_first_run` takes it as `units_unavailable`. **It owns no I/O**: `MainWindow._apply_rescan` calls it through
   the injected `confirm_first_run` seam and writes through `_apply_merge`.
   `__main__.start_first_run` starts the scan once the window is shown, and asks

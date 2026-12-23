@@ -577,7 +577,7 @@ def test_the_windows_own_message_is_said_again_in_the_new_language(
     tmp_path, opened, translations, monkeypatch, say
 ) -> None:
     """LWSM-1652. Each was a plain string by the time it was shown, such as
-    "Saved 1 of 2 projects"; and back again."""
+    "Listed 1 of 2 projects"; and back again."""
     window = opened("en")
     say(window, tmp_path / "alpha", monkeypatch)
     english = message_of(window)

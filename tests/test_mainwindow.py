@@ -1040,7 +1040,7 @@ def test_a_rescan_adds_a_new_project_and_says_so(qtbot, built, tmp_path) -> None
     assert [row.name for row in controller.rows()] == ["web"]
     # A first run says what it saved out of what it found (LWSM-1008); a later
     # rescan's "Rescan: 1 new" is `summarise_merge`'s, tested directly below.
-    assert "Saved 1 of 1 projects" in message_of(window)
+    assert "Listed 1 of 1 projects" in message_of(window)
     assert saves, "first run must write, or projects.json never comes into existence"
     window.shutdown()
 
@@ -1056,13 +1056,19 @@ def two_project_scan(tmp_path: Path) -> FakeScanResult:
     )
 
 
-def test_a_first_run_saves_only_the_ticked_projects(qtbot, built, tmp_path) -> None:
-    """LWSM-1008: an unticked project is neither saved nor listed."""
+def test_a_first_run_hides_the_unticked_projects_for_good(
+    qtbot, built, tmp_path
+) -> None:
+    """LWSM-1008, LWSM-1673: an unticked project is saved as hidden, so the next
+    Rescan knows it and does not list it as new."""
     asked: list = []
 
     def untick_api(records, skipped):
         asked.append(([record.name for record in records], skipped))
-        return [record for record in records if record.name != "api"]
+        return [
+            dataclasses.replace(record, hidden=record.name == "api")
+            for record in records
+        ]
 
     saves: list = []
     window, controller = rescan_window(
@@ -1078,10 +1084,20 @@ def test_a_first_run_saves_only_the_ticked_projects(qtbot, built, tmp_path) -> N
     run_rescan(qtbot, window)
 
     assert asked == [(["api", "web"], ("'notes': no launcher matched",))]
-    assert [record.name for record in saves[0][1]] == ["web"]
-    assert [row.name for row in controller.rows()] == ["web"]
-    assert "Saved 1 of 2 projects" in message_of(window)
+    saved = {record.name: record.hidden for record in saves[0][1]}
+    assert saved == {"api": True, "web": False}
+    api = window._rows[tmp_path / "roots" / "api"]
+    assert api.isHidden()
+    assert "Listed 1 of 2 projects" in message_of(window)
     assert not window.is_first_run(), "a saved first run must not ask again"
+
+    run_rescan(qtbot, window)
+
+    assert message_of(window) == "Rescan: no changes"
+    assert {record.name: record.hidden for record in controller.records()} == saved
+
+    window._show_hidden_action.setChecked(True)
+    assert not api.isHidden()
     window.shutdown()
 
 
@@ -1145,11 +1161,11 @@ def test_the_first_run_dialog_is_told_whether_services_could_be_checked(
     window.shutdown()
 
 
-def test_a_first_run_with_no_services_checked_saves_only_what_is_ticked(
+def test_a_first_run_with_no_services_checked_lists_only_what_is_ticked(
     qtbot, built, tmp_path, monkeypatch
 ) -> None:
-    """Through the real dialog: nothing ticked, so Save stores nothing; ticking
-    one by hand stores that one."""
+    """Through the real dialog: nothing ticked, so Save hides them all; ticking
+    one by hand lists that one."""
     from PySide6.QtWidgets import QDialog
 
     from lwsm.firstrun import FirstRunDialog
@@ -1176,8 +1192,8 @@ def test_a_first_run_with_no_services_checked_saves_only_what_is_ticked(
     run_rescan(qtbot, window)
 
     assert shown == [[False, False]]
-    assert [row.name for row in controller.rows()] == ["web"]
-    assert "Saved 1 of 2 projects" in message_of(window)
+    assert [r.name for r in controller.records() if not r.hidden] == ["web"]
+    assert "Listed 1 of 2 projects" in message_of(window)
     window.shutdown()
 
 
@@ -9499,7 +9515,7 @@ def test_the_notice_count_uses_the_users_digits(qtbot, built) -> None:
 
 
 def test_the_first_run_count_uses_the_users_digits(qtbot, built, tmp_path) -> None:
-    """L07-L4's second site: "Saved %1 of %2 projects"."""
+    """L07-L4's second site: "Listed %1 of %2 projects"."""
     from PySide6.QtCore import QLocale
 
     project = tmp_path / "roots" / "web"
@@ -9515,7 +9531,7 @@ def test_the_first_run_count_uses_the_users_digits(qtbot, built, tmp_path) -> No
     finally:
         QLocale.setDefault(before)
         window.shutdown()
-    assert "Saved ١ of ١ projects" in message, message  # ARABIC-INDIC ONE
+    assert "Listed ١ of ١ projects" in message, message  # ARABIC-INDIC ONE
 
 
 def test_an_unknown_uid_reads_as_unknown_in_the_disclosure(
@@ -13136,7 +13152,7 @@ def test_reading_the_first_run_list_for_long_is_not_a_dead_folder(
     qtbot.waitUntil(lambda: bool(controller.rows()), timeout=5000)
 
     assert not [text for text in spoken if "gave up" in text]
-    assert "Saved 2 of 2 projects" in message_of(window)
+    assert "Listed 2 of 2 projects" in message_of(window)
     window.shutdown()
 
 

@@ -6,11 +6,12 @@ UI layer — imports QtWidgets, so no core module may import it back
 With no `projects.json` yet, the first scan's result is shown here before
 anything is written (`design.md § Data flow`, LWSM-1131 § 4.4). Settled with
 the user on 2026-10-02: every project found is listed with a tick box, ticked;
-Save stores the ticked ones, Not now stores nothing and the next start asks
-again. Below them, the scan's own reasons — folders not added, files not read —
-one per line, because a project the scan missed is otherwise invisible. Only
-real folders are listed there (user, 2026-10-02, LWSM-1383): plain files and
-dot-folders buried the few that mattered, and both still reach the log.
+Save lists the ticked ones and stores the others as hidden, so that the next Rescan
+does not bring them back (user, 2026-12-23, LWSM-1673); Not now stores nothing and
+the next start asks again. Below them, the scan's own reasons — folders not added,
+files not read — one per line, because a project the scan missed is otherwise
+invisible. Only real folders are listed there (user, 2026-10-02, LWSM-1383): plain
+files and dot-folders buried the few that mattered, and both still reach the log.
 
 **The dialog owns no I/O**, for `SettingsDialog`'s reason: it is handed records
 and returns records, and the write stays in `MainWindow._apply_merge`, behind
@@ -20,6 +21,7 @@ the one write gate.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from PySide6.QtCore import QCoreApplication, QEvent, QLocale, Qt
 from PySide6.QtWidgets import (
@@ -170,13 +172,16 @@ class FirstRunDialog(QDialog):
             QCoreApplication.translate(
                 "FirstRunDialog",
                 "Services could not be checked, so no project is ticked. Tick "
-                "each project you want. Nothing is saved until you press Save.",
+                "each project you want in the list. The others are hidden: tick "
+                "Show hidden projects in the View menu to see them. Nothing is "
+                "saved until you press Save.",
             )
             if self._records and self._units_unavailable
             else QCoreApplication.translate(
                 "FirstRunDialog",
-                "Untick any project you do not want. Nothing is saved until "
-                "you press Save.",
+                "Untick any project you do not want in the list. It is then "
+                "hidden: tick Show hidden projects in the View menu to see it. "
+                "Nothing is saved until you press Save.",
             )
             if self._records
             else QCoreApplication.translate(
@@ -211,7 +216,7 @@ class FirstRunDialog(QDialog):
             _filled(
                 QCoreApplication.translate("FirstRunDialog", "Ticked: %1 of %2"),
                 # The locale's digits, as the window's numbers are (L09-L1).
-                QLocale().toString(len(self.chosen())),
+                QLocale().toString(sum(box.isChecked() for box in self._boxes)),
                 QLocale().toString(len(self._records)),
             )
         )
@@ -222,12 +227,13 @@ class FirstRunDialog(QDialog):
         super().changeEvent(event)
 
     def chosen(self) -> list[ProjectRecord]:
-        """The ticked records, in the order they were listed."""
-        return [
-            record
+        """Every record, the unticked ones hidden. They come after the ticked ones,
+        because the first of two projects to claim a port keeps it (`port_claims`)."""
+        records = [
+            replace(record, hidden=not box.isChecked())
             for record, box in zip(self._records, self._boxes, strict=True)
-            if box.isChecked()
         ]
+        return sorted(records, key=lambda record: record.hidden)
 
 
 def ask_first_run(
@@ -236,7 +242,7 @@ def ask_first_run(
     parent: QWidget,
     units_unavailable: bool = False,
 ) -> list[ProjectRecord] | None:
-    """Show the dialog; the ticked records on Save, `None` on Not now."""
+    """Show the dialog; `FirstRunDialog.chosen` on Save, `None` on Not now."""
     dialog = FirstRunDialog(records, skipped, parent, units_unavailable)
     # `deleteLater` after the read, for `open_settings`' reason (LWSM-1276).
     try:

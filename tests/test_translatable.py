@@ -580,7 +580,7 @@ def for_a_translator(tmp_path_factory) -> list[ET.Element]:
     [
         "%1 projects running",
         "%1 (+%2 more)",
-        "Saved %1 of %2 projects",
+        "Listed %1 of %2 projects",
         "%1 project(s) past the first %2 were not loaded",
         "%1 stopped, but %2 process(es) could not be signalled: %3",
         "and %1 more problem(s), not shown",

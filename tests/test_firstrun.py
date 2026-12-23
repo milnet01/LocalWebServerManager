@@ -43,13 +43,28 @@ def test_every_project_starts_ticked(qtbot) -> None:
     assert dialog._count.text() == "Ticked: 2 of 2"
 
 
-def test_an_unticked_project_is_left_out(qtbot) -> None:
+def test_an_unticked_project_is_hidden(qtbot) -> None:
+    """LWSM-1673 (user, 2026-12-23): left out, the next Rescan brought it back.
+    After the ticked ones, because the first of two to claim a port keeps it."""
     dialog = build(qtbot, [project("api"), project("web")])
 
     dialog._boxes[0].setChecked(False)
 
-    assert [record.name for record in dialog.chosen()] == ["web"]
+    assert [(record.name, record.hidden) for record in dialog.chosen()] == [
+        ("web", False),
+        ("api", True),
+    ]
     assert dialog._count.text() == "Ticked: 1 of 2"
+
+
+@pytest.mark.parametrize("units_unavailable", [False, True])
+def test_the_intro_says_where_an_unticked_project_goes(
+    qtbot, units_unavailable
+) -> None:
+    dialog = build(qtbot, [project("web")], units_unavailable=units_unavailable)
+
+    assert "hidden" in dialog._intro.text()
+    assert "Show hidden projects in the View menu" in dialog._intro.text()
 
 
 def test_each_line_names_the_project_what_starts_it_and_its_port(qtbot) -> None:
@@ -168,10 +183,8 @@ def test_the_buttons_and_boxes_clear_the_target_size_floor(qtbot) -> None:
     ("code", "expected"),
     [(QDialog.DialogCode.Accepted, ["web"]), (QDialog.DialogCode.Rejected, None)],
 )
-def test_ask_returns_the_ticked_records_or_none(
-    qtbot, monkeypatch, code, expected
-) -> None:
-    """Save returns the ticked records; Not now returns `None`, never `[]`,
+def test_ask_returns_the_records_or_none(qtbot, monkeypatch, code, expected) -> None:
+    """Save returns the records; Not now returns `None`, never `[]`,
     which would save an empty list over a choice the user put off."""
     monkeypatch.setattr(FirstRunDialog, "exec", lambda self: code)
 
@@ -243,13 +256,14 @@ def test_when_services_could_not_be_checked_nothing_starts_ticked(qtbot) -> None
     records = [project("api"), project("web")]
     dialog = build(qtbot, records, units_unavailable=True)
 
-    assert dialog.chosen() == []
+    assert all(record.hidden for record in dialog.chosen())
     assert dialog._count.text() == "Ticked: 0 of 2"
     assert all(not box.isChecked() for box in dialog._boxes)
 
     dialog._boxes[1].setChecked(True)
 
-    assert [record.name for record in dialog.chosen()] == ["web"]
+    listed = [record.name for record in dialog.chosen() if not record.hidden]
+    assert listed == ["web"]
     assert dialog._count.text() == "Ticked: 1 of 2"
 
 
@@ -327,7 +341,7 @@ def test_ask_passes_the_flag_to_the_dialog(qtbot, monkeypatch) -> None:
 
     chosen = firstrun.ask_first_run([project("web")], (), None, units_unavailable=True)
 
-    assert chosen == []
+    assert [record.hidden for record in chosen] == [True]
 
 
 # --- LWSM-1478: what the window shows is translated -------------------------
