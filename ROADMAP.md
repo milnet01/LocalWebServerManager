@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1662 -->
+<!-- ants-roadmap-id-high-water: LWSM=1663 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18127,6 +18127,16 @@ on it.
   **Layman:** With no other browser installed, "Auto" was drawn as "Autc"; the box is now wide enough.
   Kind: fix.
   Source: LWSM-1552 pictures, 2026-12-23.
+  Lanes: interface.
+
+- 📋 [LWSM-1663] **A window that just fits the screen is taken for a tiled one and crushes the log panel.**
+  Seen with long test wording at 200 % text on an 800 px screen, where the
+  window's smallest width fills the screen: `_size_is_the_desktops` reads
+  that as tiled, so the window does not grow for the panel. Older than
+  LWSM-1660.
+  **Layman:** At very large text on a small screen, opening a server's output could leave it almost no room.
+  Kind: fix.
+  Source: LWSM-1660 build, 2026-12-23.
   Lanes: interface.
 
 ## 1.0.0 — In your language
