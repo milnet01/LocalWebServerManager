@@ -195,6 +195,7 @@ class SettingsDialog(QDialog):
 
         # LWSM-1036: the lines the log panel counts as errors, one per line.
         # Tab moves on rather than typing a tab, or the box is a keyboard trap.
+        self._markers_given = tuple(error_markers)
         self._markers = QPlainTextEdit()
         self._markers.setTabChangesFocus(True)
         self._markers.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
@@ -512,8 +513,12 @@ class SettingsDialog(QDialog):
         self._markers_problem.hide()
 
     def error_markers(self) -> tuple[str, ...]:
-        """The markers as typed, trimmed, without blanks or repeats (LWSM-1036)."""
-        return clean_error_markers(self._markers.toPlainText().split("\n"))
+        """The markers as typed, trimmed, without blanks or repeats (LWSM-1036), or
+        as given where the box was not edited: the file may hold one with spaces."""
+        text = self._markers.toPlainText()
+        if text == "\n".join(self._markers_given):
+            return self._markers_given
+        return clean_error_markers(text.split("\n"))
 
     def language(self) -> str | None:
         """The language chosen, None to follow the system (LWSM-1554)."""

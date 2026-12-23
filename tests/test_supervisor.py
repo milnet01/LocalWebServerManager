@@ -39,6 +39,7 @@ from core_translator import core_translated
 from lwsm import openlink
 from lwsm import stores as stores_module
 from lwsm import supervisor as supervisor_module
+from lwsm import trust as trust_module
 from lwsm.configfile import ConfigFileNotDurable, quoted
 from lwsm.foreign import looks_like
 from lwsm.message import Message, shown, why
@@ -5282,7 +5283,7 @@ def test_the_script_judged_is_the_one_the_confirmation_read(
     argv = ("npm", "run", "dev")
     write_shape_file(project, "package.json")
     supervisor.trust.confirm(project, launcher_fingerprint(project, argv))
-    real = supervisor_module.launcher_confirmation
+    real = trust_module.launcher_confirmation
 
     def then_rewritten(*args):
         answer = real(*args)
@@ -5291,7 +5292,7 @@ def test_the_script_judged_is_the_one_the_confirmation_read(
         )
         return answer
 
-    monkeypatch.setattr(supervisor_module, "launcher_confirmation", then_rewritten)
+    monkeypatch.setattr(trust_module, "launcher_confirmation", then_rewritten)
 
     command = recorded(supervisor, argv, 8001, True)[2]
 

@@ -673,7 +673,8 @@ built under § Review cadence's build-first default:
   on a chosen port runs: `port_arguments` added, or PHP's own port replaced,
   LWSM-1628),
   `bounded_regular_bytes` (the one capped read of a launcher, `package.json`
-  or `.npmrc`), and the refusals `LauncherRefused` / `LauncherUntrusted`.
+  or `.npmrc`), `checked_launcher` (every refusal in one call, asked by
+  `Supervisor.check_launcher` and by the *Start command…* window), and the refusals `LauncherRefused` / `LauncherUntrusted`.
   Their root, `SupervisorError`, is defined here so `supervisor.py` can import
   it and this module need not import `supervisor.py`; `supervisor.py` still
   names it. `stores.TrustStore` keeps the confirmations.
@@ -716,6 +717,9 @@ Added at P04 (LWSM-1018). **No spec** — build-first, per § Review cadence:
   objects are in reach, which is what the `open_settings` seam was left for
   (LWSM-1146). `choose_directory` is an injected seam, for `confirm`'s
   reason: a real `QFileDialog` in a test hangs the run.
+  OK applies and saves only the settings the user changed, and those an earlier
+  save could not write; its folder changes are made to the list as it is by then,
+  because an import can land while the dialog is open (LWSM-1670).
   The scan-roots list is a `controls.FocusTrueList`. `build_window` writes the
   `scan-roots` file only when OK changed the list, or when an earlier save of
   it failed, the first run's own save included, and keeps in it the folders
@@ -1060,9 +1064,8 @@ every light test beside it.
 - **`src/lwsm/startcommanddialog.py`** — UI layer (LWSM-1314).
   `StartCommandDialog`, the *Start command…* window: the detected launcher,
   the user's own command, and a button back to the detected one. OK accepts
-  only what `registry.parse_start_command` accepts and names files a Start would
-  not refuse outright (`trust.validate_launcher`), a missing `package.json`
-  script included.
+  only what `registry.parse_start_command` accepts and a Start would not refuse
+  outright (`trust.checked_launcher`), a missing `package.json` script included.
   `MainWindow.change_start_command` saves it as `launcher_override`, and
   every start reads `ProjectRecord.effective_argv`, so the trust gate asks
   about the new argv as about any changed launcher. For a project that starts at

@@ -21,6 +21,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 from subprocess import CompletedProcess
+from typing import Any
 
 import pytest
 
@@ -3264,20 +3265,33 @@ def test_a_saved_list_starts_no_first_run(qtbot, tmp_path, monkeypatch) -> None:
 @pytest.mark.gui
 @pytest.mark.usefixtures("_no_event_loop")
 @pytest.mark.parametrize(
-    ("frozen", "real_file", "offered"),
-    [(True, True, True), (False, True, False), (True, False, False)],
-    ids=["appimage", "checkout", "missing-file"],
+    ("frozen", "real_file", "appdir", "offered"),
+    [
+        (True, True, "mount", True),
+        (False, True, "mount", False),
+        (True, False, "mount", False),
+        (True, True, "another-mount", False),
+    ],
+    ids=["appimage", "checkout", "missing-file", "inherited"],
 )
 def test_main_hands_the_window_builder_the_appimage(
-    monkeypatch, tmp_path: Path, frozen: bool, real_file: bool, offered: bool
+    monkeypatch,
+    tmp_path: Path,
+    frozen: bool,
+    real_file: bool,
+    appdir: str,
+    offered: bool,
 ) -> None:
     """LWSM-1548 INV-1: `APPIMAGE` is read before `_forget_bundle_environment`
-    deletes it, and only a frozen build with a real file is an AppImage."""
+    deletes it, and only a frozen build that runs from a real file's own mount is
+    an AppImage."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     appimage = tmp_path / "LocalWebServerManager-0.5.1-x86_64.AppImage"
     if real_file:
         appimage.write_bytes(b"x")
     monkeypatch.setenv("APPIMAGE", str(appimage))
+    monkeypatch.setenv("APPDIR", str(tmp_path / appdir))
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "mount/usr/lib/lwsm/lwsm"))
     monkeypatch.setattr(sys, "frozen", frozen, raising=False)
     received: list[object] = []
 
@@ -4348,6 +4362,126 @@ def _accept_roots(monkeypatch, change: Callable[[tuple[Path, ...]], object]) -> 
     monkeypatch.setattr(
         SettingsDialog, "exec", lambda self: SettingsDialog.DialogCode.Accepted
     )
+
+
+def _answer_preferences(monkeypatch, change: Callable[[Any], object]) -> None:
+    """Preferences answers OK, once `change` has worked its controls."""
+    from lwsm.settingsdialog import SettingsDialog
+
+    def exec_(self):
+        change(self)
+        return SettingsDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(SettingsDialog, "exec", exec_)
+
+
+def _settings_file(tmp_path: Path, monkeypatch, **values: object) -> Path:
+    from lwsm.settings import default_settings_path
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    path = default_settings_path()
+    path.parent.mkdir(parents=True, mode=0o700)
+    write_json(path, {"schema_version": 1, **values})
+    return path
+
+
+@pytest.mark.gui
+def test_ok_saves_only_the_settings_the_user_changed(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1670: OK wrote every value the app held over the file, so a setting
+    edited by hand while it ran was lost, and a marker lost its spaces."""
+    path = _settings_file(tmp_path, monkeypatch, error_markers=[" FAIL"])
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        edited = {
+            "schema_version": 1,
+            "error_markers": [" FAIL"],
+            "log_max_mib": 77,
+            "single_key_shortcuts": False,
+        }
+        write_json(path, edited)
+        _answer_preferences(monkeypatch, lambda dialog: dialog._poll.setValue(3000))
+
+        window._open_settings()
+    finally:
+        controller.stop()
+
+    assert controller.poll_interval_ms == 3000
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    assert {key: stored[key] for key in edited} == edited
+    assert stored["poll_interval_ms"] == 3000
+
+
+@pytest.mark.gui
+def test_an_import_that_lands_while_preferences_is_open_is_kept(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1670: OK put the values Preferences had opened with back over the ones
+    the user had just said yes to, and took the imported folder off the list."""
+    from lwsm.profile import ProfileExtras
+    from lwsm.scanroots import default_scan_roots
+
+    path = _settings_file(tmp_path, monkeypatch)
+    (tmp_path / "config/localwebservermanager/scan-roots").write_text(
+        "/srv/one\n/srv/two\n", encoding="utf-8"
+    )
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+
+    def meanwhile(dialog) -> None:
+        imported = {"poll_interval_ms": 4000, "log_max_mib": 77}
+        window._apply_profile_extras(
+            ProfileExtras(imported, (Path("/srv/imported"),), ()),
+            True,
+            {"/srv/imported": ("/srv/imported", True)},
+        )
+        dialog._log.setValue(33)
+        dialog._roots.takeItem(0)
+        dialog._roots.addItem("/srv/mine")
+
+    _answer_preferences(monkeypatch, meanwhile)
+    try:
+        window._open_settings()
+    finally:
+        controller.stop()
+
+    assert controller.poll_interval_ms == 4000
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    assert (stored["poll_interval_ms"], stored["log_max_mib"]) == (4000, 33)
+    folders = (Path("/srv/two"), Path("/srv/mine"), Path("/srv/imported"))
+    assert window.scan_roots() == folders
+    assert default_scan_roots() == folders
+
+
+@pytest.mark.gui
+def test_a_setting_that_could_not_be_saved_is_tried_again(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """It is in use, so Preferences opens on it and OK sees no change."""
+    path = _settings_file(tmp_path, monkeypatch)
+    window, controller = build_window(tmp_path / "projects.json")
+    qtbot.addWidget(window)
+    try:
+        path.write_text("{,}", encoding="utf-8")
+        _answer_preferences(monkeypatch, lambda dialog: dialog._poll.setValue(3000))
+        window._open_settings()
+        assert "could not be saved" in message_of(window)
+
+        write_json(path, {"schema_version": 1, "log_max_mib": 77})
+        _answer_preferences(monkeypatch, lambda _dialog: None)
+        window._open_settings()
+        stored = json.loads(path.read_text(encoding="utf-8"))
+        assert (stored["poll_interval_ms"], stored["log_max_mib"]) == (3000, 77)
+
+        # Saved, so a later edit by hand is left alone again.
+        write_json(path, {"schema_version": 1, "poll_interval_ms": 5000})
+        window._open_settings()
+        stored = json.loads(path.read_text(encoding="utf-8"))
+        assert stored["poll_interval_ms"] == 5000
+    finally:
+        controller.stop()
 
 
 @pytest.mark.gui

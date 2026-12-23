@@ -301,11 +301,25 @@ def check_read_files(project: Path, argv: tuple[str, ...]) -> None:
     launcher, and that the gate cannot vouch for. One that is absent is fine."""
     for name in settings_files(argv):
         path = project / name
-        if (
-            is_there(path)
-            and bounded_regular_bytes(validate_launcher(project, path)) is None
-        ):
+        if not is_there(path):
+            continue
+        content = bounded_regular_bytes(validate_launcher(project, path))
+        if content is None:
             raise LauncherRefused(unreadable_launcher(path))
+        # Never cut short in the question instead: a yes would then cover lines
+        # nobody was shown (LWSM-1670).
+        if not _is_hidden(path) and len(_shown_lines(content)) > MAX_SETTINGS_LINES:
+            raise LauncherRefused(
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
+                        "%1 is too long to show you before you say yes. Make it "
+                        "shorter, or put the command in a file called start.sh and "
+                        "use ./start.sh",
+                    ),
+                    path,
+                )
+            )
     for name in named_files(project, argv):
         path = project / name
         target = validate_launcher(project, path, most=MAX_NAMED_BYTES)
@@ -1126,6 +1140,66 @@ def checked_compose_files(project: Path) -> tuple[str, ...]:
     return names
 
 
+class CheckedLauncher(NamedTuple):
+    """A command whose files the gate can vouch for."""
+
+    # Resolved. None for a script run, which is what tells the question that no
+    # file was named.
+    launcher: Path | None
+    # `launcher_confirmation`'s two halves.
+    fingerprint: str
+    shown: tuple[tuple[str, str], ...]
+
+
+def checked_launcher(project: Path, argv: tuple[str, ...]) -> CheckedLauncher:
+    """Every refusal of a command that no yes can lift, for any but a Compose one
+    (`checked_compose_files`). `Supervisor.check_launcher` asks before a start, and
+    the *Start command…* window before it accepts a command, so that OK never takes
+    what every Start refuses (LWSM-1670). `project` is resolved.
+    """
+    # What a script runner reads beside the script changes what runs
+    # (LWSM-1363), also for `bun app.ts`, whose file is the launcher,
+    # and so does a file that a program written with a path is given
+    # (LWSM-1664).
+    check_read_files(project, argv)
+    refuse_two_readings(project, argv)
+    launcher = launcher_path(project, argv)
+    if launcher is not None:
+        launcher = validate_launcher(project, launcher)
+        # Unreadable is refused, as for npm below: a file we may run
+        # but not read fingerprinted as its argv alone, so one
+        # confirmation outlived every later rewrite (LWSM-1509).
+        if bounded_regular_bytes(launcher) is None:
+            raise LauncherRefused(unreadable_launcher(launcher))
+    elif is_script_run(argv):
+        # The untrusted content of this shape is `package.json`, so it
+        # meets the same refusals a launcher file does: rewritable by
+        # another account, owned by one, or outside the project
+        # (review-code 2026-10-01).
+        validate_launcher(project, project / "package.json")
+    else:
+        # Neither a file we can check nor the one shape whose content
+        # lives in `package.json`. `bash -x start.sh` and
+        # `env node serve.mjs` reach `validate_launcher` nowhere, so
+        # the containment, ownership and writability refusals never
+        # run and the confirmation binds to argv alone — while the
+        # script they name is as untrusted as one named directly.
+        # Refusing beats guessing which argument is the file: that is
+        # path arithmetic, which `launcher_path`'s docstring records
+        # costing three launcher kinds once already (LWSM-1228).
+        raise LauncherRefused(unknown_shape(argv))
+    # One read for both, so what the dialog shows is exactly what the
+    # confirmation binds to (LWSM-1604).
+    fingerprint, shown = launcher_confirmation(project, argv)
+    # Unreadable `npm` material is refused, never offered: as a
+    # fingerprint it was a constant, so one confirmation covered
+    # whatever the manifest said afterwards (LWSM-1364). Every reading
+    # shows at least the named script, so empty means none.
+    if launcher is None and not shown:
+        raise LauncherRefused(no_script_reason(argv))
+    return CheckedLauncher(launcher, fingerprint, shown)
+
+
 def compose_fingerprint(project: Path, command: tuple[str, ...]) -> str:
     """The fingerprint of a Compose project: `command` as it is run, then the main
     file and the override file it names and `.env`, each marked where it is
@@ -1234,9 +1308,9 @@ class _Setting(NamedTuple):
 
 _Settings = tuple[_Setting, ...]
 
-# The most lines of one settings file the question shows: Qt takes seconds over
-# half a million (LWSM-1636).
-MAX_SETTINGS_LINES = 200
+# The most lines a settings file the question shows may have, blank ones aside: Qt
+# takes seconds over half a million (LWSM-1636).
+MAX_SETTINGS_LINES = 5000
 
 
 def _settings(project: Path, argv: tuple[str, ...]) -> _Settings:
@@ -1274,8 +1348,8 @@ def _settings_material(settings: _Settings) -> bytes:
 
 
 def _settings_shown(settings: _Settings) -> tuple[tuple[str, str], ...]:
-    """The lines of each settings file, as (label, text) pairs, and how many are
-    left out. A hidden file is named only."""
+    """Every line of each settings file but the blank ones, as (label, text) pairs.
+    A hidden file is named only."""
     shown: list[tuple[str, str]] = []
     for name, content, hidden in settings:
         if content is None:
@@ -1292,26 +1366,13 @@ def _settings_shown(settings: _Settings) -> tuple[tuple[str, str], ...]:
                 )
             )
             continue
-        text = content.decode("utf-8", "replace")
-        lines = [line for line in text.splitlines() if line.strip()]
-        shown += [(name, line) for line in lines[:MAX_SETTINGS_LINES]]
-        left_out = len(lines) - MAX_SETTINGS_LINES
-        if left_out > 0:
-            shown.append(
-                (
-                    name,
-                    Message(
-                        counted(
-                            "Core",
-                            "(this file is used; %1 more line(s) not shown)",
-                            None,
-                            left_out,
-                        ),
-                        left_out,
-                    ),
-                )
-            )
+        shown += [(name, line) for line in _shown_lines(content)]
     return tuple(shown)
+
+
+def _shown_lines(content: bytes) -> list[str]:
+    text = content.decode("utf-8", "replace")
+    return [line for line in text.splitlines() if line.strip()]
 
 
 _NpmParts = tuple[tuple[tuple[str, str | None], ...], _Settings]

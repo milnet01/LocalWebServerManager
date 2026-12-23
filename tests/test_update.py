@@ -92,11 +92,38 @@ def test_a_temporary_file_a_killed_install_left_is_swept(tmp_path: Path) -> None
 def test_install_kind_is_appimage_only_for_a_frozen_real_file(tmp_path: Path) -> None:
     real = tmp_path / "app.AppImage"
     real.write_bytes(b"x")
-    assert install_kind(True, str(real)) == "appimage"
-    assert install_kind(False, str(real)) == "checkout"
-    assert install_kind(True, None) == "checkout"
-    assert install_kind(True, str(tmp_path / "missing")) == "checkout"
-    assert install_kind(True, str(tmp_path)) == "checkout"
+    inside = (str(tmp_path / "mount"), str(tmp_path / "mount/usr/lib/lwsm/lwsm"))
+    assert install_kind(True, str(real), *inside) == "appimage"
+    assert install_kind(False, str(real), *inside) == "checkout"
+    assert install_kind(True, None, *inside) == "checkout"
+    assert install_kind(True, str(tmp_path / "missing"), *inside) == "checkout"
+    assert install_kind(True, str(tmp_path), *inside) == "checkout"
+
+
+@pytest.mark.parametrize("appdir", [None, "", "other", "mount/usr/lib/lwsm/lw"])
+def test_another_applications_appimage_is_not_this_one(
+    tmp_path: Path, appdir: str | None
+) -> None:
+    """LWSM-1670: an unpacked copy started from a terminal that is itself an
+    AppImage inherits that one's variables, and an update overwrote its file."""
+    theirs = tmp_path / "Terminal.AppImage"
+    theirs.write_bytes(b"x")
+    where = str(tmp_path / appdir) if appdir else appdir
+    ours = str(tmp_path / "mount/usr/lib/lwsm/lwsm")
+
+    assert install_kind(True, str(theirs), where, ours) == "checkout"
+
+
+def test_a_mount_reached_through_a_link_is_still_this_appimage(tmp_path: Path) -> None:
+    """`TMPDIR` can be a link, and either path can have it followed."""
+    real = tmp_path / "lwsm.AppImage"
+    real.write_bytes(b"x")
+    (tmp_path / "mount").mkdir()
+    (tmp_path / "link").symlink_to("mount")
+
+    for mount, runs_from in (("link", "mount"), ("mount", "link")):
+        where = (str(tmp_path / mount), str(tmp_path / runs_from / "lwsm"))
+        assert install_kind(True, str(real), *where) == "appimage"
 
 
 # INV-2

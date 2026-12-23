@@ -51,16 +51,22 @@ class UpdateInstallError(Exception):
         self.folder = folder
 
 
-def install_kind(frozen: bool, appimage: str | None) -> str:
-    """'appimage' when frozen and `appimage` names an existing regular file;
-    'checkout' otherwise.
+def install_kind(
+    frozen: bool, appimage: str | None, appdir: str | None, program: str
+) -> str:
+    """'appimage' when frozen, `appimage` names an existing regular file, and the
+    running `program` is inside `appdir`, where that file is mounted; 'checkout'
+    otherwise.
 
-    Both halves, because `APPIMAGE` alone can be inherited: a checkout started
-    from inside another AppImage's environment carries it too.
+    `APPIMAGE` alone can be inherited: a checkout, or an unpacked copy, started
+    from inside another AppImage carries that one's, and an update would be
+    written over it.
     """
-    if frozen and appimage and os.path.isfile(appimage):
-        return "appimage"
-    return "checkout"
+    if not (frozen and appimage and os.path.isfile(appimage) and appdir):
+        return "checkout"
+    mounted = Path(os.path.realpath(appdir))
+    inside = Path(os.path.realpath(program)).is_relative_to(mounted)
+    return "appimage" if inside else "checkout"
 
 
 def parse_version(tag: str) -> Version | None:

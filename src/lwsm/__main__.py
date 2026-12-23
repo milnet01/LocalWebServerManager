@@ -73,7 +73,7 @@ def build_window(
 
     `appimage` is the running AppImage's path, and `None` for a checkout
     (LWSM-1548): only an AppImage is offered updates. `main` decides it, from
-    `APPIMAGE` read before the scrub, through `update.install_kind`.
+    `APPIMAGE` and `APPDIR` read before the scrub, through `update.install_kind`.
 
     `translations` is what a language is loaded through (LWSM-1554). It changes
     the whole process, so `main` gives one and a test that does not stays in
@@ -110,7 +110,12 @@ def build_window(
         load_projects,
         restore_backup,
     )
-    from lwsm.scanroots import default_scan_roots, scan_root_fallback, with_hand_edit
+    from lwsm.scanroots import (
+        default_scan_roots,
+        scan_root_fallback,
+        with_changes_since,
+        with_hand_edit,
+    )
     from lwsm.settings import LoadResult as SettingsRead
     from lwsm.settings import (
         Settings,
@@ -384,6 +389,15 @@ def build_window(
         # refused by one bad field leaves the applied values only in memory,
         # and a re-read offered the file's (or the defaults) instead: pressing
         # OK to change the roots alone then reset the live interval and cap.
+        # `shown` is what the dialog opens with, by `settings.json`'s key.
+        shown: dict[str, object] = {
+            "poll_interval_ms": controller.poll_interval_ms,
+            "log_max_mib": supervisor.max_log_bytes // (1024 * 1024),
+            "single_key_shortcuts": window.single_key_shortcuts(),
+            "error_markers": window.error_markers(),
+            "language": language,
+            "update_check": update_check,
+        }
         dialog = SettingsDialog(
             roots=opened_with,
             poll_interval_ms=controller.poll_interval_ms,
@@ -423,22 +437,26 @@ def build_window(
         finally:
             dialog.deleteLater()
 
-        values: dict[str, object] = {
+        chosen: dict[str, object] = {
             "poll_interval_ms": poll_ms,
             "log_max_mib": log_mib,
             "single_key_shortcuts": shortcuts,
             "error_markers": markers,
+            "language": chosen_language,
         }
-        # Not offered means not chosen, so nothing is written.
-        if len(languages) > 1:
-            values["language"] = chosen_language
-        # Read at the next start; nothing to apply now.
+        # None where the switch was not offered.
         if chosen_update_check is not None:
-            values["update_check"] = chosen_update_check
-        # An unchanged list is not written: the file is hand-editable, and
-        # writing the list this app loaded would erase an edit made since. One a
-        # save has failed to write is asked for again (LWSM-1637).
+            chosen["update_check"] = chosen_update_check
+        # Only what the user changed: the file may have been edited by hand, or an
+        # import may have landed, since the dialog's values were read (LWSM-1670).
+        # What a save has failed to write is asked for again (LWSM-1637).
+        values = {
+            key: value
+            for key, value in chosen.items()
+            if value != shown[key] or key in settings_unsaved
+        }
         changed = tuple(roots) != tuple(opened_with) or roots_unsaved
+        roots = with_changes_since(roots, opened_with, window.scan_roots()).roots
         message = apply_preferences(
             values,
             roots if changed else None,
@@ -446,6 +464,19 @@ def build_window(
         )
         if message:
             window.set_status_message(message)
+
+    # The settings in use that a save could not write, by key.
+    settings_unsaved: set[str] = set()
+
+    def write_settings(changes: Mapping[str, object]) -> None:
+        settings_unsaved.update(changes)
+        try:
+            save_field(**changes)
+        except SettingsNotDurable:
+            # Written; only its survival of a crash is in doubt.
+            settings_unsaved.difference_update(changes)
+            raise
+        settings_unsaved.difference_update(changes)
 
     # Whether the folders in use are ones a save could not write.
     roots_unsaved = False
@@ -620,7 +651,7 @@ def build_window(
         # (review-code 2026-10-08 L08-L3; L07-M1's mechanism).
         writes: list[Callable[[], None]] = []
         if changes:
-            writes.append(lambda: save_field(**changes))
+            writes.append(lambda: write_settings(changes))
         if roots is not None:
             writes.append(lambda: write_scan_roots(roots))
         writes.extend(also)
@@ -1467,17 +1498,18 @@ def main(argv: list[str] | None = None) -> int:
 
     existing = QApplication.instance()
     app = existing if isinstance(existing, QApplication) else Application([])
-    # Before the scrub below removes it (LWSM-1548 INV-1). Only a frozen build
-    # with a real file is an AppImage: a checkout started from inside another
-    # AppImage's environment inherits the variable.
+    # Before the scrub below removes them (LWSM-1548 INV-1). A program started
+    # from inside another AppImage inherits that one's, which `install_kind` sees.
     from lwsm.update import install_kind
 
     launched_from = os.environ.get("APPIMAGE")
-    appimage = (
-        launched_from
-        if install_kind(getattr(sys, "frozen", False), launched_from) == "appimage"
-        else None
+    kind = install_kind(
+        getattr(sys, "frozen", False),
+        launched_from,
+        os.environ.get("APPDIR"),
+        sys.executable,
     )
+    appimage = launched_from if kind == "appimage" else None
     _forget_bundle_environment(app)
     # Before the first pool thread exists: a collection on one can freeze the
     # app for good (LWSM-1580).

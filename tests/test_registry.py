@@ -3258,6 +3258,12 @@ def test_display_text_keeps_what_emoji_and_right_to_left_names_need() -> None:
         ('"actions": ["\\ud800"]', "actions"),
         ('"later_key": 1e999', "unrecognised"),
         ('"later_key": "\\ud800"', "unrecognised"),
+        # LWSM-1670: `fromisoformat` takes any character between date and time.
+        (f'"added": {json.dumps(f"2026-08-12{chr(0xD800)}14:03:11Z")}', "added"),
+        *(
+            (f'"{field}": {json.dumps("/" + chr(0xD800))}', field)
+            for field in ("launcher_override", "browser", "health_path", "socket_path")
+        ),
     ],
 )
 def test_a_value_the_writer_cannot_emit_is_refused_at_load(

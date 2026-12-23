@@ -357,8 +357,9 @@ refuses a named symlink that leaves the project.
   `devEngines`. An `.env` file and the `.pnp` files Yarn writes are bound and
   named, and what they hold is not shown. `.pnp.cjs` may be larger than other
   files (`trust.MAX_PNP_BYTES`), since it lists every package. A settings file that
-  is a link to an `.env` file is not shown either. Of a long one the question shows
-  the first lines (`trust.MAX_SETTINGS_LINES`) and says how many it leaves out.
+  is a link to an `.env` file is not shown either. Every line of the others is shown,
+  and one with more than `trust.MAX_SETTINGS_LINES` is refused, since a yes would
+  cover lines nobody was shown.
   A start command typed as `npm start`, `npm stop`, `npm restart` or `npm test`,
   with no further argument, is read as `npm run <that>`
   (`registry.parse_start_command`, LWSM-1641), so it is checked, shown and run as

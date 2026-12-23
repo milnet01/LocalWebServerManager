@@ -384,3 +384,14 @@ def test_a_file_that_start_would_refuse_is_refused_here_too(tmp_path: Path) -> N
     named.chmod(0o666)
 
     assert startcommanddialog._file_refusal(tmp_path, argv) is not None
+
+
+def test_ok_refuses_a_file_that_can_be_run_but_not_read(tmp_path: Path) -> None:
+    """LWSM-1670. Every Start refuses it: a change to it could not be noticed."""
+    tool = tmp_path / "tool"
+    tool.touch(mode=0o111)
+
+    refusal = startcommanddialog._file_refusal(tmp_path, ("./tool",))
+
+    assert refusal is not None
+    assert "is unreadable" in refusal

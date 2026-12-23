@@ -54,22 +54,12 @@ from lwsm.ports import ProbeError, SupportsSnapshot
 from lwsm.settings import DEFAULT_LOG_MAX_MIB
 from lwsm.stores import StartedEntry, StartedStore, TrustStore
 from lwsm.trust import (
-    LauncherRefused,
     LauncherUntrusted,
     SupervisorError,
-    bounded_regular_bytes,
-    check_read_files,
     checked_compose_files,
+    checked_launcher,
     command_on_port,
     compose_fingerprint,
-    is_script_run,
-    launcher_confirmation,
-    launcher_path,
-    no_script_reason,
-    refuse_two_readings,
-    unknown_shape,
-    unreadable_launcher,
-    validate_launcher,
 )
 
 log = get_logger(__name__)
@@ -1042,47 +1032,7 @@ class Supervisor:
         if compose.is_compose_up(argv):
             self._checked_compose_command(resolved_project, argv)
             return None
-        # What a script runner reads beside the script changes what runs
-        # (LWSM-1363), also for `bun app.ts`, whose file is the launcher,
-        # and so does a file that a program written with a path is given
-        # (LWSM-1664).
-        check_read_files(resolved_project, argv)
-        refuse_two_readings(resolved_project, argv)
-        launcher = launcher_path(resolved_project, argv)
-        if launcher is not None:
-            launcher = validate_launcher(resolved_project, launcher)
-            # Unreadable is refused, as for npm below: a file we may run
-            # but not read fingerprinted as its argv alone, so one
-            # confirmation outlived every later rewrite (LWSM-1509).
-            if bounded_regular_bytes(launcher) is None:
-                raise LauncherRefused(unreadable_launcher(launcher))
-        elif is_script_run(argv):
-            # The untrusted content of this shape is `package.json`, so it
-            # meets the same refusals a launcher file does: rewritable by
-            # another account, owned by one, or outside the project
-            # (review-code 2026-10-01). The return is discarded — `launcher`
-            # stays None, which is what tells the dialog no file was named.
-            validate_launcher(resolved_project, resolved_project / "package.json")
-        else:
-            # Neither a file we can check nor the one shape whose content
-            # lives in `package.json`. `bash -x start.sh` and
-            # `env node serve.mjs` reach `validate_launcher` nowhere, so
-            # the containment, ownership and writability refusals never
-            # run and the confirmation binds to argv alone — while the
-            # script they name is as untrusted as one named directly.
-            # Refusing beats guessing which argument is the file: that is
-            # path arithmetic, which `launcher_path`'s docstring records
-            # costing three launcher kinds once already (LWSM-1228).
-            raise LauncherRefused(unknown_shape(argv))
-        # One read for both, so what the dialog shows is exactly what the
-        # confirmation binds to (LWSM-1604).
-        fingerprint, npm_shown = launcher_confirmation(resolved_project, argv)
-        # Unreadable `npm` material is refused, never offered: as a
-        # fingerprint it was a constant, so one confirmation covered
-        # whatever the manifest said afterwards (LWSM-1364). Every reading
-        # shows at least the named script, so empty means none.
-        if launcher is None and not npm_shown:
-            raise LauncherRefused(no_script_reason(argv))
+        launcher, fingerprint, npm_shown = checked_launcher(resolved_project, argv)
         script = None
         if launcher is None:
             # The first of that name: the `.npmrc` lines come after the scripts.

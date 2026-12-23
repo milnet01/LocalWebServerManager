@@ -829,21 +829,40 @@ def test_a_settings_file_that_leads_to_an_env_file_is_not_shown(
     assert "hunter2" not in str(shown)
 
 
-def test_a_long_settings_file_is_cut_and_the_question_says_so(project: Path) -> None:
-    """The start of the file and the script are shown, and the yes covers it all."""
+def test_a_yes_never_covers_a_settings_line_that_was_not_shown(
+    project: Path, supervisor: Supervisor
+) -> None:
+    """LWSM-1670. A project could hide the line that chooses its shell under many
+    others. Every line is shown, and a file too long for that is refused."""
     _scripts(project, dev="vite")
     argv = ("npm", "run", "dev")
-    lines = [f"a{n}=1" for n in range(MAX_SETTINGS_LINES + 7)]
-    (project / ".npmrc").write_text("\n".join(lines), encoding="utf-8")
-    before, shown = launcher_confirmation(project, argv)
+    filler = [f"; {n}" for n in range(MAX_SETTINGS_LINES - 1)]
+    lines = [*filler, "script-shell=./x"]
+    (project / ".npmrc").write_text("\n\n".join(lines), encoding="utf-8")
 
-    assert shown[0] == ("dev", "vite")
-    assert shown[1:-1] == tuple((".npmrc", line) for line in lines[:-7])
-    assert "7 more line(s) not shown" in shown[-1][1]
+    with pytest.raises(LauncherUntrusted) as asked:
+        supervisor.check_launcher(project, argv)
 
-    lines[-1] = "script-shell=./x"
-    (project / ".npmrc").write_text("\n".join(lines), encoding="utf-8")
-    assert launcher_confirmation(project, argv)[0] != before
+    assert asked.value.npm_shown == (
+        ("dev", "vite"),
+        *((".npmrc", line) for line in lines),
+    )
+
+    (project / ".npmrc").write_text("\n".join([*filler, *lines]), encoding="utf-8")
+    with pytest.raises(LauncherRefused, match="too long to show"):
+        supervisor.check_launcher(project, argv)
+
+
+def test_a_long_file_that_is_only_named_is_not_refused(
+    project: Path, supervisor: Supervisor
+) -> None:
+    """Yarn's own file lists every package, and none of its lines is shown."""
+    _scripts(project, dev="vite")
+    lines = "\n".join("//" for _ in range(MAX_SETTINGS_LINES + 1))
+    (project / ".pnp.cjs").write_text(lines, encoding="utf-8")
+
+    with pytest.raises(LauncherUntrusted):
+        supervisor.check_launcher(project, ("yarn", "run", "dev"))
 
 
 @pytest.mark.parametrize("words", ["flask run", "make -j4 serve", "python3 a.py -d"])
@@ -1134,15 +1153,13 @@ def test_the_apps_own_lines_in_the_question_are_translated(qapp, project: Path) 
     """Never a line of the file, which only looks like one of them."""
     forged = "(this file is used; what it holds is not shown)"
     _scripts(project, dev="vite")
-    lines = [forged] + [f"a{n}=1" for n in range(MAX_SETTINGS_LINES + 6)]
-    (project / ".npmrc").write_text("\n".join(lines), encoding="utf-8")
+    (project / ".npmrc").write_text(forged, encoding="utf-8")
     (project / ".env").write_text("A=1\n", encoding="utf-8")
     npm = launcher_confirmation(project, ("npm", "run", "dev"))[1]
     bun = launcher_confirmation(project, ("bun", "run", "dev"))[1]
 
     with core_translated():
         assert shown(npm[1][1]) == forged
-        assert shown(npm[-1][1]) == "<(this file is used; 7 more line(s) not shown)>"
         assert shown(dict(bun)[".env"]) == f"<{forged}>"
 
 

@@ -112,16 +112,21 @@ O1 protects.
 
 ```python
 # update.py
-def install_kind(frozen: bool, appimage: str | None) -> str:
-    """'appimage' when frozen and appimage names an existing regular file;
-    'checkout' otherwise."""
+def install_kind(
+    frozen: bool, appimage: str | None, appdir: str | None, program: str
+) -> str:
+    """'appimage' when frozen, appimage names an existing regular file, and
+    program is inside appdir; 'checkout' otherwise."""
 ```
 
-`main` reads `os.environ.get("APPIMAGE")` **before** `_forget_bundle_environment`
+`main` reads `APPIMAGE` and `APPDIR` **before** `_forget_bundle_environment`
 and passes the window builder `build_window(appimage=...)` the path when
-`install_kind(getattr(sys, "frozen", False), value)` is `appimage`, and `None`
+`install_kind`, given `sys.executable` as `program`, says `appimage`, and `None`
 otherwise; `None` is how the window knows it is a checkout. Nothing reads
-`APPIMAGE` from the environment after that.
+either from the environment after that. `APPDIR` is where the AppImage's own
+runtime mounted it: a program started from inside another AppImage inherits both
+variables, and without that check an update would replace the other
+application's file.
 
 ### 4.3 The release list and the version grammar
 
@@ -401,15 +406,17 @@ cannot verify is never released.
 
 ## 5. Invariants
 
-- **INV-1** — `install_kind` is `appimage` only when frozen and `appimage`
-  names an existing regular file; `main` reads `APPIMAGE` before
-  `_forget_bundle_environment` removes it.
+- **INV-1** — `install_kind` is `appimage` only when frozen, `appimage`
+  names an existing regular file, and the running program is inside `appdir`;
+  `main` reads `APPIMAGE` and `APPDIR` before `_forget_bundle_environment`
+  removes them.
   *Test:* `tests/test_update.py` — frozen with a real file → `appimage`; not
   frozen with a real file, frozen with `None`, frozen with a missing path,
-  frozen with a folder → `checkout`. `tests/test_main.py` — `sys.frozen`
+  frozen with a folder, frozen with no `appdir` or one the program is not in →
+  `checkout`. `tests/test_main.py` — `sys.frozen`
   patched, `APPIMAGE` set: the window builder receives the path.
-  *Breaks when:* `APPIMAGE` is read after the scrub, or alone without
-  `sys.frozen`.
+  *Breaks when:* `APPIMAGE` is read after the scrub, or trusted without
+  `sys.frozen` or `APPDIR`.
 
 - **INV-2** — `parse_version` accepts exactly `[vV]?D.D.D` with ASCII digits, each part of at most `MAX_PART_DIGITS` digits.
   *Test:* `tests/test_update.py` — `0.6.0`, `v0.6.0` accepted; `0.6.0-rc.1`,

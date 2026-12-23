@@ -608,7 +608,8 @@ def _port_or_reason(
 def _string_or_reason(
     value: object, field: str, name: str
 ) -> tuple[str | None, str | None]:
-    """A `str | None` field — `unit`, `launcher_override`, `browser`."""
+    """A `str | None` field — `unit`, `launcher_override`, `browser` — or the
+    first half of the check of `added`."""
     if value is None:
         return None, None
     if not isinstance(value, str):
@@ -1015,16 +1016,13 @@ def _added_or_reason(value: object, name: str) -> tuple[str | None, str | None]:
     is written back as it was. "Never rewritten once set" and "written with a Z
     suffix" cannot both hold for a stamp the reader accepts in any spelling.
     """
-    if value is None:
-        return None, None
-    if not isinstance(value, str):
-        return None, Message(
-            QT_TRANSLATE_NOOP("Core", "%1: added %2 is not a string"),
-            name,
-            quoted(value),
-        )
+    # `fromisoformat` takes any character between the date and the time, one the
+    # writer cannot encode included.
+    text, reason = _string_or_reason(value, "added", name)
+    if text is None:
+        return None, reason
     try:
-        parsed = datetime.fromisoformat(value)
+        parsed = datetime.fromisoformat(text)
     except ValueError:
         return None, Message(
             QT_TRANSLATE_NOOP("Core", "%1: added %2 is not an RFC 3339 instant"),
@@ -1043,7 +1041,7 @@ def _added_or_reason(value: object, name: str) -> tuple[str | None, str | None]:
                 quoted(value),
             ),
         )
-    return value, None
+    return text, None
 
 
 def _refusal_reason(path: Path, refused: JsonFileRefused) -> str:

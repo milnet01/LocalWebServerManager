@@ -260,10 +260,18 @@ def with_hand_edit(
     # As `default_scan_roots` reads it: a file naming nothing means the usual
     # folder.
     now = _roots_in(text) or scan_root_fallback()
-    added = tuple(r for r in now if r not in last_known and r not in chosen)
-    removed = tuple(r for r in chosen if r in last_known and r not in now)
+    return with_changes_since(chosen, last_known, now)
+
+
+def with_changes_since(
+    chosen: Sequence[Path], base: Sequence[Path], now: Sequence[Path]
+) -> HandEdit:
+    """`chosen`, which began as `base`, with what has changed between `base` and
+    `now` kept: a folder added there last, one taken off left off."""
+    added = tuple(r for r in now if r not in base and r not in chosen)
+    removed = tuple(r for r in chosen if r in base and r not in now)
     kept = tuple(r for r in chosen if r not in removed)
-    return HandEdit((*kept, *added), added, removed, now)
+    return HandEdit((*kept, *added), added, removed, tuple(now))
 
 
 def scan_root_fallback() -> tuple[Path, ...]:
