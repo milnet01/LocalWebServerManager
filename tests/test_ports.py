@@ -463,6 +463,28 @@ def test_a_pre_fork_server_is_held_by_its_master(
         master.wait()
 
 
+def test_a_descriptor_that_is_no_socket_any_more_names_no_other_process() -> None:
+    """LWSM-1672. The number psutil read may since name `/dev/null`, which the shell
+    that started the server has open too: the shell was called the port's holder."""
+    shell = subprocess.Popen(
+        ["sh", "-c", "sleep 30 & wait"],
+        start_new_session=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+    )
+    try:
+        deadline = time.monotonic() + 5
+        while not psutil.Process(shell.pid).children():
+            assert time.monotonic() < deadline, "the server never started"
+            time.sleep(0.01)
+        (server,) = psutil.Process(shell.pid).children()
+
+        assert ports_module._first_holder(server.pid, 1) == server.pid
+    finally:
+        os.killpg(shell.pid, signal.SIGKILL)
+        shell.wait()
+
+
 def test_a_listener_that_left_the_group_is_not_attributed_to_its_parent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

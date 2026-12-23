@@ -436,12 +436,13 @@ class _PortList:
     def __init__(self, service: _Service) -> None:
         self._service = service
         self._long: dict[str, str] = {}
+        self._has_items = False
         # Where this item's port sits in the service's list, once it has one.
         self._at: int | None = None
 
     def add(self, body: str, is_item: bool) -> None:
         if is_item:
-            self._long, self._at = {}, None
+            self._long, self._at, self._has_items = {}, None, True
             body = body[1:].lstrip(" ")
             if body.startswith(("{", "*", "[", "!", "<<")):
                 self._service.unclear = self._service.ports_unclear = True
@@ -453,6 +454,9 @@ class _PortList:
         else:
             key, value = _key_value(body)
         if key is None:
+            if not self._has_items:
+                # An alias, or a list in brackets, on a line of its own.
+                self._service.unclear = self._service.ports_unclear = True
             return
         if key == "<<":
             # What it merges in may be the port.
@@ -1034,7 +1038,9 @@ def start_checks(
                             "%1 was not started: Docker already has containers called "
                             "%2 from another folder, and starting would replace them. "
                             "Add a line such as name: my-site at the top of this "
-                            "project's Compose file, or remove the other containers.",
+                            "project's Compose file, or change COMPOSE_PROJECT_NAME "
+                            "if its .env file sets that, or remove the other "
+                            "containers.",
                         ),
                         name,
                         shared,
@@ -1047,7 +1053,8 @@ def start_checks(
                         "%1 was not started: Docker already has containers called "
                         "%2 from %3, and starting would replace them. Add a "
                         "line such as name: my-site at the top of this project's "
-                        "Compose file, or remove the other containers.",
+                        "Compose file, or change COMPOSE_PROJECT_NAME if its .env "
+                        "file sets that, or remove the other containers.",
                     ),
                     name,
                     shared,

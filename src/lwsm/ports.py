@@ -465,6 +465,9 @@ def _first_holder(pid: int, descriptor: int) -> int:
     first = pid
     try:
         name = os.readlink(f"/proc/{pid}/fd/{descriptor}")
+        if not name.startswith("socket:"):
+            # Closed since, and its number given to a file many may have open.
+            return pid
         group = os.getpgid(pid)
         above = psutil.Process(pid).ppid()
         while above > 0 and os.getpgid(above) == group:

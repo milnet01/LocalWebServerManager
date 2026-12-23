@@ -184,6 +184,8 @@ def test_a_web_service_and_its_port(text: str, port: int | None) -> None:
         ("  web: {ports: ['8080:80']}\n", True),
         ("  web:\n    ports:\n      - {target: 80}\n", True),
         ("  web:\n    ports: *ports\n", True),
+        ("  web:\n    ports:\n      *ports\n", True),
+        ('  web:\n    ports:\n      ["8080:80"]\n', True),
         ("  web:\n    image: *db\n    ports:\n      - 6000:6000\n", True),
         ("  web:\n    ports: !reset []\n", True),
         ("  db:\n    image: postgres\ninclude:\n  - other.yaml\n", True),
@@ -702,6 +704,7 @@ def test_a_folder_nobody_can_name_is_translated_inside_the_refusal(
     refusal = _refusal(FakeDocker(container("not a path")), project)
 
     assert "called site from another folder, and starting" in str(refusal)
+    assert "COMPOSE_PROJECT_NAME" in str(refusal), "it outranks a name: line"
     with core_translated():
         said = shown(why(refusal))
     assert said.startswith("<Site was not started")
