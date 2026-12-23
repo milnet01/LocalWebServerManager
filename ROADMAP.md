@@ -18455,18 +18455,20 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Priority: 2.
   Lanes: ui, docs.
 
-- 📋 [LWSM-1692] **A yes to a program in the project covers the app file it finds by itself.**
+- ✅ [LWSM-1692] **A yes to a program in the project covers the app file it finds by itself.**
   `./venv/bin/flask run` runs `app.py`, `wsgi.py` or `app/__init__.py`
   without naming it, and `gunicorn app:app` may mean `app/__init__.py`.
   Neither was part of the confirmation (LWSM-1664's gap), so a changed file
   ran without a question. Probed on both forms.
+  Shipped (2026-12-24, 9abb490). The program's own fixed files and a package's
+  `__init__.py` are part of the yes. Tests seen red then green.
   **Layman:** If the code a site runs is changed, the app asks you again, also for Flask and for packages.
   Kind: fix.
   Source: review-code-2026-12-23.
   Priority: 1.
   Lanes: core.
 
-- 📋 [LWSM-1693] **Slow services and refused restarts are reported as what happened.**
+- ✅ [LWSM-1693] **Slow services and refused restarts are reported as what happened.**
   Each confirmed by probe, worst first:
   - a systemd start with no known port reads failed after 15 seconds while
     systemd is still starting it (LWSM-1667 covered projects with a port);
@@ -18475,13 +18477,15 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   - a Restart whose reload was refused is offered again at the next login;
   - a login start is named as missed when the project's own .socket unit
     holds the port.
+  Shipped (2026-12-24, be381ad, d9fe0b8, 17d5981, 8daac0c). Tests seen red
+  then green with stand-ins; no real slow service, `.socket` unit or login.
   **Layman:** A slow service is not called failed, and Start after Stop works the first time.
   Kind: fix.
   Source: review-code-2026-12-23.
   Priority: 2.
   Lanes: core.
 
-- 📋 [LWSM-1694] **Port and holder detection miss three ordinary cases.**
+- ✅ [LWSM-1694] **Port and holder detection miss three ordinary cases.**
   Each confirmed by probe:
   - a JavaScript import wrapped over lines is not read, so a Rescan drops the
     project's detected and confirmed port;
@@ -18489,6 +18493,8 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
     named holder and reads failed;
   - one unix socket path that fails to be read makes every socket project
     read unknown.
+  Shipped (2026-12-24, 58caa42, 9eaac47, 3f5113a). Tests seen red then green;
+  no real Bun server. A row whose workers share a port shows no CPU or memory.
   **Layman:** A site keeps its port after its code is tidied, and a server with several processes is not called failed.
   Kind: fix.
   Source: review-code-2026-12-23.
@@ -18607,6 +18613,8 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
     by tab" in the Start command window.
   - Fixture folders depend on the login's umask; pin 022 in one fixture.
   - Six more medium and nine low findings, unproven by a run.
+  Also fixed (2026-12-24, 3637819): four tests that failed on a busy machine,
+  two of which stopped a push.
   **Layman:** The app's own checks stay inside their sandbox and really check what they say.
   Kind: test.
   Source: review-tests-2026-12-23.
@@ -18942,6 +18950,8 @@ open DS01 debt-sweep items, and the open FP02 review items.
   Preferences, with a way to undo it. autostart.py already writes a desktop
   entry naming the AppImage's real path. Leave an entry the user or another
   tool made alone.
+  Built on branch lwsm-1687 (2026-12-23), held until 1.0.0 is out. Owed: the
+  full gate, a cold review, and a try with a real AppImage and KDE menu.
   **Layman:** One click puts the app in your start menu, instead of hunting for the file you downloaded.
   Kind: ux.
   Source: suggestion-2026-12-23.
@@ -18954,6 +18964,8 @@ open DS01 debt-sweep items, and the open FP02 review items.
   src/lwsm mentions uptime. Build it, or take the promise out of both
   documents. It changes constantly, so it must not re-announce to a screen
   reader (LWSM-1600 and LWSM-1643 settled how).
+  Built on branch lwsm-1688 (2026-12-24), held until 1.0.0 is out. Owed: the
+  full gate and a cold review.
   **Layman:** See at a glance that a site has been up for three days.
   Kind: fix.
   Source: suggestion-2026-12-23.
@@ -18967,6 +18979,8 @@ open DS01 debt-sweep items, and the open FP02 review items.
   clipboard and opens the issue page; the user sees the text first, and it
   holds no project names or paths. It also gives readers of the twelve
   machine translations (LWSM-1552) a way to correct them.
+  Built on branch lwsm-1689 (2026-12-24), held until 1.0.0 is out. Owed: the
+  full gate, a cold review and a look on a real desktop.
   **Layman:** Find which version you have and report a bug or a wrong translation without searching the web.
   Kind: ux.
   Source: suggestion-2026-12-23.
