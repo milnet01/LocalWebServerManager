@@ -341,16 +341,18 @@ the seven known projects, most ports live one hop away from the launcher.
 So before extracting a port, the Scanner resolves **which file
 the launcher runs**: it scans the shell script for the last
 `exec`, `python3`/`python`, or `node` invocation naming a
-file inside the project, and follows **exactly one hop**. One,
-not many: `project-e` puts its port two hops out
-(`run.sh` → `launcher.py` → `config.py`), and chasing imports is
-a static-analysis problem this app has no business solving. That
-project is expected to come back *port unknown* and be given a
-port by hand on first run — an honest limit, not a bug.
+file inside the project, follows it, and then follows **one
+import** from that file (LWSM-1184). That reaches `project-e`'s
+port (`run.sh` → `launcher.py` → `config.py`). It goes no
+further: chasing imports is a static-analysis problem this app has
+no business solving. A project whose port is one import further
+still comes back *port unknown* and is given a port by hand — an
+honest limit, not a bug.
 
 **Port rules, first match wins**, searched **file-major**: rules 1
 then 2 within the launcher, then rules 1 then 2 within the one-hop
-file, then rule 3 across both. "Searched in the launcher and then
+file (the one the invocation names), then within the file it
+imports, then rule 3. "Searched in the launcher and then
 in the one-hop file" alone admits a rule-major reading, and the
 two disagree whenever the launcher's match comes from a
 lower-numbered rule than the hop file's — with `SERVER_PORT =
@@ -494,8 +496,8 @@ descending order of how much they actually buy:
    converts every project into a measured fact after its first
    run and makes the static rules matter only once. It is also
    the only mechanism that reaches a port the rules **cannot**
-   read: `project-e` hides its 5002 two hops out, and the
-   first time it runs, that stops being a problem forever.
+   read, such as one two imports from the launched file: the
+   first time that project runs, it stops being a problem forever.
 
 2. **Read more sources, and say where the answer came from.**
    Beyond the launcher and its one-hop file: a `.env` /
@@ -847,7 +849,7 @@ manager's own log at
 `$XDG_STATE_HOME/localwebservermanager/app.log`, INFO by default,
 rotating at 1 MB with 5 kept — every spawn, signal,
 `systemctl` verb, `docker stop`, port-probe
-result and config write, so "why did it say that?" is answerable
+failure and config write, so "why did it say that?" is answerable
 later.
 
 No metrics, no telemetry, nothing leaves the machine.
@@ -906,9 +908,10 @@ while a poll was out reads `unknown` until the next.
 Runtime state is **derived, never remembered across restarts.**
 Closing and reopening the app re-derives every status from the
 live socket table, which is what makes success criterion 3
-(truthful status across app restarts) achievable. Only user
-*intent* — the project list, aliases, hidden flags, port
-overrides, scan roots — is persisted.
+(truthful status across app restarts) achievable. The one
+exception is `started.json` (LWSM-1428): it records the servers
+this app started, so that a relaunch knows a server still running
+as its own. What else is kept is listed under § Persistence.
 
 Threading: probing and process I/O do not block the UI. Output
 reading happens on a reader thread per running project and
@@ -969,6 +972,11 @@ deliberately not JSON:
   read is trusted nothing**, so losing or corrupting it only means
   being asked again — which is why a newer schema is refused rather
   than migrated.
+- `started.json`, in the state directory
+  (`$XDG_STATE_HOME/localwebservermanager/`) — the servers this app
+  started and has not seen end, so a relaunch adopts them back
+  ([LWSM-1428](specs/LWSM-1428-remember-started-servers.md)). A file
+  that cannot be read adopts nothing.
 - `~/.config/localwebservermanager/scan-roots` — where to look
   for projects. One absolute directory per line, `#` comments,
   `~` expanded, order preserved because it is the walk order. A
@@ -1006,7 +1014,7 @@ measured evidence, so a setting for it would re-introduce the
 defect that ADR reversed.
 
 **`confirmed_port` is an observed fact, not runtime state**, and
-that is why it is persisted while nothing else about runtime is
+that is why it is persisted while a project's status is not
 (§ State management). It records what a project was *seen* to
 bind, so the static rules matter only until a project's first
 successful run; discarding it at exit would make every restart

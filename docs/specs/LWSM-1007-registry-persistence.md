@@ -173,6 +173,7 @@ DETECTED_FIELDS: frozenset[str] = frozenset(
         "port_from",
         "port_conflicts",
         "confirmed_port",
+        "usual_start_seconds",
         "kind",
         "argv",
         "unit",
@@ -199,7 +200,8 @@ USER_FIELDS: frozenset[str] = frozenset(
 
 Later items added fields to both sets: `port_from` and `port_conflicts`
 ([LWSM-1385](LWSM-1385-port-provenance.md)), `confirmed_port`
-([LWSM-1038](LWSM-1038-confirmed-ports.md)), `browser` (LWSM-1187),
+([LWSM-1038](LWSM-1038-confirmed-ports.md)), `usual_start_seconds`
+([LWSM-1403](LWSM-1403-usual-start-time.md)), `browser` (LWSM-1187),
 `health_check` and `health_path` ([LWSM-1034](LWSM-1034-health-check.md)), and
 `socket_path` ([LWSM-1020](LWSM-1020-unix-socket-servers.md)).
 

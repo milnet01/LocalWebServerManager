@@ -1009,8 +1009,9 @@ was detected as 5000 (measured 2026-09-25). That invented a port claim which
 refused another project's Start. A docstring here is a bare string
 *statement*: a string bound to a name is still read. A file that does not
 parse keeps every line, so the filter can hide a port but never lose one the
-old scan found. Rule 3's import scan does not use it. An `import` cannot sit
-inside a docstring and still run.
+old scan found. Rule 3's import scan and the import hop use it too: an
+`import` shown as an example inside a docstring does not run, and gave a
+project with no Flask app Flask's port.
 
 **A negative number is not a port.** Rule 2's digit pattern is
 `(?<![0-9-])\d{1,5}(?![0-9])`, excluding a preceding `-` as well as a digit:
