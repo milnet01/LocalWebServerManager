@@ -3728,7 +3728,7 @@ The app asks when a command is new or has changed, and when one of the project&a
     </message>
     <message>
         <source>Cop&amp;y address</source>
-        <translation type="unfinished"></translation>
+        <translation>पता कॉपी करें (&amp;Y)</translation>
     </message>
     <message>
         <source>Language of the app</source>

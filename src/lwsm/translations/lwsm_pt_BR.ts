@@ -3728,7 +3728,7 @@ O app pergunta quando um comando é novo ou mudou, e quando mudou um dos arquivo
     </message>
     <message>
         <source>Cop&amp;y address</source>
-        <translation type="unfinished"></translation>
+        <translation>Co&amp;piar endereço</translation>
     </message>
     <message>
         <source>Language of the app</source>

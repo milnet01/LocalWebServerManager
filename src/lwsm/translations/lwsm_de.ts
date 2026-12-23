@@ -3728,7 +3728,7 @@ Die App fragt, wenn ein Befehl neu ist oder geändert wurde und wenn sich eine P
     </message>
     <message>
         <source>Cop&amp;y address</source>
-        <translation type="unfinished"></translation>
+        <translation>Adresse &amp;kopieren</translation>
     </message>
     <message>
         <source>Language of the app</source>

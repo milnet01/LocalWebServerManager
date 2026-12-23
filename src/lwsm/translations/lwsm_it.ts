@@ -3728,7 +3728,7 @@ L&apos;app chiede quando un comando è nuovo o è cambiato, e quando è cambiato
     </message>
     <message>
         <source>Cop&amp;y address</source>
-        <translation type="unfinished"></translation>
+        <translation>Copia l’&amp;indirizzo</translation>
     </message>
     <message>
         <source>Language of the app</source>

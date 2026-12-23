@@ -3728,7 +3728,7 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>Cop&amp;y address</source>
-        <translation type="unfinished"></translation>
+        <translation>Cop&amp;ier l’adresse</translation>
     </message>
     <message>
         <source>Language of the app</source>
