@@ -38,7 +38,7 @@ from lwsm.configfile import (
     quoted,
     write_atomically,
 )
-from lwsm.message import Message
+from lwsm.message import Message, counted
 from lwsm.registry import default_projects_path
 
 log = applog.get_logger(__name__)
@@ -213,10 +213,10 @@ def _parse(
         )
 
     refused = BoundedReasons(
-        MAX_REASONS, str(QT_TRANSLATE_NOOP("Core", "And %1 more problems."))
+        MAX_REASONS, counted("Core", "And %1 more problem(s).", None, 0)
     )
     notes = BoundedReasons(
-        MAX_REASONS, str(QT_TRANSLATE_NOOP("Core", "And %1 more were ignored."))
+        MAX_REASONS, counted("Core", "And %1 more ignored.", None, 0)
     )
     # The file chose its keys, so each is cleaned and cut before it is shown.
     for key in dict.fromkeys(repeated):
@@ -315,7 +315,12 @@ def _read_name(document: Mapping[str, object], refused: BoundedReasons) -> str:
     if len(name) > MAX_THEME_NAME_CHARS:
         refused.note(
             Message(
-                QT_TRANSLATE_NOOP("Core", "“name” is longer than %1 characters."),
+                counted(
+                    "Core",
+                    "“name” is longer than %1 characters.",
+                    None,
+                    MAX_THEME_NAME_CHARS,
+                ),
                 MAX_THEME_NAME_CHARS,
             )
         )
@@ -465,8 +470,11 @@ class ThemeStore:
             RefusedFile(
                 name,
                 Message(
-                    QT_TRANSLATE_NOOP(
-                        "Core", "It was not read: the app reads only %1 theme files."
+                    counted(
+                        "Core",
+                        "It was not read: the app reads only %1 theme files.",
+                        None,
+                        MAX_STORED_THEMES,
                     ),
                     MAX_STORED_THEMES,
                 ),
@@ -525,20 +533,24 @@ class ThemeStore:
             too_many = len(names) - MAX_STORED_THEMES + 1
             raise ConfigFileError(
                 Message(
-                    QT_TRANSLATE_NOOP(
+                    counted(
                         "Core",
                         "The app keeps at most %1 theme files, and there are %2. "
                         "Remove one first, under Settings > Theme > Remove a theme.",
+                        None,
+                        MAX_STORED_THEMES,
                     ),
                     MAX_STORED_THEMES,
                     len(names),
                 )
                 if too_many == 1
                 else Message(
-                    QT_TRANSLATE_NOOP(
+                    counted(
                         "Core",
                         "The app keeps at most %1 theme files, and there are %2. "
                         "Remove %3 first, under Settings > Theme > Remove a theme.",
+                        None,
+                        MAX_STORED_THEMES,
                     ),
                     MAX_STORED_THEMES,
                     len(names),

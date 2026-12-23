@@ -320,7 +320,7 @@ def test_reasons_cut_at_the_cap_say_how_many_were_not_shown(tmp_path: Path) -> N
     result = settings.load(path)
 
     assert len(result.reasons) == settings.MAX_REASONS + 1
-    assert result.reasons[-1] == "and 5 more problems in this file, not shown"
+    assert result.reasons[-1] == "and 5 more problem(s) in this file, not shown"
 
 
 def test_reasons_under_the_cap_get_no_tail(tmp_path: Path) -> None:
@@ -330,7 +330,7 @@ def test_reasons_under_the_cap_get_no_tail(tmp_path: Path) -> None:
     result = settings.load(path)
 
     assert len(result.reasons) == 1
-    assert "more problems" not in result.reasons[0]
+    assert "more problem" not in result.reasons[0]
 
 
 def test_a_deeply_nested_document_is_a_reason_and_not_a_crash(tmp_path: Path) -> None:

@@ -44,7 +44,7 @@ from lwsm.configfile import (
     display_text,
     write_atomically,
 )
-from lwsm.message import Message, why
+from lwsm.message import Message, counted, why
 from lwsm.scanner import (
     SystemctlUnits,
     _exec_start_argv,
@@ -460,8 +460,11 @@ def _outcome_of_run(
             verb=verb,
             unit=unit,
             reason=Message(
-                QT_TRANSLATE_NOOP(
-                    "Core", "systemctl %1 did not finish within %2 seconds"
+                counted(
+                    "Core",
+                    "systemctl %1 did not finish within %2 seconds",
+                    None,
+                    round(UNIT_VERB_TIMEOUT_SECONDS),
                 ),
                 verb,
                 f"{UNIT_VERB_TIMEOUT_SECONDS:.0f}",

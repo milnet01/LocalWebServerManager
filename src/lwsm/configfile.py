@@ -35,7 +35,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP
 
-from lwsm.message import Message, shown, why
+from lwsm.message import Message, counted, shown, why
 
 
 class ConfigFileError(Exception):
@@ -60,7 +60,7 @@ class BoundedReasons:
     """A list of reasons held to `cap`, counting what it drops.
 
     `MAX_REASON_CHARS` bounds how long each reason is; this bounds how many.
-    `close()` adds `tail`, a template taking the count as `%1`, whenever
+    `close()` adds `tail`, marked by `counted` and taking the count as `%1`, whenever
     anything was dropped, and only then: a cap with no tail reads exactly like
     completeness, and nothing downstream could tell a file with 100 problems
     from one with half a million. Written four times by hand before
@@ -84,7 +84,9 @@ class BoundedReasons:
     def close(self) -> list[str]:
         """The reasons, with the tail when anything was dropped."""
         if self._dropped:
-            self.reasons.append(Message(self._tail, self._dropped))
+            tail = Message(self._tail, self._dropped)
+            tail.number = self._dropped
+            self.reasons.append(tail)
             self._dropped = 0
         return self.reasons
 
@@ -334,7 +336,9 @@ def read_bounded(path: Path) -> bytes:
             raise OSError(
                 errno.EFBIG,
                 Message(
-                    QT_TRANSLATE_NOOP("Core", "too large: %1 bytes, limit %2"),
+                    counted(
+                        "Core", "too large: %1 bytes, limit %2", None, info.st_size
+                    ),
                     info.st_size,
                     MAX_FILE_BYTES,
                 ),
@@ -354,7 +358,8 @@ def read_bounded(path: Path) -> bytes:
         raise OSError(
             errno.EFBIG,
             Message(
-                QT_TRANSLATE_NOOP("Core", "too large: over %1 bytes"), MAX_FILE_BYTES
+                counted("Core", "too large: over %1 bytes", None, MAX_FILE_BYTES),
+                MAX_FILE_BYTES,
             ),
             str(path),
         )
@@ -606,8 +611,11 @@ def write_atomically(
     if len(data) > MAX_FILE_BYTES:
         raise ConfigFileError(
             Message(
-                QT_TRANSLATE_NOOP(
-                    "Core", "%1: too large to write: %2 bytes, limit %3; not written"
+                counted(
+                    "Core",
+                    "%1: too large to write: %2 bytes, limit %3; not written",
+                    None,
+                    len(data),
                 ),
                 quoted(str(path)),
                 len(data),

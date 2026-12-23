@@ -38,7 +38,7 @@ from lwsm.configfile import (
     quoted,
     write_atomically,
 )
-from lwsm.message import Message, why
+from lwsm.message import Message, counted, why
 from lwsm.settings import MAX_REASONS, default_settings_path
 
 log = get_logger(__name__)
@@ -183,7 +183,7 @@ class TrustStore:
         self._path = path
         self._bounded = BoundedReasons(
             MAX_REASONS,
-            str(QT_TRANSLATE_NOOP("Core", "and %1 more problems, not shown")),
+            counted("Core", "and %1 more problem(s), not shown", None, 0),
         )
         self.reasons: list[str] = self._bounded.reasons
         self._save_failure_noted = False

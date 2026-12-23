@@ -13,6 +13,7 @@ dependency is, CI included — and it is the same tool a translator would run.
 from __future__ import annotations
 
 import ast
+import re
 import subprocess
 import xml.etree.ElementTree as ET
 from collections.abc import Collection
@@ -347,6 +348,7 @@ def _is_glued(node: ast.AST) -> bool:
 HANDED_ON = {
     "compose.py": {"missing"},
     "configfile.py": {"self._tail"},
+    "scanner.py": {"MINOR_TAIL"},
     "settings.py": {"not_whole"},
 }
 
@@ -363,6 +365,12 @@ def _message_offences(
                 _is_marked(node.args[0]) or ast.unparse(node.args[0]) in handed_on
             ):
                 offences.append(f"{node.lineno}: a template lupdate cannot see")
+        if (
+            _called(node) == "BoundedReasons"
+            and not _is_marked(node.args[1])
+            and ast.unparse(node.args[1]) not in handed_on
+        ):
+            offences.append(f"{node.lineno}: a tail lupdate cannot see")
         if isinstance(node, ast.JoinedStr) and any(
             _called(part) in ("translate", "QT_TRANSLATE_NOOP", "Message")
             for part in ast.walk(node)
@@ -402,6 +410,7 @@ MARKED = 'QT_TRANSLATE_NOOP("Core", "no %1")'
         'Message(counted("Core", template, None, x), x)',
         'Message(counted("Core", "no %1", None, count=x), x)',
         "message.Message(template, x)",
+        'BoundedReasons(9, "and %1 more")',
         'f\'{QCoreApplication.translate("Ctx", "no")} {x}\'',
         f"f'{{x}}: {{{MARKED}}}'",
         f"f'{{x}}: {{Message({MARKED}, x)}}'",
@@ -433,6 +442,78 @@ def test_the_message_guard_passes_a_marked_one(expression: str) -> None:
 def test_a_template_handed_on_is_allowed_by_its_exact_name() -> None:
     source = "Message(chosen, x)\nMessage(other, x)\n"
     assert _message_offences(source, {"chosen"}) == ["2: a template lupdate cannot see"]
+
+
+# What a core sentence counts, straight after the number: "%2 more problem(s)",
+# "%3 Go files". The nouns are named, because "%1 runs in Docker" ends in s too.
+_COUNTS = re.compile(
+    r"%\d+ (?:more )?(?:\w+ )?"
+    r"(?:bytes|characters|deep|entries|files|folders|hops|lines|minutes|notes"
+    r"|problems|processes|projects|records|rows|seconds|servers|strings)\b"
+    r"|(?<!http)\(e?s\)"
+)
+# A value that is a count wherever it is used, whatever the sentence calls it.
+_A_COUNT = re.compile(r"\blen\(|\b(?:MAX_\w+|\w+_(?:TIMEOUT|SECONDS))\b")
+
+
+def _uncounted(source: str) -> list[str]:
+    """Each core sentence in `source` with a number and no plural forms."""
+    offences = []
+    for node in ast.walk(ast.parse(source)):
+        if _called(node) == "QT_TRANSLATE_NOOP":
+            assert isinstance(node, ast.Call)
+            template = ast.literal_eval(node.args[1])
+            if _COUNTS.search(template):
+                offences.append(f"{node.lineno}: {template}")
+        elif (
+            _called(node) == "Message"
+            and isinstance(node, ast.Call)
+            and node.args
+            and _called(node.args[0]) == "QT_TRANSLATE_NOOP"
+        ):
+            offences += [
+                f"{node.lineno}: {ast.unparse(value)}"
+                for value in node.args[1:]
+                if _A_COUNT.search(ast.unparse(value))
+            ]
+    return offences
+
+
+@pytest.mark.parametrize("path", SOURCES, ids=lambda p: p.name)
+def test_every_core_sentence_that_counts_has_plural_forms(path: Path) -> None:
+    """LWSM-1651. A limit that is never 1 too: Polish words 5 and 1000 apart from
+    2, and nothing but the missing forms shows that a translator was not asked."""
+    assert _uncounted(path.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        'Message(QT_TRANSLATE_NOOP("Core", "over %1 bytes"), limit)',
+        'Message(QT_TRANSLATE_NOOP("Core", "%1: only %2 Go files"), x, y)',
+        'Message(QT_TRANSLATE_NOOP("Core", "process(es) %1 left"), x)',
+        'QT_TRANSLATE_NOOP("Core", "and %1 more problems, not shown")',
+        'Message(QT_TRANSLATE_NOOP("Core", "holds %1 widgets"), len(x))',
+        'Message(QT_TRANSLATE_NOOP("Core", "at most %1 widgets"), limits.MAX_X)',
+        'Message(QT_TRANSLATE_NOOP("Core", "after %1 beats"), f"{X_SECONDS:g}")',
+    ],
+)
+def test_the_plural_guard_sees_a_planted_offence(expression: str) -> None:
+    assert _uncounted(f"def f(x):\n    {expression}\n")
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        'Message(counted("Core", "over %1 bytes", None, MAX_X), MAX_X)',
+        'Message(QT_TRANSLATE_NOOP("Core", "%1 runs in Docker"), x)',
+        'Message(QT_TRANSLATE_NOOP("Core", "%1 is not a whole number of pixels"), x)',
+        'Message(QT_TRANSLATE_NOOP("Core", "port %1 is not an integer %2-%3"), x, 1)',
+        "Message(chosen, MAX_X)",
+    ],
+)
+def test_the_plural_guard_passes_a_sentence_that_counts_nothing(expression) -> None:
+    assert _uncounted(f"def f(x):\n    {expression}\n") == []
 
 
 def test_every_core_template_is_extracted(extracted) -> None:
@@ -500,6 +581,10 @@ def for_a_translator(tmp_path_factory) -> list[ET.Element]:
         "Saved %1 of %2 projects",
         "%1 project(s) past the first %2 were not loaded",
         "%1 stopped, but %2 process(es) could not be signalled: %3",
+        "and %1 more problem(s), not shown",
+        "Docker did not answer within %1 seconds",
+        "too large: over %1 bytes",
+        "process(es) %1 could not be signalled",
     ],
 )
 def test_a_sentence_with_a_number_has_a_wording_for_each_plural_form(

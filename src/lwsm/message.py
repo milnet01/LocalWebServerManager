@@ -30,6 +30,9 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication
 
 _PLACEHOLDER = re.compile(r"%\d+")
 
+# Qt takes a 32-bit number, and a file's size can be larger.
+_QT_COUNTS_TO = 2_000_000_000
+
 
 def filled(template: str, *values: str) -> str:
     """Substitute `%1`, `%2`, ... in ONE pass.
@@ -63,7 +66,8 @@ def counted(context: str, source: str, disambiguation: None, count: int) -> _Cou
     `scripts/translations.sh` tells `pyside6-lupdate` to read it as it reads
     `translate`, whose arguments these are: given four, it asks a translator for
     the plural forms. Write the number as `%1` or `%2`, never `%n`, which Qt fills
-    in ASCII digits.
+    in ASCII digits. Mark a limit that is never 1 too: a language may word 5 and
+    22 apart. In English say "file(s)" where the number can be 1.
     """
     marked = _Counted(source)
     marked.number = count
@@ -110,8 +114,12 @@ def shown(text: str) -> str:
     """`text` in the user's language; text that is no `Message` comes back as is."""
     if not isinstance(text, Message):
         return text
+    number = text.number
+    if number >= _QT_COUNTS_TO:
+        # A plural form follows from the last digits, which this keeps.
+        number = _QT_COUNTS_TO // 2 + number % 1_000_000
     # lint: the literal is at the Message's own QT_TRANSLATE_NOOP.
-    template = QCoreApplication.translate("Core", text.source, None, text.number)
+    template = QCoreApplication.translate("Core", text.source, None, number)
     return filled(template, *(shown(value) for value in text.values))
 
 

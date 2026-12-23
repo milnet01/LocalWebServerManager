@@ -27,7 +27,7 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP
 
 from lwsm import applog, boundedpath
 from lwsm.configfile import quoted
-from lwsm.message import Message
+from lwsm.message import Message, counted
 from lwsm.registry import RegistryError
 from lwsm.scanroots import scan_root_problem
 from lwsm.settings import PORTABLE_KEYS, Settings, portable_payload, read_fields
@@ -90,8 +90,11 @@ def extras_payload(
     if len(roots) > MAX_PROFILE_SCAN_ROOTS:
         raise RegistryError(
             Message(
-                QT_TRANSLATE_NOOP(
-                    "Core", "not exporting %1 scan folders; a profile holds at most %2"
+                counted(
+                    "Core",
+                    "not exporting %1 scan folders; a profile holds at most %2",
+                    None,
+                    len(roots),
                 ),
                 len(roots),
                 MAX_PROFILE_SCAN_ROOTS,
@@ -213,7 +216,7 @@ def _scan_roots(value: object) -> tuple[tuple[Path, ...] | None, str | None]:
     if len(value) > MAX_PROFILE_SCAN_ROOTS:
         return None, (
             Message(
-                QT_TRANSLATE_NOOP("Core", "%1: holds %2 folders, more than %3"),
+                counted("Core", "%1: holds %2 folders, more than %3", None, len(value)),
                 SCAN_ROOTS_KEY,
                 len(value),
                 MAX_PROFILE_SCAN_ROOTS,

@@ -18,7 +18,7 @@ from banner import message_of
 from lwsm import language
 from lwsm.__main__ import _speak, build_window
 from lwsm.actionsdialog import ActionForm, ActionsDialog
-from lwsm.configfile import display_message
+from lwsm.configfile import BoundedReasons, display_message
 from lwsm.firstrun import FirstRunDialog
 from lwsm.mainwindow import MainWindow
 from lwsm.message import Message, counted, shown
@@ -341,6 +341,35 @@ def test_a_core_sentence_takes_the_plural_form_of_its_number(
 
     assert shown(message).startswith(f"«{form}: ")
     assert shown(message.mapped(str.upper)).startswith(f"«{form}: ALPHA: ")
+
+
+@pytest.mark.parametrize(("dropped", "form"), [(1, "one"), (3, "many")])
+def test_the_tail_of_a_long_list_takes_the_plural_form_of_what_it_drops(
+    translations, dropped, form
+) -> None:
+    """The number is known only once the list is done, after the tail was marked."""
+    tail = counted("Core", "and %1 more problem(s), not shown", None, 0)
+    bounded = BoundedReasons(1, tail)
+    for _ in range(1 + dropped):
+        bounded.note("one")
+
+    said = bounded.close()[-1]
+
+    assert said == f"and {dropped} more problem(s), not shown"
+    translations.apply("de")
+    assert shown(said).startswith(f"«{form}: ")
+    assert f" {dropped} " in shown(said)
+
+
+def test_a_size_past_what_qt_counts_in_still_has_a_plural_form(translations) -> None:
+    """A 3 GB file: Qt takes a 32-bit number, and more raised `OverflowError`."""
+    size = 3 * 10**9
+    said = Message(
+        counted("Core", "too large: %1 bytes, limit %2", None, size), size, 1024
+    )
+    translations.apply("de")
+    assert shown(said).startswith("«many: ")
+    assert " 3000000000 " in shown(said)
 
 
 @pytest.mark.parametrize(("notices", "form"), [(2, "one"), (4, "many")])

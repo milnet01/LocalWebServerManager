@@ -2770,7 +2770,7 @@ def test_the_reason_list_is_capped_and_says_so(tmp_path: Path) -> None:
 
     assert len(result.skipped) == scanner.MAX_SKIP_REASONS + 1
     assert result.skipped[-1] == (
-        f"and {unusable - scanner.MAX_SKIP_REASONS} more problems, not shown"
+        f"and {unusable - scanner.MAX_SKIP_REASONS} more problem(s), not shown"
     )
 
 
@@ -2789,8 +2789,8 @@ def test_files_and_hidden_entries_do_not_spend_the_folders_budget(
     result = scan_root(tmp_path)
 
     assert "'zzz-real-folder': no launcher matched" in result.skipped
-    assert "and 50 more files and hidden folders, not shown" in result.skipped
-    assert not any(r.endswith("more problems, not shown") for r in result.skipped)
+    assert "and 50 more file(s) and hidden folder(s), not shown" in result.skipped
+    assert not any(r.endswith("more problem(s), not shown") for r in result.skipped)
 
 
 def test_a_dot_folder_spends_the_minor_budget_too(tmp_path: Path) -> None:
@@ -2803,7 +2803,7 @@ def test_a_dot_folder_spends_the_minor_budget_too(tmp_path: Path) -> None:
     result = scan_root(tmp_path)
 
     assert "'zzz-real-folder': no launcher matched" in result.skipped
-    assert "and 1 more files and hidden folders, not shown" in result.skipped
+    assert "and 1 more file(s) and hidden folder(s), not shown" in result.skipped
 
 
 def test_the_suppressed_count_is_absent_when_nothing_was_suppressed(
@@ -3376,7 +3376,7 @@ def test_one_launcher_cannot_fill_the_skip_list(tmp_path: Path) -> None:
 
     refusals = [reason for reason in result.skipped if "outside the project" in reason]
     assert len(refusals) == 1
-    assert any("more import hops refused" in reason for reason in result.skipped)
+    assert any("more import hop(s) refused" in reason for reason in result.skipped)
     assert any("zz-a-plain-file" in reason for reason in result.skipped), (
         "another entry's reason was crowded out"
     )
@@ -5114,5 +5114,5 @@ def test_the_tails_of_a_long_scan_are_translated(tmp_path: Path, qapp) -> None:
 
     with in_capitals():
         said = [shown(reason) for reason in skipped]
-    assert "AND 2 MORE PROBLEMS, NOT SHOWN" in said
-    assert "AND 2 MORE FILES AND HIDDEN FOLDERS, NOT SHOWN" in said
+    assert "AND 2 MORE PROBLEM(S), NOT SHOWN" in said
+    assert "AND 2 MORE FILE(S) AND HIDDEN FOLDER(S), NOT SHOWN" in said

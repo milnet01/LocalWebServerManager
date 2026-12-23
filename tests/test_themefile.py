@@ -235,7 +235,7 @@ def test_a_bounded_list_says_how_much_it_left_out() -> None:
     _theme, notes = parse_theme(harbour(**{f"extra{n}": n for n in range(50)}))
 
     assert len(notes) == themefile.MAX_REASONS + 1
-    assert notes[-1] == "And 30 more were ignored."
+    assert notes[-1] == "And 30 more ignored."
 
 
 @pytest.mark.parametrize(

@@ -34,7 +34,7 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP
 from lwsm import boundedpath
 from lwsm.applog import get_logger
 from lwsm.configfile import display_message, display_text
-from lwsm.message import Message, why
+from lwsm.message import Message, counted, why
 
 log = get_logger(__name__)
 
@@ -915,7 +915,12 @@ def _no_answer(exc: Exception) -> DockerError:
     if isinstance(exc, subprocess.TimeoutExpired):
         return DockerError(
             Message(
-                QT_TRANSLATE_NOOP("Core", "Docker did not answer within %1 seconds"),
+                counted(
+                    "Core",
+                    "Docker did not answer within %1 seconds",
+                    None,
+                    round(exc.timeout),
+                ),
                 f"{exc.timeout:g}",
             ),
             timed_out=True,
@@ -1054,10 +1059,12 @@ def _project_name(run: Run, project: Path, name: str, port: int | None) -> str:
     except subprocess.TimeoutExpired:
         raise DockerError(
             Message(
-                QT_TRANSLATE_NOOP(
+                counted(
                     "Core",
                     "Docker Compose did not finish reading %1's files "
                     "within %2 seconds",
+                    None,
+                    COMPOSE_CONFIG_TIMEOUT,
                 ),
                 name,
                 COMPOSE_CONFIG_TIMEOUT,
@@ -1108,9 +1115,11 @@ def stop(
             raise
         raise DockerError(
             Message(
-                QT_TRANSLATE_NOOP(
+                counted(
                     "Core",
                     "%1 is still stopping: Docker had not finished after %2 seconds",
+                    None,
+                    COMPOSE_STOP_TIMEOUT,
                 ),
                 name,
                 COMPOSE_STOP_TIMEOUT,

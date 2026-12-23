@@ -838,7 +838,7 @@ def test_a_long_settings_file_is_cut_and_the_question_says_so(project: Path) -> 
 
     assert shown[0] == ("dev", "vite")
     assert shown[1:-1] == tuple((".npmrc", line) for line in lines[:-7])
-    assert "7 more lines not shown" in shown[-1][1]
+    assert "7 more line(s) not shown" in shown[-1][1]
 
     lines[-1] = "script-shell=./x"
     (project / ".npmrc").write_text("\n".join(lines), encoding="utf-8")
@@ -1141,5 +1141,5 @@ def test_the_apps_own_lines_in_the_question_are_translated(qapp, project: Path) 
 
     with core_translated():
         assert shown(npm[1][1]) == forged
-        assert shown(npm[-1][1]) == "<(this file is used; 7 more lines not shown)>"
+        assert shown(npm[-1][1]) == "<(this file is used; 7 more line(s) not shown)>"
         assert shown(dict(bun)[".env"]) == f"<{forged}>"

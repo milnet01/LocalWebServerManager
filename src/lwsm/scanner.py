@@ -38,7 +38,7 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP
 import lwsm
 from lwsm import boundedpath, compose
 from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, BoundedReasons, display_text
-from lwsm.message import Message
+from lwsm.message import Message, counted
 from lwsm.registry import (
     DECLARED_PORT_RANGE,
     LauncherKind,
@@ -93,8 +93,8 @@ MAX_SKIP_REASONS = 100
 
 # The tail of the second budget, for plain files and dot-named entries
 # (LWSM-1384). Named so `firstrun.worth_showing` can recognise it.
-MINOR_TAIL = str(
-    QT_TRANSLATE_NOOP("Core", "and %1 more files and hidden folders, not shown")
+MINOR_TAIL = counted(
+    "Core", "and %1 more file(s) and hidden folder(s), not shown", None, 0
 )
 
 # Entries read from one scan root, or from one project's own directory
@@ -361,7 +361,9 @@ def _checked_descriptor(path: Path) -> int:
             raise OSError(
                 errno.EFBIG,
                 Message(
-                    QT_TRANSLATE_NOOP("Core", "too large: %1 bytes, limit %2"),
+                    counted(
+                        "Core", "too large: %1 bytes, limit %2", None, info.st_size
+                    ),
                     info.st_size,
                     MAX_SOURCE_FILE_BYTES,
                 ),
@@ -399,7 +401,9 @@ def _read_bytes(path: Path) -> bytes:
         raise OSError(
             errno.EFBIG,
             Message(
-                QT_TRANSLATE_NOOP("Core", "too large: over %1 bytes"),
+                counted(
+                    "Core", "too large: over %1 bytes", None, MAX_SOURCE_FILE_BYTES
+                ),
                 MAX_SOURCE_FILE_BYTES,
             ),
             str(path),
@@ -409,7 +413,12 @@ def _read_bytes(path: Path) -> bytes:
 
 def _cut_short_reason(path: Path) -> str:
     return Message(
-        QT_TRANSLATE_NOOP("Core", "%1: a line over %2 characters was cut short"),
+        counted(
+            "Core",
+            "%1: a line over %2 characters was cut short",
+            None,
+            MAX_SOURCE_LINE_CHARS,
+        ),
         _quoted(path.name),
         MAX_SOURCE_LINE_CHARS,
     )
@@ -456,7 +465,12 @@ def _read_lines(
                 raise OSError(
                     errno.EFBIG,
                     Message(
-                        QT_TRANSLATE_NOOP("Core", "too large: over %1 bytes"),
+                        counted(
+                            "Core",
+                            "too large: over %1 bytes",
+                            None,
+                            MAX_SOURCE_FILE_BYTES,
+                        ),
                         MAX_SOURCE_FILE_BYTES,
                     ),
                     str(path),
@@ -985,7 +999,7 @@ def _accept_hop(
         )
     if len(parts) > MAX_HOP_DEPTH:
         return None, Message(
-            QT_TRANSLATE_NOOP("Core", "hop target %1 is more than %2 deep"),
+            counted("Core", "hop target %1 is more than %2 deep", None, MAX_HOP_DEPTH),
             _quoted(token),
             MAX_HOP_DEPTH,
         )
@@ -1155,7 +1169,9 @@ def _import_hop_port(
         if held > 1:
             note(
                 Message(
-                    QT_TRANSLATE_NOOP("Core", "%1: %2 more import hops refused"),
+                    counted(
+                        "Core", "%1: %2 more import hop(s) refused", None, held - 1
+                    ),
                     _quoted(candidate.name),
                     held - 1,
                 )
@@ -1201,8 +1217,11 @@ def _walk_imports(
                 # L04-M3).
                 note(
                     Message(
-                        QT_TRANSLATE_NOOP(
-                            "Core", "%1: stopped following imports after %2 files"
+                        counted(
+                            "Core",
+                            "%1: stopped following imports after %2 files",
+                            None,
+                            MAX_IMPORT_HOPS,
                         ),
                         _quoted(candidate.name),
                         MAX_IMPORT_HOPS,
@@ -1989,10 +2008,12 @@ def _match_node_package(
         # reports for a launcher.
         note(
             Message(
-                QT_TRANSLATE_NOOP(
+                counted(
                     "Core",
                     "%1: package.json's %2 script is over %3 characters and "
                     "was cut short",
+                    None,
+                    MAX_SOURCE_LINE_CHARS,
                 ),
                 quoted,
                 chosen[0],
@@ -2208,10 +2229,12 @@ def _root_files(
                 if count >= MAX_ROOT_ENTRIES:
                     note(
                         Message(
-                            QT_TRANSLATE_NOOP(
+                            counted(
                                 "Core",
                                 "%1: holds more than %2 entries; the rest were "
                                 "not examined",
+                                None,
+                                MAX_ROOT_ENTRIES,
                             ),
                             quoted,
                             MAX_ROOT_ENTRIES,
@@ -2311,8 +2334,11 @@ def _match_dotnet(
     if len(names) > 1:
         note(
             Message(
-                QT_TRANSLATE_NOOP(
-                    "Core", "%1: holds %2 project files; set a Start command"
+                counted(
+                    "Core",
+                    "%1: holds %2 project files; set a Start command",
+                    None,
+                    len(names),
                 ),
                 quoted,
                 len(names),
@@ -2446,7 +2472,9 @@ def _match_go(
     if len(names) > MAX_GO_FILES:
         note(
             Message(
-                QT_TRANSLATE_NOOP("Core", "%1: only %2 of its %3 Go files were read"),
+                counted(
+                    "Core", "%1: only %2 of its %3 Go files were read", None, len(names)
+                ),
                 quoted,
                 MAX_GO_FILES,
                 len(names),
@@ -2891,7 +2919,7 @@ def scan(
     deadline = Deadline(expires_at=now() + budget_seconds, now=now)
     bounded = BoundedReasons(
         MAX_SKIP_REASONS,
-        str(QT_TRANSLATE_NOOP("Core", "and %1 more problems, not shown")),
+        counted("Core", "and %1 more problem(s), not shown", None, 0),
     )
     # Plain files and dot-named entries get a budget of their own (LWSM-1384).
     # The first-run dialog hides them, so sharing one budget let a root full of
@@ -2941,10 +2969,12 @@ def scan(
                             # not be reported missing.
                             note(
                                 Message(
-                                    QT_TRANSLATE_NOOP(
+                                    counted(
                                         "Core",
                                         "%1: holds more than %2 entries; the rest were "
                                         "not examined",
+                                        None,
+                                        MAX_ROOT_ENTRIES,
                                     ),
                                     _quoted(str(root)),
                                     MAX_ROOT_ENTRIES,

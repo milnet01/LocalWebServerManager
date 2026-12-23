@@ -26,7 +26,7 @@ from typing import NamedTuple
 from PySide6.QtCore import QT_TRANSLATE_NOOP
 
 from lwsm import compose
-from lwsm.message import Message
+from lwsm.message import Message, counted
 
 # A launcher is somebody else's file, so reading it to fingerprint it is a
 # bounded read like every other. Larger than `scanner.py`'s cap because this is
@@ -805,11 +805,13 @@ def validate_launcher(project: Path, launcher: Path) -> Path:
     if info.st_size > _most_bytes(resolved):
         raise LauncherRefused(
             Message(
-                QT_TRANSLATE_NOOP(
+                counted(
                     "Core",
                     "%1 is larger than %2 bytes, so it "
                     "cannot be fingerprinted whole and a change past the cap would "
                     "not re-arm the trust gate",
+                    None,
+                    _most_bytes(resolved),
                 ),
                 resolved,
                 _most_bytes(resolved),
@@ -1160,8 +1162,11 @@ def _settings_shown(settings: _Settings) -> tuple[tuple[str, str], ...]:
                 (
                     name,
                     Message(
-                        QT_TRANSLATE_NOOP(
-                            "Core", "(this file is used; %1 more lines not shown)"
+                        counted(
+                            "Core",
+                            "(this file is used; %1 more line(s) not shown)",
+                            None,
+                            left_out,
                         ),
                         left_out,
                     ),

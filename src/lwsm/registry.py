@@ -666,10 +666,12 @@ def _socket_path_or_reason(value: object, name: str) -> tuple[str | None, str | 
     if not socket_path_ok(path):
         return None, (
             Message(
-                QT_TRANSLATE_NOOP(
+                counted(
                     "Core",
                     "%1: socket_path %2 is not a path starting with / of at "
                     "most %3 bytes with no control characters",
+                    None,
+                    MAX_SOCKET_PATH_BYTES,
                 ),
                 name,
                 quoted(path),
@@ -824,7 +826,12 @@ def _finding_or_reason(value: object) -> tuple[PortFinding | None, str | None]:
             Message(
                 #: Goes after a project and one of its fields, as in "blog: port_from
                 #: source '' is not text of 1-120 characters".
-                QT_TRANSLATE_NOOP("Core", "source %1 is not text of 1-%2 characters"),
+                counted(
+                    "Core",
+                    "source %1 is not text of 1-%2 characters",
+                    None,
+                    MAX_DISPLAY_NAME_CHARS,
+                ),
                 quoted(source),
                 MAX_DISPLAY_NAME_CHARS,
             )
@@ -887,8 +894,11 @@ def _provenance_or_reason(
             (),
             "port_conflicts",
             Message(
-                QT_TRANSLATE_NOOP(
-                    "Core", "%1: port_conflicts holds more than %2 entries"
+                counted(
+                    "Core",
+                    "%1: port_conflicts holds more than %2 entries",
+                    None,
+                    MAX_PORT_CONFLICTS,
                 ),
                 name,
                 MAX_PORT_CONFLICTS,
@@ -1144,7 +1154,7 @@ def load_projects(path: Path) -> LoadResult:
     records: list[ProjectRecord] = []
     bounded = BoundedReasons(
         MAX_REASONS,
-        str(QT_TRANSLATE_NOOP("Core", "and %1 more problems in this file, not shown")),
+        counted("Core", "and %1 more problem(s) in this file, not shown", None, 0),
     )
     reasons = bounded.reasons
     top_level_unknown, top_level_lost = encode_each(
@@ -1588,7 +1598,9 @@ def _encoded(
             # unreadable" case the byte bound below exists for (L5-L1).
             raise ValueError(
                 Message(
-                    QT_TRANSLATE_NOOP("Core", "%1 records, over the %2 limit"),
+                    counted(
+                        "Core", "%1 records, over the %2 limit", None, len(records)
+                    ),
                     len(records),
                     MAX_RECORDS,
                 )
@@ -1625,8 +1637,11 @@ def _encoded(
         # unreadable on the next start by the reader's own cap.
         raise RegistryError(
             Message(
-                QT_TRANSLATE_NOOP(
-                    "Core", "%1: would be %2 bytes, over the %3 limit; not written"
+                counted(
+                    "Core",
+                    "%1: would be %2 bytes, over the %3 limit; not written",
+                    None,
+                    len(data),
                 ),
                 quoted(str(path)),
                 len(data),
@@ -2371,7 +2386,9 @@ def _merge_tally() -> tuple[
     their reasons alike (LWSM-1007 INV-6, LWSM-1361).
     """
     counts: dict[str, int] = dict.fromkeys(OUTCOMES, 0)
-    bounded = BoundedReasons(MAX_REASONS, "and %1 more merge notes, not shown")
+    bounded = BoundedReasons(
+        MAX_REASONS, counted("Core", "and %1 more merge note(s), not shown", None, 0)
+    )
     note = bounded.note
 
     def flag(outcome: str, reason: str) -> None:

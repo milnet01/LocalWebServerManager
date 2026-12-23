@@ -101,13 +101,13 @@ def test_only_real_folders_are_listed_as_not_added(qtbot) -> None:
             "'README.md': is not a directory",
             "'.cache': no launcher matched",
             '".it\'s": cannot be examined (Permission denied)',
-            "and 3 more problems, not shown",
+            "and 3 more problem(s), not shown",
         ),
     )
 
     assert dialog._skipped.text().splitlines() == [
         "'notes': no launcher matched",
-        "and 3 more problems, not shown",
+        "and 3 more problem(s), not shown",
     ]
 
 

@@ -46,7 +46,7 @@ from lwsm.foreign import (
     stop_tree,
 )
 from lwsm.logbuffer import LogSource
-from lwsm.message import Message, joined, why
+from lwsm.message import Message, counted, joined, why
 from lwsm.ports import PortSnapshot, ProbeError, SupportsSnapshot, free_port
 from lwsm.registry import (
     OVERRIDE_PORT_RANGE,
@@ -1622,7 +1622,12 @@ def _tree_outcome(done: TreeOutcome) -> UnitOutcome:
         refused = ", ".join(str(pid) for pid in done.refused)
         problems.append(
             Message(
-                QT_TRANSLATE_NOOP("Core", "process(es) %1 could not be signalled"),
+                counted(
+                    "Core",
+                    "process(es) %1 could not be signalled",
+                    None,
+                    len(done.refused),
+                ),
                 refused,
             )
         )
@@ -1630,8 +1635,11 @@ def _tree_outcome(done: TreeOutcome) -> UnitOutcome:
         left = ", ".join(str(pid) for pid in done.left)
         problems.append(
             Message(
-                QT_TRANSLATE_NOOP(
-                    "Core", "process(es) %1 were still running afterwards"
+                counted(
+                    "Core",
+                    "process(es) %1 were still running afterwards",
+                    None,
+                    len(done.left),
                 ),
                 left,
             )

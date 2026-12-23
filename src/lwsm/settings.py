@@ -49,7 +49,7 @@ from lwsm.configfile import (
     write_atomically,
 )
 from lwsm.language import LANGUAGE_CODE
-from lwsm.message import Message, joined, why
+from lwsm.message import Message, counted, joined, why
 from lwsm.registry import default_projects_path
 from lwsm.update import parse_version
 
@@ -450,7 +450,12 @@ def _markers_or_reason(value: object) -> tuple[tuple[str, ...] | None, str | Non
     if problem is not None:
         return None, {
             "too-many": Message(
-                QT_TRANSLATE_NOOP("Core", "error_markers has more than %1 entries"),
+                counted(
+                    "Core",
+                    "error_markers has more than %1 entries",
+                    None,
+                    MAX_ERROR_MARKERS,
+                ),
                 MAX_ERROR_MARKERS,
             ),
             "empty": Message(
@@ -465,8 +470,11 @@ def _markers_or_reason(value: object) -> tuple[tuple[str, ...] | None, str | Non
                 )
             ),
             "too-long": Message(
-                QT_TRANSLATE_NOOP(
-                    "Core", "error_markers has an entry longer than %1 characters"
+                counted(
+                    "Core",
+                    "error_markers has an entry longer than %1 characters",
+                    None,
+                    MAX_ERROR_MARKER_CHARS,
                 ),
                 MAX_ERROR_MARKER_CHARS,
             ),
@@ -639,7 +647,7 @@ def load(path: Path) -> LoadResult:
     """
     reasons = BoundedReasons(
         MAX_REASONS,
-        str(QT_TRANSLATE_NOOP("Core", "and %1 more problems in this file, not shown")),
+        counted("Core", "and %1 more problem(s) in this file, not shown", None, 0),
     )
     notes: list[str] = []
     try:

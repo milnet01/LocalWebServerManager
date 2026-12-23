@@ -129,8 +129,9 @@ Added at P02 (LWSM-1005), contract in
   translates it when it is drawn. Its docstring lists what loses the
   translation. A core module whose sentences reach the window imports
   `QT_TRANSLATE_NOOP` from `QtCore` to mark them, and that is all most of
-  them use Qt for. `counted` marks one whose wording follows a number, and the
-  `Message` keeps the number, so `shown()` can take a plural form (LWSM-1554).
+  them use Qt for. `counted` marks one that says a number of
+  anything, and the `Message` keeps the number, so `shown()` can take a plural
+  form (LWSM-1554). A limit that never changes is marked too (LWSM-1651).
 - **`src/lwsm/language.py`** — core, `QtCore` only (LWSM-1554). Which languages
   the app can show and which one it does: `available` lists the `.qm` files in
   `TRANSLATIONS_DIR`, `best_match` answers for the system's languages, and

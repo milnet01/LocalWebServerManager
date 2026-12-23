@@ -835,7 +835,7 @@ def _theme_notices(store: ThemeStore | None, chosen_id: str) -> list[str]:
     from PySide6.QtCore import QT_TRANSLATE_NOOP
 
     from lwsm.configfile import display_text
-    from lwsm.message import Message
+    from lwsm.message import Message, counted
     from lwsm.theme import DEFAULT_THEME, FOLLOW_SYSTEM, THEMES
     from lwsm.themefile import IMPORTED_ID_PREFIX, MAX_STORED_THEMES
 
@@ -885,11 +885,13 @@ def _theme_notices(store: ThemeStore | None, chosen_id: str) -> list[str]:
     if store and store.not_read:
         found.append(
             Message(
-                QT_TRANSLATE_NOOP(
+                counted(
                     "Core",
                     "There are %1 theme files, and the app reads only %2. Remove some "
                     "under Settings > Theme > Remove a theme, then start the app "
                     "again.",
+                    None,
+                    MAX_STORED_THEMES + len(store.not_read),
                 ),
                 MAX_STORED_THEMES + len(store.not_read),
                 MAX_STORED_THEMES,

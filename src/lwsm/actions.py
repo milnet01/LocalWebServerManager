@@ -28,7 +28,7 @@ from pathlib import Path
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QMimeDatabase, QUrl
 
 from lwsm.configfile import canonical_json, quoted
-from lwsm.message import Message, why
+from lwsm.message import Message, counted, why
 from lwsm.trust import (
     LauncherRefused,
     as_node_finds,
@@ -109,8 +109,11 @@ def parse(stored: tuple[str, ...]) -> tuple[Action | Broken, ...]:
                 Broken(
                     text,
                     Message(
-                        QT_TRANSLATE_NOOP(
-                            "Core", "more than %1 actions; only the first are used"
+                        counted(
+                            "Core",
+                            "more than %1 actions; only the first are used",
+                            None,
+                            MAX_ACTIONS,
                         ),
                         MAX_ACTIONS,
                     ),
@@ -198,7 +201,9 @@ def _action(value: object, text: str) -> Action:
     if not isinstance(argv, list) or not 1 <= len(argv) <= MAX_ARGV:
         raise _Invalid(
             Message(
-                QT_TRANSLATE_NOOP("Core", "argv must be a list of 1 to %1 strings"),
+                counted(
+                    "Core", "argv must be a list of 1 to %1 strings", None, MAX_ARGV
+                ),
                 MAX_ARGV,
             )
         )
@@ -220,7 +225,9 @@ def _label(value: object) -> str:
     if not 1 <= len(label) <= MAX_LABEL_CHARS:
         raise _Invalid(
             Message(
-                QT_TRANSLATE_NOOP("Core", "label must be 1 to %1 characters"),
+                counted(
+                    "Core", "label must be 1 to %1 characters", None, MAX_LABEL_CHARS
+                ),
                 MAX_LABEL_CHARS,
             )
         )
@@ -239,7 +246,7 @@ def _text(value: object, what: str, limit: int) -> str:
     if not isinstance(value, str) or not 1 <= len(value) <= limit:
         raise _Invalid(
             Message(
-                QT_TRANSLATE_NOOP("Core", "%1 must be text of 1 to %2 characters"),
+                counted("Core", "%1 must be text of 1 to %2 characters", None, limit),
                 what,
                 limit,
             )
@@ -265,7 +272,9 @@ def url_refusal(url: object, with_port: bool) -> str | None:
     """Why `url` is not a page an entry may open, or None (spec § 4.3)."""
     if not isinstance(url, str) or not 1 <= len(url) <= MAX_URL_CHARS:
         return Message(
-            QT_TRANSLATE_NOOP("Core", "%1 must be text of 1 to %2 characters"),
+            counted(
+                "Core", "%1 must be text of 1 to %2 characters", None, MAX_URL_CHARS
+            ),
             "url",
             MAX_URL_CHARS,
         )
