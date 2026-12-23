@@ -432,6 +432,14 @@ class _Follower:
     def _run(self) -> None:
         raise NotImplementedError
 
+    def ask_to_end(self) -> None:
+        """Begin `stop()` without waiting for any of it."""
+        self._stopping.set()
+
+    def stop(self) -> None:
+        """End the reader and wait until it is gone, or for a bounded time."""
+        raise NotImplementedError
+
     def _join(self) -> None:
         if self._thread.is_alive() and self._thread is not threading.current_thread():
             self._thread.join(STOP_WAIT_SECONDS + 1.0)
@@ -634,17 +642,21 @@ class CommandFollower(_Follower):
             self._on_text(chunk)
         _ended(process, None)
         with self._lock:
+            if self._stopping.is_set():
+                # `stop()` reaps it, once it has killed what is left of the group.
+                return
             code = process.wait()
-        if not self._stopping.is_set():
-            log.info(
-                "reading a log, pid %d, ended by itself with code %d", process.pid, code
-            )
-            self._on_error(self._ended_reason, str(code))
+        log.info(
+            "reading a log, pid %d, ended by itself with code %d", process.pid, code
+        )
+        self._on_error(self._ended_reason, str(code))
 
-    def stop(self) -> None:
-        """End the command's whole group: `docker compose` is `docker` and a
+    def ask_to_end(self) -> None:
+        """Signal the command's whole group: `docker compose` is `docker` and a
         plugin it started, which a kill of the first alone leaves running."""
         with self._lock:
+            if self._stopping.is_set():
+                return
             self._stopping.set()
             process = self._process
             # Reaped only under this lock. Until then the leader's number, which
@@ -652,6 +664,13 @@ class CommandFollower(_Follower):
             if process is not None and process.returncode is None:
                 with contextlib.suppress(OSError):
                     os.killpg(process.pid, signal.SIGTERM)
+
+    def stop(self) -> None:
+        self.ask_to_end()
+        with self._lock:
+            process = self._process
+            if process is not None and process.returncode is None:
+                with contextlib.suppress(OSError):
                     ended = _ended(process, STOP_WAIT_SECONDS)
                     # Sent either way, for what the first left in the group.
                     os.killpg(process.pid, signal.SIGKILL)
@@ -749,6 +768,8 @@ class _FeedRelay(QObject):
     error = Signal(str, object)
     # The file was truncated or replaced: what is held of the old text ends.
     restart = Signal()
+    # The reader `LogFeed.stop_soon` was asked to end is gone.
+    ended = Signal()
 
 
 class LogFeed(QObject):
@@ -771,6 +792,8 @@ class LogFeed(QObject):
     # (reason, detail): one of the module's reason constants, and what the
     # system said.
     failed = Signal(str, object)
+    # This feed, once `stop_soon` has nothing left to wait for.
+    stopped = Signal(object)
 
     def __init__(
         self,
@@ -794,11 +817,14 @@ class LogFeed(QObject):
         self._interval = interval
         self._popen = popen
         self._follower: FileFollower | CommandFollower | None = None
+        # Waits for the follower to go, after `stop_soon`.
+        self._ender: threading.Thread | None = None
         self._relay = _FeedRelay()
         queued = Qt.ConnectionType.QueuedConnection
         self._relay.text.connect(self._on_text, queued)
         self._relay.error.connect(self._on_error, queued)
         self._relay.restart.connect(self._on_restart, queued)
+        self._relay.ended.connect(self._on_ended, queued)
         # Restarted by every read, so it fires only once the source has been
         # quiet for two ticks.
         self._quiet = QTimer(self)
@@ -851,14 +877,51 @@ class LogFeed(QObject):
         self._follower.start()
 
     def stop(self) -> None:
+        """End the reader and wait for it, or for one `stop_soon` began on."""
+        self._take_no_more()
+        ender, self._ender = self._ender, None
         follower, self._follower = self._follower, None
+        if ender is not None:
+            ender.join()
+        elif follower is not None:
+            follower.stop()
+
+    def stop_soon(self) -> None:
+        """End the reader without holding the window: `docker` can take seconds
+        to go (LWSM-1697). `stopped` says when it has.
+
+        Until then the caller keeps this feed. A thread that dropped the last hold
+        on it would free Qt objects off the GUI thread (LWSM-1580).
+        """
+        self._take_no_more()
+        follower = self._follower
+        if follower is None:
+            self.stopped.emit(self)
+            return
+        follower.ask_to_end()
+        self._ender = threading.Thread(target=self._end, args=(follower,), daemon=True)
+        self._ender.start()
+
+    def _end(self, follower: FileFollower | CommandFollower) -> None:
+        """On a thread of its own: only the relay is safe to emit on."""
+        try:
+            follower.stop()
+        except Exception:
+            log.exception("a log reader could not be stopped")
+        self._relay.ended.emit()
+
+    def _on_ended(self) -> None:
+        if self._ender is None:
+            return  # `stop()` came first and waited for it
+        self.stop()
+        self.stopped.emit(self)
+
+    def _take_no_more(self) -> None:
         self._quiet.stop()
         self._unfinished.stop()
         with self._room:
             self._closing = True
             self._room.notify_all()
-        if follower is not None:
-            follower.stop()
 
     def _flush(self, *, final: bool = False) -> None:
         self._emit(self.buffer.flush(final=final))

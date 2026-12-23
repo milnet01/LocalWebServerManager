@@ -155,6 +155,8 @@ class LogPanel(QFrame):
         super().__init__(parent)
         self.setFrameShape(QFrame.Shape.StyledPanel)
         self.feed: LogFeed | None = None
+        # Closed, with a reader that has not gone yet.
+        self._ending: list[LogFeed] = []
         self._name = ""
         self._source = LogSource()
         self._failure = ""
@@ -607,14 +609,26 @@ class LogPanel(QFrame):
         self.closed.emit()
 
     def shutdown(self) -> None:
-        """Stop the follower without announcing a close; the window is going."""
+        """Stop the follower without announcing a close; the window is going.
+
+        Waits for every reader, or one could outlive the app.
+        """
         self._stop_feed()
+        while self._ending:
+            feed = self._ending[0]
+            feed.stop()
+            self._forget(feed)
 
     def _stop_feed(self) -> None:
         feed, self.feed = self.feed, None
         if feed is not None:
-            feed.stop()
-            feed.deleteLater()
+            self._ending.append(feed)
+            feed.stopped.connect(self._forget)
+            feed.stop_soon()
+
+    def _forget(self, feed: LogFeed) -> None:
+        self._ending.remove(feed)
+        feed.deleteLater()
 
     # -- status ----------------------------------------------------------
 

@@ -10,6 +10,11 @@ show, and open from the row by keyboard.
 from __future__ import annotations
 
 import dataclasses
+import functools
+import signal
+import subprocess
+import sys
+import threading
 from collections.abc import Collection, Iterator
 from pathlib import Path
 
@@ -19,6 +24,7 @@ from PySide6.QtWidgets import QPlainTextEdit
 
 from core_translator import marked
 from lwsm import controller as controller_module
+from lwsm import logbuffer
 from lwsm.controller import (
     RUNNING_STATES,
     ProjectController,
@@ -1358,3 +1364,69 @@ def test_a_reader_who_scrolls_to_the_end_follows_from_there(qtbot, tmp_path) -> 
     assert bar.maximum() > end, "the end did not move, so this proves nothing"
     assert bar.value() == bar.maximum()
     assert panel.status.text() == "Following new output."
+
+
+@pytest.fixture
+def slow_reader(qtbot, monkeypatch):
+    """A panel on a journal reader that ignores the first signal, as `docker` can.
+    The wait for it to go lasts until the test sets `let_go`."""
+    from lwsm import logpanel
+
+    script = (
+        "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        "print('up', flush=True); time.sleep(60)"
+    )
+    started: list[subprocess.Popen[bytes]] = []
+
+    def popen(argv, **kwargs):
+        started.append(subprocess.Popen([sys.executable, "-c", script], **kwargs))
+        return started[-1]
+
+    let_go = threading.Event()
+    waited: list[bool] = []
+    real = logbuffer._ended
+
+    def ended(process, seconds):
+        if seconds is None:
+            return real(process, seconds)
+        waited.append(let_go.wait(30))
+        return real(process, 0)
+
+    monkeypatch.setattr(logbuffer, "_ended", ended)
+    monkeypatch.setattr(
+        logpanel, "LogFeed", functools.partial(logbuffer.LogFeed, popen=popen)
+    )
+    panel = logpanel.LogPanel()
+    qtbot.addWidget(panel)
+    panel.open_for("web", LogSource(unit="web.service"))
+    qtbot.waitUntil(lambda: "up" in panel.view.toPlainText(), timeout=30_000)
+    yield panel, started[0], let_go, waited
+    let_go.set()
+    panel.shutdown()
+
+
+def test_closing_the_panel_does_not_wait_for_a_slow_reader(qtbot, slow_reader) -> None:
+    """The window froze for as long as Docker took to go, two seconds at most.
+    The reader is still ended, killed and collected."""
+    panel, process, let_go, waited = slow_reader
+
+    panel.close_panel()
+
+    assert waited == [], "closing the panel waited for the reader"
+    assert panel.isHidden()
+    let_go.set()
+    qtbot.waitUntil(lambda: panel._ending == [], timeout=30_000)
+    assert waited == [True]
+    assert process.returncode == -signal.SIGKILL
+
+
+def test_the_window_closing_waits_for_a_reader_still_going(slow_reader) -> None:
+    """Or the app could be gone before it had killed the reader."""
+    panel, process, let_go, _waited = slow_reader
+    panel.close_panel()
+    let_go.set()
+
+    panel.shutdown()
+
+    assert process.returncode == -signal.SIGKILL
+    assert panel._ending == []

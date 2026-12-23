@@ -1159,3 +1159,36 @@ def test_showing_a_progress_line_does_not_show_an_open_escape_string(qtbot) -> N
     feed._on_text(b"\nthird\x07after\n")
     feed.stop()
     assert shown == ["image:", "after"]
+
+
+@pytest.mark.integration
+def test_a_reader_that_ends_when_asked_does_not_leave_its_plugin(tmp_path) -> None:
+    """LWSM-1697: `stop()` now asks first and kills later. A leader reaped in
+    between takes the group's number with it, and a plugin that ignored the first
+    signal then ran on for ever."""
+    plugin = (
+        "import os, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        f"open({str(tmp_path / 'new')!r}, 'w').write(str(os.getpid())); "
+        f"os.rename({str(tmp_path / 'new')!r}, {str(tmp_path / 'pid')!r}); "
+        "time.sleep(60)"
+    )
+    popen = fake_journal(
+        "import subprocess, sys, time; "
+        f"subprocess.Popen([sys.executable, '-c', {plugin!r}], "
+        "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(60)"
+    )
+    collected = Collected()
+    follower = ComposeFollower(
+        "site", collected.on_text, collected.on_error, popen=popen
+    )
+    follower.start()
+    try:
+        wait_for((tmp_path / "pid").exists, timeout=30)
+        follower.ask_to_end()
+        wait_for(lambda: not follower.is_alive(), timeout=30)
+    finally:
+        follower.stop()
+
+    pid = int((tmp_path / "pid").read_text(encoding="utf-8"))
+    wait_for(lambda: not psutil.pid_exists(pid), timeout=30)
+    assert collected.errors == []

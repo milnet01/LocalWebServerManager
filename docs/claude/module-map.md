@@ -892,7 +892,11 @@ Added for LWSM-1015, the live log panel. **No spec** — build-first, per
   value and the unit becomes a journal match, which journalctl refuses
   (measured, systemd 261). **`stop()` ends the command's group, and the leader
   is reaped only under the follower's lock**: `docker compose` runs as a second
-  process, and a reaped leader's number may name a stranger's group. A fragment
+  process, and a reaped leader's number may name a stranger's group. Once a stop
+  is asked for, only `stop()` reaps. **Closing the panel calls
+  `LogFeed.stop_soon`**, which signals the reader and waits for it on a thread;
+  the panel keeps the feed until `stopped`, and its `shutdown` waits for every
+  one (LWSM-1697). A fragment
   with no newline is flushed after two
   quiet ticks, so a server's last words show even when it died mid-line, and
   every two ticks while it keeps growing, as a progress line does (LWSM-1697). It
