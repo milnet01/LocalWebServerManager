@@ -314,14 +314,14 @@ writer emits the default and the hand-typed `"port": "3000"` is gone. The
 asymmetry with a refused *row* (§ 4.3, which refuses to write at all) is
 deliberate and rests on one distinction: **a refused field's text is not a
 valid value of that field to this build, while a refused row may be entirely
-valid apart from one typo.** A newer build may have written it, such as a fifth
+valid apart from one typo.** A newer build may have written it, such as a new
 `kind`; that loss is accepted because `kind` is detected, nothing outside the
 scanner reads it, and the next rescan by the newer build writes it again
 (LWSM-1353). The user is told at load either way. § 8 records it
 beside the carry-through alternative.
 
-**`kind` accepts only a value of `LauncherKind` — `"systemd"`, `"shell"`,
-`"node"`, `"python"` — serialised as the enum's `value`, never its name.** An
+**`kind` accepts only a value of `LauncherKind`, serialised as the enum's
+`value` (`"systemd"`), never its name.** An
 unrecognised string is the fourth column's case. The enum lives in `registry.py`
 per § 4.1.
 
