@@ -783,6 +783,10 @@ class RowView:
     # How long this project usually takes to come up, learned from its starts
     # (LWSM-1403); None until one has been seen.
     usual_start_seconds: int | None = None
+    # Whether `open_port` is held by our own child's group or containers, so Open
+    # has nobody to disclose. As `managed`, and on a `running (wrong port)` row
+    # too, whose port is by definition one of ours. Never while nobody can look.
+    open_port_is_ours: bool = False
     # Where Open goes (LWSM-1519): the effective port, except on a
     # `running (wrong port)` row, which by definition is not bound there. That
     # row names the one port our group holds where `localhost` reaches it,
@@ -2002,6 +2006,9 @@ class ProjectController(QObject):
         )
         # Paths whose stop is the first half of a restart.
         self._restarting: set[Path] = set()
+        # Restarts whose question about the launcher is out, each with the holder
+        # the window disclosed before it.
+        self._restart_asked: dict[Path, HolderIdentity | None] = {}
         # The start each path's worker last got from `start_project`, set once it
         # has truly begun; and those that are a restart's, until the next action.
         self._last_start: dict[Path, threading.Event] = {}
@@ -2255,16 +2262,16 @@ class ProjectController(QObject):
     ) -> RowView:
         supervisor = self._supervisor
         status = self._status_of(record.path)
+        wrong_port = status is ProjectStatus.RUNNING_WRONG_PORT
+        held = self._open_ports.get(record.path) if wrong_port else None
         return RowView(
             path=record.path,
             name=record.name,
             effective_port=record.effective_port,
             status=status,
-            open_port=(
-                self._open_ports.get(record.path)
-                if status is ProjectStatus.RUNNING_WRONG_PORT
-                else record.effective_port
-            ),
+            open_port=held if wrong_port else record.effective_port,
+            open_port_is_ours=record.path in self._managed
+            or (held is not None and self._snapshot is not None),
             starting_for=(
                 now - self._starting_since[record.path]
                 if record.path in self._starting_since
@@ -2861,6 +2868,7 @@ class ProjectController(QObject):
                 ),
             )
             return
+        self._restart_asked.pop(record.path, None)
         self.confirmation_required.emit(record.path, refusal)
 
     def stop_project(
@@ -2963,7 +2971,7 @@ class ProjectController(QObject):
         Sequenced through the stop's completion rather than run back to back:
         starting before the old process has released the port is exactly what
         the pre-flight check would then refuse. What that start is sure to be
-        refused for is asked first, while the server still runs.
+        refused for, or asked about, comes first, while the server still runs.
         """
         record = self._record(path)
         claimed = None if record is None else self._claim_refusal(record)
@@ -2974,6 +2982,8 @@ class ProjectController(QObject):
             path in self._running()
             or (record is not None and self._stops_in_docker(record))
         ):
+            if self._start_is_held_up(path, None):
+                return
             self._restarting.add(path)
             self.stop_project(path)
             return
@@ -2986,6 +2996,8 @@ class ProjectController(QObject):
             and record.launcher_override is not None
         ):
             # The service runs, and the user's own command is to run instead.
+            if self._start_is_held_up(path, disclosed_holder):
+                return
             self._restarting.add(path)
             self._stop_foreign(path, record)
             return
@@ -3004,6 +3016,20 @@ class ProjectController(QObject):
             self._restart_starts[path] = self._last_start[path]
             return
         self.start_project(path)
+
+    def _start_is_held_up(
+        self, path: Path, disclosed_holder: HolderIdentity | None
+    ) -> bool:
+        """Whether a Restart may not stop anything yet: its start would be refused,
+        which is said, or its launcher is new or has changed, which is asked. A yes
+        comes back through `confirm_and_start`, with `disclosed_holder`."""
+        check = self.launcher_check(path)
+        if isinstance(check, LauncherUntrusted):
+            self._restart_asked[path] = disclosed_holder
+            self.confirmation_required.emit(path, check)
+        elif check is not None:
+            self.action_failed.emit(path, check)
+        return check is not None
 
     def _start_half(self, path: Path) -> bool:
         """The start of a Restart whose stop has ended. True when one began, as
@@ -3044,7 +3070,9 @@ class ProjectController(QObject):
 
         Called for a login launch only (LWSM-1027). Only what the first poll
         reads `stopped` is started: one already answering on its port, ours or
-        not, needs no start. Each start is unattended, so nothing is asked.
+        not, needs no start. A project with no port never reads `stopped`, so it is
+        started unless this app holds its server. Each start is unattended, so
+        nothing is asked.
         """
         self._login_pending = True
 
@@ -3064,11 +3092,15 @@ class ProjectController(QObject):
             if record.start_at_login and self._compose.undecided(record.path)
         }
         self._login_held_until = self._clock() + LOGIN_HOLD_SECONDS
+        ours = self._supervised()
         tried = [
             record
             for record in self._records
             if record.start_at_login
-            and statuses.get(record.path) is ProjectStatus.STOPPED
+            and (
+                statuses.get(record.path) is ProjectStatus.STOPPED
+                or (record.endpoint is None and record.path not in ours)
+            )
             and record.path not in self._login_held
         ]
         self._say_login_missed(
@@ -3218,11 +3250,16 @@ class ProjectController(QObject):
         A yes that could not be saved still starts the project. Returns why it
         was not saved, or None (LWSM-1605), and leaves the row alone: a start
         that works clears it, and one that fails puts its own reason there.
+        Where a Restart asked, it goes on from its stop.
         """
         if self._supervisor is None:
             return None
         problem = self.confirm_trust(path, fingerprint)
-        self.start_project(path)
+        if path in self._restart_asked:
+            holder = self._restart_asked.pop(path)
+            self.restart_project(path, disclosed_holder=holder)
+        else:
+            self.start_project(path)
         return problem
 
     def run_action(self, path: Path, index: int) -> bool:

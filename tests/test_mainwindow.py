@@ -39,7 +39,7 @@ from PySide6.QtGui import QPalette, QShowEvent
 from PySide6.QtWidgets import QApplication, QDialog, QWidgetItem
 
 from banner import message_of
-from core_translator import marked
+from core_translator import marked, unmarked
 from fake_docker import FakeDocker, container
 from lwsm import (
     __version__,
@@ -2290,13 +2290,49 @@ def test_open_on_a_wrong_port_row_opens_the_port_our_server_holds(qtbot, built) 
     assert [url.toString() for url in opened] == ["http://localhost:5999/"]
 
 
+@pytest.mark.parametrize("stranger", [False, True])
+def test_open_on_our_own_server_off_its_port_warns_of_nobody(
+    qtbot, built, stranger: bool
+) -> None:
+    """The box asked about whoever holds the port that was asked for, and said a
+    server this manager did not start: of nobody, or of a stranger, while Open
+    went to our own. Its login link was passed over too.
+
+    Dies on asking `managed`, for the box and for the link."""
+    link = openlink.prepare(Path("/srv/a"))
+    link.write_text("http://localhost:5999/?t=1\n", encoding="utf-8")
+    opened: list = []
+    disclosed: list = []
+    stubborn = dataclasses.replace(record("a", 5999), port_override=5005)
+    holders = {5999: OUR_PID} | ({5005: OUR_PID + 1} if stranger else {})
+    window = opening_window(
+        qtbot,
+        built,
+        [stubborn],
+        FakeProbe(*holders, holders=holders),
+        opened,
+        pids={Path("/srv/a"): OUR_PID},
+        disclose=lambda path, holder: disclosed.append(holder) or False,
+    )
+    row = rows_of(window)[0]
+    assert row._view.status is ProjectStatus.RUNNING_WRONG_PORT, "precondition"
+    assert row.open_button.toolTip() == "", "it promises no question"
+
+    row.open_button.click()
+
+    assert disclosed == []
+    assert [url.toString() for url in opened] == ["http://localhost:5999/?t=1"]
+
+
 def test_open_refuses_when_the_held_port_moves_during_the_disclosure(
     qtbot, built
 ) -> None:
-    """A wrong-port row is not `managed` (our group does not hold its
-    effective port), so Open discloses first, and polls run under the dialog.
-    The port Open would use moved from 5999 to 5998 meanwhile; opening it
-    would send the user somewhere they were never shown (LWSM-1445)."""
+    """While the port table cannot be read, nobody can say that the port is still
+    ours, so Open discloses first, and polls run under the dialog. The port Open
+    would use moved from 5999 to 5998 meanwhile; opening it would send the user
+    somewhere they were never shown (LWSM-1445).
+
+    Dies on calling a wrong port ours through an outage."""
     opened: list = []
     probe = FakeProbe(5999)
     window_box: list[MainWindow] = []
@@ -2315,6 +2351,7 @@ def test_open_refuses_when_the_held_port_moves_during_the_disclosure(
     window_box.append(window)
     row = rows_of(window)[0]
     assert row._view.open_port == 5999, "precondition"
+    window._controller._on_probe_error(ProbeError("nobody can look"))
 
     row.open_button.click()
 
@@ -2328,13 +2365,21 @@ def test_open_on_a_wrong_port_row_with_no_single_port_says_so(qtbot, built) -> N
     user is told why rather than sent to a guess."""
     opened: list = []
     stubborn = dataclasses.replace(record("a", 5000), port_override=5005)
-    window = opening_window(qtbot, built, [stubborn], FakeProbe(5998, 5999), opened)
+    disclosed: list = []
+    window = opening_window(
+        qtbot,
+        built,
+        [stubborn],
+        FakeProbe(5998, 5999),
+        opened,
+        disclose=lambda path, holder: disclosed.append(holder) or True,
+    )
     row = rows_of(window)[0]
     assert row._view.status is ProjectStatus.RUNNING_WRONG_PORT, "precondition"
 
     row.open_button.click()
 
-    assert opened == []
+    assert opened == [] and disclosed == [], "nothing is opened, so nobody is named"
     assert "not listening on one port" in message_of(window)
 
 
@@ -8779,6 +8824,21 @@ def test_the_trust_prompt_is_handed_the_users_port(qtbot, built) -> None:
     )
 
     assert shown == [8123]
+
+
+@pytest.mark.parametrize(
+    ("ports", "said"), [((), "a was not started"), ((5005,), "a was not restarted")]
+)
+def test_a_no_says_what_did_not_happen(qtbot, built, ports, said: str) -> None:
+    """A Restart asks while the server still runs, which "not started" denied."""
+    window = opening_window(
+        qtbot, built, [record("a", 5005)], FakeProbe(*ports), [], managed=[]
+    )
+    window._confirm = lambda *_args: False
+
+    window._ask_to_trust(Path("/srv/a"), Refusal(resolved=Path("/srv/a/s.sh")))
+
+    assert said in unmarked(message_of(window))
 
 
 def test_the_trust_question_says_whether_what_runs_has_changed(

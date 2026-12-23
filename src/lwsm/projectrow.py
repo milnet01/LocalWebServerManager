@@ -1964,11 +1964,18 @@ class ProjectRow(QFrame):
         #
         # Each control says what `MainWindow._may_act_on` will do for it. Stop
         # and Restart act on our own child whenever the supervisor holds one,
-        # and then ask nothing; Open must know who holds the port, which only
-        # `managed` answers, so a server of ours whose port we cannot confirm
-        # still asks — and must not be called a stranger's (LWSM-1295).
+        # and then ask nothing; Open must know who holds the port it goes to,
+        # which only `open_port_is_ours` answers, so a server of ours whose port
+        # we cannot confirm still asks — and must not be called a stranger's
+        # (LWSM-1295).
         foreign = running and not row.managed and not row.supervised
-        unconfirmed = running and not row.managed and row.supervised
+        unconfirmed = (
+            running
+            and row.supervised
+            and not row.managed
+            and not row.open_port_is_ours
+            and row.open_port is not None
+        )
         if not foreign:
             stranger_text = ""
         elif on_socket:

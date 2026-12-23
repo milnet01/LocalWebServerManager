@@ -3964,9 +3964,16 @@ class MainWindow(QMainWindow):
                 # the row's state.
                 self.set_status_message(self._unsaved_yes(project, problem))
         else:
+            view = self._controller.row(project)
+            # A Restart asks before it stops anything, so the server still runs.
+            runs = view is not None and (
+                view.supervised or view.status in RUNNING_STATES
+            )
             self.set_status_message(
-                lambda: QCoreApplication.translate(
-                    "ProjectRow", "%1 was not started"
+                lambda: (
+                    QCoreApplication.translate("ProjectRow", "%1 was not restarted")
+                    if runs
+                    else QCoreApplication.translate("ProjectRow", "%1 was not started")
                 ).replace("%1", _isolated(display_text(project.name)))
             )
 
@@ -4367,7 +4374,7 @@ class MainWindow(QMainWindow):
                 ).replace("%1", _isolated(display_text(path.name)))
             )
             return
-        if view.managed or view.own_unit:
+        if view.open_port_is_ours or view.own_unit:
             # A token-guarded app keeps a fresh one-use link here (LWSM-1587,
             # LWSM-1619, ADR-0006); `read_link` accepts only a loopback URL on
             # this port.
@@ -4400,7 +4407,7 @@ class MainWindow(QMainWindow):
             view is None
             or view.status not in RUNNING_STATES
             or view.open_port != port
-            or view.managed != before.managed
+            or view.open_port_is_ours != before.open_port_is_ours
             or self._controller.holder_identity(path) != holder
         ):
             self.set_status_message(
@@ -4422,16 +4429,18 @@ class MainWindow(QMainWindow):
         the same port, with the same holder. The dialog is modal and polls run
         under it, so otherwise the browser opened on whatever bound the port
         meanwhile, ADR-0004's localhost-phishing case (LWSM-1445). Open and a
-        custom page on the project's port both ask it (LWSM-1029 § 4.3).
+        custom page on the project's port both ask it (LWSM-1029 § 4.3). With no
+        port to open nothing is owed: the caller says so instead.
         """
         before = self._controller.row(path)
         disclosing = (
             before is not None
-            and not before.managed
+            and not before.open_port_is_ours
+            and before.open_port is not None
             and before.status in RUNNING_STATES
         )
         shown = self._shown_holder(path) if disclosing else None
-        if not self._may_act_on(path):
+        if disclosing and not self._may_act_on(path):
             return False, None
         view = self._controller.row(path)
         if disclosing and before is not None:

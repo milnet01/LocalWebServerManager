@@ -788,8 +788,9 @@ on what is still up (LWSM-1628 § 4.10).
 
 **Restarting.** Stop, then Start — the same two flows in
 sequence, so a restart has no state of its own and no new failure
-mode. Where another project claims the port (ADR-0005), so that the Start
-would be refused, nothing is stopped. A `systemd` project uses `systemctl --user restart <unit>`
+mode. Where another project claims the port (ADR-0005), or the launcher
+is one the Start would refuse, nothing is stopped; where the launcher
+needs the user's yes, that is asked first. A `systemd` project uses `systemctl --user restart <unit>`
 instead, because delegating the sequencing to systemd avoids
 racing its own restart policy. ADR-0003's verb table is canonical
 for both.

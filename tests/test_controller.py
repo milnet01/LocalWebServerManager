@@ -2095,6 +2095,80 @@ def test_a_restart_starts_only_after_the_stop_has_finished(qtbot, controllers) -
     assert controller.rows()[0].status is ProjectStatus.STARTING
 
 
+@pytest.mark.parametrize("kind", ["child", "compose", "service"])
+@pytest.mark.parametrize("answer", ["refused", "yes", "no"])
+def test_a_restart_stops_nothing_before_its_start_can_run(
+    qtbot, controllers, monkeypatch, compose_world, kind: str, answer: str
+) -> None:
+    """The launcher was looked at only after the stop. One that was missing, refused
+    or changed left a healthy server down, and so did a No to "run this?".
+
+    Dies on asking after the stop, on asking for one kind only, and on a yes that
+    starts beside the running server."""
+    if kind == "service":
+        drive = RecordingDrive()
+        controller, supervisor = service_running_beside_own_command(
+            qtbot, controllers, monkeypatch, drive
+        )
+        path = Path("/srv/a")
+        stopped, started = drive.calls, supervisor.started
+    elif kind == "compose":
+        world = compose_world()
+        world.has(WEB, held={8080})
+        world.settle()
+        controller, supervisor, path = world.controller, world.supervisor, world.folder
+        # Asked again as `up` begins, which is after the yes here.
+        stopped, started = world.docker.asked, supervisor.ups
+    else:
+        supervisor, path = FakeSupervisor(), Path("/srv/a")
+        supervisor.done_immediately = True
+        controller = supervised(controllers, [startable()], FakeProbe(), supervisor)
+        controller.start_project(path)
+        supervisor.started.clear()
+        stopped, started = supervisor.stopped, supervisor.started
+    said, asked = told(controller), []
+    controller.confirmation_required.connect(lambda _path, why: asked.append(why))
+    refusal = LauncherUntrusted(path / "start.sh", ("./start.sh",), "abc123")
+    supervisor.launcher_refusal = (
+        LauncherRefused("start.sh is missing") if answer == "refused" else refusal
+    )
+
+    controller.restart_project(path)
+
+    qtbot.wait(20)
+    assert not any("stop" in call for call in stopped) and not started
+    if answer == "refused":
+        assert len(said) == 1 and "start.sh is missing" in said[0]
+        assert asked == []
+        return
+    assert asked == [refusal] and said == []
+    if answer == "no":
+        assert controller._restarting == set()
+        return
+    supervisor.launcher_refusal = None
+    controller.confirm_and_start(path, "abc123")
+    qtbot.waitUntil(lambda: bool(started), timeout=5000)
+    assert any(call == path or "stop" in call for call in stopped)
+    assert said == []
+
+
+def test_a_no_to_a_restart_does_not_make_a_later_start_one(controllers) -> None:
+    """Dies on keeping what the Restart asked once a Start asks."""
+    path = Path("/srv/a")
+    supervisor = FakeSupervisor()
+    controller = supervised(controllers, [startable()], FakeProbe(), supervisor)
+    controller.start_project(path)
+    refusal = LauncherUntrusted(path / "start.sh", ("./start.sh",), "abc123")
+    supervisor.launcher_refusal = supervisor.refusal = refusal
+    controller.restart_project(path)
+    assert path in controller._restart_asked
+
+    supervisor._running.clear()
+    controller.start_project(path)
+
+    assert controller._restart_asked == {}
+
+
 class RecordingSupervisor(FakeSupervisor):
     """Keeps what the quit asked to be left for the next launch to offer."""
 
@@ -6727,6 +6801,27 @@ def test_a_login_launch_starts_only_ticked_projects_the_first_poll_reads_stopped
         Path("/srv/a"),
         Path("/srv/d"),
     ]
+
+
+@pytest.mark.parametrize("running", [False, True])
+def test_a_login_launch_starts_a_ticked_project_with_no_port(
+    qtbot, controllers, running: bool
+) -> None:
+    """Nothing can say that such a project is stopped, so its row reads `unknown`:
+    the box promised a start that never came, and nothing said so.
+
+    Dies on asking for `stopped` alone, and on starting beside a child of ours."""
+    supervisor = FakeSupervisor()
+    probe = FakeProbe()
+    path = Path("/srv/a")
+    if running:
+        supervisor._running[path] = object()
+    controller = supervised(controllers, [at_login("a", None)], probe, supervisor)
+    controller.request_login_starts()
+
+    drain(qtbot, controller, probe, 2)
+
+    assert [one[0] for one in supervisor.started] == ([] if running else [path])
 
 
 def test_a_launch_not_at_login_starts_nothing(qtbot, controllers) -> None:
