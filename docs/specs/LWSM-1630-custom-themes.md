@@ -332,7 +332,8 @@ the built-in themes. **Follow system** never picks an imported theme.
 
 1. Choose a file (`choose_theme_to_open`, an injected seam like
    `choose_profile_to_open`).
-2. `read_theme`. A name equal, casefolded, to a built-in theme's label
+2. `read_theme`. A name equal, casefolded and without the characters nobody
+   sees (Unicode category Cf), to a built-in theme's label
    (`theme.is_builtin_name(name) -> bool`) is one more reason to refuse:
    *"“Midnight” is the name of a theme that comes with the app. Give yours another
    name."* On a refusal, show § 4.9's dialog listing the reasons, with only

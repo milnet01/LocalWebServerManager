@@ -18,6 +18,7 @@ and the divergence recorded beside it: finbreak tuned `muted_text` against
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -573,8 +574,13 @@ def imported_themes(files: Mapping[str, ThemeFile]) -> dict[str, Theme]:
 
 
 def is_builtin_name(name: str) -> bool:
-    """Whether `name` is a built-in theme's label, in any letter case."""
-    return name.casefold() in {theme.label.casefold() for theme in THEMES.values()}
+    """Whether `name` looks like a built-in theme's label: in any letter case, and
+    past characters that draw nothing, such as a zero-width space (category Cf).
+
+    Compared, never removed from the name, since some scripts need them.
+    """
+    seen = "".join(c for c in name if unicodedata.category(c) != "Cf")
+    return seen.casefold() in {theme.label.casefold() for theme in THEMES.values()}
 
 
 def theme_file(theme: Theme) -> ThemeFile:

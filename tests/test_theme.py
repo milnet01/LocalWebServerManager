@@ -1101,6 +1101,14 @@ def test_a_built_in_theme_saves_as_a_file_that_imports(theme: Theme) -> None:
     assert file.colours == theme.colours()
 
 
+@pytest.mark.parametrize("unseen", [0x200B, 0x200D, 0x2060, 0xFEFF, 0xAD])
+def test_a_built_in_name_is_known_through_letters_nobody_sees(unseen: int) -> None:
+    """LWSM-1640 (13.1). An imported "Mid", zero-width space, "night" looked
+    like the real one."""
+    assert is_builtin_name(f"Mid{chr(unseen)}night")
+    assert not is_builtin_name(f"Mid{chr(unseen)}day")
+
+
 def test_an_imported_theme_saves_under_its_own_name() -> None:
     file = theme_of(harbour())
 
