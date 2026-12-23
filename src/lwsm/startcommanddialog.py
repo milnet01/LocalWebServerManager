@@ -31,6 +31,7 @@ from lwsm import compose, registry, trust
 from lwsm.configfile import display_text
 from lwsm.controls import (
     FormScroller,
+    WrappedLabel,
     announce,
     hold_target_floor,
     open_within_screen,
@@ -124,12 +125,11 @@ class StartCommandDialog(QDialog):
         form.addRow(command_label, self.command_edit)
         # Where OK's refusal is shown: beside the field to correct, so that both
         # are in view where the form has to scroll.
-        self.error_label = QLabel(self)
+        self.error_label = WrappedLabel(parent=self)
         self.error_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.error_label.setWordWrap(True)
         self.error_label.hide()
 
-        explanation = QLabel(
+        explanation = WrappedLabel(
             QCoreApplication.translate(
                 "StartCommandDialog",
                 "Run in the project's folder without a shell; quotes group "
@@ -144,7 +144,6 @@ class StartCommandDialog(QDialog):
             ),
             self,
         )
-        explanation.setWordWrap(True)
         body = QWidget(self)
         column = QVBoxLayout(body)
         column.setContentsMargins(0, 0, 0, 0)
@@ -153,7 +152,7 @@ class StartCommandDialog(QDialog):
         column.addWidget(explanation)
         if unit is not None:
             # The service starts it until the user chooses a command (ADR-0005).
-            self.unit_note = QLabel(
+            self.unit_note = WrappedLabel(
                 QCoreApplication.translate(
                     "StartCommandDialog",
                     "The service %1 starts this project. If you give a command "
@@ -162,7 +161,6 @@ class StartCommandDialog(QDialog):
                 self,
             )
             self.unit_note.setTextFormat(Qt.TextFormat.PlainText)
-            self.unit_note.setWordWrap(True)
             column.addWidget(self.unit_note)
         column.addStretch(1)
         self._form = FormScroller(body)

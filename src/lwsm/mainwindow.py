@@ -108,6 +108,7 @@ from lwsm.controller import (
 )
 from lwsm.controls import (
     MIN_TARGET_PX,
+    WrappedLabel,
     announce,
 )
 from lwsm.foreign import HolderIdentity, Tree, TreeRefused, enumerate_tree
@@ -685,9 +686,8 @@ def _notice_row(parent: QWidget) -> tuple[QWidget, QLabel, QPushButton, QHBoxLay
     and the layout holding them, whose margins the strip measures by."""
     row = QWidget(parent)
     layout = QHBoxLayout(row)
-    text = QLabel(row)
     # Wrapped, never elided: the whole message is the point of showing it.
-    text.setWordWrap(True)
+    text = WrappedLabel(parent=row)
     # PlainText for the cells' reason: a message carries names from
     # hand-edited files and scanned folders, and `AutoText` would render their
     # markup. The status bar this replaced drew it literally.
@@ -3280,13 +3280,8 @@ class MainWindow(QMainWindow):
         message stays too (user decision, 2026-09-28).
         """
         if self._load_error is None:
-            label = QLabel(self._rows_host)
+            label = WrappedLabel(parent=self._rows_host, selectable=True)
             label.setTextFormat(Qt.TextFormat.PlainText)
-            label.setWordWrap(True)
-            label.setTextInteractionFlags(
-                Qt.TextInteractionFlag.TextSelectableByMouse
-                | Qt.TextInteractionFlag.TextSelectableByKeyboard
-            )
             self._rows_layout.insertWidget(0, label)
             self._load_error = label
         self._load_error_said = text
@@ -4061,9 +4056,8 @@ class MainWindow(QMainWindow):
             _tree_intro(changes, on_socket=self._serves_on_socket(project)),
             no_layout_forgery(project.name),
         )
-        label = QLabel(intro, dialog)
+        label = WrappedLabel(intro, dialog)
         label.setTextFormat(Qt.TextFormat.PlainText)
-        label.setWordWrap(True)
         headers = [
             QCoreApplication.translate("ProjectRow", "PID"),
             QCoreApplication.translate("ProjectRow", "Started"),

@@ -63,6 +63,7 @@ from lwsm.controls import (
     FormScroller,
     WheelProofComboBox,
     WheelProofSpinBox,
+    WrappedLabel,
     WrappingCheckBox,
     act_once_on_enter,
     open_within_screen,
@@ -207,13 +208,11 @@ class SettingsDialog(QDialog):
         )
         self._markers.setMinimumWidth(MIN_TARGET_PX)
         # Says what Ok refused, beside the box it is about; hidden until then.
-        self._roots_problem = QLabel()
+        self._roots_problem = WrappedLabel()
         self._roots_problem.setTextFormat(Qt.TextFormat.PlainText)
-        self._roots_problem.setWordWrap(True)
         self._roots_problem.hide()
-        self._markers_problem = QLabel()
+        self._markers_problem = WrappedLabel()
         self._markers_problem.setTextFormat(Qt.TextFormat.PlainText)
-        self._markers_problem.setWordWrap(True)
         self._markers_problem.hide()
         # A complaint about text that has since changed is stale.
         self._markers.textChanged.connect(self._markers_problem_clear)
@@ -255,9 +254,8 @@ class SettingsDialog(QDialog):
         self._poll_label.setBuddy(self._poll)
         self._log_label = QLabel()
         self._log_label.setBuddy(self._log)
-        self._markers_label = QLabel()
+        self._markers_label = WrappedLabel()
         self._markers_label.setBuddy(self._markers)
-        self._markers_label.setWordWrap(True)
 
         buttons = QHBoxLayout()
         buttons.addWidget(self._add)

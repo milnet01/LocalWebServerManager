@@ -31,7 +31,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from lwsm.controls import FormScroller, WrappingCheckBox, open_within_screen
+from lwsm.controls import (
+    FormScroller,
+    WrappedLabel,
+    WrappingCheckBox,
+    open_within_screen,
+)
 from lwsm.mainwindow import MIN_TARGET_PX, _filled
 from lwsm.message import shown
 from lwsm.registry import ProjectRecord
@@ -99,8 +104,7 @@ class FirstRunDialog(QDialog):
         self._records = list(records)
         self._units_unavailable = units_unavailable
 
-        self._intro = QLabel()
-        self._intro.setWordWrap(True)
+        self._intro = WrappedLabel()
 
         self._boxes: list[WrappingCheckBox] = []
         body = QWidget()
@@ -123,15 +127,10 @@ class FirstRunDialog(QDialog):
         heading.setBold(True)
         self._skipped_title.setFont(heading)
         self._reasons = [reason for reason in skipped if worth_showing(reason)]
-        self._skipped = QLabel()
+        self._skipped = WrappedLabel(selectable=True)
         # Plain and selectable, as `MainWindow.show_load_error` does: these
         # carry folder names from somebody else's tree.
         self._skipped.setTextFormat(Qt.TextFormat.PlainText)
-        self._skipped.setWordWrap(True)
-        self._skipped.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
-            | Qt.TextInteractionFlag.TextSelectableByKeyboard
-        )
         column.addWidget(self._skipped_title)
         column.addWidget(self._skipped)
         self._skipped_title.setVisible(bool(self._reasons))

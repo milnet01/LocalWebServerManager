@@ -42,7 +42,7 @@ from lwsm.actionsdialog import ActionForm, ActionsDialog
 from lwsm.browsers import Browser
 from lwsm.configfile import quoted
 from lwsm.controller import ProjectStatus, RowView
-from lwsm.controls import keep_marks_off_clipboard
+from lwsm.controls import WrappedLabel, keep_marks_off_clipboard
 from lwsm.logbuffer import LogSource
 from lwsm.logpanel import LogPanel
 from lwsm.mainwindow import MainWindow
@@ -460,6 +460,90 @@ def test_no_button_moves_in_any_state(
     window = opened("he")
     window.set_text_scale(percent)
     assert_no_state_moves_a_button(window, monkeypatch, health_check=health_check)
+
+
+# --- text on several lines ----------------------------------------------------
+
+
+def _spaces_before(label: QLabel) -> list[int]:
+    """How far from the right edge the ink of each line of `label` starts."""
+    image = label.grab().toImage()
+    ground = image.pixel(0, 0)
+    spaces = []
+    height = image.height() // round(image.height() / label.fontMetrics().lineSpacing())
+    for top in range(0, image.height() - height + 1, height):
+        inked = [
+            x
+            for x in range(image.width())
+            if any(image.pixel(x, y) != ground for y in range(top, top + height))
+        ]
+        spaces.append(image.width() - 1 - inked[-1])
+    return spaces
+
+
+# One letter to start every line with, so that all of them start alike.
+LINES = " ".join(["הזה"] * 20)
+
+
+@pytest.mark.parametrize("times", [1, 2], ids=["100%", "200%"])
+def test_every_line_of_a_wrapped_text_starts_at_the_right(
+    qtbot, qapp, right_to_left, times
+) -> None:
+    """LWSM-1660. Qt drew each line but the last one space too far left, and cut
+    the letter at the other end. Turned round after it was made, as a language
+    change does, and back."""
+    font = qapp.font()
+    font.setPointSizeF(font.pointSizeF() * times)
+    label = WrappedLabel(LINES)
+    qtbot.addWidget(label)
+    label.setFont(font)
+    label.setLayoutDirection(RIGHT)
+    for width in range(150 * times, 180 * times, 7):
+        label.resize(width, label.heightForWidth(width))
+        spaces = _spaces_before(label)
+        assert len(spaces) > 2
+        assert max(spaces) - min(spaces) <= 1, (width, spaces)
+
+    # The mouse reaches what is behind it, whichever way it reads.
+    through = Qt.WidgetAttribute.WA_TransparentForMouseEvents
+    assert label.testAttribute(through)
+    label.setLayoutDirection(LEFT)
+    assert not label.testAttribute(through)
+    assert label.textInteractionFlags() == QLabel().textInteractionFlags()
+
+
+def test_a_text_that_can_be_copied_can_be_in_either_direction(qtbot) -> None:
+    label = WrappedLabel(LINES, selectable=True)
+    qtbot.addWidget(label)
+    flags = label.textInteractionFlags()
+    assert flags & Qt.TextInteractionFlag.TextSelectableByKeyboard
+    for side in (RIGHT, LEFT):
+        label.setLayoutDirection(side)
+        assert label.textInteractionFlags() == flags
+        assert not label.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+
+def test_every_wrapped_label_is_drawn_whole() -> None:
+    """A label made to wrap elsewhere goes round `WrappedLabel`, and is cut from
+    right to left (LWSM-1660). The one other is a list."""
+    found = []
+    for source in sorted(Path(message.__file__).parent.glob("*.py")):
+        if source.name == "controls.py":
+            continue
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        for holder in ast.walk(tree):
+            if not isinstance(holder, ast.ClassDef | ast.Module):
+                continue
+            for node in ast.walk(holder):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "setWordWrap"
+                ):
+                    held = getattr(holder, "name", source.name)
+                    found.append(f"{held}: {ast.unparse(node)}")
+    wraps = "self.setWordWrap(True)"
+    assert found == [f"actionsdialog.py: {wraps}", f"_EntryList: {wraps}"]
 
 
 def _ink(label: QLabel) -> tuple[int, int]:

@@ -233,6 +233,76 @@ class WrappingCheckBox(QCheckBox):
         option.text = self._wrapped(self.width() - self._beside_the_words())
 
 
+class WrappedLabel(QLabel):
+    """A label whose words take as many lines as they need. Every such label is one.
+
+    From right to left Qt draws each line but the last one space too far to the
+    left, which cuts a letter at that side (Qt 6.12.1, LWSM-1660). It lays out a
+    text that can be selected with other code, which does not. So there every
+    label is one, and passes the mouse on to what is behind it, as Qt's does.
+
+    `selectable` lets the user copy the text, by mouse and by keyboard.
+    """
+
+    _selectable = False
+
+    def __init__(
+        self,
+        text: str = "",
+        parent: QWidget | None = None,
+        *,
+        selectable: bool = False,
+    ) -> None:
+        super().__init__(text, parent)
+        self.setWordWrap(True)
+        self._selectable = selectable
+        if selectable:
+            self.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse
+                | Qt.TextInteractionFlag.TextSelectableByKeyboard
+            )
+        else:
+            self._draw_lines_whole()
+
+    def _draw_lines_whole(self) -> None:
+        right_to_left = self.isRightToLeft()
+        self.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+            if right_to_left
+            else Qt.TextInteractionFlag.LinksAccessibleByMouse
+        )
+        self.setAttribute(
+            Qt.WidgetAttribute.WA_TransparentForMouseEvents, right_to_left
+        )
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.LayoutDirectionChange and not self._selectable:
+            self._draw_lines_whole()
+
+
+def _row_width(row: QBoxLayout) -> int:
+    """The width `row` needs with all it holds side by side."""
+    widths = []
+    for place in range(row.count()):
+        item = row.itemAt(place)
+        if isinstance(item, QBoxLayout):
+            widths.append(_row_width(item))
+        elif item is not None and item.widget() is not None:
+            widths.append(item.sizeHint().width())
+    return sum(widths) + (len(widths) - 1) * row.spacing()
+
+
+def stack_where_narrow(row: QBoxLayout, width: int) -> None:
+    """Stand what `row` holds in a column if `width` is too narrow for a row."""
+    fits = _row_width(row) <= width
+    direction = (
+        QBoxLayout.Direction.LeftToRight if fits else QBoxLayout.Direction.TopToBottom
+    )
+    if row.direction() != direction:
+        row.setDirection(direction)
+
+
 # How much of the screen a dialog may open over, so that its frame fits too.
 SCREEN_SHARE = 0.9
 

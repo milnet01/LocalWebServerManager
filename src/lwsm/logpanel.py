@@ -64,6 +64,7 @@ from PySide6.QtWidgets import (
 )
 
 from lwsm.configfile import display_message
+from lwsm.controls import WrappedLabel, stack_where_narrow
 from lwsm.logbuffer import (
     BAD_UNIT,
     COMPOSE_ENDED,
@@ -142,9 +143,8 @@ class LogPanel(QFrame):
         layout.addLayout(header)
         # PlainText for the reason every label here is: the heading carries a
         # project's own name, and AutoText would render its markup.
-        self.title = QLabel(self)
+        self.title = WrappedLabel(parent=self)
         self.title.setTextFormat(Qt.TextFormat.PlainText)
-        self.title.setWordWrap(True)
         header.addWidget(self.title, 1)
         self.close_button = QPushButton(self)
         self.close_button.setMinimumSize(min_target, min_target)
@@ -155,14 +155,17 @@ class LogPanel(QFrame):
         # project name, and three buttons beside it would not fit one lens.
         tools = QHBoxLayout()
         layout.addLayout(tools)
+        error_buttons = QHBoxLayout()
+        tools.addLayout(error_buttons)
         self.jump_button = QPushButton(self)
         self.jump_button.setMinimumSize(min_target, min_target)
         self.jump_button.clicked.connect(self.jump_to_last_error)
-        tools.addWidget(self.jump_button)
+        error_buttons.addWidget(self.jump_button)
         self.copy_button = QPushButton(self)
         self.copy_button.setMinimumSize(min_target, min_target)
         self.copy_button.clicked.connect(self.copy_last_error)
-        tools.addWidget(self.copy_button)
+        error_buttons.addWidget(self.copy_button)
+        error_buttons.addStretch(1)
         self.errors_only = QCheckBox(self)
         self.errors_only.setMinimumSize(min_target, min_target)
         self.errors_only.toggled.connect(self._redraw)
@@ -170,29 +173,45 @@ class LogPanel(QFrame):
         tools.addStretch(1)
 
         # A row of its own, for the reason the tools are under the heading.
+        # The box and the buttons apart, so that a narrow panel takes two lines.
         finding = QHBoxLayout()
         layout.addLayout(finding)
+        find_field = QHBoxLayout()
+        finding.addLayout(find_field)
+        find_buttons = QHBoxLayout()
+        finding.addLayout(find_buttons)
         self.find_label = QLabel(self)
-        finding.addWidget(self.find_label)
+        find_field.addWidget(self.find_label)
         self.find_box = QLineEdit(self)
         self.find_box.setMinimumHeight(min_target)
         self.find_box.returnPressed.connect(self.find_next)
         self.find_box.installEventFilter(self)
         self.find_label.setBuddy(self.find_box)
-        finding.addWidget(self.find_box)
+        find_field.addWidget(self.find_box)
+        find_field.addStretch(1)
         self.find_next_button = QPushButton(self)
         self.find_next_button.setMinimumSize(min_target, min_target)
         self.find_next_button.clicked.connect(self.find_next)
-        finding.addWidget(self.find_next_button)
+        find_buttons.addWidget(self.find_next_button)
         self.find_previous_button = QPushButton(self)
         self.find_previous_button.setMinimumSize(min_target, min_target)
         self.find_previous_button.clicked.connect(self.find_previous)
-        finding.addWidget(self.find_previous_button)
+        find_buttons.addWidget(self.find_previous_button)
+        find_buttons.addStretch(1)
         finding.addStretch(1)
+        for held, buttons in (
+            (error_buttons, (self.jump_button, self.copy_button)),
+            (find_buttons, (self.find_next_button, self.find_previous_button)),
+        ):
+            for button in buttons:
+                # At its own width in a column too, beside where the text starts.
+                held.setAlignment(button, Qt.AlignmentFlag.AlignLeft)
+        # Each stacks what it holds in a panel too narrow for it (`event`).
+        self._rows = (tools, error_buttons, finding, find_field, find_buttons)
+        self._layout = layout
 
-        self.status = QLabel(self)
+        self.status = WrappedLabel(parent=self)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
-        self.status.setWordWrap(True)
         # Whatever it holds, the status line wraps to the panel's width and
         # never sets it: an unbroken word is clipped, and the output's
         # accessible description has all of it (LWSM-1601).
@@ -703,6 +722,15 @@ class LogPanel(QFrame):
         self.find_box.setFixedWidth(
             self.find_box.fontMetrics().horizontalAdvance("x") * FIND_BOX_CHARS
         )
+
+    def event(self, event: QEvent) -> bool:
+        """A longer language or a larger text in a narrow window cut the buttons'
+        words off (LWSM-1660). Qt asks for a new layout when a word changes."""
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            width = self._layout.contentsRect().width()
+            for row in self._rows:
+                stack_where_narrow(row, width)
+        return super().event(event)
 
     def changeEvent(self, event: QEvent) -> None:
         kind = event.type()

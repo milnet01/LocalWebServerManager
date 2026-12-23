@@ -70,6 +70,7 @@ from lwsm.controller import (
 from lwsm.controls import (
     MIN_TARGET_PX,
     WheelProofComboBox,
+    WrappedLabel,
     is_held_enter,
 )
 from lwsm.message import filled as _filled
@@ -1294,11 +1295,10 @@ class ProjectRow(QFrame):
             self._drop_error_label()
             return
         if self._error is None:
-            self._error = QLabel(self)
+            self._error = WrappedLabel(parent=self)
             # PlainText for the reason the cells are: a failure interpolates a
             # project's own name and a launcher's own error string.
             self._error.setTextFormat(Qt.TextFormat.PlainText)
-            self._error.setWordWrap(True)
             self._error.setFont(self.font())
             self._outer_layout.addWidget(self._error)
         self._error.setText(message)

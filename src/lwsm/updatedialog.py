@@ -26,7 +26,6 @@ from PySide6.QtGui import QGuiApplication, QImage, QTextDocument
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
-    QLabel,
     QProgressBar,
     QPushButton,
     QTextBrowser,
@@ -35,7 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 from lwsm import update_fetch
-from lwsm.controls import announce, stack_wide_buttons
+from lwsm.controls import WrappedLabel, announce, stack_wide_buttons
 from lwsm.message import Worded, shown
 from lwsm.message import isolated as _isolated
 from lwsm.update import Release, Version, format_version
@@ -117,15 +116,13 @@ class UpdateDialog(QDialog):
         self._said = ""
 
         layout = QVBoxLayout(self)
-        self._heading = QLabel(self)
-        self._heading.setWordWrap(True)
+        self._heading = WrappedLabel(parent=self)
         self._heading.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self._heading)
         self._notes = ReleaseNotes(self)
         layout.addWidget(self._notes, 1)
         self._notes_releases = notes
-        self._message = QLabel(self)
-        self._message.setWordWrap(True)
+        self._message = WrappedLabel(parent=self)
         self._message.setTextFormat(Qt.TextFormat.PlainText)
         self._message.hide()
         layout.addWidget(self._message)

@@ -827,3 +827,30 @@ def test_no_button_moves_in_any_state_in_longer_words(
     window.set_text_scale(percent)
 
     assert_no_state_moves_a_button(window, monkeypatch, health_check=health_check)
+
+
+@pytest.mark.parametrize("percent", [100, 150, 200])
+def test_the_log_panels_buttons_hold_their_words_in_a_narrow_window(
+    qapp, opened, percent
+) -> None:
+    """LWSM-1660. The rows of buttons squeezed them, down to half their words.
+    They stand in a column there, and in a row again where there is room."""
+    window = opened("de")
+    window.set_text_scale(percent)
+    panel = window._log_panel
+    panel.open_for("alpha", LogSource())
+
+    def beside_each_other(*, width: int) -> bool:
+        window.resize(width, 1000)
+        for _ in range(10):
+            qapp.processEvents()
+        assert pseudo_translation.cut(panel) == []
+        one, other = panel.jump_button, panel.errors_only
+        return abs(one.geometry().center().y() - other.geometry().center().y()) <= 1
+
+    assert beside_each_other(width=800) is (percent == 100)
+    assert beside_each_other(width=1600)
+    # A longer language, with no change of size.
+    if percent == 150:
+        panel.jump_button.setText(panel.jump_button.text() * 5)
+        assert not beside_each_other(width=1600)

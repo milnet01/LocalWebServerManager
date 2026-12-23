@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from lwsm.controls import WrappedLabel
 from lwsm.mainwindow import MIN_TARGET_PX, _filled
 from lwsm.message import shown
 
@@ -72,15 +73,10 @@ class PortLookupDialog(QDialog):
         self._port_label = QLabel()
         self._port_label.setBuddy(self._port)
 
-        self._result = QLabel()
+        # Selectable, so a PID or a path can be copied out.
+        self._result = WrappedLabel(selectable=True)
         # PlainText: the answer interpolates a program path and a project name.
         self._result.setTextFormat(Qt.TextFormat.PlainText)
-        self._result.setWordWrap(True)
-        # Selectable, so a PID or a path can be copied out.
-        self._result.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
-            | Qt.TextInteractionFlag.TextSelectableByKeyboard
-        )
 
         self._buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close = self._buttons.button(QDialogButtonBox.StandardButton.Close)

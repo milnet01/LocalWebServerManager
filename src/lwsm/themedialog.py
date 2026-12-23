@@ -33,7 +33,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QHBoxLayout,
-    QLabel,
     QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
@@ -43,7 +42,7 @@ from PySide6.QtWidgets import (
 from lwsm import message
 from lwsm.configfile import display_text
 from lwsm.contrast import Shortfall
-from lwsm.controls import SCREEN_SHARE, Application
+from lwsm.controls import SCREEN_SHARE, Application, WrappedLabel
 from lwsm.mainwindow import MIN_TARGET_PX, _filled
 from lwsm.projectrow import state_word
 from lwsm.theme import TOKEN_BY_STATE
@@ -349,10 +348,9 @@ class QuestionDialog(QDialog):
         super().__init__(parent)
         self.setModal(True)
         self.setWindowTitle(question.title)
-        self.heading = QLabel(question.heading, self)
+        self.heading = WrappedLabel(question.heading, self)
         # PlainText: it holds a name a stranger may have chosen.
         self.heading.setTextFormat(Qt.TextFormat.PlainText)
-        self.heading.setWordWrap(True)
 
         # A text box rather than a label: a long list scrolls, by keyboard too,
         # and can be copied.
@@ -381,13 +379,12 @@ class QuestionDialog(QDialog):
 
         # The buttons are always in view, so unread text must be said in words.
         # Its room is kept when it goes, or the text would grow and bring it back.
-        self.more_label = QLabel(
+        self.more_label = WrappedLabel(
             QCoreApplication.translate(
                 "QuestionDialog", "There is more below. Scroll down to read it."
             ),
             self,
         )
-        self.more_label.setWordWrap(True)
         policy = self.more_label.sizePolicy()
         policy.setRetainSizeWhenHidden(True)
         self.more_label.setSizePolicy(policy)

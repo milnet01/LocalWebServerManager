@@ -55,6 +55,7 @@ from lwsm.controls import (
     FocusTrueList,
     FormScroller,
     WheelProofComboBox,
+    WrappedLabel,
     WrappingCheckBox,
     act_once_on_enter,
     announce,
@@ -434,9 +435,8 @@ class ActionForm(QDialog):
             )
         )
         # Where OK's refusal is shown, under the fields.
-        self.error_label = QLabel(self)
+        self.error_label = WrappedLabel(parent=self)
         self.error_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.error_label.setWordWrap(True)
 
         body = QWidget(self)
         column = QVBoxLayout(body)

@@ -753,7 +753,10 @@ Added for LWSM-1637. **No spec** — build-first, per § Review cadence:
   screen (LWSM-1653). A message shown later goes through
   `FormScroller.make_room_for`, or it can appear out of view.
   `WrappingCheckBox` is the check box for a dialog, because Qt's draws one line
-  and cuts it.
+  and cuts it. **`WrappedLabel` is every label whose words wrap**, because from
+  right to left Qt cuts the lines of its own (LWSM-1660). A message box needs
+  nothing: its text can be selected, and Qt draws that right. `stack_where_narrow` turns a row of controls into a
+  column where they would be squeezed.
 
 Added for LWSM-1008. **No spec** — build-first, per § Review cadence:
 
