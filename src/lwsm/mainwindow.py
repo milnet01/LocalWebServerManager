@@ -4339,7 +4339,10 @@ class MainWindow(QMainWindow):
             # browser is no longer installed, so reaching here means the entry
             # was on disk when the list was scanned (LWSM-1187).
             try:
-                browsers.open_url(chosen, url.toString())
+                # Encoded, as the default handler is given it: `toString`
+                # alone decodes a `%20` into a bare space.
+                encoded = url.toString(QUrl.ComponentFormattingOption.FullyEncoded)
+                browsers.open_url(chosen, encoded)
                 opened = True
             except browsers.BrowserError as exc:
                 log.warning("open %s: %s", path, exc)

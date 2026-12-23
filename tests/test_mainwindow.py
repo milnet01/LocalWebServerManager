@@ -32,6 +32,7 @@ from PySide6.QtCore import (
     QSize,
     Qt,
     QTimer,
+    QUrl,
     Signal,
 )
 from PySide6.QtGui import QPalette, QShowEvent
@@ -8010,6 +8011,26 @@ def test_open_launches_the_chosen_browser_and_not_the_desktop_default(
 
     assert launched == [("brave.desktop", "http://localhost:3000/")]
     assert fell_back == [], "the desktop default must not also be consulted"
+
+
+def test_a_chosen_browser_gets_the_address_as_it_was_encoded(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1640 (7.6). `QUrl.toString` decodes: a `%20` reached the browser as
+    a bare space, while the desktop's default got the address whole."""
+    launched: list[str] = []
+    monkeypatch.setattr(
+        mainwindow.browsers, "open_url", lambda _browser, url: launched.append(url)
+    )
+    window, controller = browser_window(
+        qtbot, built, tmp_path, [with_browser("a", 3000, "brave.desktop")]
+    )
+    path = controller.records()[0].path
+    address = "http://localhost:3000/a%20b?t=%C3%A9"
+
+    window._open_in_browser(path, controller.row(path), QUrl(address))
+
+    assert launched == [address]
 
 
 def test_open_falls_back_to_the_desktop_default_when_nothing_is_chosen(
