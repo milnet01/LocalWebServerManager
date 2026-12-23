@@ -18205,6 +18205,11 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   No new wording lands between 0.9.0 and this, so each language is
   translated once.
   2026-11-15: the user confirmed the twelve languages above.
+  2026-12-23: twelve languages are translated by machine on the branch
+  `translations`, each read against the English by a second agent and drawn
+  in pictures: es, fr, de, pt_BR, it, ru, zh_CN, ja, ko, hi, ar, he. No speaker
+  of any has read one. Left: who checks them, before the branch is merged.
+  Qt has no Hindi of its own, so "OK" and "Cancel" stay English there.
   **Layman:** The app speaks your language, including languages written right to left.
   Kind: feature.
   Source: user-request-2026-11-14.
