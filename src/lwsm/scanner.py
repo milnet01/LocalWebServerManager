@@ -167,8 +167,8 @@ class DetectedProject:
     # confidence first (`design.md § Robustness` measure 3: the winner is
     # chosen and the disagreement is kept, never silently resolved).
     port_conflicts: tuple[PortFinding, ...] = ()
-    # Whether this project's detection raised no problem at all — nothing
-    # unreadable, refused or cut short. Only then is `port=None` an observation
+    # Whether this project's detection raised no problem at all, a harmless one
+    # included. Only then is `port=None` an observation
     # that the project declares no port, which the merge may act on; otherwise
     # it stays "could not tell" (LWSM-1309, LWSM-1131 § 4.1). False by default,
     # the direction that keeps a stored port.

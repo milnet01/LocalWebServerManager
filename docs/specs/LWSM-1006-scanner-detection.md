@@ -141,8 +141,8 @@ class DetectedProject:
     # Added by LWSM-1121: other sources naming a different port, best first.
     # The ranking is `scanner._settle_port`'s docstring.
     port_conflicts: tuple[PortFinding, ...] = ()
-    # True only when nothing in this project's detection was unreadable,
-    # refused or cut short, so `port=None` means "declares none". False keeps a
+    # True only when this project's detection raised no note at all, a harmless
+    # one included, so `port=None` means "declares none". False keeps a
     # stored port at merge (LWSM-1131 § 4.1).
     read_cleanly: bool = False
 
