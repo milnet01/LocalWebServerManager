@@ -2957,11 +2957,17 @@ class RecordingDrive:
     """Stands in for `systemctl`, recording the verb and unit it was given."""
 
     def __init__(
-        self, ok: bool = True, reason: str = "", *, rejected: bool = False
+        self,
+        ok: bool = True,
+        reason: str = "",
+        *,
+        rejected: bool = False,
+        timed_out: bool = False,
     ) -> None:
         self.ok = ok
         self.reason = reason
         self.rejected = rejected
+        self.timed_out = timed_out
         self.calls: list[tuple[str, str]] = []
 
     def __call__(self, verb: str, unit: str, **kwargs: object):
@@ -2974,6 +2980,7 @@ class RecordingDrive:
             unit=unit,
             reason=self.reason,
             rejected=self.rejected,
+            timed_out=self.timed_out,
         )
 
 
@@ -4680,6 +4687,41 @@ def test_a_start_that_timed_out_keeps_its_drop_in(
 
     assert drop_in_path("a.service").exists()
     assert reloads == ["daemon-reload"]
+
+
+@pytest.mark.parametrize(
+    ("state", "said"),
+    [("activating", []), ("failed", ["a did not stay up: its service is failed"])],
+)
+def test_a_service_start_longer_than_our_wait_is_not_a_failed_one(
+    qtbot, controllers, monkeypatch, reloads, state, said
+) -> None:
+    """The row read `stopped`, with Start offered, while systemd was still
+    starting it (LWSM-1667). ADR-0004: slowness is not failure; the unit's own
+    state decides."""
+    drive = RecordingDrive(ok=False, reason="no answer", timed_out=True)
+    monkeypatch.setattr(controller_module, "drive_unit", drive)
+    asked: list[str] = []
+
+    def fake_state(unit: str) -> str:
+        asked.append(unit)
+        return state
+
+    monkeypatch.setattr(controller_module, "unit_state", fake_state)
+    controller = supervised(controllers, [unit_record()], FakeProbe(), FakeSupervisor())
+    path = Path("/srv/a")
+    messages: list[str] = []
+    controller.action_failed.connect(lambda _path, text: messages.append(text))
+    controller.start_project(path)
+    qtbot.waitUntil(lambda: path in controller._watched_units, timeout=2000)
+    assert controller._status_of(path) is ProjectStatus.STARTING
+
+    controller.poll_once()
+    qtbot.waitUntil(lambda: bool(asked), timeout=2000)
+    qtbot.waitUntil(lambda: not controller._unit_checks_in_flight, timeout=2000)
+
+    assert messages == said
+    assert (path in controller._overlays) is not bool(said)
 
 
 def test_a_start_systemd_rejected_loses_its_drop_in(

@@ -3619,6 +3619,16 @@ class ProjectController(QObject):
                         path,
                         display_text(outcome.reason),
                     )
+            elif (
+                isinstance(outcome, UnitOutcome)
+                and outcome.timed_out
+                and self._overlays.get(path) is ProjectStatus.STARTING
+            ):
+                # We stopped waiting; systemd did not stop starting it. Its state
+                # settles the row, as after a start it accepted: slowness is not
+                # failure (ADR-0004, LWSM-1667).
+                log.info("%s of %s outlasted our wait", outcome.verb, path)
+                self._watch_unit(path, outcome)
             elif isinstance(outcome, UnitOutcome) and not outcome.ok:
                 if outcome.unbound and self._adopted_units.get(path) == outcome.unit:
                     # Forgotten, or the next Start drives the refused unit.
@@ -3658,11 +3668,15 @@ class ProjectController(QObject):
                 if outcome.verb == "stop":
                     self._command_is_over(path, ProjectStatus.STOPPING)
                 elif pending_status is ProjectStatus.STARTING:
-                    self._watched_units[path] = outcome.unit
-                    if outcome.verb == "restart":
-                        self._evidence_from[path] = self._snapshots_sent + 1
+                    self._watch_unit(path, outcome)
         finally:
             self.projects_changed.emit()
+
+    def _watch_unit(self, path: Path, outcome: UnitOutcome) -> None:
+        """Let the unit's own state settle a `starting` row."""
+        self._watched_units[path] = outcome.unit
+        if outcome.verb == "restart":
+            self._evidence_from[path] = self._snapshots_sent + 1
 
     def _report_stop(self, path: Path, done: Future[StopOutcome]) -> None:
         """Runs on the WORKER thread. Emits, and does nothing else.
