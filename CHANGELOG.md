@@ -52,7 +52,7 @@ signaling per
 ### Fixed
 
 - **Saved lists and settings keep what you had.** (LWSM-1696)
-  **Save theme** no longer replaces a project list that could not be read.
+  **Save theme** no longer replaces a project list that could not be read. On the first run, folders you typed into `scan-roots` stay, and the one you pick is added.
 
 - **Ticking a project's Start when I log in now does what it says.** (LWSM-1676)
   Nothing started unless the app's own **Start when I log in, waiting in the tray** was also ticked in Preferences. The app now offers to turn that on. If you say no, the project is left unticked.

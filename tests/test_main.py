@@ -3163,6 +3163,30 @@ def test_a_first_run_asks_for_a_folder_remembers_it_and_saves_what_it_finds(
 
 
 @pytest.mark.gui
+def test_a_first_run_keeps_the_folders_the_scan_roots_file_already_names(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1696. A hand-written folder on a drive not mounted now is not there to
+    be seen, and the pick was written over it.
+
+    Dies on replacing the list with the pick."""
+    absent = (tmp_path / "drive" / "one", tmp_path / "drive" / "two")
+    scanroots.save_scan_roots(absent)
+    picked = tmp_path / "work"
+    picked.mkdir()
+    window, controller = first_run_window(qtbot, tmp_path, monkeypatch)
+    try:
+        entry.start_first_run(window, choose_directory=lambda _window: str(picked))
+        qtbot.waitUntil(lambda: not window._rescan_in_flight, timeout=60000)
+
+        assert window.scan_roots() == (*absent, picked)
+        assert scanroots.default_scan_roots() == (*absent, picked)
+    finally:
+        controller.stop()
+        window.shutdown()
+
+
+@pytest.mark.gui
 def test_a_first_run_folder_written_but_not_made_durable_is_logged_as_remembered(
     qtbot, tmp_path, monkeypatch, caplog
 ) -> None:

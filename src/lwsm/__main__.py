@@ -1027,7 +1027,8 @@ def start_first_run(
     confirms. When none of the scan folders exists — `~/projects` on a machine
     that keeps its work elsewhere — the user is asked for one first, rather
     than shown an empty list (`design.md § Detection rules`); the folder is
-    remembered in the scan-roots file, as Preferences would remember it.
+    remembered in the scan-roots file, as Preferences would remember it. Folders
+    that file already names are kept: they may be on a drive not mounted now.
 
     Called from the event loop, not from `build_window`: the window is on
     screen first, and a test building a window never reaches a real chooser.
@@ -1037,6 +1038,7 @@ def start_first_run(
     from lwsm.configfile import ConfigFileError, ConfigFileNotDurable
     from lwsm.message import Worded, shown, together, why
     from lwsm.message import isolated as _isolated
+    from lwsm.scanroots import named_scan_roots
 
     if not window.is_first_run():
         return
@@ -1057,7 +1059,9 @@ def start_first_run(
                 )
             )
             return
-        window.set_scan_roots((Path(chosen),))
+        # The built-in folder is not one the user named, so the pick replaces it.
+        kept = window.scan_roots() if named_scan_roots() else ()
+        window.set_scan_roots(tuple(dict.fromkeys((*kept, Path(chosen)))))
         try:
             window.save_scan_roots()
         except ConfigFileNotDurable as exc:

@@ -313,6 +313,40 @@ def scan_root_fallback() -> tuple[Path, ...]:
         return ()
 
 
+def named_scan_roots(config: Path | None = None) -> tuple[Path, ...]:
+    """The directories the file itself names.
+
+    None where there is no file, it cannot be read, or it names no full path.
+    """
+    if config is None:
+        try:
+            config = scan_roots_path()
+        except (OSError, RuntimeError, RegistryError):
+            # `RegistryError` is the one that actually fires, and it is not an
+            # OSError: `default_projects_path` has wrapped "there is no home
+            # directory" since LWSM-1026, and a machine with no home must still
+            # open a window (INV-15) rather than dying here, before there is
+            # anything to report the failure in.
+            return ()
+
+    try:
+        text = read_bounded(config).decode("utf-8-sig")
+    except FileNotFoundError:
+        return ()
+    except (OSError, UnicodeDecodeError) as exc:
+        # The policy stands (LWSM-1178): the window opens on the fallback. But
+        # a file that exists and cannot be read is not a first run, and a later
+        # save refuses over it; the log says why (LWSM-1562).
+        log.warning(
+            "scan roots: %s cannot be read (%s); scanning the default instead",
+            quoted(str(config)),
+            type(exc).__name__,
+        )
+        return ()
+
+    return _roots_in(text)
+
+
 def default_scan_roots(config: Path | None = None) -> tuple[Path, ...]:
     """The directories to scan, read from a config file, else `~/projects`.
 
@@ -351,35 +385,7 @@ def default_scan_roots(config: Path | None = None) -> tuple[Path, ...]:
     the decode; under plain `utf-8` a BOM left the user's own header a scan
     root (LWSM-1182's class, on the reader that sweep did not reach).
     """
-    fallback = scan_root_fallback()
-
-    if config is None:
-        try:
-            config = scan_roots_path()
-        except (OSError, RuntimeError, RegistryError):
-            # `RegistryError` is the one that actually fires, and it is not an
-            # OSError: `default_projects_path` has wrapped "there is no home
-            # directory" since LWSM-1026, and a machine with no home must still
-            # open a window (INV-15) rather than dying here, before there is
-            # anything to report the failure in.
-            return fallback
-
-    try:
-        text = read_bounded(config).decode("utf-8-sig")
-    except FileNotFoundError:
-        return fallback
-    except (OSError, UnicodeDecodeError) as exc:
-        # The policy stands (LWSM-1178): the window opens on the fallback. But
-        # a file that exists and cannot be read is not a first run, and a later
-        # save refuses over it; the log says why (LWSM-1562).
-        log.warning(
-            "scan roots: %s cannot be read (%s); scanning the default instead",
-            quoted(str(config)),
-            type(exc).__name__,
-        )
-        return fallback
-
     # An empty or comments-only file means "nothing was configured", not "scan
     # nowhere" — the second is indistinguishable from the first to whoever
     # wrote it, and silently scanning nothing is the failure this exists to fix.
-    return _roots_in(text) or fallback
+    return named_scan_roots(config) or scan_root_fallback()

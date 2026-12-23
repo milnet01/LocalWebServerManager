@@ -598,6 +598,7 @@ Added at P03 (LWSM-1006, which also lands LWSM-1050), contract in
   (LWSM-1335).
 - **`src/lwsm/scanroots.py`** — core. The scan-roots file that
   says which directories a Rescan walks: `default_scan_roots()`,
+  `named_scan_roots()` (only what the file itself names),
   `save_scan_roots()`, `scan_roots_path()`, `scan_root_fallback()`, and
   `_is_root_line()`, the one statement of which lines are directories.
   Moved out of `__main__.py` (LWSM-1359), where the reader and the writer
