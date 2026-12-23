@@ -441,7 +441,8 @@ limits it enforces:
   returns at most the cap and leaves the remainder for the next call, so a
   100,000-character single line came back as 25 chunks. **The remainder of an
   over-long line is discarded rather than scanned**, which is what stops a
-  pattern being split across a chunk boundary and matching half of itself.
+  pattern being split across a chunk boundary and matching half of itself. A
+  number at the end of the kept part goes too, since the cut may have split it.
   The discard is noted once per file through `note`, so the project's
   `read_cleanly` is False (LWSM-1526). A remainder holding only the newline
   is not noted. The `package.json` script clip is noted the same way.

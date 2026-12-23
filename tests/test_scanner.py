@@ -984,6 +984,21 @@ def test_a_discarded_line_tail_is_not_a_clean_read(
     assert any("cut short" in reason for reason in result.skipped)
 
 
+@pytest.mark.parametrize("where", ["launcher", "package-script"])
+def test_a_port_number_the_cap_splits_is_not_read(tmp_path: Path, where: str) -> None:
+    """LWSM-1672. `--port 8080` with the cap inside the number read as port 80."""
+    start = "x" * (scanner.MAX_SOURCE_LINE_CHARS - len(" --port 80")) + " --port 80"
+    if where == "launcher":
+        make_project(
+            tmp_path, "proj", {"start.sh": f"#!/bin/sh\n{start}80\n"}, "start.sh"
+        )
+    else:
+        scripts = json.dumps({"scripts": {"dev": start + "80"}})
+        make_project(tmp_path, "proj", {"package.json": scripts})
+
+    assert by_name(scan_root(tmp_path))["proj"].port is None
+
+
 def test_a_line_exactly_at_the_cap_loses_nothing_and_stays_clean(
     tmp_path: Path,
 ) -> None:
@@ -4052,6 +4067,8 @@ WEB_CSPROJ = '<Project Sdk="Microsoft.NET.Sdk.Web">\n'
         ({"a\nb.csproj": WEB_CSPROJ}, "name cannot be used"),
         ({"go.mod": "", "lib.go": "package lib\n"}, None),
         ({"go.mod": "", "lib.go": "/*\npackage main\n*/\npackage lib\n"}, None),
+        # LWSM-1672: `/*/` opens a comment and does not close it.
+        ({"go.mod": "", "lib.go": "/*////\npackage main\n*/\npackage lib\n"}, None),
         ({"go.mod": "", "main_test.go": "package main\n"}, None),
         ({"main.go": "package main\n"}, None),
     ],
@@ -4067,6 +4084,7 @@ WEB_CSPROJ = '<Project Sdk="Microsoft.NET.Sdk.Web">\n'
         "unprintable-csproj-name",
         "go-library",
         "go-clause-in-a-comment",
+        "go-clause-in-a-banner-comment",
         "go-test-only",
         "no-go-mod",
     ],

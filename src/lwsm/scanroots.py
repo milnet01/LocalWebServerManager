@@ -217,12 +217,29 @@ def _leading_comment_block(path: Path) -> str:
     return "".join(f"{line}\n" for line in kept) or SCAN_ROOTS_HEADER
 
 
+# How many skipped lines one log record names.
+MAX_SKIPPED_SAID = 10
+
+
 def _roots_in(text: str) -> tuple[Path, ...]:
-    """The directories the file's `text` names, each once, in order."""
-    named = (
-        _expanded(line.strip()) for line in text.splitlines() if _is_root_line(line)
-    )
-    return tuple(dict.fromkeys(root for root in named if root is not None))
+    """The directories the file's `text` names, each once, in order.
+
+    A line that names none is said in the log, which is then the only copy of it
+    once a save has written the list again.
+    """
+    named = [
+        (line.strip(), _expanded(line.strip()))
+        for line in text.splitlines()
+        if _is_root_line(line)
+    ]
+    skipped = [quoted(line) for line, root in named if root is None]
+    if skipped:
+        log.warning(
+            "scan roots: %d line(s) skipped, not a full path: %s",
+            len(skipped),
+            ", ".join(skipped[:MAX_SKIPPED_SAID]),
+        )
+    return tuple(dict.fromkeys(root for _, root in named if root is not None))
 
 
 @dataclass(frozen=True)

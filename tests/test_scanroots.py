@@ -74,3 +74,17 @@ def test_a_refused_folder_is_translated(
     assert str(caught.value) == f"{Path(root)!r}: {said}"
     with in_capitals():
         assert shown(why(caught.value)) == f"{Path(root)!r}: {said.upper()}"
+
+
+def test_a_line_that_is_not_a_full_path_is_said_in_the_log(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """LWSM-1672. It was dropped unsaid, and the next save took it off the file."""
+    config = tmp_path / "scan-roots"
+    config.write_text("projects/web\n/srv/sites\n", encoding="utf-8")
+
+    with caplog.at_level("WARNING", logger="lwsm.scanroots"):
+        assert scanroots.default_scan_roots(config) == (Path("/srv/sites"),)
+
+    assert "'projects/web'" in caplog.text
+    assert "/srv/sites" not in caplog.text

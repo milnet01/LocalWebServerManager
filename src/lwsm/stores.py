@@ -23,7 +23,7 @@ import threading
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP
 
@@ -590,6 +590,11 @@ def _finite(value: object) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _is_path(value: object) -> TypeGuard[str]:
+    """An absolute path the system can be asked about: a NUL makes it raise."""
+    return isinstance(value, str) and os.path.isabs(value) and "\0" not in value
+
+
 def _started_entry(raw: object) -> StartedEntry | None:
     """One stored entry, or None if any field is not what `_save` writes.
 
@@ -600,7 +605,7 @@ def _started_entry(raw: object) -> StartedEntry | None:
         return None
     project, name = raw.get("project"), raw.get("name")
     pid, created, port = raw.get("pid"), raw.get("create_time"), raw.get("port")
-    if not (isinstance(project, str) and Path(project).is_absolute()):
+    if not _is_path(project):
         return None
     if not isinstance(name, str) or type(pid) is not int or pid <= 1:
         return None
@@ -610,7 +615,7 @@ def _started_entry(raw: object) -> StartedEntry | None:
     if port is not None and (type(port) is not int or not 1 <= port <= 65535):
         return None
     socket = raw.get("socket")
-    if socket is not None and not (isinstance(socket, str) and os.path.isabs(socket)):
+    if socket is not None and not _is_path(socket):
         return None
     # Both or neither (LWSM-1448). Neither is a file from before them, and
     # adoption then falls back to `create_time`.

@@ -181,6 +181,18 @@ def test_a_port_outside_the_range_drops_the_entry(tmp_path: Path) -> None:
     assert [e.name for e in StartedStore(path).entries()] == ["c"]
 
 
+def test_a_path_with_a_nul_drops_the_entry(tmp_path: Path) -> None:
+    """LWSM-1672. The path is asked about at start-up, and that raised."""
+    path = _started_file(
+        tmp_path,
+        _entry(project="/srv/a\0"),
+        _entry(project="/srv/b", name="b", port=None, socket="/run/b\0"),
+        _entry(project="/srv/c", name="c"),
+    )
+
+    assert [e.name for e in StartedStore(path).entries()] == ["c"]
+
+
 # --- LWSM-1029 INV-10: confirmed commands, under _load's discipline -----------
 
 OTHER = "b" * 64

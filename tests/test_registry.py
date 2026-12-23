@@ -4140,6 +4140,44 @@ def provenance_scan(project: Path, **found: object) -> FakeScan:
     return FakeScan((FakeProject(project, "web", **found),))
 
 
+def test_a_long_unit_name_keeps_its_port_s_source(tmp_path: Path) -> None:
+    """LWSM-1672. A unit's name may pass the length the loader takes, so the source
+    was written, then refused at the next start and by an import."""
+    project = a_root(tmp_path) / "web"
+    project.mkdir()
+    source = str(registry.unit_source("w" * 200 + ".service"))
+    found = FakeFinding(3000, PortRule.EXPLICIT, source)
+    other = FakeFinding(4000, PortRule.EXPLICIT, source)
+    scan = provenance_scan(project, port=found, port_conflicts=(other,))
+
+    result = registry.merge(
+        [ProjectRecord(path=project, name="web")], scan, (project.parent,), stamp
+    )
+    path = tmp_path / "projects.json"
+    save_projects(path, result.records, load=RegistryMissing("first run"))
+    loaded = registry.load_projects(path)
+
+    assert loaded.reasons == []
+    assert loaded.records[0].port_from == result.records[0].port_from
+    assert loaded.records[0].port_from.source.startswith("the wwww")
+
+
+def test_a_kept_damaged_file_is_on_the_disk_before_the_original_goes(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """LWSM-1672. A power cut could leave the only copy of it empty."""
+    source, target = tmp_path / "projects.json", tmp_path / "aside"
+    source.write_text("damaged")
+    synced: list[bytes] = []
+    monkeypatch.setattr(
+        registry.os, "fsync", lambda _fd: synced.append(target.read_bytes())
+    )
+
+    registry._copy_private(source, target)
+
+    assert synced == [b"damaged"]
+
+
 def test_a_detected_port_stores_its_provenance(tmp_path: Path) -> None:
     """LWSM-1385 INV-4, § 4.4's first row — and the stored values are registry
     `PortFinding`s, not the scan's own type."""

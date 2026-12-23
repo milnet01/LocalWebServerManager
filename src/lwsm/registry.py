@@ -1833,6 +1833,9 @@ def _copy_private(source: Path, target: Path) -> None:
         # The descriptor first, or a source that cannot be opened would leak it.
         with os.fdopen(fd, "wb") as dst, source.open("rb") as src:
             shutil.copyfileobj(src, dst)
+            # On the disk before the original is replaced: it is the only copy.
+            dst.flush()
+            os.fsync(dst.fileno())
     except BaseException:
         target.unlink(missing_ok=True)
         raise
@@ -2384,8 +2387,12 @@ _NOT_COPIED = frozenset(
 
 def _finding(found: DetectedPort) -> PortFinding:
     """A registry `PortFinding`, whatever type the scan used, so a fake scan in
-    a test cannot leave a foreign type in a record (LWSM-1385 § 4.4)."""
-    return PortFinding(port=found.port, rule=found.rule, source=found.source)
+    a test cannot leave a foreign type in a record (LWSM-1385 § 4.4). The source
+    is cut to the length `_finding_or_reason` takes: a unit's name may be longer."""
+    source = found.source
+    if len(source) > MAX_DISPLAY_NAME_CHARS:
+        source = source[: MAX_DISPLAY_NAME_CHARS - 1] + "…"
+    return PortFinding(port=found.port, rule=found.rule, source=source)
 
 
 def _without_provenance(record: ProjectRecord) -> ProjectRecord:

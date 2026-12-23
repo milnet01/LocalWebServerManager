@@ -419,6 +419,12 @@ def _read_bytes(path: Path) -> bytes:
     return raw
 
 
+def _without_cut_number(kept: str) -> str:
+    """The kept part of an over-long line, less a number at its end: the cut may
+    have split it, and `8080` would read as `80`."""
+    return kept.rstrip("0123456789")
+
+
 def _cut_short_reason(path: Path) -> str:
     return Message(
         counted(
@@ -440,7 +446,8 @@ def _read_lines(
     A port declaration past character 4096 of one line is not a declaration
     anyone wrote on purpose, so the tail of an over-long line is **discarded
     rather than scanned**: that is what stops a pattern being split across a
-    chunk boundary and matching half of itself.
+    chunk boundary and matching half of itself. A number the cut may have split
+    goes with the tail.
 
     Discarding is still a read cut short, so it is said, once per file, through
     `note`: silence left `DetectedProject.read_cleanly` True, and the merge reads
@@ -486,9 +493,11 @@ def _read_lines(
             complete = chunk.endswith("\n")
             if discarding:
                 discarding = not complete
-                if not said and chunk.rstrip("\n"):
-                    said = True
-                    note(_cut_short_reason(path))
+                if chunk.rstrip("\n"):
+                    lines[-1] = _without_cut_number(lines[-1])
+                    if not said:
+                        said = True
+                        note(_cut_short_reason(path))
                 continue
             if not complete and len(chunk) >= MAX_SOURCE_LINE_CHARS:
                 discarding = True
@@ -2078,9 +2087,9 @@ def _node_package_port(script: str, dependencies: set[str]) -> PortFinding | Non
     substring — `vitest`, a test runner and among the commonest devDependencies
     there is, contains `vite` and is not a server at all.
     """
-    found = _scan_source(
-        "package.json", [script[:MAX_SOURCE_LINE_CHARS]], deadline=None
-    )
+    if len(script) > MAX_SOURCE_LINE_CHARS:
+        script = _without_cut_number(script[:MAX_SOURCE_LINE_CHARS])
+    found = _scan_source("package.json", [script], deadline=None)
     if found is not None:
         return found
     # The script value is stripped and clipped exactly as the port rules above
@@ -2090,7 +2099,7 @@ def _node_package_port(script: str, dependencies: set[str]) -> PortFinding | Non
     # about a future migration, not evidence of a Vite server. The dependency
     # test stays exact-key membership and this one stays whole-word: `vitest`,
     # among the commonest devDependencies there is, contains `vite`.
-    command = strip_comment(script[:MAX_SOURCE_LINE_CHARS])
+    command = strip_comment(script)
     # Astro first: an Astro site may list `vite` too, and serves on Astro's port.
     if "astro" in dependencies or _ASTRO_SCRIPT.search(command):
         return _framework_finding("Astro")
@@ -2451,6 +2460,8 @@ def _go_package(lines: Sequence[str]) -> str | None:
     for line in lines:
         text = line.strip()
         while in_comment or text.startswith("/*"):
+            if not in_comment:
+                text = text[2:]  # or the `*/` of `/*/` would close it
             _, closed, text = text.partition("*/")
             in_comment = not closed
             if in_comment:
