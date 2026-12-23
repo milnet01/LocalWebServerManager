@@ -18418,11 +18418,13 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Source: 0.8.0 release pre-flight, 2026-12-22.
   Lanes: ci.
 
-- 📋 [LWSM-1675] **The offer to start last session's servers leaves out projects with no port.**
+- ✅ [LWSM-1675] **The offer to start last session's servers leaves out projects with no port.**
   LWSM-1428 § 4.5 says the next launch offers every refused entry, but the
   code offers only rows that read `stopped`, and a project with no port reads
   `unknown`. A restore-offer test expects the skip. Recommended: offer it, in
   words that do not claim it is stopped. Waiting-on: user
+  2026-12-23: built as recommended (user agreed, 2026-12-23). With a project of no
+  port in it, the question says the app cannot tell whether that one still runs.
   **Layman:** After the app reopens, it does not offer to start a project it has no port number for, even if it was running before.
   Kind: ux.
   Source: LWSM-1672-build-2026-12-23.
