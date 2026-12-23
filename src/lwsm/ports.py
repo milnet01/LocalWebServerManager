@@ -101,6 +101,11 @@ class PortSnapshot:
     # question. Read only to tell our own child it has bound, if not where
     # Open looks (LWSM-1500), and defaulted for `holders`' reason.
     elsewhere: Mapping[int, frozenset[int]] = field(default_factory=dict)
+    # Every pid on each port `localhost` reaches that has no holder though all of
+    # them are named: the workers of a server whose parent does not listen, or
+    # strangers to each other. It says nothing of which; whoever reads it asks
+    # about every pid (LWSM-1694).
+    shared: Mapping[int, frozenset[int]] = field(default_factory=dict)
     # Of the socket paths this snapshot was asked about, the ones a server is
     # listening on, spelt as they were asked (LWSM-1020).
     sockets: frozenset[str] = frozenset()
@@ -329,17 +334,21 @@ def _tcp_snapshot(connections: Iterable[Any]) -> PortSnapshot:
     # return order (LWSM-1232); no answer is ADR-0004's safe direction,
     # the same one already taken for a holder the kernel will not name.
     holders: dict[int, int] = {}
+    shared: dict[int, frozenset[int]] = {}
     for port, pids in claimants.items():
         if port in unnamed:
             continue
         holder = _one_server(pids)
         if holder is not None:
             holders[port] = holder
+        else:
+            shared[port] = frozenset(pids)
     return PortSnapshot(
         frozenset(listening),
         holders,
         frozenset(local),
         {port: frozenset(pids) for port, pids in elsewhere.items()},
+        shared,
     )
 
 

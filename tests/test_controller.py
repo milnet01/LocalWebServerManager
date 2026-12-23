@@ -5337,6 +5337,41 @@ def test_a_stranger_bound_only_off_localhost_leaves_our_child_starting(
     assert controller.rows()[0].status is ProjectStatus.STARTING
 
 
+@pytest.mark.parametrize(
+    ("port", "pids", "expected", "managed"),
+    [
+        (5005, {OURS, OURS + 1}, ProjectStatus.RUNNING, True),
+        (5005, {OURS, STRANGER}, ProjectStatus.FAILED, False),
+        (5999, {OURS, OURS + 1}, ProjectStatus.RUNNING_WRONG_PORT, False),
+        (5999, {OURS, STRANGER}, ProjectStatus.STARTING, False),
+    ],
+    ids=["ours", "one is not", "ours, another port", "another port, one is not"],
+)
+def test_a_port_our_processes_share_is_ours_only_when_all_of_them_are(
+    controllers, monkeypatch, port, pids, expected, managed
+) -> None:
+    """LWSM-1694. A healthy Bun cluster read `failed`: each worker listens on a
+    socket of its own and their parent on none, so the port had no holder. Dies on
+    `any` for `all`, which would call a stranger's port ours."""
+    supervisor = FakeSupervisor()
+    path = Path("/srv/a")
+    supervisor._running[path] = object()
+    monkeypatch.setattr(
+        supervisor, "owns_pid", lambda project, pid: pid in {OURS, OURS + 1}
+    )
+    asked = replace(startable("a", 5000), port_override=5005)
+    controller = supervised(controllers, [asked], FakeProbe(), supervisor)
+
+    controller._on_snapshot(
+        PortSnapshot(frozenset({port}), shared={port: frozenset(pids)})
+    )
+
+    row = controller.rows()[0]
+    assert row.status is expected
+    assert row.managed is managed
+    assert row.holder_pid is None
+
+
 def test_a_project_with_no_port_is_unknown(controllers) -> None:
     controller = supervised(
         controllers, [startable("a", None)], FakeProbe(), FakeSupervisor()

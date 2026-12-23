@@ -463,6 +463,67 @@ def test_a_pre_fork_server_is_held_by_its_master(
         master.wait()
 
 
+def test_workers_whose_parent_does_not_listen_are_named_without_a_holder(
+    tmp_path: Path,
+) -> None:
+    """LWSM-1694. Bun's cluster: each worker has a socket of its own on the port and
+    the parent has none, so no process stands for the rest. No holder is named, as
+    before, but who they are is said, so the controller can tell they are ours."""
+    serve = (
+        "import signal, socket, sys; s = socket.socket(); "
+        "s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1); "
+        "s.bind(('127.0.0.1', int(sys.argv[1]))); s.listen(); "
+        "print('up', flush=True); signal.pause()"
+    )
+    # Bound and not listening, so the number stays free for the workers alone.
+    kept = socket.socket()
+    kept.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+    kept.bind(("127.0.0.1", 0))
+    port = kept.getsockname()[1]
+    shell = subprocess.Popen(
+        ["/bin/sh", "-c", '"$0" -c "$1" "$2" & "$0" -c "$1" "$2" & wait']
+        + [sys.executable, serve, str(port)],
+        cwd=tmp_path,
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        assert [shell.stdout.readline() for _ in range(2)] == ["up\n"] * 2
+        workers = {one.pid for one in psutil.Process(shell.pid).children()}
+
+        snapshot = PortProbe().snapshot()
+
+        assert snapshot.holder(port) is None
+        assert snapshot.shared[port] == workers
+        assert len(workers) == 2
+    finally:
+        os.killpg(shell.pid, signal.SIGKILL)
+        shell.wait()
+        shell.stdout.close()
+        kept.close()
+
+
+def test_an_unnamed_listener_leaves_a_shared_port_unsaid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """LWSM-1694, and LWSM-1366's direction: two of ours beside a listener the
+    kernel will not name must not read as ours alone."""
+    monkeypatch.setattr(
+        psutil,
+        "net_connections",
+        lambda **_: [
+            FakeConn(psutil.CONN_LISTEN, FakeAddr(5005), pid=pid)
+            for pid in (111, 222, None)
+        ],
+    )
+
+    snapshot = PortProbe().snapshot()
+
+    assert snapshot.holder(5005) is None
+    assert snapshot.shared == {}
+
+
 def test_a_descriptor_that_is_no_socket_any_more_names_no_other_process() -> None:
     """LWSM-1672. The number psutil read may since name `/dev/null`, which the shell
     that started the server has open too: the shell was called the port's holder."""

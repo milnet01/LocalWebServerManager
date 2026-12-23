@@ -46,7 +46,10 @@ every project against it. Classification combines what the
 `Supervisor` knows about a child it owns with two questions asked
 of that snapshot: *what holds the effective port?* and *which ports
 does this process group hold?* The controller answers the second
-from the snapshot's holders and `Supervisor.owns_pid`. The second
+from the snapshot's holders and `Supervisor.owns_pid`. A port
+several processes listen on, with no one of them standing for the
+rest, has no holder; it is the group's only when every one of them
+is in the group (LWSM-1694). The second
 is what makes the post-flight check in ADR-0002 implementable.
 
 **Seven derived states** — `stopped`, `starting`,

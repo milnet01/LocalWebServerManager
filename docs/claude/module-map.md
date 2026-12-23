@@ -170,7 +170,9 @@ Added at P02 (LWSM-1005), contract in
   Protocol the controller accepts so test fakes are the contract.
   One `psutil.net_connections` call per snapshot. It names one process for a
   socket several share, so `_first_holder` looks above it for the master
-  (LWSM-1655). `free_port` picks a
+  (LWSM-1655). A port several processes listen on with no master among them has
+  no holder; `shared` names them all, and `ProjectController._our_ports` counts
+  the port as ours only when each one is (LWSM-1694). `free_port` picks a
   port to suggest from a snapshot (LWSM-1037). **`snapshot(sockets)` also
   says who listens on those unix sockets** (LWSM-1020), matched by the file
   at the path and never by name. A path for which `socket_unread` is true is

@@ -2531,7 +2531,8 @@ class ProjectController(QObject):
         safe direction and it is the reason `holders` is allowed to be partial.
 
         Derived from `_holder_pids`' answer rather than re-reading the
-        snapshot: a managed project is exactly a named holder we own.
+        snapshot. A port several of our group's processes share has no holder:
+        the poll adds those projects itself (LWSM-1694).
         """
         supervisor = self._supervisor
         if supervisor is None:
@@ -4555,6 +4556,8 @@ class ProjectController(QObject):
         records = list(self._records)
         statuses: dict[Path, ProjectStatus] = {}
         open_ports: dict[Path, int] = {}
+        # Managed with no holder to name: several of our group's share the port.
+        sharing: set[Path] = set()
         for index, record in enumerate(records):
             if record.endpoint != self._asked_about.get(record.path):
                 # Added, or given another port or socket, since it was sent.
@@ -4618,6 +4621,10 @@ class ProjectController(QObject):
                 )
                 if seen is not None and seen != record.confirmed_port:
                     record = records[index] = replace(record, confirmed_port=seen)
+            if record.effective_port in ours and (
+                record.effective_port in snapshot.shared
+            ):
+                sharing.add(record.path)
             statuses[record.path] = status
         confirmed = records != self._records
         if confirmed:
@@ -4644,7 +4651,7 @@ class ProjectController(QObject):
         for path in contained:
             # Docker's own forwarder, where it is named at all: not the server.
             self._holders.pop(path, None)
-        self._managed = self._managed_paths(self._holders) | contained
+        self._managed = self._managed_paths(self._holders) | sharing | contained
         self._snapshot = snapshot
         self._count_compose_runs(in_docker, previous)
         self._judge_compose_starts()
@@ -5417,6 +5424,11 @@ class ProjectController(QObject):
         held, holder = _held_by(record, snapshot)
         if holder is not None and self._owns(path, holder):
             return ProjectStatus.RUNNING
+        if record.effective_port in our_ports and (
+            record.effective_port in snapshot.shared
+        ):
+            # Every process on it is our group's, though none stands for the rest.
+            return ProjectStatus.RUNNING
         if our_ports or self._bound_off_localhost(path, snapshot):
             # Our group holds a port, and not this one: bound, but not where
             # asked (ADR-0002), whoever has the effective port. Or it holds one
@@ -5515,15 +5527,18 @@ class ProjectController(QObject):
         """The ports our child's group holds for `path`, from the snapshot.
 
         Only asked for a project we hold an entry for, so an ordinary tick
-        costs one `owns_pid` per held port per supervised project.
+        costs one `owns_pid` per held port per supervised project. A port
+        several processes share is ours only when every one of them is
+        (LWSM-1694).
         """
         if self._supervisor is None or path not in self._running():
             return frozenset()
+        listening = {port: {pid} for port, pid in snapshot.holders.items()}
         return frozenset(
             port
-            for port, pid in snapshot.holders.items()
+            for port, pids in (listening | dict(snapshot.shared)).items()
             if snapshot.answers_localhost(port)
-            and self._supervisor.owns_pid(self._held_as(path), pid)
+            and all(self._supervisor.owns_pid(self._held_as(path), pid) for pid in pids)
         )
 
     def _bound_off_localhost(self, path: Path, snapshot: PortSnapshot) -> bool:

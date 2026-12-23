@@ -85,6 +85,9 @@ signaling per
 - **A project keeps its port when an import in its start file spans several lines.** (LWSM-1694)
   A Rescan used to lose the port of a JavaScript project written that way, so its state read "unknown" and Open was off.
 
+- **A server whose workers each listen by themselves no longer reads "failed".** (LWSM-1694)
+  A Bun server running as several processes is one. It now reads as running, and Open works.
+
 - **The focus ring round a row stays in view.** (LWSM-1672)
   The message and buttons under the row used to cover part of it. Dismiss and What's new now sit at the top of a long notice.
 
