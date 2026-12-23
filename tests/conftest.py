@@ -668,3 +668,25 @@ def dead_mount(monkeypatch):
     monkeypatch.setattr(os, "open", blocking(os.open))
     yield mount
     release.set()
+
+
+@pytest.fixture
+def built() -> Iterator[list]:
+    """The controllers a window test built, each stopped when the test ends."""
+    controllers: list = []
+    yield controllers
+    for controller in controllers:
+        controller.stop()
+
+
+# The holder ordinary window tests mean by "a server is answering" when it is
+# not our child: the project's own login service, which ADR-0003 calls `running
+# (managed)`. Without it every such holder is a stranger, which ADR-0004 calls
+# `port blocked` (LWSM-1011). Tests about another holder patch these themselves.
+@pytest.fixture
+def holders_are_the_projects_own_service(monkeypatch) -> None:
+    from lwsm import controller
+
+    monkeypatch.setattr(controller, "looks_like", lambda pid, project: True)
+    monkeypatch.setattr(controller, "unit_for_pid", lambda pid: "project-own.service")
+    monkeypatch.setattr(controller, "unit_belongs_to", lambda unit, project: True)

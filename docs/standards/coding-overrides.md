@@ -17,7 +17,7 @@ plus `QtNetwork` in `update_fetch.py`:
 
 | Layer | Modules | Rule |
 |---|---|---|
-| UI | `mainwindow.py`, `controls.py`, `actionsdialog.py`, `startcommanddialog.py`, `settingsdialog.py`, `portlookup.py`, `firstrun.py`, `logpanel.py`, `outline.py`, `theme.py`, `themedialog.py`, `updatedialog.py`, `tray.py` | may import `QtWidgets` |
+| UI | `mainwindow.py`, `projectrow.py`, `controls.py`, `actionsdialog.py`, `startcommanddialog.py`, `settingsdialog.py`, `portlookup.py`, `firstrun.py`, `logpanel.py`, `outline.py`, `theme.py`, `themedialog.py`, `updatedialog.py`, `tray.py` | may import `QtWidgets` |
 | Entry point | `__main__.py` | may import `QtWidgets`; builds the `QApplication`, inside `main()` after `argparse` |
 | Package marker | `__init__.py` | imports nothing |
 | Core | every other module | `QtCore` only, and `QtNetwork` in `update_fetch.py`; never `QtWidgets` |
@@ -153,6 +153,6 @@ suppressing it at the framework boundary.
 | O5 never report an unobserved state | nothing |
 | O6 Qt for Python | nothing |
 | O7 no literal colours, sizes or fonts | Partial: `tests/test_layering.py::test_no_colour_literals_in_widget_code` and `::test_no_pinned_font_family_in_widget_code` scan the modules in `WIDGET_MODULES` — other UI modules are not scanned, and nothing catches a pixel constant |
-| O8 accessibility is part of done | Partial: tests in `tests/test_mainwindow.py` and `tests/test_settingsdialog.py::test_every_control_can_be_reached_from_the_keyboard` cover the existing widgets — nothing requires a new widget to arrive with them |
+| O8 accessibility is part of done | Partial: tests in `tests/test_mainwindow.py`, `tests/test_projectrow.py` and `tests/test_settingsdialog.py::test_every_control_can_be_reached_from_the_keyboard` cover the existing widgets — nothing requires a new widget to arrive with them |
 | O9 name the mechanism's other places | nothing |
 | O10 `N` unselected | nothing |

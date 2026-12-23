@@ -34,7 +34,7 @@ which projects are still guesses.
    binds a port, nothing records which.
 3. **The row cannot say whether its port is a guess.** `design.md § Robustness`
    measure 2 asks for *confirmed* / *detected* / *unknown* on every project.
-   `mainwindow.port_text` renders the number alone.
+   `projectrow.port_text` renders the number alone.
 
 ## 3. Scope decisions (agreed with the user)
 
@@ -199,7 +199,7 @@ rule through `registry.with_port_override`.
 exactly when rung 2 supplies the effective port. It also gains
 `confirmed_port: int | None`, copied from the record.
 
-`mainwindow.ProjectRow`'s port cell, first match wins, each string translated
+`projectrow.ProjectRow`'s port cell, first match wins, each string translated
 and its number substituted by `str.replace` as `port_text` does:
 
 | Condition | Cell |
@@ -297,7 +297,7 @@ port 5005.` follows `You set this port.`
   stopped by `_should_write`.
 
 - **INV-10** — The port cell follows § 4.5's table, first match winning.
-  *Test:* `tests/test_mainwindow.py`, one case per row of the table, plus a row
+  *Test:* `tests/test_projectrow.py`, one case per row of the table, plus a row
   that is both confirmed and in conflict. Each asserts the cell text and that
   the row's accessible name contains it.
   *Breaks when:* the conflict test is placed above the confirmed one, which is
@@ -353,12 +353,13 @@ The cases are named with each invariant in § 5, all in existing files:
 
 - `tests/test_registry.py` — INV-1, INV-2, INV-3, INV-4.
 - `tests/test_controller.py` — INV-5, INV-6, INV-7, INV-8, INV-11.
-- `tests/test_mainwindow.py` — INV-9, INV-10.
+- `tests/test_mainwindow.py` — INV-9.
+- `tests/test_projectrow.py` — INV-10.
 
 Each new test is seen to fail against the code before its rule is written, by
 breaking that rule once in a scratch copy per
 `docs/standards/testing-overrides.md` § T9. Existing tests in
-`tests/test_mainwindow.py` that assert a bare port cell or announcement gain
+`tests/test_projectrow.py` that assert a bare port cell or announcement gain
 the *(detected)* or *(confirmed)* word.
 
 ## 8. Alternatives considered (and rejected)
@@ -404,7 +405,7 @@ the *(detected)* or *(confirmed)* word.
 | INV-7 | `tests/test_controller.py::test_a_server_we_did_not_start_confirms_only_when_it_is_plausibly_the_project` |
 | INV-8 | `tests/test_controller.py::test_a_poll_that_sees_nothing_keeps_the_confirmed_port` |
 | INV-9 | `tests/test_mainwindow.py::test_the_window_saves_a_confirmed_port_once` |
-| INV-10 | `tests/test_mainwindow.py::test_the_port_cell_says_how_sure_the_port_is` |
+| INV-10 | `tests/test_projectrow.py::test_the_port_cell_says_how_sure_the_port_is` |
 | INV-11 | `tests/test_controller.py::test_a_confirmed_port_never_makes_a_server_ours` |
 | § 4.1 the new field is DETECTED | `tests/test_registry.py::test_an_imported_project_arrives_with_no_confirmed_port` |
 | § 4.4 the window's port entry clears on an override change | `tests/test_registry.py::test_changing_the_override_forgets_the_confirmed_port`, `tests/test_mainwindow.py::test_the_menu_changes_the_port` |

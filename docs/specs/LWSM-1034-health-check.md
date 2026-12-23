@@ -233,7 +233,7 @@ a space, a control character, a `#` and every non-ASCII character are refused.
 
 ### 4.4 The row
 
-`mainwindow.ProjectRow` gains two actions on its `ActionsContextMenu`, after
+`projectrow.ProjectRow` gains two actions on its `ActionsContextMenu`, after
 the existing two:
 
 - `health_action`, checkable: `Check that the site &answers`, checked from
@@ -351,7 +351,7 @@ the page going through `configfile.display_text`.
 - **INV-9** — The port cell ends with `HTTP <code>` and its class word, or
   `no response`, exactly when `RowView.health` is set, and its accessible name
   ends `, HTTP <code> <word>` or `, no response`.
-  *Test:* `tests/test_mainwindow.py::test_the_answer_is_the_port_cells_last_line`,
+  *Test:* `tests/test_projectrow.py::test_the_answer_is_the_port_cells_last_line`,
   four cases (`None`, `HealthAnswer(500)`, `HealthAnswer(302)`,
   `HealthAnswer(None)`), asserting `row._port.text()` and its accessible name;
   `::test_the_answer_says_what_its_code_means` on each class boundary, 404,
@@ -362,7 +362,7 @@ the page going through `configfile.display_text`.
 
 - **INV-10** — A row with the widest port wording, the long name, the browser
   picker and a `no response` line still ends inside the 600 px band.
-  *Test:* `tests/test_mainwindow.py`, built as
+  *Test:* `tests/test_projectrow.py`, built as
   `test_the_widest_port_wording_still_fits_one_lens_view` is, then the row's
   `update_from` called with that row's `RowView` replaced to carry
   `health=HealthAnswer(None)`; it asserts the cell reads `port 65535\n(sources
@@ -382,7 +382,7 @@ the page going through `configfile.display_text`.
 - **INV-12** — A page holding a control character or markup reaches the
   tooltip and the accessible description as plain text with the control
   character replaced.
-  *Test:* `tests/test_mainwindow.py`, a `RowView` with `health_path`
+  *Test:* `tests/test_projectrow.py`, a `RowView` with `health_path`
   `"/<b>x</b>\u0007"` and `health=HealthAnswer(None)`.
   *Breaks when:* `port_detail` puts `health_path` in without `display_text`.
 
@@ -455,7 +455,8 @@ The cases are named with each invariant in § 5:
 - `tests/test_health.py` (new) — INV-1, INV-2, INV-14, INV-15.
 - `tests/test_registry.py` — INV-3, INV-4.
 - `tests/test_controller.py` — INV-5, INV-6, INV-7, INV-8, INV-16.
-- `tests/test_mainwindow.py` — INV-9, INV-10, INV-11, INV-12.
+- `tests/test_projectrow.py` — INV-9, INV-10, INV-12.
+- `tests/test_mainwindow.py` — INV-11.
 - `tests/test_layering.py` — INV-13.
 
 Each new test is seen to fail by breaking its rule once in a scratch copy, per
@@ -493,7 +494,7 @@ on port 0 on a thread, per `testing-overrides.md` § T3.
 | INV-1, INV-2 | `tests/test_health.py::test_the_status_code_is_what_the_server_sent`, `::test_a_redirect_is_reported_and_not_followed`, `::test_a_closed_port_is_no_answer`, `::test_a_server_that_never_replies_is_no_answer`, `::test_a_reply_that_is_not_http_is_no_answer`, `::test_an_early_hints_reply_is_skipped_for_the_final_answer`, `::test_a_server_sending_only_interim_replies_is_no_answer`, `::test_the_page_cannot_move_the_request_off_localhost` |
 | INV-3, INV-4 | `tests/test_registry.py::test_a_bad_health_field_loses_only_itself`, `::test_a_file_without_the_health_keys_loads_with_checking_off`, `::test_write_then_load_round_trips`, `::test_a_rescan_never_writes_a_user_field`, `::test_an_import_never_takes_a_start_command_or_start_at_login` |
 | INV-5 to INV-8 | `tests/test_controller.py::test_only_a_running_project_with_its_check_on_is_asked`, `::test_only_the_derived_running_state_is_asked`, `::test_a_running_project_under_a_stopping_overlay_is_still_asked`, `::test_a_project_still_waiting_is_not_asked_again`, `::test_an_answer_for_an_old_port_or_page_is_not_shown`, `::test_an_answer_is_dropped_once_a_poll_says_the_project_stopped`, `::test_an_answer_is_hidden_under_an_overlay_and_shown_after_it`, `::test_no_answer_is_delivered_after_stop`, `::test_stop_is_bounded_when_a_health_check_never_returns`, `::test_the_process_exits_promptly_when_a_health_check_hangs`, `::test_a_defect_inside_ask_leaves_the_project_checkable` |
-| INV-9 to INV-12 | `tests/test_mainwindow.py::test_the_answer_is_the_port_cells_last_line`, `::test_the_widest_port_wording_with_an_answer_still_fits_one_lens_view`, `::test_the_menu_turns_the_health_check_on_and_off`, `::test_the_menu_changes_the_page_it_checks`, `::test_a_hostile_page_reaches_the_detail_as_plain_text` |
+| INV-9 to INV-12 | `tests/test_projectrow.py::test_the_answer_is_the_port_cells_last_line`, `::test_the_widest_port_wording_with_an_answer_still_fits_one_lens_view`, `tests/test_mainwindow.py::test_the_menu_turns_the_health_check_on_and_off`, `::test_the_menu_changes_the_page_it_checks`, `tests/test_projectrow.py::test_a_hostile_page_reaches_the_detail_as_plain_text` |
 | INV-13 | `tests/test_layering.py` |
 | INV-14, INV-15 | `tests/test_health.py::test_a_tls_server_is_asked_again_over_tls`, `::test_an_ordinary_server_sees_one_plain_request`, `::test_a_400_from_an_http_server_stays_its_answer`, `::test_a_tls_server_that_stalled_once_is_not_taken_for_http`, `::test_only_a_reply_that_is_not_tls_shows_an_http_server`, `::test_a_server_that_stalls_the_handshake_is_cut_off`, `::test_the_unchecked_certificate_is_for_loopback_only`, `::test_over_tls_a_redirect_is_not_followed_and_no_cookie_is_kept` |
 | INV-16 | `tests/test_controller.py::test_a_server_that_speaks_only_https_is_asked_over_https`, `::test_another_server_on_the_port_is_asked_again`, `::test_a_server_that_cannot_be_named_is_not_remembered`, `::test_a_server_that_gave_no_clear_answer_is_asked_again` |

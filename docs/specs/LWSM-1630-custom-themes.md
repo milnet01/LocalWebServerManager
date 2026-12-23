@@ -120,7 +120,7 @@ are what a warning calls it.
 | `accent_soft` | the soft highlight colour | nothing yet |
 | `attention` | attention text | nothing yet |
 | `border` | the outline colour | outlines of rows and controls |
-| `state_*` | the state's own word, from `mainwindow.state_word` | that state's word and symbol on a row |
+| `state_*` | the state's own word, from `projectrow.state_word` | that state's word and symbol on a row |
 
 ### 4.3 A colour a later version adds
 

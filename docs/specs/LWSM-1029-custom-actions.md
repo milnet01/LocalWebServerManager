@@ -173,7 +173,7 @@ The resolved path is what is handed to the window's `_open_url`
 (`QDesktopServices.openUrl` by default) as `QUrl.fromLocalFile`, so a
 symlink swapped after the check reaches no file the check did not see.
 
-### 4.5 The menu — `mainwindow.ProjectRow`
+### 4.5 The menu — `projectrow.ProjectRow`
 
 Below the row's existing actions, after a separator: one `QAction` per valid
 action, in stored order, then *Custom actions…*. Each entry:
@@ -401,7 +401,7 @@ when more than one of its fields has. A held **Enter** acts once. Every control 
 
 - **INV-12** — A menu entry's text never contains a mnemonic the label did not
   ask for, and an entry is disabled exactly under § 4.5's three conditions.
-  *Test:* `tests/test_mainwindow.py`.
+  *Test:* `tests/test_projectrow.py`.
   *Breaks when:* a label `"A&B"` shows as `AB` with B underlined, or a
   `needs_server` entry is enabled on a stopped row.
 
@@ -444,7 +444,8 @@ this item (`testing-overrides.md`).
 - `tests/test_actions.py` (new): INV-1, INV-2, INV-3, INV-4, INV-14.
 - `tests/test_supervisor.py`: INV-5, INV-6, INV-7.
 - `tests/test_controller.py`: INV-8.
-- `tests/test_mainwindow.py`: INV-4 (the opened path), INV-9, INV-12.
+- `tests/test_mainwindow.py`: INV-4 (the opened path), INV-9.
+- `tests/test_projectrow.py`: INV-12.
 - `tests/test_stores.py`: INV-10.
 - `tests/test_registry.py` and `tests/test_scanner.py`: INV-11.
 - `tests/test_actionsdialog.py` (new): INV-13.
@@ -486,7 +487,8 @@ PID, never by pattern (`CLAUDE.md` § Hard rule).
 | INV-1, INV-2, INV-3, INV-4, INV-14 | `tests/test_actions.py` |
 | INV-5, INV-6, INV-7 | `tests/test_supervisor.py` |
 | INV-8 | `tests/test_controller.py` |
-| INV-9, INV-12 | `tests/test_mainwindow.py` |
+| INV-9 | `tests/test_mainwindow.py` |
+| INV-12 | `tests/test_projectrow.py` |
 | INV-10 | `tests/test_stores.py` |
 | INV-11 | `tests/test_registry.py` import tests; `tests/test_scanner.py` |
 | INV-13 | `tests/test_actionsdialog.py` |

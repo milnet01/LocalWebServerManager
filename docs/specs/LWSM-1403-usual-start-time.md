@@ -22,7 +22,7 @@ learned, exactly as the port is."
 
 ## 2. Problem
 
-1. **Every slow project looks wrong on every start.** `mainwindow.state_text`
+1. **Every slow project looks wrong on every start.** `projectrow.state_text`
    switches to `starting (slow — Ns)` at `SLOW_START_SECONDS`, the same fixed
    threshold for every project (LWSM-1402). A project that always takes longer
    than that is labelled slow every time it starts, which is the "implying
@@ -153,7 +153,7 @@ learned while the merge runs is overwritten by the merge's stale copy.
 `controller.RowView` gains `usual_start_seconds: int | None`, copied from the
 record.
 
-`mainwindow`'s slow threshold for a row becomes
+`projectrow`'s slow threshold for a row becomes
 `max(SLOW_START_SECONDS, usual + usual // 2)` when `usual_start_seconds` is
 set, and `SLOW_START_SECONDS` otherwise.
 
@@ -227,7 +227,7 @@ and its numbers put in by `str.replace` as today:
 
 - **INV-7** — A starting row's text and spoken form follow § 4.5's tables,
   with the slow threshold moved by the usual time.
-  *Test:* `tests/test_mainwindow.py`, `state_text` and `state_spoken` for a
+  *Test:* `tests/test_projectrow.py`, `state_text` and `state_spoken` for a
   row with `usual_start_seconds=40` at 12 s, 45 s and 60 s, and for one with
   `usual_start_seconds=10` at 20 s.
   *Breaks when:* the threshold ignores the usual time (45 s reads slow), or
@@ -235,7 +235,7 @@ and its numbers put in by `str.replace` as today:
   with no history).
 
 - **INV-8** — The widest new wording still fits one lens view.
-  *Test:* `tests/test_mainwindow.py`, beside
+  *Test:* `tests/test_projectrow.py`, beside
   `test_the_widest_port_wording_still_fits_one_lens_view`: the text
   `state_text` gives at 3599 s of about 3600 s, which in `en_US` reads
   `starting (3,599s of about 3,600s)`.
@@ -258,7 +258,8 @@ and its numbers put in by `str.replace` as today:
 - INV-1, INV-2, INV-3: `tests/test_registry.py`; INV-2's rebase case in
   `tests/test_mainwindow.py`.
 - INV-4, INV-5: `tests/test_controller.py`.
-- INV-6, INV-7, INV-8: `tests/test_mainwindow.py`.
+- INV-6: `tests/test_mainwindow.py`.
+- INV-7, INV-8: `tests/test_projectrow.py`.
 
 § 10 names each test.
 
@@ -292,8 +293,8 @@ and its numbers put in by `str.replace` as today:
 | INV-4 | `tests/test_controller.py::test_a_start_of_ours_teaches_its_usual_time` |
 | INV-5 | `tests/test_controller.py::test_only_a_start_of_ours_that_comes_up_is_measured` |
 | INV-6 | `tests/test_mainwindow.py::test_the_window_saves_a_learned_start_time_once` |
-| INV-7 | `tests/test_mainwindow.py::test_a_starting_row_says_its_usual_time` |
-| INV-8 | `tests/test_mainwindow.py::test_the_widest_starting_wording_still_fits_one_lens_view` |
+| INV-7 | `tests/test_projectrow.py::test_a_starting_row_says_its_usual_time` |
+| INV-8 | `tests/test_projectrow.py::test_the_widest_starting_wording_still_fits_one_lens_view` |
 | § 4.5 the wording itself | **nothing mechanical** — copy, read by the user once built |
 
 ## 11. Cross-doc impact

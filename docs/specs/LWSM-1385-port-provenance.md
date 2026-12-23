@@ -176,7 +176,7 @@ not change.
 record in `ProjectController.rows`, and `port_overridden: bool`
 (`record.port_override is not None`).
 
-`mainwindow.ProjectRow`:
+`projectrow.ProjectRow`:
 
 - **The port cell.** When `port_conflicts` is non-empty and the port is not
   overridden, the cell reads `port 3000 (sources differ)`, translated, with the
@@ -189,7 +189,7 @@ record in `ProjectController.rows`, and `port_overridden: bool`
   then, for each conflict, `README.md says 4000.` When the port is overridden
   the first sentence is `You set this port.` followed by the detected port's
   sentence. Empty when `port_from` is `None` and nothing is overridden. The rule
-  words come from a translated mapping in `mainwindow.py`, as `state_word` does
+  words come from a translated mapping in `projectrow.py`, as `state_word` does
   for statuses, not from `PortRule.value`.
 - **Every `source` passes through `configfile.display_text`**, and the tooltip
   through `_plain_tooltip`, at render time, because the file is hand-editable
@@ -241,7 +241,7 @@ is visible text in the cell; the tooltip and description add which files.
 
 - **INV-6** — The port cell shows the marker exactly when `port_conflicts` is
   non-empty and the port is not overridden.
-  *Test:* `tests/test_mainwindow.py`, four cases (conflicts × override),
+  *Test:* `tests/test_projectrow.py`, four cases (conflicts × override),
   asserting the cell text and that the row's accessible name contains it.
   *Breaks when:* the marker tests `port_from` instead of `port_conflicts`, or
   ignores the override.
@@ -250,7 +250,7 @@ is visible text in the cell; the tooltip and description add which files.
 - **INV-7** — A `source` holding a control character reaches the tooltip and
   the accessible description with it replaced by U+FFFD, and markup in it is
   shown as text.
-  *Test:* `tests/test_mainwindow.py`, a record whose `port_from.source` is
+  *Test:* `tests/test_projectrow.py`, a record whose `port_from.source` is
   `"<b>x</b>\n.env"`.
   *Breaks when:* the row builds the detail from `source` without
   `display_text`, or sets the tooltip without `_plain_tooltip`. This is the
@@ -285,7 +285,7 @@ is visible text in the cell; the tooltip and description add which files.
 The cases are named with each invariant in § 5, all in existing files:
 
 - `tests/test_registry.py` — INV-1, INV-2, INV-3, INV-4, INV-5.
-- `tests/test_mainwindow.py` — INV-6, INV-7.
+- `tests/test_projectrow.py` — INV-6, INV-7.
 - `tests/test_layering.py` — INV-8.
  Each new test is seen to fail against the code
 before its rule is written, by breaking that rule once in a scratch copy per
@@ -326,8 +326,8 @@ before its rule is written, by breaking that rule once in a scratch copy per
 | INV-3 | `tests/test_registry.py::test_each_provenance_refusal_drops_only_its_field` |
 | INV-4 | `tests/test_registry.py::test_a_detected_port_stores_its_provenance`, `::test_a_project_that_declares_no_port_loses_its_provenance`, `::test_a_port_kept_through_an_unreadable_scan_keeps_its_provenance` |
 | INV-5 | `tests/test_registry.py::test_a_provenance_only_change_is_stored_but_counted_unchanged`, `::test_a_conflicts_only_change_is_stored_but_counted_unchanged`, `::test_a_port_change_is_still_counted_changed` |
-| INV-6 | `tests/test_mainwindow.py::test_the_port_cell_marks_disagreeing_sources` |
-| INV-7 | `tests/test_mainwindow.py::test_a_hostile_source_cannot_break_a_line_or_draw_markup` |
+| INV-6 | `tests/test_projectrow.py::test_the_port_cell_marks_disagreeing_sources` |
+| INV-7 | `tests/test_projectrow.py::test_a_hostile_source_cannot_break_a_line_or_draw_markup` |
 | INV-8 | `tests/test_layering.py::test_registry_never_imports_the_scanner`, `::test_the_port_types_are_the_registrys` |
 | § 4.2 both new fields are DETECTED | `tests/test_registry.py::test_every_record_field_is_classified` (each field in exactly one set), and `::test_each_provenance_refusal_drops_only_its_field`, whose loader helper asserts `user_fields_refused` stays empty — it would not if either field were USER |
 | § 4.5 the detail's wording | **nothing** — copy, reviewed by reading |

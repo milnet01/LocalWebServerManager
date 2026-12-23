@@ -44,7 +44,8 @@ from lwsm import message
 from lwsm.configfile import display_text
 from lwsm.contrast import Shortfall
 from lwsm.controls import Application
-from lwsm.mainwindow import MIN_TARGET_PX, _filled, state_word
+from lwsm.mainwindow import MIN_TARGET_PX, _filled
+from lwsm.projectrow import state_word
 from lwsm.theme import TOKEN_BY_STATE
 from lwsm.themefile import Replaced, ThemeFile
 

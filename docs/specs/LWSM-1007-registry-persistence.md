@@ -159,7 +159,7 @@ actually adds a subpackage.
 ### 4.1 The record grows two halves, and every field is classified
 
 `ProjectRecord` stays one flat frozen dataclass — `controller.ProjectController`
-and `mainwindow.ProjectRow` read `record.path`, `record.name` and
+and `projectrow.ProjectRow` read `record.path`, `record.name` and
 `record.effective_port` today, and splitting the type would rewrite consumers
 for no gain (`coding.md § 1.3`, reuse before rewriting). The two halves become
 **explicit membership** instead:

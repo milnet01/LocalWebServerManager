@@ -385,8 +385,8 @@ open a unix socket.
 
 - **INV-9** — On a socket row, Open is disabled with § 4.6's tooltip, the
   port cell shows the path, and the disclosure says *socket*.
-  *Test:* `tests/test_mainwindow.py::test_a_socket_row_shows_its_path_and_cannot_open`,
-  `::test_the_disclosure_names_the_socket`.
+  *Test:* `tests/test_projectrow.py::test_a_socket_row_shows_its_path_and_cannot_open`,
+  `tests/test_mainwindow.py::test_the_disclosure_names_the_socket`.
   *Breaks when:* Open is enabled on `running`, its rule today, and builds a
   URL from a port the server does not use.
 
@@ -474,7 +474,7 @@ open a unix socket.
 - `tests/test_controller.py` — INV-6, INV-7, INV-8 (the controller half),
   INV-14 (the Start refusal), INV-16.
 - `tests/test_supervisor.py` — INV-8 (the pre-flight half), INV-15.
-- `tests/test_mainwindow.py` — INV-9.
+- `tests/test_projectrow.py` and `tests/test_mainwindow.py` — INV-9.
 - `tests/test_health.py` — INV-10.
 - `tests/test_registry.py` — INV-11 to INV-14.
 
@@ -521,7 +521,7 @@ INV-6's parametrisation asserts every derived state has a case.
 | INV-6 | `tests/test_controller.py::test_each_derived_state_has_its_socket_row` |
 | INV-7 | `tests/test_controller.py::test_a_socket_project_learns_no_port` |
 | INV-8 | `tests/test_supervisor.py::test_a_held_socket_refuses_the_start`, `tests/test_controller.py::test_a_socket_project_starts_without_port`, `::test_a_socket_start_is_told_no_port` |
-| INV-9 | `tests/test_mainwindow.py::test_a_socket_row_shows_its_path_and_cannot_open`, `::test_the_disclosure_names_the_socket` |
+| INV-9 | `tests/test_projectrow.py::test_a_socket_row_shows_its_path_and_cannot_open`, `tests/test_mainwindow.py::test_the_disclosure_names_the_socket` |
 | INV-10 | `tests/test_health.py::test_a_socket_health_check_reads_the_status_code`, `::test_a_socket_redirect_is_reported_and_not_followed`, `::test_a_missing_socket_is_no_answer` |
 | INV-11 | `tests/test_registry.py::test_a_bad_socket_path_loses_only_itself`, `::test_write_then_load_round_trips` |
 | INV-12 | `tests/test_registry.py::test_an_import_never_takes_a_socket_path` |

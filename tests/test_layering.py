@@ -71,6 +71,7 @@ CORE_MODULES = [
 # `test_core_never_imports_qtwidgets` on the day the derivation landed.
 NON_CORE_MODULES = {
     "mainwindow.py",
+    "projectrow.py",
     "controls.py",
     "actionsdialog.py",
     "startcommanddialog.py",
@@ -93,6 +94,7 @@ NON_CORE_MODULES = {
 COLOUR_EXEMPT = {"theme.py"}
 WIDGET_MODULES = [
     "mainwindow.py",
+    "projectrow.py",
     "controls.py",
     "logpanel.py",
     "outline.py",

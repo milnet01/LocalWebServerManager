@@ -548,7 +548,9 @@ def _flattened(source: str) -> list[str]:
     ]
 
 
-@pytest.mark.parametrize("name", ["controller.py", "mainwindow.py", "__main__.py"])
+@pytest.mark.parametrize(
+    "name", ["controller.py", "mainwindow.py", "projectrow.py", "__main__.py"]
+)
 def test_an_exception_s_text_is_taken_with_why(name: str) -> None:
     """`str(exc)` gives English even where `exc` was raised with a `Message`."""
     source = (REPO / "src" / "lwsm" / name).read_text(encoding="utf-8")

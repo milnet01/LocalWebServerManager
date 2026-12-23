@@ -375,6 +375,26 @@ Added at P02 (LWSM-1005), contract in
   formula, shared with the row. `Theme.to_palette` binds `Mid` and
   `Highlight` to the `border` and `accent` tokens, so a theme switch needs
   nothing from this module.
+- **`src/lwsm/projectrow.py`** — UI layer. **`ProjectRow`**, one project's
+  row, and the words it shows (`state_text`, `port_cell_text`, `port_detail`,
+  `usage_text` and their neighbours). It imports nothing from `mainwindow`,
+  which builds the rows and connects their `QAction`s.
+  **`update_from`'s announcement is gated on the accessible NAME, not on
+  `RowView` equality** (LWSM-1141): `managed` is the first field that renders as
+  button enablement and as no text at all, so the view can change while nothing
+  a screen reader reads out does. Any future non-textual field inherits that.
+  **`BrowserPicker`** is the row's browser combo box (LWSM-1504). Qt marks
+  a list's current item FOCUSED whether or not the list has focus, so every
+  closed picker told the accessibility bus that "Auto" had the focus. It
+  clears the closed popup list's current item, and `showPopup` puts it back
+  on the chosen entry, which Qt's own `showPopup` does not once it is cleared.
+  The clearing on close waits one event-loop turn: Qt reads that item after
+  closing the list to learn what was picked (LWSM-1549).
+  **`PortCell`** is the port label, which paints the CPU and memory figure
+  (LWSM-1556) in room it keeps at its far end, so the figure is no
+  accessibility child and never re-announces the row. `natural_widths` adds
+  that room to the port text's own width, never to the label's size hint,
+  which under the style sheet rises to the label's minimum width.
 - **`src/lwsm/mainwindow.py`** — UI layer.
   Since LWSM-1033 it also owns
   **window geometry and Centre on screen** — `showEvent`/`eventFilter`,
@@ -466,10 +486,6 @@ Added at P02 (LWSM-1005), contract in
   the pool, waits, and hands a timed-out one to `abandon_pool`. Logging the word
   "abandoning" and returning leaves the pool parented, so `~QThreadPool` runs
   the unbounded join anyway — the claim in `__main__` was false for a day.
-  **`update_from`'s announcement is gated on the accessible NAME, not on
-  `RowView` equality** (LWSM-1141): `managed` is the first field that renders as
-  button enablement and as no text at all, so the view can change while nothing
-  a screen reader reads out does. Any future non-textual field inherits that.
   Since LWSM-1040 it also owns **keyboard-first navigation** — `_filter`,
   `_apply_filter`, `_ordered_rows`, `_retranslate_filter` and the window's
   `keyPressEvent`, with `ProjectRow.matches` and `ProjectRow.keyPressEvent` on
@@ -512,18 +528,6 @@ Added at P02 (LWSM-1005), contract in
   merge ran (`_with_current_user_half`, LWSM-1597). **The refresh is built by `registry.load_after_save`**,
   not by hand: a hand-built one dropped `unknown`, so the second save of a
   session erased top-level keys a newer build wrote (LWSM-1430).
-  **`BrowserPicker`** is the row's browser combo box (LWSM-1504). Qt marks
-  a list's current item FOCUSED whether or not the list has focus, so every
-  closed picker told the accessibility bus that "Auto" had the focus. It
-  clears the closed popup list's current item, and `showPopup` puts it back
-  on the chosen entry, which Qt's own `showPopup` does not once it is cleared.
-  The clearing on close waits one event-loop turn: Qt reads that item after
-  closing the list to learn what was picked (LWSM-1549).
-  **`PortCell`** is the port label, which paints the CPU and memory figure
-  (LWSM-1556) in room it keeps at its far end, so the figure is no
-  accessibility child and never re-announces the row. `natural_widths` adds
-  that room to the port text's own width, never to the label's size hint,
-  which under the style sheet rises to the label's minimum width.
   **`_finish_open`** is the second half of Open (LWSM-1632): a server not yet
   known to speak http or https is asked through `ProjectController.ask_https`,
   and the row is checked again before the browser opens. A test whose Open
