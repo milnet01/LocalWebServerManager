@@ -55,8 +55,17 @@ take_build_lock() {
     fi
 }
 
+# How far the build is, for `quiet-machine queue` (LWSM-1674): the build itself
+# and one smoke test per Debian release. Nothing where it is not installed.
+report_tasks() {
+    if command -v quiet-machine >/dev/null 2>&1; then
+        quiet-machine tasks "$1" >/dev/null 2>&1 || true
+    fi
+}
+
 mkdir -p "$WORK/cache" "$WORK/empty"
 take_build_lock "$DIST/.appimage-build.lock"
+report_tasks 3
 echo "== build-appimage: $APPIMAGE (runner: $RUNNER) =="
 rm -f "$DIST/$APPIMAGE" "$DIST/$APPIMAGE.part"
 
@@ -79,6 +88,7 @@ uv export --locked --no-dev --no-emit-project --extra package \
     "$BUILD_IMAGE" bash /src/scripts/_appimage-build.sh
 
 [ -f "$DIST/$APPIMAGE" ] || { echo "build-appimage: no AppImage was produced" >&2; exit 1; }
+report_tasks +1
 
 # The smoke machine: Debian plus only the libraries every desktop has, which
 # the bundle leaves out — GL, tied to the graphics driver; libxkbcommon, which
@@ -114,6 +124,8 @@ smoke_on() {
 }
 
 smoke_on 13 "$SMOKE_BASE_13"
+report_tasks +1
 smoke_on 12 "$SMOKE_BASE_12"
+report_tasks +1
 
 echo "== build-appimage: PASS — dist/$APPIMAGE =="

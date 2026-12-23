@@ -108,6 +108,9 @@ recipe_py() {
         python3 - "$@"
 }
 
+# The dry bump is the one step that is not always run.
+give_total "$(($(steps_in scripts/local-release.sh) + DRY_BUMP))"
+
 # --- 0a: the recipe exists and is in the dialect cut-release reads -----------
 
 step "0a  Release recipe"
@@ -715,6 +718,8 @@ if ((DRY_BUMP)); then
     [[ -n $TARGET ]] || fail "--dry-bump needs a target version"
     dry_bump "$OLD" "$TARGET" "$RECIPE"
 fi
+
+steps_done
 
 # --- verdict -----------------------------------------------------------------
 

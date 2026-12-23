@@ -151,6 +151,13 @@ if ! command -v uv >/dev/null 2>&1; then
     fail "uv is not installed — see https://docs.astral.sh/uv/"
 fi
 
+if ((DOCS)); then
+    # shellcheck disable=SC2016  # a line of this script, matched as text
+    give_total "$(steps_in scripts/local-ci.sh 'if [[ $DOCS -eq 1 ]]; then')"
+else
+    give_total "$(steps_in scripts/local-ci.sh)"
+fi
+
 step "Tool versions match CI"
 # Checked FIRST, before anything is run. A drift report that arrives after the
 # suite has passed is read as a footnote to a green run; arriving before it,
@@ -202,6 +209,7 @@ uv run ruff format --check .
 # against never takes this mode, because the hook sends it to the full gate.
 # A step added below that reads prose must move above this line.
 if [[ $DOCS -eq 1 ]]; then
+    steps_done
     # uv and python are the tools checked above, and their drift is as fatal
     # here as in the full run's summary below, for that summary's reason.
     if ((${#DRIFTED[@]})); then
@@ -328,6 +336,7 @@ fi
 # a real finding hides in. Safe to turn on precisely because the count is
 # zero right now; the config sets a limit these files can actually meet.
 uv run --no-sync yamllint --strict -c .yamllint.yml .yamllint.yml .github/
+steps_done
 
 # Reported BEFORE the pass/skip line and in its own block, because the whole
 # point is that it must not read as a detail inside a green run. A drifted tool

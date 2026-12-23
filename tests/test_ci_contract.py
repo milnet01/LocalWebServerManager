@@ -1353,3 +1353,77 @@ def test_only_a_job_that_runs_no_repository_code_can_write_to_the_release() -> N
     assert builders, "no job builds the AppImage"
     for name in builders:
         assert "contents: read" in jobs[name], f"{name} builds, not read-only"
+
+
+# --- LWSM-1674: a queued run says how many of its steps are done -------------
+
+
+def _reported(tmp_path: Path, body: str, *, installed: bool = True) -> list[str]:
+    """Run `body` after sourcing the real `lib.sh`, and return what it told a
+    stand-in `quiet-machine`, one entry per call."""
+    binaries = tmp_path / "bin"
+    binaries.mkdir()
+    record = tmp_path / "calls"
+    record.write_text("")
+    if installed:
+        stub = binaries / "quiet-machine"
+        stub.write_text(f'#!/bin/sh\necho "$*" >> {record}\nexit 1\n')
+        stub.chmod(0o755)
+    bash = shutil.which("bash")
+    assert bash, "bash is not on PATH"
+    script = f"set -Eeuo pipefail\n. {LIB}\n{body}"
+    result = subprocess.run(
+        [bash, "-c", script],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "PATH": f"{binaries}:/bin" if installed else str(binaries)},
+    )
+    assert result.returncode == 0, result.stderr
+    return record.read_text().splitlines()
+
+
+def test_each_finished_step_is_reported_the_last_one_too(tmp_path) -> None:
+    """The stand-in fails every call, so this also proves a failed report does
+    not stop the gate."""
+    calls = _reported(tmp_path, "give_total 2\nstep a\nstep b\nsteps_done")
+    assert calls == ["tasks 2", "tasks +1", "tasks +1"]
+
+
+def test_steps_without_a_total_report_nothing(tmp_path) -> None:
+    """A script sourcing lib.sh inside a gate run, as these tests do, would
+    otherwise add its steps to that gate's count."""
+    assert _reported(tmp_path, "step a\nstep b\nsteps_done") == []
+
+
+def test_the_steps_run_where_nothing_counts_them(tmp_path) -> None:
+    """GitHub's runner and other machines have no `quiet-machine`."""
+    _reported(tmp_path, "give_total 2\nstep a\nsteps_done", installed=False)
+
+
+def test_the_docs_total_stops_where_the_docs_run_stops(tmp_path) -> None:
+    """Both totals are read from the script, so an added step is counted. The
+    marker the script passes must be a line it holds, once."""
+    text = LOCAL_CI.read_text()
+    marker = "if [[ $DOCS -eq 1 ]]; then"
+    assert text.splitlines().count(marker) == 1
+    assert f"steps_in scripts/local-ci.sh '{marker}'" in text
+    before = text[: text.index(f"\n{marker}\n")]
+    everything = len(re.findall(r'^step "', text, re.M))
+    documentation = len(re.findall(r'^step "', before, re.M))
+    assert 0 < documentation < everything
+    out = subprocess.run(
+        [
+            "bash",
+            "-c",
+            '. "$1"; steps_in "$2" "$3"; echo; steps_in "$2"',
+            "_",
+            str(LIB),
+            str(LOCAL_CI),
+            marker,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    assert out == [str(documentation), str(everything)]

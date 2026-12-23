@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1673 -->
+<!-- ants-roadmap-id-high-water: LWSM=1674 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18168,6 +18168,17 @@ on it.
   Kind: fix.
   Source: review-code-2026-12-23.
   Lanes: core.
+
+- ✅ [LWSM-1674] **The gate, the release pre-check and the AppImage build say how many steps are done.**
+  Each script run under `quiet-machine` reports its number of tasks and each
+  one finished. The total is read from the script, so an added step is
+  counted. Nothing happens where `quiet-machine` is not installed.
+  Release note (0.9.0): no CHANGELOG entry (a developer tool; nothing a
+  user sees).
+  **Layman:** While a long check waits or runs, the list of running work shows how far along it is.
+  Kind: chore.
+  Source: peer-claude-config-2026-12-23 (user ruling 2026-12-23).
+  Lanes: tooling.
 
 ## 1.0.0 — In your language
 
