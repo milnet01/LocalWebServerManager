@@ -3668,6 +3668,10 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation>번역은 기계로 작성되어 오류가 있을 수 있습니다. 오류를 발견하면 다음 주소로 알려 주세요: %1</translation>
     </message>
     <message>
+        <source>Cop&amp;y address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Language of the app</source>
         <translation>앱 언어</translation>
     </message>

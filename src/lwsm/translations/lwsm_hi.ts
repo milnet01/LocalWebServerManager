@@ -3727,6 +3727,10 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation>अनुवाद मशीन से किए गए हैं और उनमें गलतियाँ हो सकती हैं। कृपया गलती की सूचना यहाँ दें: %1</translation>
     </message>
     <message>
+        <source>Cop&amp;y address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Language of the app</source>
         <translation>ऐप की भाषा</translation>
     </message>

@@ -3727,6 +3727,10 @@ L&apos;app chiede quando un comando è nuovo o è cambiato, e quando è cambiato
         <translation>Le traduzioni sono automatiche e possono contenere errori. Se ne trovi uno, segnalalo all&apos;indirizzo %1</translation>
     </message>
     <message>
+        <source>Cop&amp;y address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Language of the app</source>
         <translation>Lingua dell&apos;app</translation>
     </message>

@@ -3590,6 +3590,10 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Cop&amp;y address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Language of the app</source>
         <translation type="unfinished"></translation>
     </message>

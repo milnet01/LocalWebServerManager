@@ -45,6 +45,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -255,6 +256,16 @@ class SettingsDialog(QDialog):
         # Selectable, so that the address can be copied.
         self._language_note = WrappedLabel(selectable=True)
         self._language_note.setTextFormat(Qt.TextFormat.PlainText)
+        # The note's label takes click focus only, so the keyboard's way to the
+        # address is this button (LWSM-1696), as the port window's is.
+        self._copy_address: QPushButton | None = None
+        if self._language is not None:
+            self._copy_address = QPushButton()
+            self._copy_address.setMinimumHeight(MIN_TARGET_PX)
+            self._copy_address.setMinimumWidth(MIN_TARGET_PX)
+            self._copy_address.clicked.connect(
+                lambda: QApplication.clipboard().setText(CORRECTIONS_URL)
+            )
         if self._language is not None:
             self._language_label.setBuddy(self._language)
         self._roots_label = QLabel()
@@ -283,6 +294,12 @@ class SettingsDialog(QDialog):
             language_column = QVBoxLayout()
             language_column.addWidget(self._language)
             language_column.addWidget(self._language_note)
+            if self._copy_address is not None:
+                # Under the note, so large text takes no width from it.
+                copy_row = QHBoxLayout()
+                copy_row.addWidget(self._copy_address)
+                copy_row.addStretch(1)
+                language_column.addLayout(copy_row)
             form.addRow(self._language_label, language_column)
         form.addRow(self._roots_label, roots_column)
         form.addRow(self._poll_label, self._poll)
@@ -404,6 +421,12 @@ class SettingsDialog(QDialog):
             "Please report one at %1",
         ).replace("%1", _isolated(CORRECTIONS_URL))
         self._language_note.setText(note)
+        if self._copy_address is not None:
+            self._copy_address.setText(
+                QCoreApplication.translate("SettingsDialog", "Cop&y address")
+            )
+            # Which address, for someone who hears the button alone.
+            self._copy_address.setAccessibleDescription(note)
         # The description: a combo box announces its current entry as its name.
         described = QCoreApplication.translate("SettingsDialog", "Language of the app")
         box.setAccessibleDescription(f"{described}. {note}")
@@ -584,6 +607,7 @@ def keyboard_focus_order(dialog: SettingsDialog) -> tuple[Qt.FocusPolicy, ...]:
         widget.focusPolicy()
         for widget in (
             *((dialog._language,) if dialog._language is not None else ()),
+            *((dialog._copy_address,) if dialog._copy_address is not None else ()),
             dialog._roots,
             dialog._add,
             dialog._remove,

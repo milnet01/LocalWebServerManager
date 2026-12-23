@@ -3668,6 +3668,10 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation>翻訳は機械で作成されたため、誤りが含まれている可能性があります。誤りを見つけたら、こちらから報告してください: %1</translation>
     </message>
     <message>
+        <source>Cop&amp;y address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Language of the app</source>
         <translation>アプリの言語</translation>
     </message>

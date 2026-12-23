@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
-from PySide6.QtWidgets import QApplication, QDialogButtonBox
+from PySide6.QtWidgets import QApplication, QDialogButtonBox, QPushButton
 
 from core_translator import in_capitals
 from lwsm.mainwindow import MIN_TARGET_PX
@@ -851,3 +851,37 @@ def test_a_no_break_space_survives_an_edit(qtbot) -> None:
     cursor.insertText("\nfail\N{NO-BREAK SPACE}here\N{LINE SEPARATOR}last")
 
     assert dialog.error_markers() == (_KEPT, "fail\N{NO-BREAK SPACE}here", "last")
+
+
+def test_the_address_for_a_translation_mistake_is_copied_by_keyboard(qtbot) -> None:
+    """LWSM-1696. The note's label takes click focus only, so Tab passed it.
+
+    Dies on a note with no button, and on one outside the tab order."""
+    from lwsm.settingsdialog import CORRECTIONS_URL
+
+    dialog = build(qtbot, languages=("en", "de"))
+    with qtbot.waitExposed(dialog):
+        dialog.show()
+    assert dialog._language is not None
+    dialog._language.setFocus()
+    QApplication.clipboard().clear()
+
+    qtbot.keyClick(dialog._language, Qt.Key.Key_Tab)
+    button = QApplication.focusWidget()
+    assert isinstance(button, QPushButton)
+    assert button.text() == "Cop&y address"
+    qtbot.keyClick(button, Qt.Key.Key_Space)
+
+    assert QApplication.clipboard().text() == CORRECTIONS_URL
+    qtbot.keyClick(button, Qt.Key.Key_Tab)
+    assert QApplication.focusWidget() is dialog._roots
+
+
+def test_there_is_no_address_to_copy_while_there_are_no_translations(qtbot) -> None:
+    dialog = build(qtbot, languages=("en",))
+
+    assert not [
+        button
+        for button in dialog.findChildren(QPushButton)
+        if button.text() == "Cop&y address"
+    ]

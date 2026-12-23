@@ -3727,6 +3727,10 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation>התרגומים נעשו על ידי מכונה ועלולות להיות בהם טעויות. אפשר לדווח על טעות בכתובת %1</translation>
     </message>
     <message>
+        <source>Cop&amp;y address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Language of the app</source>
         <translation>שפת היישום</translation>
     </message>

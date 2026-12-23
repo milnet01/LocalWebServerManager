@@ -3727,6 +3727,10 @@ Die App fragt, wenn ein Befehl neu ist oder geändert wurde und wenn sich eine P
         <translation>Die Übersetzungen wurden maschinell erstellt und können Fehler enthalten. Bitte melden Sie Fehler unter %1</translation>
     </message>
     <message>
+        <source>Cop&amp;y address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Language of the app</source>
         <translation>Sprache der App</translation>
     </message>

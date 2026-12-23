@@ -3727,6 +3727,10 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
         <translation>Les traductions sont automatiques et peuvent contenir des erreurs. Veuillez signaler toute erreur à l’adresse %1</translation>
     </message>
     <message>
+        <source>Cop&amp;y address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Language of the app</source>
         <translation>Langue de l’application</translation>
     </message>

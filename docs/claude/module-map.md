@@ -709,7 +709,8 @@ Added at P04 (LWSM-1018). **No spec** — build-first, per § Review cadence:
   through `MainWindow.set_single_key_shortcuts`. LWSM-1036 added a fifth,
   the log panel's error markers, applied through
   `MainWindow.set_error_markers`. LWSM-1554 added the language, shown only while
-  there is one beside English to choose; a stored one this build does not have
+  there is one beside English to choose, with a button under its note that copies
+  where to report a translation mistake (LWSM-1696); a stored one this build does not have
   gets an entry of its own, so OK does not replace it. For the markers, `accept`
   refuses a list `settings.error_marker_problem` names a problem in, so nothing
   saved is thrown out at the next start. `_add_root` likewise refuses, with the folder

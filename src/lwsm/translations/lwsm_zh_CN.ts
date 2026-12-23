@@ -3668,6 +3668,10 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation>译文由机器翻译生成，可能有错误。如发现错误，请在此处报告：%1</translation>
     </message>
     <message>
+        <source>Cop&amp;y address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Language of the app</source>
         <translation>应用的语言</translation>
     </message>

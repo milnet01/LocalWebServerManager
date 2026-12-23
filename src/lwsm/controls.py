@@ -244,7 +244,9 @@ class WrappedLabel(QLabel):
     text that can be selected with other code, which does not. So there every
     label is one, and passes the mouse on to what is behind it, as Qt's does.
 
-    `selectable` lets the user copy the text, by mouse and by keyboard.
+    `selectable` lets the user select and copy the text. Qt gives such a label
+    focus by click only, so Tab passes it: text that must be copied without a
+    mouse wants a Copy button too.
     """
 
     _selectable = False
