@@ -10196,8 +10196,9 @@ def test_the_menu_turns_the_health_check_on_and_off(qtbot, built, tmp_path) -> N
 # --- LWSM-1027: start at login, per project -----------------------------------
 
 
-def login_window(qtbot, built, tmp_path, monkeypatch, check, answer=True):
-    """A writable window whose launcher check and trust question are faked."""
+def login_window(qtbot, built, tmp_path, monkeypatch, check, answer=True, unsaved=None):
+    """A writable window whose launcher check and trust question are faked.
+    `unsaved` is why a yes could not be saved, or None."""
     saves: list = []
     window, controller = browser_window(
         qtbot, built, tmp_path, [record("a", 3000), record("b", 3001)], saves
@@ -10205,9 +10206,12 @@ def login_window(qtbot, built, tmp_path, monkeypatch, check, answer=True):
     asked: list[tuple] = []
     trusted: list[tuple[Path, str]] = []
     monkeypatch.setattr(controller, "launcher_check", lambda path: check)
-    monkeypatch.setattr(
-        controller, "confirm_trust", lambda path, fp: trusted.append((path, fp))
-    )
+
+    def trust(path: Path, fingerprint: str) -> str | None:
+        trusted.append((path, fingerprint))
+        return unsaved
+
+    monkeypatch.setattr(controller, "confirm_trust", trust)
 
     def confirm(*args: object) -> bool:
         asked.append(args)
@@ -11944,6 +11948,109 @@ def test_the_menu_sets_the_start_command(
     else:
         assert after.usual_start_seconds is None
         assert saves[-1][1][0].launcher_override == override
+
+
+def change_login_command(
+    qtbot, built, tmp_path, monkeypatch, check, *, login=True, **given
+):
+    """Give project `a` a new start command; `check` is what a login start
+    would then be told. Returns the window, its controller and what was asked."""
+    window, controller, saves, asked, trusted = login_window(
+        qtbot, built, tmp_path, monkeypatch, check, **given
+    )
+    controller.set_records(
+        [dataclasses.replace(one, start_at_login=login) for one in controller.records()]
+    )
+    monkeypatch.setattr(window, "_ask_start_command", lambda _record: "python3 new.py")
+    row_named(window, "a").start_command_action.trigger()
+    changed = controller.records()[0]
+    assert changed.launcher_override == "python3 new.py"
+    assert changed.start_at_login is login
+    assert saves[-1][1][0] == changed
+    return window, controller, asked, trusted
+
+
+NEW_COMMAND = Refusal(
+    resolved="/srv/a/new.py", argv=("python3", "new.py"), fingerprint="fp9"
+)
+
+
+def test_a_login_project_s_new_command_is_asked_about_when_saved(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1641. It was asked about at the next Start only, so a login before
+    that started nothing."""
+    window, _controller, asked, trusted = change_login_command(
+        qtbot, built, tmp_path, monkeypatch, NEW_COMMAND
+    )
+
+    assert [args[:3] for args in asked] == [
+        (Path("/srv/a"), "/srv/a/new.py", ("python3", "new.py"))
+    ]
+    assert trusted == [(Path("/srv/a"), "fp9")]
+    assert row_named(window, "a").login_action.isChecked()
+    assert message_of(window) == "a uses your command from its next start"
+
+
+def test_a_no_to_a_login_project_s_new_command_trusts_nothing(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    window, _controller, asked, trusted = change_login_command(
+        qtbot, built, tmp_path, monkeypatch, NEW_COMMAND, answer=False
+    )
+
+    assert len(asked) == 1
+    assert trusted == []
+    assert row_named(window, "a").login_action.isChecked()
+    assert message_of(window) == (
+        "a will not run its new command when you log in until you press Start "
+        "and say yes to it"
+    )
+
+
+def test_a_login_project_s_new_command_is_told_when_the_yes_is_not_saved(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """The login start is a new copy of the app, which knows saved answers only."""
+    window, *_ = change_login_command(
+        qtbot,
+        built,
+        tmp_path,
+        monkeypatch,
+        NEW_COMMAND,
+        unsaved="No space left on device",
+    )
+
+    error = row_named(window, "a")._error
+    assert error is not None and "No space left on device" in error.text()
+
+
+@pytest.mark.parametrize(
+    ("check", "login"),
+    [(NEW_COMMAND, False), (None, True)],
+    ids=["not at login", "said yes to before"],
+)
+def test_no_other_new_command_is_asked_about_when_saved(
+    qtbot, built, tmp_path, monkeypatch, check, login
+) -> None:
+    _window, _controller, asked, trusted = change_login_command(
+        qtbot, built, tmp_path, monkeypatch, check, login=login
+    )
+
+    assert asked == []
+    assert trusted == []
+
+
+def test_a_login_project_s_new_command_that_cannot_start_says_why(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    window, _controller, asked, _trusted = change_login_command(
+        qtbot, built, tmp_path, monkeypatch, "a: new.py is unreadable"
+    )
+
+    assert asked == []
+    error = row_named(window, "a")._error
+    assert error is not None and error.text() == "a: new.py is unreadable"
 
 
 def test_the_start_command_window_is_given_the_detected_and_the_chosen(

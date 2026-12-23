@@ -99,7 +99,9 @@ So **Start is gated by a one-time per-project confirmation** showing
 the resolved absolute launcher path and the exact argv. The gate
 **re-arms** whenever the launcher command or its content hash
 changes — ADR-0005's merge already detects *Changed*, so this reuses
-a signal that exists rather than adding one. A launcher that is a
+a signal that exists rather than adding one. Nobody can answer at login, so a
+project marked to start then is asked about when it is marked, and again when its
+start command changes (LWSM-1641); unconfirmed, it is not started. A launcher that is a
 symlink pointing outside its project, or that is group- or
 other-writable, is refused outright.
 

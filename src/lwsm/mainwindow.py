@@ -4441,16 +4441,7 @@ class MainWindow(QMainWindow):
                     # A login start is a new copy of the app, which knows only
                     # the saved answer (LWSM-1605).
                     self._untick_login(path)
-                    self._report_failure(
-                        path,
-                        QCoreApplication.translate(
-                            "ProjectRow",
-                            "%1 cannot start when you log in: your answer could "
-                            "not be saved (%2)",
-                        )
-                        .replace("%1", name)
-                        .replace("%2", _shown(display_message(problem))),
-                    )
+                    self._report_failure(path, self._login_yes_unsaved(path, problem))
                     return
         records = [
             replace(record, start_at_login=on) if record.path == path else record
@@ -4464,6 +4455,16 @@ class MainWindow(QMainWindow):
             )
         ).replace("%1", name)
         self.set_status_message(self._write_records(records, message, "start at login"))
+
+    def _login_yes_unsaved(self, path: Path, problem: str) -> str:
+        return _filled(
+            QCoreApplication.translate(
+                "ProjectRow",
+                "%1 cannot start when you log in: your answer could not be saved (%2)",
+            ),
+            self._name_at(path),
+            _shown(display_message(problem)),
+        )
 
     def _untick_login(self, path: Path) -> None:
         """Put the menu's tick back: `triggered` flipped it before we refused."""
@@ -4663,9 +4664,9 @@ class MainWindow(QMainWindow):
         """Ask for the command that starts the project, and save it (LWSM-1314).
 
         `change_port`'s shape. An empty answer is the window's *Use the
-        detected command*, which removes the override. Nothing is trusted
-        here: the next Start asks about the new argv, as for any changed
-        launcher (ADR-0003).
+        detected command*, which removes the override. The next Start asks about
+        the new argv, as for any changed launcher (ADR-0003); for a project that
+        starts at login it is asked here, since nobody is there then (LWSM-1641).
         """
         record = self._record_at(path)
         if record is None:
@@ -4687,8 +4688,42 @@ class MainWindow(QMainWindow):
                 "ProjectRow", "%1 uses your command from its next start"
             )
         )
-        message = _filled(template, display_text(record.name))
-        self.set_status_message(self._write_records(records, message, "start command"))
+        message, saved = self._saved_records(
+            records, _filled(template, display_text(record.name)), "start command"
+        )
+        self.set_status_message(message)
+        if saved and record.start_at_login:
+            self._ask_about_login_command(path)
+
+    def _ask_about_login_command(self, path: Path) -> None:
+        """Ask ADR-0003's question about a login project's new command.
+
+        The project stays marked to start at login whatever the answer. Without a
+        saved yes the command is not trusted, so a login start refuses to run it
+        and says so (`ProjectController.launcher_check`, LWSM-1027).
+        """
+        check = self._controller.launcher_check(path)
+        if check is None:
+            return
+        if isinstance(check, str):
+            self._report_failure(path, check)
+            return
+        question = self._trust_question(path, check)
+        if question is None:
+            return
+        shown, fingerprint = question
+        if self._confirm(path, *shown):
+            problem = self._controller.confirm_trust(path, fingerprint)
+            if problem is not None:
+                self._report_failure(path, self._login_yes_unsaved(path, problem))
+            return
+        self.set_status_message(
+            QCoreApplication.translate(
+                "ProjectRow",
+                "%1 will not run its new command when you log in until you press "
+                "Start and say yes to it",
+            ).replace("%1", self._name_at(path))
+        )
 
     def _ask_start_command(self, record: ProjectRecord) -> str | None:
         """The command chosen, "" for the detected one, or None if cancelled.

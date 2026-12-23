@@ -1028,4 +1028,6 @@ every light test beside it.
   script included.
   `MainWindow.change_start_command` saves it as `launcher_override`, and
   every start reads `ProjectRecord.effective_argv`, so the trust gate asks
-  about the new argv as about any changed launcher.
+  about the new argv as about any changed launcher. For a project that starts at
+  login it asks as soon as the command is saved; the mark stays whatever the
+  answer, and without a yes the login start refuses (LWSM-1641).
