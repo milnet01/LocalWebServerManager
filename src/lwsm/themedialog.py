@@ -1,7 +1,8 @@
 """The questions about an imported theme, and the dialog that asks them (LWSM-1630).
 
-`QuestionDialog` also asks `MainWindow`'s questions before a launcher or a command
-runs (LWSM-1636), whose text can be as long as the project's own files.
+`QuestionDialog` also asks `MainWindow`'s questions whose text can be long: before a
+launcher or a command runs (LWSM-1636), about a server it did not start, and those
+that list projects.
 
 UI layer — imports QtWidgets, so no core module may import it back
 (`docs/standards/coding-overrides.md § O1`, enforced by `tests/test_layering.py`).
@@ -67,6 +68,7 @@ class Question:
     lines: tuple[str, ...]
     accept: str | None  # the agreeing button, or None when there is nothing to do
     reject: str
+    accept_is_default: bool = False
 
 
 def token_words(token: str) -> str:
@@ -341,7 +343,7 @@ class QuestionDialog(QDialog):
     """A heading, text that scrolls, and the buttons. Modal.
 
     Enter, from where the dialog opens, and Escape both choose the button that
-    changes nothing.
+    changes nothing. With `accept_is_default` Enter chooses the other.
     """
 
     def __init__(self, question: Question, parent: QWidget | None = None) -> None:
@@ -406,9 +408,12 @@ class QuestionDialog(QDialog):
             buttons.addWidget(self.accept_button)
         self.reject_button = self._button(question.reject)
         self.reject_button.clicked.connect(self.reject)
-        # Said outright: Qt's own default would be the first button added.
-        self.reject_button.setDefault(True)
         buttons.addWidget(self.reject_button)
+        # Said outright: Qt's own default would be the first button added.
+        if self.accept_button is not None and question.accept_is_default:
+            self.accept_button.setDefault(True)
+        else:
+            self.reject_button.setDefault(True)
 
         layout = QVBoxLayout(self)
         layout.addWidget(self.heading)

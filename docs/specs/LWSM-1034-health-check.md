@@ -242,7 +242,7 @@ the existing two:
 - `health_page_action`: `Change the page it &checks…`. Triggering it calls
   `MainWindow.change_health_page(path)`, which asks through
   `MainWindow._ask_health_page(name, current) -> str | None` (a
-  `QInputDialog` whose question is plain text, and the seam tests replace). `None` (cancelled)
+  dialog whose question is plain text, and the seam tests replace). `None` (cancelled)
   changes nothing. An empty answer stores `None`. An answer `health_path_ok`
   refuses is not saved, and `MainWindow.set_status_message` says
   `A page starts with / and has no spaces`.

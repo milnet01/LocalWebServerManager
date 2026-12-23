@@ -1306,6 +1306,10 @@ class ProjectRow(QFrame):
         if say:
             QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, message))
 
+    def says_error(self, message: str) -> bool:
+        """Whether `message`, as given to `show_error`, is what the row says now."""
+        return self._error is not None and self._error_said is message
+
     def clear_error(self) -> None:
         """Destroy the label rather than blanking it — see `__init__` on why an
         empty one may not be left in the accessibility tree."""

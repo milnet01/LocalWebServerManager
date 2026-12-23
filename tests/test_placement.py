@@ -12,6 +12,8 @@ nothing here observes a window.
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import logging
 import os
 import stat
@@ -880,7 +882,7 @@ def test_restoring_a_remembered_position_still_sends_it_verbatim() -> None:
     js = kwin_script(Rect(300, 400, 800, 600), pid=99)
 
     assert "var x = 300;" in js
-    assert "clientArea" not in js
+    assert "Math.round" not in js, "the spot was computed, not sent"
 
 
 def test_the_centred_script_still_interpolates_only_integers() -> None:
@@ -1277,3 +1279,70 @@ def test_on_wayland_the_frame_margins_change_nothing(tmp_path: Path) -> None:
     )
 
     assert asked == Rect(300, 400, 800, 600)
+
+
+# --- LWSM-1669: the frame stays inside the usable area ------------------------
+
+
+def placed_by_kwin(js: str, areas: list[Rect], *, on: int = 0) -> Rect:
+    """The frame `js` gives our window when a stand-in for KWin runs it.
+
+    The window is on screen `on`, with 4 x 28 of decoration. Each screen has a
+    panel 30 high above its usable area and one 40 high below it.
+    """
+    from PySide6.QtQml import QJSEngine
+
+    engine = QJSEngine()
+    shapes = [dataclasses.asdict(area) for area in areas]
+    result = engine.evaluate(
+        f"""
+        var areas = {json.dumps(shapes)};
+        var ours = {{ pid: 99, transientFor: null,
+                      frameGeometry: {{ x: 0, y: 0, width: 304, height: 228 }},
+                      clientGeometry: {{ x: 2, y: 26, width: 300, height: 200 }} }};
+        var KWin = {{ PlacementArea: 0 }};
+        var workspace = {{
+            currentDesktop: "one",
+            screens: areas.map(function (area, i) {{
+                return {{ index: i, geometry: {{ x: area.x, y: area.y - 30,
+                          width: area.width, height: area.height + 70 }} }};
+            }}),
+            windowList: function () {{ return [ours]; }},
+            clientArea: function (option, what, desktop) {{
+                return areas[what === ours ? {on} : what.index];
+            }}
+        }};
+        {js}
+        JSON.stringify(ours.frameGeometry)
+        """
+    )
+    assert not result.isError(), result.toString()
+    return Rect(**json.loads(result.toString()))
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("centre", [False, True])
+def test_a_window_as_big_as_the_screen_is_framed_inside_the_usable_area(
+    qapp, centre: bool
+) -> None:
+    """Qt tells a Wayland client of no panel, so the size sent is the screen's;
+    the title bar came on top of that."""
+    area = Rect(0, 30, 1280, 730)
+
+    frame = placed_by_kwin(
+        kwin_script(Rect(0, 0, 1280, 800), pid=99, centre=centre), [area]
+    )
+
+    assert frame == area
+
+
+@pytest.mark.gui
+def test_a_remembered_position_is_kept_on_its_own_screen(qapp) -> None:
+    """Bounded by the screen it lies on, not by the one KWin opened it on."""
+    areas = [Rect(0, 0, 1280, 760), Rect(1280, 0, 1920, 1040)]
+
+    inside = placed_by_kwin(kwin_script(Rect(1500, 100, 800, 600), pid=99), areas)
+    low = placed_by_kwin(kwin_script(Rect(1500, 480, 800, 600), pid=99), areas)
+
+    assert inside == Rect(1500, 100, 804, 628)
+    assert low == Rect(1500, 412, 804, 628)

@@ -175,10 +175,8 @@ def clamp_to_screens(target: Rect, screens: Sequence[Rect]) -> Rect:
     that fits a real screen.
 
     **That bound is on the CLIENT rectangle, not on the frame.** The script
-    adds the decoration margins after this runs, so the frame KWin is asked
-    for can exceed what is clamped here. This used to claim the placed
-    rectangle was inside a real screen, which is not what it can promise. The
-    injection half of the boundary is a separate guarantee and is untouched by
+    adds the decoration margins after this runs, and bounds the frame itself.
+    The injection half of the boundary is a separate guarantee and is untouched by
     that — see `Rect` for where it actually lives.
 
     The screen chosen is the one the remembered rectangle **overlaps most**,
@@ -380,19 +378,32 @@ def kwin_script(target: Rect, pid: int, centre: bool = False) -> str:
 
     Restoring a remembered position never takes this branch: that is an
     absolute coordinate the user chose, and re-centring it would discard it.
+
+    **Either way the frame is kept inside the usable area**, shrunk and moved no
+    more than that takes. The caller cannot: it knows neither the decoration nor
+    the panels, so a size as big as the screen put the title bar or the bottom
+    of the window out of reach (LWSM-1669).
     """
     if centre:
         # `Math.round`, so an odd leftover pixel goes the same way every time
         # rather than depending on the engine's truncation.
+        find_area = "    area = workspace.clientArea(pa, c);"
         spot = """\
-    var pa = (typeof KWin !== "undefined") ? KWin.PlacementArea : 0;
-    var area = workspace.clientArea(pa, c);
     var x = area.x + Math.round((area.width - (fw)) / 2);
     var y = area.y + Math.round((area.height - (fh)) / 2);"""
     else:
-        spot = f"""\
+        # The screen the spot lies on, which need not be the one KWin opened the
+        # window on. A KWin that lists no screens leaves the target as it is.
+        find_area = f"""\
     var x = {int(target.x)};
-    var y = {int(target.y)};"""
+    var y = {int(target.y)};
+    var screens = workspace.screens || [];
+    for (var s = 0; s < screens.length; s++) {{
+        var g = screens[s].geometry;
+        if (x >= g.x && x < g.x + g.width && y >= g.y && y < g.y + g.height)
+            area = workspace.clientArea(pa, screens[s], workspace.currentDesktop);
+    }}"""
+        spot = ""
 
     return f"""\
 var wins = (workspace.windowList ? workspace.windowList()
@@ -406,7 +417,18 @@ for (var i = 0; i < wins.length; i++) {{
         dh = c.frameGeometry.height - c.clientGeometry.height;
     }}
     var fw = {int(target.width)} + dw, fh = {int(target.height)} + dh;
+    var pa = (typeof KWin !== "undefined") ? KWin.PlacementArea : 0;
+    var area = null;
+{find_area}
+    if (area) {{
+        fw = Math.min(fw, area.width);
+        fh = Math.min(fh, area.height);
+    }}
 {spot}
+    if (area) {{
+        x = Math.max(area.x, Math.min(x, area.x + area.width - fw));
+        y = Math.max(area.y, Math.min(y, area.y + area.height - fh));
+    }}
     c.frameGeometry = {{ x: x, y: y, width: fw, height: fh }};
     break;
 }}

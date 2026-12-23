@@ -734,7 +734,7 @@ def test_no_text_holds_an_escaped_or_a_refused_mark(
     assert left_to_right("vite --port 5000") in said[0]
     assert left_to_right("python 'a b'") in said[1]
     window._disclose_dialog(path, SimpleNamespace(cmdline="python -m x", exe=PATH))
-    assert left_to_right("python -m x") in asked[2].text()
+    assert left_to_right("python -m x") in asked[2].view.toPlainText()
     member = SimpleNamespace(pid=7, started=1.7e9, exe=PATH, cmdline="שלום --x")
     window._confirm_tree_dialog(path, SimpleNamespace(members=(member,)), 0)
     table = asked[3].findChild(QTableWidget)

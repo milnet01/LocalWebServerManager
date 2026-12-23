@@ -64,7 +64,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
-    QInputDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -201,6 +200,9 @@ THEME_GUIDE_URL = (
 # height each implies is measured off a real row at the current text size.
 DEFAULT_VISIBLE_ROWS = 8
 MIN_VISIBLE_ROWS = 3
+
+# The least width of a prompt's field, in characters of the current font.
+PROMPT_CHARS = 40
 # The largest fraction of a screen this window opens at BY DEFAULT — that is,
 # when no size was remembered. Not a pixel size (`§ O7`): the point is that it
 # is relative to whatever display is attached now, which is the one thing a size
@@ -1308,6 +1310,8 @@ class MainWindow(QMainWindow):
         self._floor_names: dict[Path, str] = {}
         # Whether a floor waits for the window to stop being tiled.
         self._floor_held_back = False
+        # Whether a smaller size may still be KWin's doing (`_expect_kwins_cut`).
+        self._kwin_may_cut = False
         # Before `_sync_rows`, and the order is load-bearing at both ends. The
         # menu must already exist, because a scale restored from settings.json
         # arrives with no action triggered and has to set its own checkmark.
@@ -1333,6 +1337,8 @@ class MainWindow(QMainWindow):
         # Opens waiting to hear whether their server speaks https: the row as it
         # was at the click, and the server it named (LWSM-1632).
         self._opening: dict[Path, tuple[RowView, HolderIdentity | None]] = {}
+        # What each row says of an Open or menu entry that failed.
+        self._click_failures: dict[Path, str] = {}
         controller.scheme_found.connect(self._finish_open)
         controller.action_failed.connect(self._report_failure)
         controller.port_taken.connect(self._offer_port_change)
@@ -3297,6 +3303,21 @@ class MainWindow(QMainWindow):
 
             self.set_status_message(naming_it)
 
+    def _report_click_failure(self, path: Path, message: str) -> None:
+        """`_report_failure` for an Open or a menu entry, until the next one.
+
+        Neither changes the row's state, which is what clears any other failure,
+        so the next click has to (`_forget_click_failure`)."""
+        self._click_failures[path] = message
+        self._report_failure(path, message)
+
+    def _forget_click_failure(self, path: Path) -> None:
+        """Clear what the last click left at the row, and no other failure."""
+        message = self._click_failures.pop(path, None)
+        row = self._rows.get(path)
+        if message is not None and row is not None and row.says_error(message):
+            row.clear_error()
+
     def _offer_port_change(self, path: Path) -> None:
         """Offer "Change port…" under the conflict warning `_report_failure` just
         put on the row (LWSM-1014). No row, no offer: the warning went to the
@@ -3804,7 +3825,7 @@ class MainWindow(QMainWindow):
                 "ProjectRow", "This project needs your yes before the app runs it."
             )
         )
-        return self._ask_before_running(
+        return self._ask_long_question(
             QCoreApplication.translate("ProjectRow", "Run this launcher?"),
             heading,
             _filled(template, *fields),
@@ -3812,15 +3833,25 @@ class MainWindow(QMainWindow):
             reject=QCoreApplication.translate("ProjectRow", "&No"),
         )
 
-    def _ask_before_running(
-        self, title: str, heading: str, text: str, *, accept: str, reject: str
+    def _ask_long_question(
+        self,
+        title: str,
+        heading: str,
+        text: str,
+        *,
+        accept: str,
+        reject: str,
+        accept_is_default: bool = False,
     ) -> bool:
         """A question whose text scrolls and whose buttons stay in view. Enter,
         Escape and closing it all answer `reject`: a confirmation whose default
-        is yes is one that gets dismissed rather than read."""
+        is yes is one that gets dismissed rather than read. `accept_is_default`
+        gives Enter to the other, where that is safe."""
         from lwsm.themedialog import Question
 
-        return self._ask_dialog(Question(title, heading, (text,), accept, reject))
+        return self._ask_dialog(
+            Question(title, heading, (text,), accept, reject, accept_is_default)
+        )
 
     def set_bring_forward(self, bring_forward: Callable[[], None]) -> None:
         """How a hidden or minimised window comes back before it asks."""
@@ -3855,10 +3886,7 @@ class MainWindow(QMainWindow):
             self._controller.stop_all(row.path for row in ours)
 
     def _confirm_stop_all_dialog(self, names: list[str], left: list[str]) -> bool:
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Question)
-        box.setTextFormat(Qt.TextFormat.PlainText)
-        box.setWindowTitle(QCoreApplication.translate("ProjectRow", "Stop all?"))
+        title = QCoreApplication.translate("ProjectRow", "Stop all?")
         text = _filled(
             QCoreApplication.translate("ProjectRow", "This stops:\n%1"),
             name_lines(names),
@@ -3872,12 +3900,13 @@ class MainWindow(QMainWindow):
                 ),
                 name_lines(left),
             )
-        box.setText(text)
-        box.setStandardButtons(
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        return self._ask_long_question(
+            title,
+            title,
+            text,
+            accept=QCoreApplication.translate("ProjectRow", "&Yes"),
+            reject=QCoreApplication.translate("ProjectRow", "&No"),
         )
-        box.setDefaultButton(QMessageBox.StandardButton.No)
-        return _answered(box) == QMessageBox.StandardButton.Yes
 
     def _offer_restore(self, paths: object) -> None:
         """Ask whether to start what the last session left running."""
@@ -3892,29 +3921,27 @@ class MainWindow(QMainWindow):
                 self._controller.start_project(row.path)
 
     def _ask_restore_dialog(self, names: list[str]) -> bool:
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Question)
-        box.setTextFormat(Qt.TextFormat.PlainText)
-        box.setWindowTitle(
-            QCoreApplication.translate("ProjectRow", "Start last session's servers?")
+        title = QCoreApplication.translate(
+            "ProjectRow", "Start last session's servers?"
         )
-        box.setText(
-            _filled(
-                QCoreApplication.translate(
-                    "ProjectRow",
-                    "These were running when the app last closed, and are "
-                    "stopped now:\n%1\n\nStart them again?",
-                ),
-                name_lines(names),
-            )
+        text = _filled(
+            QCoreApplication.translate(
+                "ProjectRow",
+                "These were running when the app last closed, and are "
+                "stopped now:\n%1\n\nStart them again?",
+            ),
+            name_lines(names),
         )
-        box.setStandardButtons(
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        return self._ask_long_question(
+            title,
+            title,
+            text,
+            accept=QCoreApplication.translate("ProjectRow", "&Yes"),
+            reject=QCoreApplication.translate("ProjectRow", "&No"),
+            # Starting them is what the question is for, and each launcher not
+            # yet confirmed still asks on its own.
+            accept_is_default=True,
         )
-        # Yes by default: starting them is what the question is for, and each
-        # launcher not yet confirmed still asks on its own.
-        box.setDefaultButton(QMessageBox.StandardButton.Yes)
-        return _answered(box) == QMessageBox.StandardButton.Yes
 
     def _trust_question(self, project: Path, refusal: object) -> _TrustQuestion | None:
         """What ADR-0003's confirmation shows for `refusal`, and the fingerprint
@@ -4026,7 +4053,7 @@ class MainWindow(QMainWindow):
         which is the same requirement reached from the Stop path.
 
         Every field describes a process this app did not start, so all of them
-        go through `no_layout_forgery` and the box is `PlainText`, for the
+        go through `no_layout_forgery` and are drawn as plain text, for the
         reasons `_confirm_dialog` records: a newline in a cmdline would
         otherwise forge a second heading naming a different program.
         """
@@ -4044,12 +4071,6 @@ class MainWindow(QMainWindow):
             if started
             else "?",
         )
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setTextFormat(Qt.TextFormat.PlainText)
-        box.setWindowTitle(
-            QCoreApplication.translate("ProjectRow", "This server was not started here")
-        )
         # Whole sentences for a port and for a socket, never a noun spliced in:
         # a translation has to inflect it.
         if self._serves_on_socket(project):
@@ -4057,26 +4078,30 @@ class MainWindow(QMainWindow):
                 "ProjectRow",
                 "%1's socket is held by a server this manager did not start."
                 "\n\nService:\n%2\n\nProgram:\n%3\n\nRunning as uid:\n%4"
-                "\n\nCommand:\n%5\n\nStarted:\n%6\n\nContinue?",
+                "\n\nCommand:\n%5\n\nStarted:\n%6",
             )
         else:
             question = QCoreApplication.translate(
                 "ProjectRow",
                 "%1's port is held by a server this manager did not start."
                 "\n\nService:\n%2\n\nProgram:\n%3\n\nRunning as uid:\n%4"
-                "\n\nCommand:\n%5\n\nStarted:\n%6\n\nContinue?",
+                "\n\nCommand:\n%5\n\nStarted:\n%6",
             )
         name, service, program, uid, command, since = map(no_layout_forgery, fields)
-        box.setText(
+        return self._ask_long_question(
+            QCoreApplication.translate(
+                "ProjectRow", "This server was not started here"
+            ),
+            # The question itself, which below the details would be out of view.
+            QCoreApplication.translate(
+                "ProjectRow", "This server was not started here. Continue?"
+            ),
             _filled(
                 question, name, service, program, uid, _left_to_right(command), since
-            )
+            ),
+            accept=QCoreApplication.translate("ProjectRow", "&Yes"),
+            reject=QCoreApplication.translate("ProjectRow", "&No"),
         )
-        box.setStandardButtons(
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-        )
-        box.setDefaultButton(QMessageBox.StandardButton.No)
-        return _answered(box) == QMessageBox.StandardButton.Yes
 
     def _confirm_tree_dialog(self, project: Path, tree: Tree, changes: int) -> bool:
         """ADR-0004's foreign-stop confirmation, on screen.
@@ -4235,8 +4260,13 @@ class MainWindow(QMainWindow):
             return False
         # `refusal` is a whole translated sentence: a verb spliced into one
         # could not be inflected.
-        self.set_status_message(
-            lambda: _shown(refusal).replace("%1", _isolated(display_text(path.name)))
+        self._report_failure(
+            path,
+            Worded(
+                lambda: _shown(refusal).replace(
+                    "%1", _isolated(display_text(path.name))
+                )
+            ),
         )
         return True
 
@@ -4353,6 +4383,7 @@ class MainWindow(QMainWindow):
         """
         if path in self._opening:
             return  # the click before this one is still being answered
+        self._forget_click_failure(path)
         proceed, view = self._disclosed_row(path)
         if not proceed:
             return
@@ -4360,18 +4391,21 @@ class MainWindow(QMainWindow):
             wrong_port = (
                 view is not None and view.status is ProjectStatus.RUNNING_WRONG_PORT
             )
-            self.set_status_message(
-                lambda: (
-                    QCoreApplication.translate(
-                        "ProjectRow",
-                        "%1 is running but not listening on one port this app "
-                        "can open; nothing was opened",
-                    )
-                    if wrong_port
-                    else QCoreApplication.translate(
-                        "ProjectRow", "%1 has no port to open"
-                    )
-                ).replace("%1", _isolated(display_text(path.name)))
+            self._report_click_failure(
+                path,
+                Worded(
+                    lambda: (
+                        QCoreApplication.translate(
+                            "ProjectRow",
+                            "%1 is running but not listening on one port this app "
+                            "can open; nothing was opened",
+                        )
+                        if wrong_port
+                        else QCoreApplication.translate(
+                            "ProjectRow", "%1 has no port to open"
+                        )
+                    ).replace("%1", _isolated(display_text(path.name)))
+                ),
             )
             return
         if view.open_port_is_ours or view.own_unit:
@@ -4410,12 +4444,15 @@ class MainWindow(QMainWindow):
             or view.open_port_is_ours != before.open_port_is_ours
             or self._controller.holder_identity(path) != holder
         ):
-            self.set_status_message(
-                lambda: QCoreApplication.translate(
-                    "ProjectRow",
-                    "%1 changed before its page could open — nothing was "
-                    "opened; try again",
-                ).replace("%1", _isolated(display_text(path.name)))
+            self._report_click_failure(
+                path,
+                Worded(
+                    lambda: QCoreApplication.translate(
+                        "ProjectRow",
+                        "%1 changed before its page could open — nothing was "
+                        "opened; try again",
+                    ).replace("%1", _isolated(display_text(path.name)))
+                ),
             )
             return
         self._open_in_browser(path, view, project_url(port, https=https is True))
@@ -4452,12 +4489,15 @@ class MainWindow(QMainWindow):
                 or view.open_port != before.open_port
                 or (shown is None and view.holder_pid is not None)
             ):
-                self.set_status_message(
-                    lambda: QCoreApplication.translate(
-                        "ProjectRow",
-                        "%1 changed while you were deciding — nothing was "
-                        "opened; try again",
-                    ).replace("%1", _isolated(display_text(path.name)))
+                self._report_click_failure(
+                    path,
+                    Worded(
+                        lambda: QCoreApplication.translate(
+                            "ProjectRow",
+                            "%1 changed while you were deciding — nothing was "
+                            "opened; try again",
+                        ).replace("%1", _isolated(display_text(path.name)))
+                    ),
                 )
                 return False, None
         return True, view
@@ -4527,10 +4567,13 @@ class MainWindow(QMainWindow):
                 log.warning("open %s: %s", path, exc)
                 opened = False
         if not opened:
-            self.set_status_message(
-                lambda: QCoreApplication.translate(
-                    "ProjectRow", "Could not open a browser for %1"
-                ).replace("%1", _isolated(display_text(path.name)))
+            self._report_click_failure(
+                path,
+                Worded(
+                    lambda: QCoreApplication.translate(
+                        "ProjectRow", "Could not open a browser for %1"
+                    ).replace("%1", _isolated(display_text(path.name)))
+                ),
             )
 
     def _set_show_hidden(self, showing: bool) -> None:
@@ -4790,21 +4833,35 @@ class MainWindow(QMainWindow):
     def _ask_text(self, title: str, question: str, entry: str) -> str | None:
         """What the user typed, starting from `entry`, or None if cancelled.
 
-        `QInputDialog.getText` with a plain-text question: the static function
-        lets Qt draw a project's name as markup, so a folder could choose what
-        the question appears to say (LWSM-1637).
+        Not `QInputDialog`: it draws the question on one line, wider than a small
+        screen at a large text size (LWSM-1669).
         """
-        dialog = QInputDialog(self)
+        dialog = QDialog(self)
         dialog.setWindowTitle(title)
-        dialog.setLabelText(question)
-        dialog.setTextValue(entry)
-        for label in dialog.findChildren(QLabel):
-            label.setTextFormat(Qt.TextFormat.PlainText)
+        label = WrappedLabel(question, dialog)
+        # Drawn as markup, a folder's name could choose what the question
+        # appears to say (LWSM-1637).
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        edit = QLineEdit(entry, dialog)
+        edit.selectAll()
+        # Room for a path, whatever width the question wraps to.
+        edit.setMinimumWidth(edit.fontMetrics().averageCharWidth() * PROMPT_CHARS)
+        # Not by a buddy label, which would hide an "&" in a project's name.
+        edit.setAccessibleName(question)
         # A port, a page or a path: it reads left to right in every language.
-        for edit in dialog.findChildren(QLineEdit):
-            edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
+            dialog,
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout = QVBoxLayout(dialog)
+        for widget in (label, edit, buttons):
+            layout.addWidget(widget)
+        edit.setFocus()
         accepted = _answered(dialog) == QDialog.DialogCode.Accepted
-        return dialog.textValue() if accepted else None
+        return edit.text() if accepted else None
 
     def change_socket_path(self, path: Path) -> None:
         """Ask for the unix socket the project listens on, and save it
@@ -4965,6 +5022,7 @@ class MainWindow(QMainWindow):
 
         `index` counts every stored element, `Broken` ones included.
         """
+        self._forget_click_failure(path)
         record = self._record_at(path)
         action = None if record is None else project_actions.at(record.actions, index)
         if isinstance(action, project_actions.RunCommand):
@@ -4977,10 +5035,13 @@ class MainWindow(QMainWindow):
                 # the check reaches nothing the check did not see (INV-4).
                 target = project_actions.resolve_file(path, action)
                 if not self._open_url(QUrl.fromLocalFile(str(target))):
-                    self.set_status_message(
-                        lambda: QCoreApplication.translate(
-                            "ProjectRow", "Nothing on this desktop could open %1"
-                        ).replace("%1", _isolated(display_text(str(target))))
+                    self._report_click_failure(
+                        path,
+                        Worded(
+                            lambda: QCoreApplication.translate(
+                                "ProjectRow", "Nothing on this desktop could open %1"
+                            ).replace("%1", _isolated(display_text(str(target))))
+                        ),
                     )
                 return
             if isinstance(action, project_actions.OpenUrl):
@@ -4988,20 +5049,27 @@ class MainWindow(QMainWindow):
                 return
         except project_actions.ActionRefused as refusal:
             reason = display_message(why(refusal))
-            self.set_status_message(
-                lambda: _filled(
-                    QCoreApplication.translate(
-                        "ProjectRow", "%1: nothing was opened — %2"
-                    ),
-                    name,
-                    _shown(reason),
-                )
+            self._report_click_failure(
+                path,
+                Worded(
+                    lambda: _filled(
+                        QCoreApplication.translate(
+                            "ProjectRow", "%1: nothing was opened — %2"
+                        ),
+                        name,
+                        _shown(reason),
+                    )
+                ),
             )
             return
-        self.set_status_message(
-            lambda: QCoreApplication.translate(
-                "ProjectRow", "%1: that menu entry has changed; open the menu again"
-            ).replace("%1", _isolated(name))
+        self._report_click_failure(
+            path,
+            Worded(
+                lambda: QCoreApplication.translate(
+                    "ProjectRow",
+                    "%1: that menu entry has changed; open the menu again",
+                ).replace("%1", _isolated(name))
+            ),
         )
 
     def _open_custom_page(self, path: Path, action: project_actions.OpenUrl) -> None:
@@ -5073,7 +5141,7 @@ class MainWindow(QMainWindow):
             no_layout_forgery(short_name(path.name)),
             no_layout_forgery(str(path)),
         )
-        return self._ask_before_running(
+        return self._ask_long_question(
             QCoreApplication.translate("ProjectRow", "Run this command?"),
             QCoreApplication.translate(
                 "ProjectRow", "This command needs your yes before the app runs it."
@@ -5084,7 +5152,8 @@ class MainWindow(QMainWindow):
         )
 
     def _report_command(self, path: Path, label: str, outcome: object) -> None:
-        """Say how a command ended (§ 4.6). Its output is in the project's log."""
+        """Say how a command ended (§ 4.6): a failure at its row, any other end in
+        the banner. Its output is in the project's log."""
         if not isinstance(outcome, ActionOutcome) or outcome.closed:
             return
         shown = display_text(label)
@@ -5107,6 +5176,8 @@ class MainWindow(QMainWindow):
                     "%1", _isolated(shown)
                 )
             )
+            self.set_status_message(text)
+            return
         else:
             text = Worded(
                 lambda: _filled(
@@ -5115,7 +5186,7 @@ class MainWindow(QMainWindow):
                     "?" if outcome.exit_code is None else str(outcome.exit_code),
                 )
             )
-        self.set_status_message(text)
+        self._report_click_failure(path, text)
 
     def edit_custom_actions(self, path: Path) -> None:
         """Open the Custom actions window, save what it returns, and confirm
@@ -5183,7 +5254,7 @@ class MainWindow(QMainWindow):
         """The text the user typed, or None if they cancelled.
 
         A seam: the dialog is modal, so tests replace this rather than drive
-        `QInputDialog` (LWSM-1034 INV-11).
+        it (LWSM-1034 INV-11).
         """
         return self._ask_text(
             QCoreApplication.translate("ProjectRow", "Health check"),
@@ -6054,12 +6125,31 @@ class MainWindow(QMainWindow):
         # without this the window keeps its larger size at a corner chosen for
         # the smaller one. The Wayland script already resized, so there this is
         # a no-op.
-        if asked is not None and (asked.width, asked.height) != (
-            self.width(),
-            self.height(),
-        ):
+        if asked is None:
+            return None
+        if (asked.width, asked.height) != (self.width(), self.height()):
+            # A size cut to fit is not one the user chose (ADR-0007).
+            users = self._users_size(self.size())
             self.resize(asked.width, asked.height)
+            self._note_growth(users)
+        self._expect_kwins_cut()
         return asked
+
+    def _expect_kwins_cut(self) -> None:
+        """For a moment, take a smaller size for KWin's and not the user's.
+
+        On Wayland it cuts a window whose frame does not fit, as it first shows
+        it and as it places it, and only a resize tells of that.
+        """
+        if not placement.on_wayland():
+            return
+        self._kwin_may_cut = True
+        QTimer.singleShot(
+            int(placement.KWIN_SCRIPT_KEEP_S * 1000), self, self._expect_no_cut
+        )
+
+    def _expect_no_cut(self) -> None:
+        self._kwin_may_cut = False
 
     def centre_on_screen(self) -> None:
         """Put the window back in the middle of its screen (LWSM-1033).
@@ -6256,6 +6346,7 @@ class MainWindow(QMainWindow):
             self.resize(self._bounded_to_screen(users))
             # The whole of it, or one start on a small screen shrank it for good.
             self._note_growth(users)
+            self._expect_kwins_cut()
         elif not self._geometry_applied:
             self._note_growth(self.size())
         if self._remembered_maximized:
@@ -6717,8 +6808,13 @@ class MainWindow(QMainWindow):
         )
 
     def resizeEvent(self, event: QResizeEvent) -> None:
-        """Apply the floor that waited, once the window is no longer tiled."""
+        """Apply the floor that waited, once the window is no longer tiled, and
+        keep the user's size where KWin has just cut it to fit."""
         super().resizeEvent(event)
+        before = event.oldSize()
+        if self._kwin_may_cut and event.size().boundedTo(before) == event.size():
+            self._kwin_may_cut = False
+            self._note_growth(self._users_size(before))
         if self._floor_held_back and not self._size_is_the_desktops():
             self._schedule_size_floor()
 

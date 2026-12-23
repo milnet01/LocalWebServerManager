@@ -223,9 +223,10 @@ checks the command's trust (§ 4.7): an unconfirmed one emits a new
 `command_confirmation_required(path, index, fingerprint)` signal and starts
 nothing. Otherwise it starts the run and adds the path. Completion reaches the GUI thread as a
 queued signal carrying `(path, label, outcome)`; the slot removes the path,
-emits `projects_changed` and `command_finished`, and the window shows a status message:
-*Refresh stats now finished*, or *Refresh stats now failed (exit 3)* /
-*was stopped after 60 seconds*.
+emits `projects_changed` and `command_finished`, and the window says how it ended:
+*Refresh stats now finished* as a status message, or *Refresh stats now failed
+(exit 3)* / *was stopped after 60 seconds* at the project's row, until the next
+click on Open or a menu entry there.
 A running command never changes the row's state word.
 
 ### 4.7 Confirming a command — `stores.TrustStore`
@@ -442,10 +443,10 @@ when more than one of its fields has. A held **Enter** acts once. Every control 
 | Assumption broken | What happens |
 |---|---|
 | `projects.json` hand-edited into an invalid action | Left out of the menu, shown in the window as *Not usable* with its reason, kept on save (INV-2) |
-| The opened file or folder vanished | `resolve_file` refuses; a status message names the file |
+| The opened file or folder vanished | `resolve_file` refuses; a message at the row names the file |
 | The project stops while a `needs_server` command runs | The command runs on; it is not the server (INV-7) |
-| The command never exits | Stopped at 60 s; the log and status message say so (INV-6) |
-| The log file cannot be opened | `run_action` refuses with the error as the status message; nothing runs |
+| The command never exits | Stopped at 60 s; the log and a message at the row say so (INV-6) |
+| The log file cannot be opened | `run_action` refuses with the error at the row; nothing runs |
 | The command's `argv[0]` is not found | `Popen` raises; reported as *failed to start* with the error |
 | `trust.json` cannot be written | As for launchers: the confirmation lasts until the app closes, reason shown |
 | *Ask before starting again* on a project whose folder does not answer | What is kept under the path as given is withdrawn, and `TrustStore.revoke` raises `TrustNotWithdrawn`; the window says the project may still start without asking |

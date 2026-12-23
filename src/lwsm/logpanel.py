@@ -130,6 +130,8 @@ class LogPanel(QFrame):
         self._source = LogSource()
         self._failure = ""
         self._following = True
+        # Whether the app is moving the view, and not the reader.
+        self._moving_view = False
         self._matcher = ErrorMatcher()
         # With errors only on, whether the output's last line is one of those
         # shown, and so is the view's last line too.
@@ -236,6 +238,7 @@ class LogPanel(QFrame):
         # The widget's own copy of the ring's bound, so the two agree.
         self.view.setMaximumBlockCount(MAX_LINES)
         self.view.verticalScrollBar().valueChanged.connect(self._on_scrolled)
+        self.view.selectionChanged.connect(self._on_selection_changed)
         self.view.installEventFilter(self)
         layout.addWidget(self.view, 1)
         self._apply_text_metrics()
@@ -345,6 +348,9 @@ class LogPanel(QFrame):
         # rather than after it, so it counts as none.
         lines = lines[-MAX_LINES:]
         before = 0 if document.isEmpty() else document.blockCount()
+        # Qt goes to the new end from a view at the bottom, where a found line
+        # can have paused it: that is not the reader going back to follow.
+        self._moving_view = not following
         self.view.appendPlainText("\n".join(lines))
         if following:
             bar.setValue(bar.maximum())
@@ -352,6 +358,7 @@ class LogPanel(QFrame):
         trimmed = before + len(lines) - document.blockCount()
         top = document.findBlockByNumber(top_number - trimmed)
         bar.setValue(top.firstLineNumber() + into_top if top.isValid() else 0)
+        self._moving_view = False
 
     def replace_last_line(self, line: str) -> None:
         """The last line was a fragment shown when the output went quiet, and
@@ -388,8 +395,8 @@ class LogPanel(QFrame):
         Focus goes to the output because a magnifier follows focus, so the
         lens lands on the line; the announcement is the line itself, so a
         screen reader user hears what went wrong without reading for it.
-        A jump that scrolls away from the bottom pauses following, as a
-        reader's own scroll does, so new output cannot pull the line away.
+        It pauses following, as a reader's own scroll does, so new output
+        cannot pull the line away.
         """
         block = self._last_error()
         if block is None:
@@ -496,8 +503,15 @@ class LogPanel(QFrame):
 
     def _show_found(self, cursor: QTextCursor, notice: str) -> None:
         """Select `cursor`, centre it, move focus to it and say `notice`."""
+        # Paused outright: a line near the end leaves the view at the bottom,
+        # which otherwise counts as following.
+        self._moving_view = True
+        # Or the selection grows over what comes after the last line.
+        cursor.setKeepPositionOnInsert(True)
         self.view.setTextCursor(cursor)
         self.view.centerCursor()
+        self._moving_view = False
+        self._following = False
         self._notice = notice
         self._show_status()
         self.view.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -552,6 +566,8 @@ class LogPanel(QFrame):
     # -- status ----------------------------------------------------------
 
     def _on_scrolled(self, value: int) -> None:
+        if self._moving_view:
+            return
         bar = self.view.verticalScrollBar()
         following = value >= bar.maximum() - _BOTTOM_SLACK
         if following != self._following:
@@ -560,7 +576,20 @@ class LogPanel(QFrame):
                 self._notice = ""
             self._show_status()
 
+    def _on_selection_changed(self) -> None:
+        """A found line let go of at the bottom, as Ctrl+End does there: nothing
+        scrolls, so `_on_scrolled` is not told."""
+        cursor = self.view.textCursor()
+        if cursor.hasSelection():
+            return
+        if cursor.keepPositionOnInsert():
+            cursor.setKeepPositionOnInsert(False)
+            self.view.setTextCursor(cursor)
+        self._on_scrolled(self.view.verticalScrollBar().value())
+
     def _on_failed(self, reason: str, detail: str) -> None:
+        # What was said before this is old news, and would stand in front of it.
+        self._notice = ""
         self._failure = Worded(lambda: self._failure_text(reason, detail))
         self._show_status()
         _announce(self.view, self._failure)
@@ -631,7 +660,7 @@ class LogPanel(QFrame):
                 "Paused while you read earlier output. Press Ctrl+End to "
                 "follow new output again.",
             )
-        if self._notice and not self._failure:
+        if self._notice:
             text = f"{clipped(_shown(self._notice), _NOTICE_SHOWN_CHARS)} {text}"
         if self.errors_only.isChecked():
             only = QCoreApplication.translate(

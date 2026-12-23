@@ -1154,3 +1154,61 @@ def test_a_last_line_that_grows_past_the_edge_is_followed(
 
     assert bar.maximum() > before, "the line did not wrap, so this proves nothing"
     assert bar.value() == (bar.maximum() if following else 3)
+
+
+# --- LWSM-1669: what a search says and finds stays in view --------------------
+
+
+def test_a_notice_is_shown_after_the_output_has_ended(
+    qtbot, windows, tmp_path, heard
+) -> None:
+    """Once the containers had stopped, Find and Copy answered a screen reader
+    alone: nothing changed on screen."""
+    _, panel = open_panel(qtbot, windows, tmp_path)
+    panel.append_lines(NOISE)
+    find(qtbot, panel, "before")
+    panel._on_failed("compose-ended", "0")
+    assert "before" not in panel.status.text(), "an old notice hides the news"
+
+    find(qtbot, panel, "segfault")
+
+    assert panel.status.text().startswith("No match for segfault.")
+    assert "Docker has no more output" in panel.status.text()
+
+
+@pytest.mark.parametrize("after", [0, 1, 3], ids=["the last", "next to last", "near"])
+def test_new_output_does_not_push_a_found_line_away(
+    qtbot, windows, tmp_path, after: int
+) -> None:
+    """Too near the end to be centred, the line left the view at the bottom,
+    which counted as following."""
+    _, panel = open_panel(qtbot, windows, tmp_path)
+    panel.append_lines([*NOISE, "ERROR it broke", *NOISE[:after]])
+    qtbot.wait(20)  # the panel has its height
+
+    panel.jump_button.click()
+    qtbot.wait(20)
+    panel.append_lines(NOISE)
+    qtbot.wait(20)
+
+    assert panel.view.textCursor().selectedText() == "ERROR it broke"
+    assert panel.view.viewport().rect().contains(panel.view.cursorRect().center())
+    assert "Last error: ERROR it broke Paused" in panel.status.text()
+
+
+def test_ctrl_end_follows_again_from_a_line_found_at_the_bottom(
+    qtbot, windows, tmp_path
+) -> None:
+    """All of a short output is in view, so nothing scrolls to say so."""
+    _, panel = open_panel(qtbot, windows, tmp_path)
+    panel.append_lines(["starting", "ERROR it broke"])
+    panel.jump_button.click()
+    qtbot.wait(20)
+    assert "Paused" in panel.status.text()
+
+    qtbot.keyClick(panel.view, Qt.Key.Key_End, Qt.KeyboardModifier.ControlModifier)
+    assert "Following" in panel.status.text()
+    panel.append_lines(NOISE)
+
+    bar = panel.view.verticalScrollBar()
+    assert bar.value() == bar.maximum()

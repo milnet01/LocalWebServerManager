@@ -376,8 +376,8 @@ Added at P02 (LWSM-1005), contract in
   inside its methods, because it imports `mainwindow`. **Every theme question is
   asked inside `MainWindow._in_readable_theme`**, which paints the app in
   Midnight when one of the user's own themes is in use. `QuestionDialog` also
-  asks before a launcher or a command runs (`MainWindow._ask_before_running`),
-  since its text scrolls. A theme action that
+  asks every question whose text can be long (`MainWindow._ask_long_question`):
+  it scrolls, and a message box does not. A theme action that
   fails is said the same way, never in the banner. `discards_changes` asks
   before a window with unsaved changes closes, and `MainWindow.request_quit`
   gives up where one stays open. `main` runs `controls.Application`, which
@@ -913,7 +913,8 @@ Added for LWSM-1015, the live log panel. **No spec** — build-first, per
   while the holder is known, or a start through the unit is under way: after a
   failed port reading `log_source` guesses.
   **Follows unless scrolled up**, judged by the scroll bar before each
-  append. **Escape is filtered on the view**, because the window's own Escape
+  append, or unless a found line is selected: one near the end leaves the bar
+  at the bottom (LWSM-1669). **Escape is filtered on the view**, because the window's own Escape
   clears the filter box. `MainWindow.show_output` opens it under the list,
   grows the window to fit once per opening, moves focus into the output, and
   re-places the panel in the tab order after the last row: rows join Qt's

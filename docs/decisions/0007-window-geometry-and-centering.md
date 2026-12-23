@@ -121,6 +121,14 @@ centre, so there is one code path and one set of failure modes.
 - **Restoring a remembered position never centres.** That
   coordinate is one the user chose, and re-centring it into the
   work area would discard it silently.
+- **The script keeps the frame inside the usable area**, for both
+  targets: it alone knows the decoration and the panels. A size as big
+  as the screen otherwise put the title bar or the bottom edge out of
+  reach: on a private KWin 6.8.4, 2026-12-23, a 900 x 778 frame sent
+  to y = 50 on an 800 px screen ended 28 px below it (LWSM-1669). A
+  remembered position is bounded by the screen it lies on, found in
+  `workspace.screens`. What KWin cuts off a size, here or as it first
+  shows the window, is not stored.
 - **Every value reaching the KWin script is parsed as a number
   first** (security review, 2026-08-03). `loadScript` takes a file
   path, so the app writes JavaScript with the target coordinates

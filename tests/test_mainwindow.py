@@ -87,6 +87,7 @@ from lwsm.registry import (
     RegistryMissing,
 )
 from lwsm.settings import Settings, SettingsError, SettingsNotDurable
+from lwsm.supervisor import ActionOutcome
 from lwsm.theme import (
     DEFAULT_THEME,
     FOLLOW_SYSTEM,
@@ -2204,7 +2205,7 @@ def test_open_is_refused_when_the_row_changed_while_its_server_was_asked(
         assert [url.toString() for url in opened] == ["https://localhost:5005/"]
     else:
         assert opened == []
-        assert "changed before its page could open" in message_of(window)
+        assert "changed before its page could open" in row_error(window, ours)
 
 
 def test_a_fresh_link_is_opened_as_written_and_its_server_not_asked(
@@ -2372,7 +2373,7 @@ def test_open_refuses_when_the_held_port_moves_during_the_disclosure(
     row.open_button.click()
 
     assert opened == [], "Open went to a port the user was never shown"
-    assert "changed while you were deciding" in message_of(window)
+    assert "changed while you were deciding" in row_error(window, Path("/srv/a"))
 
 
 def test_open_on_a_wrong_port_row_with_no_single_port_says_so(qtbot, built) -> None:
@@ -2396,7 +2397,7 @@ def test_open_on_a_wrong_port_row_with_no_single_port_says_so(qtbot, built) -> N
     row.open_button.click()
 
     assert opened == [] and disclosed == [], "nothing is opened, so nobody is named"
-    assert "not listening on one port" in message_of(window)
+    assert "not listening on one port" in row_error(window, Path("/srv/a"))
 
 
 def test_open_reads_the_port_at_click_time_not_at_build_time(qtbot, built) -> None:
@@ -2451,7 +2452,12 @@ def test_a_browser_that_will_not_open_is_reported(qtbot, built) -> None:
 
     rows_of(window)[0].open_button.click()
 
-    assert "Could not open a browser" in message_of(window)
+    assert "Could not open a browser" in row_error(window, Path("/srv/a"))
+
+    # The next click that works takes it away: nothing else would.
+    window._open_url = lambda _url: True
+    rows_of(window)[0].open_button.click()
+    assert row_error(window, Path("/srv/a")) == ""
 
 
 def test_the_url_is_built_not_concatenated() -> None:
@@ -5924,19 +5930,13 @@ def test_a_short_run_of_spaces_is_shown_as_typed(qtbot, built, monkeypatch) -> N
 
 def disclosure_command(window, monkeypatch, cmdline: str) -> str:
     """The Command section of the disclosure box, as the box would show it."""
-    from PySide6.QtWidgets import QMessageBox
-
-    seen: dict[str, str] = {}
-
-    def capture(box: QMessageBox) -> QMessageBox.StandardButton:
-        seen["text"] = box.text()
-        return QMessageBox.StandardButton.No
-
-    monkeypatch.setattr(QMessageBox, "exec", capture)
-    window._disclose_dialog(
-        Path("/srv/a"), types.SimpleNamespace(pid=4242, cmdline=cmdline)
+    holder = types.SimpleNamespace(pid=4242, cmdline=cmdline)
+    dialog = asked_dialog(
+        monkeypatch, lambda: window._disclose_dialog(Path("/srv/a"), holder)
     )
-    return seen["text"].split("Command:\n", 1)[1].split("\n\nStarted:", 1)[0]
+    return (
+        dialog.view.toPlainText().split("Command:\n", 1)[1].split("\n\nStarted:", 1)[0]
+    )
 
 
 def test_a_long_holder_command_line_is_bounded_with_a_visible_ellipsis(
@@ -8200,7 +8200,7 @@ def test_a_browser_that_fails_to_launch_is_reported_not_silent(
 
     window._open_project(controller.records()[0].path)
 
-    assert "Could not open a browser" in message_of(window)
+    assert "Could not open a browser" in row_error(window, Path("/srv/a"))
 
 
 # --- LWSM-1244: Follow system -------------------------------------------------
@@ -8406,7 +8406,7 @@ def test_a_contrast_read_that_timed_out_is_asked_once_more(
         "declined",
     ],
 )
-def test_a_project_name_reaches_the_banner_through_display_text(
+def test_a_project_name_reaches_a_message_through_display_text(
     qtbot, built, tmp_path, act
 ) -> None:
     """review-code 2026-10-08 L07-L1: these banners took the raw directory or
@@ -8419,7 +8419,7 @@ def test_a_project_name_reaches_the_banner_through_display_text(
 
     act(window, path)
 
-    message = message_of(window)
+    message = message_of(window) or row_error(window, path)
     assert message, "precondition: the action reported something"
     assert "\n" not in message, f"a raw name reached the banner: {message!r}"
     assert "\ufffd" in message, message
@@ -9540,22 +9540,17 @@ def test_an_unknown_uid_reads_as_unknown_in_the_disclosure(
     """review-code 2026-10-08 L07-L6: a holder owned by another user answers
     no uid without privileges, and the dialog showed "None" where every other
     missing field shows "?"."""
-    from PySide6.QtWidgets import QMessageBox
-
     from lwsm.service import Holder
 
     window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
-    seen: dict[str, str] = {}
+    holder = Holder(pid=4242)
 
-    def capture(box: QMessageBox) -> QMessageBox.StandardButton:
-        seen["text"] = box.text()
-        return QMessageBox.StandardButton.No
+    text = asked_dialog(
+        monkeypatch, lambda: window._disclose_dialog(Path("/srv/a"), holder)
+    ).view.toPlainText()
 
-    monkeypatch.setattr(QMessageBox, "exec", capture)
-    window._disclose_dialog(Path("/srv/a"), Holder(pid=4242))
-
-    assert "Running as uid:\n?\n" in seen["text"], seen["text"]
-    assert "None" not in seen["text"], seen["text"]
+    assert "Running as uid:\n?\n" in text, text
+    assert "None" not in text, text
 
 
 @pytest.mark.parametrize(
@@ -9608,12 +9603,11 @@ def test_a_confirmation_does_not_outlive_its_answer(
     and never deleted, so every Start, Open or Stop that asked left one more
     dialog alive for the window's lifetime."""
     from PySide6.QtCore import QCoreApplication, QEvent
-    from PySide6.QtWidgets import QDialog, QMessageBox
+    from PySide6.QtWidgets import QDialog
 
     from lwsm.foreign import Member, Tree
     from lwsm.service import Holder
 
-    monkeypatch.setattr(QMessageBox, "exec", lambda _box: QMessageBox.StandardButton.No)
     monkeypatch.setattr(QDialog, "exec", lambda _d: QDialog.DialogCode.Rejected)
     window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
     before = len(window.findChildren(QDialog))
@@ -9767,7 +9761,7 @@ def test_stop_and_restart_refuse_a_holder_that_appeared_during_the_dialog(
     getattr(window, action)(Path("/srv/a"))
 
     assert acted == [], "acted on a process the user was never shown"
-    shown = message_of(window)
+    shown = row_error(window, Path("/srv/a"))
     assert "changed while you were deciding" in shown
     assert f"nothing was {verb}" in shown and "look" in shown
 
@@ -10699,13 +10693,16 @@ def test_the_real_dialog_is_given_the_entry_and_the_note(
 ) -> None:
     """Every other test here replaces `_ask_port`, so this one reads what the
     modal dialog is actually handed."""
+    from PySide6.QtWidgets import QLabel, QLineEdit
+
     window, _ = browser_window(qtbot, built, tmp_path, [record("a", 3000)])
     handed: list[tuple[str, str]] = []
     answer = mainwindow.QDialog.DialogCode.Accepted
 
     def answered(dialog) -> int:
-        handed.append((dialog.labelText(), dialog.textValue()))
-        dialog.setTextValue("8123")
+        field = dialog.findChild(QLineEdit)
+        handed.append((dialog.findChild(QLabel).text(), field.text()))
+        field.setText("8123")
         return answer
 
     monkeypatch.setattr(mainwindow, "_answered", answered)
@@ -12027,7 +12024,7 @@ def test_a_refused_file_opens_nothing_and_says_why(qtbot, built, tmp_path) -> No
     _entries(window._rows[project])[0].trigger()
 
     assert opened == []
-    assert "outside the project" in message_of(window)
+    assert "outside the project" in row_error(window, project)
 
 
 def test_a_page_entry_opens_on_the_project_s_port(qtbot, built) -> None:
@@ -12863,24 +12860,24 @@ def test_the_socket_path_is_set_from_the_row_menu(
 
 def test_the_disclosure_names_the_socket(qtbot, built, monkeypatch) -> None:
     """INV-9 of LWSM-1020, in both dialogs a foreign holder is shown in."""
-    from PySide6.QtWidgets import QDialog, QLabel, QMessageBox
+    from PySide6.QtWidgets import QDialog, QLabel
 
     from lwsm.service import Holder
+    from lwsm.themedialog import QuestionDialog
 
     window, _ = window_for(
         qtbot, built, [on_socket("a"), record("b", 5006)], FakeProbe()
     )
     seen: list[str] = []
 
-    def disclosed(box: QMessageBox) -> QMessageBox.StandardButton:
-        seen.append(box.text())
-        return QMessageBox.StandardButton.No
-
     def confirmed(dialog: QDialog) -> int:
-        seen.append(dialog.findChild(QLabel).text())
+        seen.append(
+            dialog.view.toPlainText()
+            if isinstance(dialog, QuestionDialog)
+            else dialog.findChild(QLabel).text()
+        )
         return QDialog.DialogCode.Rejected
 
-    monkeypatch.setattr(QMessageBox, "exec", disclosed)
     monkeypatch.setattr(QDialog, "exec", confirmed)
     tree = _foreign_tree((9999, 1.0))
     for name in ("a", "b"):
@@ -13083,14 +13080,14 @@ def test_the_save_dialog_asks_about_the_name_it_really_writes(
 def test_a_name_holding_markup_is_not_drawn_in_a_question(qtbot, built, ask) -> None:
     """A folder's name chose what the dialog appeared to say."""
     from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QInputDialog, QLabel
+    from PySide6.QtWidgets import QDialog, QLabel
 
     window, _ = window_for(qtbot, built, two_rows(), FakeProbe(5005))
     seen: list[tuple[str, Qt.TextFormat]] = []
 
     def look() -> None:
         dialog = QApplication.activeModalWidget()
-        assert isinstance(dialog, QInputDialog)
+        assert isinstance(dialog, QDialog)
         seen.extend((x.text(), x.textFormat()) for x in dialog.findChildren(QLabel))
         dialog.accept()
 
@@ -13235,7 +13232,7 @@ def test_stop_all_does_not_say_who_started_what_it_leaves(
     window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe(5005))
     asked: list[str] = []
     monkeypatch.setattr(
-        mainwindow, "_answered", lambda box: asked.append(box.text()) or 0
+        mainwindow, "_answered", lambda box: asked.append(box.view.toPlainText()) or 0
     )
 
     window._confirm_stop_all_dialog(["mine"], ["a-service"])
@@ -13978,7 +13975,8 @@ def test_why_nothing_was_opened_or_stopped_is_drawn_translated(
         assert error.text() == f"cannot stop theirs: {DRAWN_WHY}"
 
         window.run_custom_action(path, 0)
-        assert message_of(window) == f"theirs: nothing was opened — {DRAWN_WHY}"
+        said = row_error(window, path)
+        assert said == f"theirs: nothing was opened — {DRAWN_WHY}"
 
 
 def test_why_a_theme_was_not_kept_removed_or_saved_is_drawn_translated(
@@ -14048,7 +14046,7 @@ def test_what_the_trust_dialog_says_of_a_file_is_drawn_translated(
     asked: list[str] = []
     monkeypatch.setattr(
         window,
-        "_ask_before_running",
+        "_ask_long_question",
         lambda _title, _heading, text, **_: asked.append(text),
     )
 
@@ -14089,3 +14087,189 @@ def test_a_list_of_names_is_joined_as_the_translator_says(qapp, sentence) -> Non
     """LWSM-1640 (14.4). Not every language lists with ", "."""
     with marked({", ": " / "}, "ProjectRow"):
         assert "alpha / beta" in sentence(("alpha", "beta"))
+
+
+# --- LWSM-1669: long questions, a row's own failures, and a cut size ----------
+
+
+def shown_question(monkeypatch, ask, look) -> None:
+    """Show the dialog `ask` opens, hand it to `look`, and answer No."""
+    from PySide6.QtWidgets import QDialog
+
+    def answer(dialog: QDialog) -> int:
+        dialog.show()
+        QApplication.processEvents()
+        look(dialog)
+        dialog.hide()
+        dialog.deleteLater()
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(mainwindow, "_answered", answer)
+    ask()
+
+
+LONG_QUESTIONS = {
+    "stop all": lambda window: window._confirm_stop_all_dialog(
+        [f"project-{n}" for n in range(30)], ["a-service"]
+    ),
+    "restore": lambda window: window._ask_restore_dialog(
+        [f"project-{n}" for n in range(30)]
+    ),
+    "foreign server": lambda window: window._disclose_dialog(
+        Path("/srv/a"),
+        types.SimpleNamespace(pid=7, exe="/usr/bin/node", cmdline="node " * 100),
+    ),
+    "port": lambda window: window._ask_port("a-long-project-name " * 5, "", ""),
+    "socket": lambda window: window._ask_socket_path("a-long-project-name " * 5, ""),
+    "health page": lambda window: window._ask_health_page("a-long-name " * 9, ""),
+}
+
+
+@pytest.mark.parametrize("percent", [100, 200])
+@pytest.mark.parametrize("ask", LONG_QUESTIONS.values(), ids=LONG_QUESTIONS)
+def test_every_question_with_a_long_text_fits_a_small_screen(
+    qtbot, built, monkeypatch, app_font, ask, percent
+) -> None:
+    from PySide6.QtGui import QScreen
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    room = QRect(0, 0, 800, 600)
+    monkeypatch.setattr(QScreen, "availableGeometry", lambda _screen: room)
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+    window.set_text_scale(percent)
+    seen = []
+
+    def look(dialog) -> None:
+        seen.append(dialog)
+        assert dialog.width() <= room.width(), dialog.size()
+        assert dialog.height() <= room.height(), dialog.size()
+        for button in dialog.findChildren(QPushButton):
+            if button.isVisible():
+                place = QRect(button.mapTo(dialog, QPoint(0, 0)), button.size())
+                assert dialog.rect().contains(place), button.text()
+        for label in dialog.findChildren(QLabel):
+            if label.isVisible() and label.text():
+                assert label.height() >= label.heightForWidth(label.width())
+                assert label.width() >= label.minimumSizeHint().width()
+
+    shown_question(monkeypatch, lambda: ask(window), look)
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "answer"),
+    [("stop all", False), ("restore", True), ("foreign server", False)],
+)
+def test_enter_in_a_long_question_gives_its_safe_answer(
+    qtbot, built, monkeypatch, name, answer
+) -> None:
+    """Starting last session's servers is what that question is for."""
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+    results = []
+
+    def press_enter(dialog) -> None:
+        dialog.finished.connect(results.append)
+        qtbot.keyClick(dialog.focusWidget() or dialog, Qt.Key.Key_Return)
+
+    shown_question(monkeypatch, lambda: LONG_QUESTIONS[name](window), press_enter)
+
+    assert results == [int(answer)]
+
+
+def row_error(window: MainWindow, path: Path) -> str:
+    error = window._rows[path]._error
+    return "" if error is None else error.text()
+
+
+def test_a_failed_command_is_reported_at_its_row_until_the_next_try(
+    qtbot, built
+) -> None:
+    """The banner is far from the row a magnifier is on. A command changes no
+    state, which is what clears a row's other failures."""
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+    path = Path("/srv/a")
+
+    window.run_custom_action(path, 0)  # there is no such entry any more
+    assert "that menu entry has changed" in row_error(window, path)
+    window._report_command(path, "Refresh", ActionOutcome(exit_code=3))
+    assert row_error(window, path) == "Refresh failed (exit 3)"
+    assert message_of(window) == ""
+
+    entry = '{"kind": "run_command", "label": "Refresh", "argv": ["true"]}'
+    window._controller.set_records(
+        [dataclasses.replace(record("a", 5005), actions=(entry,))]
+    )
+    window._controller.run_action = lambda *_args: True
+    window.run_custom_action(path, 0)
+    assert row_error(window, path) == ""
+    window._report_command(path, "Refresh", ActionOutcome(exit_code=0))
+    assert row_error(window, path) == ""
+    assert message_of(window) == "Refresh finished"
+
+
+def test_a_new_click_leaves_another_failure_of_the_row(qtbot, built) -> None:
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+    path = Path("/srv/a")
+    window._report_command(path, "Refresh", ActionOutcome(exit_code=3))
+    window._report_failure(path, "cannot start a: the port is taken")
+
+    window._forget_click_failure(path)
+
+    assert row_error(window, path) == "cannot start a: the port is taken"
+
+
+def test_a_size_placement_cut_is_not_saved_as_the_users(
+    qtbot, built, big_screen
+) -> None:
+    """ADR-0007: a size a smaller screen cut short is not stored."""
+    saved: list[Rect] = []
+
+    def cut(target: Rect, **_kwargs) -> Rect:
+        return dataclasses.replace(target, height=target.height - 27)
+
+    window = geometry_window(
+        qtbot,
+        built,
+        two_rows(),
+        position=(0, 0),
+        size=(REMEMBERED_WIDTH, 700),
+        place=cut,
+        save_geometry=lambda rect, *_rest: saved.append(rect),
+    )
+    qtbot.wait(30)
+    assert window.height() == 673, "nothing was cut"
+
+    window.close()
+
+    assert (saved[-1].width, saved[-1].height) == (REMEMBERED_WIDTH, 700)
+
+
+@pytest.mark.parametrize("then_the_user", [False, True])
+@pytest.mark.parametrize("cut", ["as it is shown", "as it is centred"])
+def test_a_size_kwin_cut_is_not_saved_as_the_users(
+    qtbot, built, monkeypatch, big_screen, cut: str, then_the_user: bool
+) -> None:
+    """On Wayland KWin cuts a frame that does not fit, and only a resize tells of
+    it. Seen on a private KWin 6.8.4: 800 came back as 772, and was saved."""
+    monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")
+    saved: list[Rect] = []
+    window = geometry_window(
+        qtbot,
+        built,
+        two_rows(),
+        size=(REMEMBERED_WIDTH, 700),
+        place=lambda target, **_kwargs: target,
+        save_geometry=lambda rect, *_rest: saved.append(rect),
+    )
+    qtbot.wait(30)
+    if cut == "as it is centred":
+        window._expect_no_cut()  # the moment after it was shown has passed
+        window._can_place = True
+        window.centre_on_screen()
+
+    window.resize(window.width(), 672)  # as KWin answers
+    if then_the_user:
+        window.resize(window.width(), 650)
+    window.close()
+
+    assert saved[-1].height == (650 if then_the_user else 700)
