@@ -1012,7 +1012,9 @@ every light test beside it.
   read, so a save erases nothing. `resolve_file` and `build_url` check an entry
   when it is used, and `command_fingerprint` is what confirming a command binds
   to: the argv, the project files it names, and those that decide what
-  its program runs without being named (`trust.deciding_files`). Its desktop-entry check reads the file's first line as well as asking
+  its program runs without being named (`trust.deciding_files`); the `python` of
+  an environment in the project is the one link out of it that is accepted
+  (`trust.environment_python`). Its desktop-entry check reads the file's first line as well as asking
   `QMimeDatabase`, which reads as plain text where shared-mime-info is hidden.
 - **`src/lwsm/actionsdialog.py`** — UI layer. `ActionsDialog`, the *Custom
   actions…* window, and `ActionForm`, its add and edit form, which accepts only

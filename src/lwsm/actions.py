@@ -34,6 +34,7 @@ from lwsm.trust import (
     as_node_finds,
     bounded_regular_bytes,
     deciding_files,
+    environment_python,
     framed,
     refuse_two_readings,
     validate_launcher,
@@ -427,9 +428,11 @@ def command_fingerprint(project: Path, argv: tuple[str, ...]) -> str:
 
     Each file meets `validate_launcher`'s refusals first, so a script
     another account can rewrite is refused (`LauncherRefused`), never
-    fingerprinted. `trust.launcher_confirmation` is not reused: it hashes a
-    file only for `./script` and `<interpreter> <file>`, so
-    `python3 refresh.py --all` would bind to its argv alone.
+    fingerprinted. The one link allowed out of the project is the `python` of an
+    environment inside it, as the program (`trust.environment_python`).
+    `trust.launcher_confirmation` is not reused: it hashes a file only for
+    `./script` and `<interpreter> <file>`, so `python3 refresh.py --all` would
+    bind to its argv alone.
     """
     digest = hashlib.sha256()
     for argument in argv:
@@ -439,7 +442,16 @@ def command_fingerprint(project: Path, argv: tuple[str, ...]) -> str:
     program = Path(argv[0]).name
     for index, argument in enumerate(argv):
         named = _own_file(project, as_node_finds(project, program, argument))
-        if named is not None:
+        environment = (
+            environment_python(project, named)
+            if index == 0 and named is not None
+            else None
+        )
+        if environment is not None:
+            settings, interpreter = environment
+            digest.update(framed(b"environment", interpreter))
+            digest.update(framed(b"settings", _checked(project, settings)))
+        elif named is not None:
             digest.update(framed(f"file {index}".encode(), _checked(project, named)))
     for name in deciding_files(project, argv):
         named = _own_file(project, name)

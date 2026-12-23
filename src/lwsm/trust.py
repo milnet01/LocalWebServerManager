@@ -817,33 +817,7 @@ def validate_launcher(project: Path, launcher: Path) -> Path:
                 _most_bytes(resolved),
             )
         )
-    if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
-        raise LauncherRefused(
-            Message(
-                QT_TRANSLATE_NOOP(
-                    "Core",
-                    "%1 is group- or other-writable: another account could "
-                    "change what it says after you confirm it. To fix this, run: %2",
-                ),
-                resolved,
-                f"chmod go-w {shlex.quote(str(resolved))}",
-            )
-        )
-    # Ownership, which nothing checked. A file we do not own can be rewritten
-    # by whoever does, whatever its mode says. Root is allowed: a root-owned
-    # launcher in a directory we control is the ordinary shape of a
-    # system-installed one (LWSM-1226).
-    if info.st_uid not in (os.getuid(), 0):
-        raise LauncherRefused(
-            Message(
-                QT_TRANSLATE_NOOP(
-                    "Core",
-                    "%1 is owned by uid %2, who can rewrite it after it is confirmed",
-                ),
-                resolved,
-                info.st_uid,
-            )
-        )
+    _refuse_rewritable(resolved, info)
     # And every DIRECTORY from the launcher's up to the project root, because
     # replacing a file needs write permission on its directory rather than on
     # the file, and replacing a directory needs it on that directory's parent.
@@ -883,6 +857,37 @@ def validate_launcher(project: Path, launcher: Path) -> Path:
         _refuse_replaceable_directory(directory)
         checked.add(directory)
     return resolved
+
+
+def _refuse_rewritable(resolved: Path, info: os.stat_result) -> None:
+    """Refuse a file another account can rewrite in place."""
+    if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise LauncherRefused(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1 is group- or other-writable: another account could "
+                    "change what it says after you confirm it. To fix this, run: %2",
+                ),
+                resolved,
+                f"chmod go-w {shlex.quote(str(resolved))}",
+            )
+        )
+    # Ownership, which nothing checked. A file we do not own can be rewritten
+    # by whoever does, whatever its mode says. Root is allowed: a root-owned
+    # launcher in a directory we control is the ordinary shape of a
+    # system-installed one (LWSM-1226).
+    if info.st_uid not in (os.getuid(), 0):
+        raise LauncherRefused(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1 is owned by uid %2, who can rewrite it after it is confirmed",
+                ),
+                resolved,
+                info.st_uid,
+            )
+        )
 
 
 def _cannot_read(path: Path, exc: OSError) -> str:
@@ -941,6 +946,50 @@ def _lookup_directories(project: Path, launcher: Path) -> list[Path]:
         else:
             current = candidate
     return directories
+
+
+# The names Python gives its own program: `python`, `python3.13`, `python3.13t`.
+_PYTHON = re.compile(r"(?:python|pypy)[0-9.]*t?")
+
+
+def environment_python(project: Path, written: Path) -> tuple[Path, bytes] | None:
+    """For `written`, the `python` of a virtual environment inside the project that
+    links to one installed outside it: the environment's settings file, and what
+    else a confirmation of the interpreter binds to. None for any other file.
+
+    `validate_launcher` refuses every link out of the project. This one is how
+    `python -m venv` and `uv` make an environment, and the program at its end is
+    installed like the `python3` on the `PATH` (LWSM-1641). Raises
+    `LauncherRefused` where another account could replace that program.
+
+    It binds to where the link leads. A program of the user's own, not the
+    system's, binds to its size and time of change as well: a folder beside the
+    project can hold one, and nothing else would tell a change to it.
+    """
+    root = project.resolve()
+    target = written.resolve()
+    settings = written.parent.parent / "pyvenv.cfg"
+    if (
+        target.is_relative_to(root)
+        or written.parent.name != "bin"
+        or not (_PYTHON.fullmatch(written.name) and _PYTHON.fullmatch(target.name))
+        or not settings.is_file()
+    ):
+        return None
+    try:
+        info = os.stat(target)
+    except OSError as exc:
+        raise LauncherRefused(_cannot_read(target, exc)) from exc
+    _refuse_rewritable(target, info)
+    # Every folder a link on the way, or the program itself, is looked up in. The
+    # project's own parents are skipped as `validate_launcher` skips them.
+    for directory in _lookup_directories(root, written):
+        if directory == root or not root.is_relative_to(directory):
+            _refuse_replaceable_directory(directory)
+    bound = os.fsencode(target)
+    if info.st_uid != 0:
+        bound += f"\0{info.st_size}\0{info.st_mtime_ns}".encode()
+    return settings, bound
 
 
 def _refuse_replaceable_directory(directory: Path) -> None:

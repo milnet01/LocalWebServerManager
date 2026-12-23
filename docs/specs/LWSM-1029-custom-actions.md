@@ -246,11 +246,23 @@ over the exact argv plus two kinds of file, each with its length:
   For `node`, an argument may leave the ending out, and a `..` after a link is
   refused, both as in LWSM-1023 § 4.6.
 
+**The project's own Python environment** (LWSM-1641). `.venv/bin/python script.py`
+is accepted, though `python -m venv` and `uv` make that `python` a link to one
+installed outside the project, which is refused for any other file. It is
+accepted (`trust.environment_python`) only as the program, in the `bin` folder of
+an environment inside the project (one with a `pyvenv.cfg`), and where both the
+link's name and the name of what it leads to are Python's. That program, and every folder
+on the way to it, meets the same checks on who may change them. The fingerprint
+takes the place the link leads to and the bytes of `pyvenv.cfg`, so another Python
+asks again. A program the user's account owns, as `uv` installs it, adds its size
+and time of change; the system's own does not, since each update of it would ask
+about every command. The start command keeps ADR-0003's refusal.
+
 **Left out**, so that a change to it does not ask, and the question says that
 the app cannot know every file: LWSM-1023 § 4.6's list; a file named inside an
 argument (`--config=x.py`, the text of
 `sh -c`) or by a module name (`python3 -m refresh`); a folder given to the
-program (`make -C sub`); a program reached through another (`env npm …`); and
+program (`make -C sub`); the packages of a Python environment; a program reached through another (`env npm …`); and
 `server.js`, which `npm start` runs where `package.json` has no `start` script.
 
 A command that rewrites a file it is bound to, as `npm install x` does
@@ -412,10 +424,15 @@ when more than one of its fields has. A held **Enter** acts once. Every control 
   *Breaks when:* a control is skipped by Tab or has no name.
 
 - **INV-14** — A command's fingerprint changes with the bytes of each file
-  § 4.7 names, and a file `validate_launcher` refuses refuses the command.
+  § 4.7 names, and a file `validate_launcher` refuses refuses the command. The
+  one exception is § 4.7's Python environment, whose interpreter is bound as said
+  there.
   *Test:* `tests/test_actions.py`, "the command fingerprint", with a script
   named through a link to the project, one past a link (`link/../run.sh`), and
-  each tool's file.
+  each tool's file; and `::test_the_project_s_own_python_environment_is_accepted`,
+  `::test_a_changed_python_environment_asks_again`,
+  `::test_no_other_link_out_of_the_project_is_accepted`,
+  `::test_the_system_s_python_asks_again_only_where_the_link_changes`.
   *Breaks when:* `python3 /link/to/site/refresh.py` runs a changed
   `refresh.py` unasked, or `npm run refresh` a changed `package.json`.
 

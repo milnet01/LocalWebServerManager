@@ -9,12 +9,14 @@ from __future__ import annotations
 import json
 import os
 import random
+import shutil
+import stat
 from pathlib import Path
 
 import pytest
 
 from core_translator import core_translated
-from lwsm import actions
+from lwsm import actions, trust
 from lwsm.actions import (
     MAX_ACTIONS,
     ActionRefused,
@@ -328,6 +330,137 @@ def test_a_file_outside_the_project_is_not_read(project: Path, tmp_path: Path) -
     before = command_fingerprint(project, ("python3", str(outside)))
     outside.write_text("print(2)\n", encoding="utf-8")
     assert command_fingerprint(project, ("python3", str(outside))) == before
+
+
+# --- LWSM-1641: the project's own Python environment ------------------------
+
+
+@pytest.fixture
+def environment(project: Path, tmp_path: Path) -> Path:
+    """What `python -m venv` and `uv` make: `.venv/bin/python` links to a Python
+    outside the project, here one this user installed. Returns that program."""
+    installed = tmp_path / "pythons" / "bin" / "python3.13"
+    installed.parent.mkdir(parents=True)
+    installed.write_bytes(b"\x7fELF one")
+    installed.chmod(0o755)
+    folder = project / ".venv"
+    (folder / "bin").mkdir(parents=True)
+    (folder / "bin" / "python").symlink_to(installed)
+    (folder / "bin" / "python3").symlink_to("python")
+    (folder / "pyvenv.cfg").write_text("home = /usr/bin\n", encoding="utf-8")
+    return installed
+
+
+@pytest.mark.parametrize("name", ["python", "python3"])
+def test_the_project_s_own_python_environment_is_accepted(
+    project: Path, environment: Path, name: str
+) -> None:
+    """INV-14, § 4.7. Refused, with its link called outside the project."""
+    argv = (f".venv/bin/{name}", "refresh.py")
+    before = command_fingerprint(project, argv)
+    assert command_fingerprint(project, argv) == before
+
+    (project / "refresh.py").write_text("print(2)\n", encoding="utf-8")
+    assert command_fingerprint(project, argv) != before, "the script is still bound"
+
+
+@pytest.mark.parametrize("change", ["the link", "the settings", "the program"])
+def test_a_changed_python_environment_asks_again(
+    project: Path, environment: Path, change: str
+) -> None:
+    argv = (".venv/bin/python", "refresh.py")
+    before = command_fingerprint(project, argv)
+
+    if change == "the link":
+        other = environment.with_name("python3.14")
+        shutil.copy2(environment, other)
+        (project / ".venv/bin/python").unlink()
+        (project / ".venv/bin/python").symlink_to(other)
+    elif change == "the settings":
+        (project / ".venv/pyvenv.cfg").write_text("home = /srv\n", encoding="utf-8")
+    else:
+        environment.write_bytes(b"\x7fELF two, longer")
+
+    assert command_fingerprint(project, argv) != before
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "no environment",
+        "not in bin",
+        "leads to another program",
+        "another program's name",
+        "others can rewrite it",
+        "others can replace it",
+        "others can replace a link on the way",
+        "settings outside",
+        "as an argument",
+    ],
+)
+def test_no_other_link_out_of_the_project_is_accepted(
+    project: Path, environment: Path, tmp_path: Path, case: str
+) -> None:
+    """INV-14: § 4.7's refusals stand for everything else."""
+    inside = project / ".venv" / "bin"
+    argv = (".venv/bin/python", "refresh.py")
+    if case == "no environment":
+        (project / ".venv/pyvenv.cfg").unlink()
+    elif case == "not in bin":
+        (project / ".venv/tools").mkdir()
+        (project / ".venv/tools/python").symlink_to(environment)
+        argv = (".venv/tools/python", "refresh.py")
+    elif case == "leads to another program":
+        shell = shutil.copy2(environment, environment.with_name("bash"))
+        (inside / "python").unlink()
+        (inside / "python").symlink_to(shell)
+    elif case == "another program's name":
+        (inside / "flask").symlink_to(environment)
+        argv = (".venv/bin/flask", "refresh.py")
+    elif case == "others can rewrite it":
+        environment.chmod(0o777)
+    elif case == "others can replace it":
+        environment.parent.chmod(0o777)
+    elif case == "others can replace a link on the way":
+        shared = tmp_path / "shared"
+        shared.mkdir()
+        (shared / "python").symlink_to(environment)
+        shared.chmod(0o777)
+        (inside / "python").unlink()
+        (inside / "python").symlink_to(shared / "python")
+    elif case == "settings outside":
+        elsewhere = tmp_path / "pyvenv.cfg"
+        (project / ".venv/pyvenv.cfg").rename(elsewhere)
+        (project / ".venv/pyvenv.cfg").symlink_to(elsewhere)
+    else:
+        argv = ("python3", ".venv/bin/python")
+
+    with pytest.raises(LauncherRefused) as refused:
+        command_fingerprint(project, argv)
+    if case == "no environment":
+        assert "outside the project" in shown(why(refused.value))
+
+
+def test_the_system_s_python_asks_again_only_where_the_link_changes(
+    project: Path, environment: Path, monkeypatch
+) -> None:
+    """An update of the system's own Python would ask about every command."""
+    real = os.stat
+
+    def owned_by_root(path, *args, **kwargs):
+        info = real(path, *args, **kwargs)
+        if os.fspath(path) != os.fspath(environment):
+            return info
+        fields = list(info)
+        fields[stat.ST_UID] = 0
+        return os.stat_result(fields, {"st_mtime_ns": info.st_mtime_ns})
+
+    monkeypatch.setattr(trust.os, "stat", owned_by_root)
+    argv = (".venv/bin/python", "refresh.py")
+    before = command_fingerprint(project, argv)
+    environment.write_bytes(b"\x7fELF two, longer")
+
+    assert command_fingerprint(project, argv) == before
 
 
 def test_an_argument_too_long_to_be_a_path_names_no_file(project: Path) -> None:
