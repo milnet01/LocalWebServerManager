@@ -10718,6 +10718,34 @@ def test_a_quit_gives_every_foreign_stop_its_grace_at_once(
     assert not together.broken
 
 
+def test_a_quit_begins_every_queued_compose_stop_and_waits_for_none(
+    controllers, monkeypatch, tmp_path
+) -> None:
+    """Stop all on more Compose projects than have a thread, then Quit: those still
+    queued were never sent to Docker, and their containers ran on. And the app let
+    go of its socket only after the waits, so opening it again did nothing.
+
+    Dies on leaving the queue as it is, and on waiting in `begin_quit`."""
+    count = controller_module.COMPOSE_THREADS + 2
+    together = threading.Barrier(count + 1)
+    monkeypatch.setattr(
+        controller_module, "_compose_stop", lambda *_args: together.wait(10)
+    )
+    records = [
+        ProjectRecord(path=tmp_path / f"p{n}", name=f"p{n}", port=5000 + n, argv=UP)
+        for n in range(count)
+    ]
+    controller = supervised(controllers, records, FakeProbe(), FakeSupervisor())
+    for one in records:
+        controller._stop_compose(one)
+
+    controller.begin_quit()
+
+    # The last to arrive: every stop is at work now, and none had ended.
+    together.wait(10)
+    assert controller._compose_pool.waitForDone(5000)
+
+
 # --- LWSM-1635: what a second review of the above found ------------------------
 
 

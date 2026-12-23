@@ -205,8 +205,8 @@ sentence under it names that port.
   **A Stop clicked before the Quit is still carried out**: the exit
   waits for the servers and foreign processes being stopped, as long
   as the grace period and `SIGKILL` take, and begins each
-  `systemctl stop` still queued. A `systemctl` start or restart not
-  begun yet is dropped.
+  `systemctl stop` and Compose Stop still queued. A `systemctl`
+  start or restart not begun yet is dropped.
 
 ### Service-managed projects are the exception
 

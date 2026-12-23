@@ -613,6 +613,9 @@ def test_main_stops_the_controller_when_the_loop_returns(
     stops: list[int] = []
 
     class SpyController:
+        def begin_quit(self) -> None:
+            return None
+
         def stop(self) -> None:
             stops.append(1)
 
@@ -678,6 +681,9 @@ def test_one_failed_shutdown_step_does_not_defeat_the_other_two(
     done: list[str] = []
 
     class FailingController:
+        def begin_quit(self) -> None:
+            return None
+
         def stop(self) -> None:
             raise RuntimeError("the pool would not settle")
 
@@ -1218,9 +1224,12 @@ def test_main_releases_the_socket_when_it_exits(monkeypatch, tmp_path: Path) -> 
     seen: list[bool] = []
 
     class Controller:
-        def stop(self) -> None:
+        def begin_quit(self) -> None:
             # Still inside main(): the socket is live while the app runs.
             seen.append(os.path.exists(entry.instance_socket_path()))
+
+        def stop(self) -> None:
+            return None
 
         def close_supervisor(self) -> None:
             return None
@@ -1250,8 +1259,8 @@ def test_main_releases_the_socket_when_it_exits(monkeypatch, tmp_path: Path) -> 
 def test_main_lets_a_relaunch_in_before_it_waits_for_stops(
     monkeypatch, tmp_path: Path
 ) -> None:
-    """LWSM-1447: closing the supervisor waits for every stop in flight, about
-    9 s per four, and a relaunch in that time found the socket and did nothing.
+    """LWSM-1447: stopping the controller and closing the supervisor wait for the
+    stops in flight, and a relaunch in that time found the socket and did nothing.
 
     So the socket goes first, and the started record is frozen before it: once
     the socket is gone a relaunch may write that record, and a stop the quitting
@@ -1264,8 +1273,11 @@ def test_main_lets_a_relaunch_in_before_it_waits_for_stops(
         return os.path.exists(entry.instance_socket_path())
 
     class Controller:
+        def begin_quit(self) -> None:
+            events.append(("begin_quit", socket_live()))
+
         def stop(self) -> None:
-            return None
+            events.append(("stop", socket_live()))
 
         def freeze_started_record(self) -> None:
             events.append(("freeze", socket_live()))
@@ -1284,7 +1296,12 @@ def test_main_lets_a_relaunch_in_before_it_waits_for_stops(
         entry, "build_window", lambda _path=None, **_kw: (Window(), Controller())
     )
     assert main([]) == 0
-    assert events == [("freeze", True), ("close_supervisor", False)], (
+    assert events == [
+        ("begin_quit", True),
+        ("freeze", True),
+        ("stop", False),
+        ("close_supervisor", False),
+    ], (
         f"the record must be frozen while the socket is held, and the socket "
         f"released before the stops are waited for: {events}"
     )
@@ -1350,6 +1367,9 @@ def test_a_second_launch_during_startup_is_acted_on_once_the_window_exists(
     events: list[tuple[str, object]] = []
 
     class Controller:
+        def begin_quit(self) -> None:
+            return None
+
         def stop(self) -> None:
             return None
 
@@ -3262,6 +3282,9 @@ def test_main_hands_the_window_builder_the_appimage(
     received: list[object] = []
 
     class Controller:
+        def begin_quit(self) -> None:
+            return None
+
         def stop(self) -> None:
             return None
 

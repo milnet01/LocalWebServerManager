@@ -4056,12 +4056,11 @@ class ProjectController(QObject):
         self._timer.start()
         self._health_timer.start()
 
-    def stop(self) -> None:
-        """Timer off, delivery refused, then a bounded wait for the task.
+    def begin_quit(self) -> None:
+        """Timer off, delivery refused, every queued Stop begun, and no wait.
 
-        Without the wait a pool thread emits into a controller being torn
-        down — the flake `docs/standards/testing-overrides.md § T5` exists to prevent.
-        Idempotent: `main` calls it, and so does every test fixture.
+        Apart from `stop()`, which waits, so that `main` can let a relaunch in
+        between the two. Idempotent.
 
         `_stopped` is what closes INV-16, and it is checked in the slots rather
         than enforced by disconnecting here. Cutting the connections only
@@ -4086,15 +4085,24 @@ class ProjectController(QObject):
         # Otherwise a suppressed run's count dies with the process.
         self._flush_repeated_error()
         self._in_flight = False
-
-        self._pool = self._join_or_abandon(
-            self._pool, self._signals, "a port probe was", 1
-        )
-        # Every queued Stop begins now, and no Start: once begun, systemd carries
-        # it out whether or not this app is still there.
+        # Every queued Stop begins now, and no Start: once begun, systemd or Docker
+        # carries it out whether or not this app is still there.
         self._quitting.set()
         self._unit_stop_pool.setMaxThreadCount(_QUIT_THREADS)
         self._tree_pool.setMaxThreadCount(_QUIT_THREADS)
+        self._compose_pool.setMaxThreadCount(_QUIT_THREADS)
+
+    def stop(self) -> None:
+        """`begin_quit`, then a bounded wait for the tasks still at work.
+
+        Without the wait a pool thread emits into a controller being torn
+        down — the flake `docs/standards/testing-overrides.md § T5` exists to prevent.
+        Idempotent: `main` calls it, and so does every test fixture.
+        """
+        self.begin_quit()
+        self._pool = self._join_or_abandon(
+            self._pool, self._signals, "a port probe was", 1
+        )
         self._tree_pool = self._join_or_abandon(
             self._tree_pool,
             self._service_signals,
