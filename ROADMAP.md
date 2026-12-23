@@ -17940,18 +17940,6 @@ on it.
   Kind: refactor.
   Source: pre-release refactoring pass, 2026-12-22.
 
-- 📋 [LWSM-1646] **Bump the uv pin: the release pre-flight reports 0.14.0 out, 0.13.12 pinned.**
-  local-release.sh 0.8.0 warned about it on 2026-12-22. uv is a machine-wide
-  tool other projects share: ask the user and the other sessions before
-  swapping it, as LWSM-1622 did.
-  Priority: 4.
-  2026-12-23: the user said yes to uv 0.14.0, after asking the other running
-  sessions. Not a blocker for 0.9.0. Asked every running session that day.
-  **Layman:** Keep the project's build tool up to date.
-  Kind: chore.
-  Source: 0.8.0 release pre-flight, 2026-12-22.
-  Lanes: ci.
-
 - ✅ [LWSM-1647] **The README's pictures and the script that takes them are out of date.**
   docs/screenshots/ dates from 2026-09-25: no Stop all, no notifications
   area, no CPU and memory figures. scripts/take-screenshots.sh cannot take
@@ -18367,6 +18355,18 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   **Layman:** Today a project you untick on first run comes back at the next Rescan.
   Kind: ux.
   Source: review-code-2026-12-23.
+
+- 📋 [LWSM-1646] **Bump the uv pin: the release pre-flight reports 0.14.0 out, 0.13.12 pinned.**
+  local-release.sh 0.8.0 warned about it on 2026-12-22. uv is a machine-wide
+  tool other projects share: ask the user and the other sessions before
+  swapping it, as LWSM-1622 did.
+  Priority: 4.
+  2026-12-23: the user said yes to uv 0.14.0, after asking the other running
+  sessions. Not a blocker for 0.9.0. Asked every running session that day.
+  **Layman:** Keep the project's build tool up to date.
+  Kind: chore.
+  Source: 0.8.0 release pre-flight, 2026-12-22.
+  Lanes: ci.
 
 ## After 1.0.0
 

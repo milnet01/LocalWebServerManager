@@ -21,6 +21,10 @@ signaling per
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-23
+
+**Theme:** Ready to translate
+
 ### Added
 
 - **The window reads correctly in a language written right to left.** (LWSM-1551)
