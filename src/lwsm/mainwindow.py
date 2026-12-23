@@ -317,7 +317,7 @@ def login_missed_text(names: tuple[str, ...]) -> str:
     the banner and the tray both say it."""
     return QCoreApplication.translate(
         "ProjectRow", "Not started when you logged in: %1. Each one's row says why."
-    ).replace("%1", ", ".join(display_text(name) for name in names))
+    ).replace("%1", _list_join([display_text(name) for name in names]))
 
 
 def stopped_text(names: tuple[str, ...]) -> str:
@@ -325,7 +325,7 @@ def stopped_text(names: tuple[str, ...]) -> str:
     banner and the tray both say it."""
     return QCoreApplication.translate(
         "ProjectRow", "Stopped on its own: %1. Its log says why."
-    ).replace("%1", ", ".join(display_text(name) for name in names))
+    ).replace("%1", _list_join([display_text(name) for name in names]))
 
 
 def project_url(port: int, *, https: bool = False) -> QUrl:

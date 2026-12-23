@@ -69,7 +69,12 @@ from lwsm.controller import (
     ProjectStatus,
     wait_for_abandoned_pools,
 )
-from lwsm.mainwindow import MIN_TARGET_PX, MainWindow
+from lwsm.mainwindow import (
+    MIN_TARGET_PX,
+    MainWindow,
+    login_missed_text,
+    stopped_text,
+)
 from lwsm.message import Message, why
 from lwsm.message import shown as drawn
 from lwsm.placement import Rect
@@ -13865,3 +13870,10 @@ def test_a_theme_with_nowhere_to_go_is_refused_translated(qtbot, built) -> None:
 
     with marked():
         assert drawn(why(refused.value)) == "«there is no folder to keep it in»"
+
+
+@pytest.mark.parametrize("sentence", [login_missed_text, stopped_text])
+def test_a_list_of_names_is_joined_as_the_translator_says(qapp, sentence) -> None:
+    """LWSM-1640 (14.4). Not every language lists with ", "."""
+    with marked({", ": " / "}, "ProjectRow"):
+        assert "alpha / beta" in sentence(("alpha", "beta"))
