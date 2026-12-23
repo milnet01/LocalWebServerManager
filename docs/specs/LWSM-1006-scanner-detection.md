@@ -869,7 +869,9 @@ tokens:
    Widening step 2 to reach `$VAR` widens what can land last, so this is the
    half that keeps that safe. The refusal reported is the one from the **first**
    line examined — the last in the file, and the launch the user is asking
-   about — so falling through cannot turn a refusal into silence.
+   about — so falling through cannot turn a refusal into silence. Where a lower
+   line named a file that is there and cannot be read, that reason is given even
+   though an earlier line resolves (LWSM-1640), and the read is not a clean one.
 
 Steps 3 and 4 are what the prose left open, and each of these lines resolves
 differently under "the token after the keyword": `exec python3 -u launcher.py`

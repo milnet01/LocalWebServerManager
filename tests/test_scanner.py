@@ -1638,6 +1638,47 @@ def test_an_invocation_line_yielding_no_hop_falls_back_to_an_earlier_one(
     assert project.port.port == 7373
 
 
+@pytest.mark.parametrize(
+    ("last_line", "clean"),
+    [
+        ("exec python3 main.py", False),
+        # A folder is no program, so it hides nothing.
+        ("node public", True),
+        # A redirect out of the project is an ordinary line, not a failed read.
+        ("python3 missing.py >> /var/log/app.log", True),
+    ],
+    ids=["unreadable file", "folder", "redirect"],
+)
+def test_a_later_line_whose_file_cannot_be_read_is_told_though_an_earlier_resolves(
+    tmp_path: Path, last_line: str, clean: bool
+) -> None:
+    """LWSM-1640 (review 03.3). The last line is what runs, and its file could not be
+    read: the port found on the line above was reported as a clean read."""
+    if os.geteuid() == 0:
+        pytest.skip("root reads the file whatever its mode")
+    base = make_project(
+        tmp_path,
+        "proj",
+        {
+            "start.sh": f"#!/bin/sh\npython3 check.py\n{last_line}\n",
+            "check.py": "PORT = 7373\n",
+            "main.py": "PORT = 8080\n",
+        },
+        "start.sh",
+    )
+    (base / "public").mkdir()
+    (base / "main.py").chmod(0o000)
+
+    result = scan_root(tmp_path)
+
+    project = by_name(result)["proj"]
+    assert project.port is not None and project.port.port == 7373
+    assert project.read_cleanly is clean
+    told = [reason for reason in result.skipped if "cannot be read" in reason]
+    assert len(told) == (0 if clean else 1)
+    assert clean or "main.py" in told[0]
+
+
 def test_a_variable_mentioned_outside_command_position_is_not_an_invocation(
     tmp_path: Path,
 ) -> None:

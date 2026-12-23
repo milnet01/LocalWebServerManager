@@ -1144,8 +1144,8 @@ def _import_hop_port(
     excluded directory, within `MAX_HOP_DEPTH`, not a symlink, no NUL.
 
     Still exactly ONE hop. A launcher importing a module that imports another is
-    out of scope and comes back *unknown*, which is § 4.5's existing limit for
-    `project-e` rather than a new one.
+    out of scope and comes back *unknown*. `project-e` is within it, by the second
+    way above; `project-e-deep`, one import further, is not.
     """
     # The first reason is kept and the rest counted, as `_hop_target` keeps its
     # first refusal (LWSM-1273). Noting each one let a launcher with enough
@@ -1289,6 +1289,7 @@ def _hop_target(
     does not expand shell variables and must not start.
     """
     first_refusal: str | None = None
+    unread: str | None = None
     for line in reversed(lines):
         if not _HOP_KEYWORD.search(line):
             continue
@@ -1299,6 +1300,8 @@ def _hop_target(
             if not token.startswith("-") and not _ASSIGNMENT.match(token)
         ]
         refusal: str | None = None
+        # The first token whose file is there and cannot be read.
+        unread_here: str | None = None
         for token in reversed(tokens):
             if deadline.expired():
                 # The only deadline check on this path was inside
@@ -1339,7 +1342,12 @@ def _hop_target(
             if target is None:
                 continue
             try:
-                return target, _read_lines(target, deadline, note), None
+                found = _read_lines(target, deadline, note)
+                if unread is not None:
+                    # A later line named a file that may well be the program, so
+                    # what this one leads to is not a clean read.
+                    note(unread)
+                return target, found, None
             except (FileNotFoundError, NotADirectoryError):
                 # Not a path at all — an argument, a module name, a bare word.
                 continue
@@ -1350,12 +1358,16 @@ def _hop_target(
                 # regular file" is one of § 4.5's constraints, and returning
                 # here let `exec node server.js public` stop at the directory
                 # and never reach `server.js` (L4-M2).
+                said = Message(
+                    QT_TRANSLATE_NOOP("Core", "%1 cannot be read (%2)"),
+                    _quoted(token),
+                    exc.strerror or exc,
+                )
                 if refusal is None:
-                    refusal = Message(
-                        QT_TRANSLATE_NOOP("Core", "%1 cannot be read (%2)"),
-                        _quoted(token),
-                        exc.strerror or exc,
-                    )
+                    refusal = said
+                if unread_here is None and os.path.isfile(target):
+                    # Not a folder, which is no program: `node build.js public`.
+                    unread_here = said
                 continue
         # LWSM-1183 — "the last invocation" is the last one that RESOLVES, not
         # the last line carrying the keyword. A line can hold the keyword and
@@ -1368,6 +1380,8 @@ def _hop_target(
         # falling through cannot turn a refusal into silence.
         if first_refusal is None:
             first_refusal = refusal
+        if unread is None:
+            unread = unread_here
     return None, [], first_refusal
 
 
