@@ -17945,6 +17945,8 @@ on it.
   tool other projects share: ask the user and the other sessions before
   swapping it, as LWSM-1622 did.
   Priority: 4.
+  2026-12-23: the user said yes to uv 0.14.0, after asking the other running
+  sessions. Not a blocker for 0.9.0. Asked every running session that day.
   **Layman:** Keep the project's build tool up to date.
   Kind: chore.
   Source: 0.8.0 release pre-flight, 2026-12-22.
@@ -18220,6 +18222,8 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   in pictures: es, fr, de, pt_BR, it, ru, zh_CN, ja, ko, hi, ar, he. No speaker
   of any has read one. Left: who checks them, before the branch is merged.
   Qt has no Hindi of its own, so "OK" and "Cancel" stay English there.
+  2026-12-23: the user decided: ship all twelve in 1.0.0, marked in the app as
+  machine translated and asking for corrections. No human checker is waited for.
   **Layman:** The app speaks your language, including languages written right to left.
   Kind: feature.
   Source: user-request-2026-11-14.
@@ -18241,6 +18245,11 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   focus behaviour. Otherwise drop it as Qt's standard behaviour.
   2026-11-14: planned for 1.0.0 as a check with a real screen reader
   before the app is offered widely; fix or drop on what it shows.
+  2026-12-23: the user agreed to installing Orca for this check. Run it on a
+  private display, so it does not speak on the desktop.
+  2026-12-23, user: "Please only run Orca headlessly as I do not use it. I ONLY
+  use a screen magnifying lens." So: private display, private D-Bus and AT-SPI
+  bus, speech off, never on the real session; do not enable it at login.
   **Layman:** The output panel tells a screen reader that both the text box and an invisible part inside it have focus; probably harmless, but unchecked with a real screen reader.
   Kind: accessibility.
   Source: in-session-2026-11-05.
