@@ -9257,8 +9257,15 @@ def test_a_filter_that_changes_no_row_leaves_the_list_where_it_was_scrolled(
 
     window._apply_filter()
     qtbot.wait(50)
-
     assert bar.value() == bar.maximum()
+
+    # Nor does a project that arrives: the user had scrolled away from the row
+    # with the keyboard.
+    window._ordered_rows()[4].hide()
+    qtbot.wait(50)
+    window._apply_filter()
+    qtbot.wait(50)
+    assert bar.value() > 0
 
 
 # --- LWSM-1255: foreign text reaching the banner --------------------------

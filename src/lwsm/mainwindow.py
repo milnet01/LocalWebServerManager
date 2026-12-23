@@ -630,6 +630,11 @@ class _RowScroller(QScrollArea):
         self.ensureWidgetVisible(row)
         self.show_start()
 
+    def shows(self, row: QWidget) -> bool:
+        """Whether any of `row` is in view."""
+        corner = row.mapTo(self.viewport(), QPoint(0, 0))
+        return self.viewport().rect().intersects(QRect(corner, row.size()))
+
     def show_start(self) -> None:
         bar = self.horizontalScrollBar()
         bar.setValue(bar.minimum())
@@ -2973,23 +2978,38 @@ class MainWindow(QMainWindow):
         self._hand_focus_over(
             [row for row in rows if not wanted[row]], [r for r in rows if wanted[r]]
         )
+        # Kept in view, never brought into it: a user who scrolled away from the
+        # row with the keyboard is reading something else.
+        seen = self._focused_row()
+        if seen is not None and not self._scroll.shows(seen):
+            seen = None
         changed = any(row.isHidden() is visible for row, visible in wanted.items())
         for row, visible in wanted.items():
             row.setVisible(visible)
-        if changed:
+        if changed and seen is not None:
             # A turn later, when the rows are in their places.
             QTimer.singleShot(0, self, self._reveal_focused_row)
 
     def _reveal_focused_row(self) -> None:
         """Keep the row the keyboard is on in view when rows come or go around
         it: Enter acts on it wherever it is (LWSM-1666)."""
+        row = self._focused_row()
+        if row is not None:
+            self._reveal(row)
+
+    def _focused_row(self) -> ProjectRow | None:
+        """The row on screen that has the keyboard, or that holds what has it."""
         focused = self.focusWidget()
         if focused is None:
-            return
-        for row in self._visible_rows():
-            if row is focused or row.isAncestorOf(focused):
-                self._reveal(row)
-                return
+            return None
+        return next(
+            (
+                row
+                for row in self._visible_rows()
+                if row is focused or row.isAncestorOf(focused)
+            ),
+            None,
+        )
 
     def _hand_focus_over(
         self, leaving: list[ProjectRow], staying: list[ProjectRow]
