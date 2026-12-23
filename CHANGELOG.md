@@ -23,15 +23,36 @@ signaling per
 
 ### Added
 
+- **More start commands and custom actions are accepted.** (LWSM-1641)
+  `npm start`, `npm stop`, `npm restart` and `npm test` work as a start command when `package.json` has that script. A custom action can run the project's own Python environment, such as `.venv/bin/python script.py`.
+
 - **The app can show itself in other languages, once they are translated.** (LWSM-1554)
   It follows your system's language, or the one you choose in **Preferences**, and changes at once without a restart. Only English exists so far, so the choice stays hidden until the first translation arrives. CONTRIBUTING.md says how to make one.
 
 ### Changed
 
+- **Your own start command always wins.** (LWSM-1641)
+  A project that also has a systemd service now runs your command, not the service. While the service is running, **Restart** stops it and then starts your command. If the project starts when you log in, a new command is asked about as soon as you save it.
+
+- **Messages that count something can be worded properly in every language.** (LWSM-1651)
+  A few English ones changed slightly, such as "and 3 more problem(s), not shown".
+
 - **The messages the app writes can now be translated.** (LWSM-1478)
   Warnings, refusals and notices used to be fixed English that a translation could not reach. Nothing looks different yet: the app still speaks only English until a translation is added. Log files stay in English.
 
 ### Fixed
+
+- **A row's buttons stay where they are while a project starts.** (LWSM-1643)
+  How long it has been starting now shows after the port, where CPU and memory go once it runs.
+
+- **Closing the app during a Restart no longer leaves the project forgotten.** (LWSM-1642)
+  If the app closes while it is still stopping the server, it offers to start that project the next time you open it.
+
+- **Windows with settings no longer cut off their words with large text on a small screen.** (LWSM-1653)
+  **Preferences**, **Start command**, the custom action form and the first-run list open as large as they need, and scroll when the screen is too small. **OK** and **Cancel** stay in view, and moving with Tab scrolls to where you are.
+
+- **Long messages are shown to their end.** (LWSM-1650)
+  A long reason, such as why a server was left alone, used to be cut short.
 
 - **On KDE, the window is put in its place even when another app is placing one too.** (LWSM-1654)
   Now and then the window did not return to where you left it, or **Centre** did nothing, and no error was shown. KDE could mix up this app's request with another app's.

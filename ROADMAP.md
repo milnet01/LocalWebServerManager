@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1658 -->
+<!-- ants-roadmap-id-high-water: LWSM=1659 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17874,7 +17874,7 @@ on it.
   Kind: review-fix.
   Source: review-code-2026-12-22.
 
-- 🚧 [LWSM-1641] **Three small rules about start commands, decided 2026-12-22.**
+- ✅ [LWSM-1641] **Three small rules about start commands, decided 2026-12-22.**
   Decided on the coordinator's recommendation, the user having deferred
   small design points on 2026-12-22; tell them before building.
   1. A user's own start command wins over a systemd unit a later Rescan
@@ -17890,7 +17890,7 @@ on it.
   Kind: enhancement.
   Source: review-code-2026-12-22.
 
-- 🚧 [LWSM-1642] **Closing the app within seconds of a Restart leaves that server stopped.**
+- ✅ [LWSM-1642] **Closing the app within seconds of a Restart leaves that server stopped.**
   The quit finishes the stop half of the Restart and the start half never
   happens (`_on_stopped` in `src/lwsm/controller.py` returns once the
   controller is stopped). Nothing says so, and the next launch makes no
@@ -17899,11 +17899,13 @@ on it.
   Proposal: keep the project's started record when a stop is half of a
   restart, so the next launch offers to start it. Left out of 0.8.0 because
   it changes what that record means.
+  2026-12-23: the stop half, Compose included. The start half is
+  LWSM-1657.
   **Layman:** If you close the app just after pressing Restart, the project stays stopped and the app does not offer to start it again.
   Kind: fix.
   Source: review-code-2026-12-22 finding 22.8.
 
-- 🚧 [LWSM-1643] **A row's buttons stay where they are while a project starts.**
+- ✅ [LWSM-1643] **A row's buttons stay where they are while a project starts.**
   The state column widens for the start counter and narrows after it (about
   85 px and 106 px at 100 % text, measured offscreen). Reserving the width
   for good breaks the promise that a row fits one 600 px lens view
@@ -17915,7 +17917,7 @@ on it.
   Kind: accessibility.
   Source: LWSM-1637 fix, 2026-12-22.
 
-- 🚧 [LWSM-1644] **Split the main window file into smaller ones.**
+- ✅ [LWSM-1644] **Split the main window file into smaller ones.**
   `src/lwsm/mainwindow.py` is by far the largest module and holds two
   subjects: one project's row (`ProjectRow` and its helpers) and the window
   itself. Move the row to its own module first, then look at the window's
@@ -17926,6 +17928,9 @@ on it.
 
   Left out of 0.8.0: a move this size just before a release risks more than
   it gains.
+  2026-12-23: projectrow.py, mergetask.py and questiontext.py split out;
+  compose_up and run_action share their steps. The rest of mainwindow.py
+  works on the window's own state and stays.
   **Layman:** The code for the main window has grown into one very large file. Splitting it makes later changes safer; nothing changes on screen.
   Kind: refactor.
   Source: pre-release refactoring pass, 2026-12-22.
@@ -17988,7 +17993,7 @@ on it.
   Source: trailer recording, 2026-12-22.
   Lanes: portlookup.
 
-- 🚧 [LWSM-1650] **Two kinds of message still show in English after LWSM-1478.**
+- ✅ [LWSM-1650] **Two kinds of message still show in English after LWSM-1478.**
   - A reason past the 120-character limit is cut, and a cut sentence falls
     back to plain English. "the server runs inside ..., so it was left
     alone" is nearly always cut, in English too. The limit is for text from
@@ -18000,7 +18005,7 @@ on it.
   Source: LWSM-1478 build, 2026-12-22.
   Lanes: controller, scanner.
 
-- 🚧 [LWSM-1651] **About 35 core sentences still have no plural forms for a translator.**
+- ✅ [LWSM-1651] **About 35 core sentences still have no plural forms for a translator.**
   LWSM-1554 added `message.counted` and used it for the clearest sentences.
   The rest are mostly "limit of N bytes/characters/entries", "within N
   seconds" and "and N more problems".
@@ -18018,7 +18023,7 @@ on it.
   Source: LWSM-1554 build, 2026-12-22.
   Lanes: mainwindow, logpanel.
 
-- 🚧 [LWSM-1653] **Preferences and Start command cut off text at 200% on a narrow screen.**
+- ✅ [LWSM-1653] **Preferences and Start command cut off text at 200% on a narrow screen.**
   Seen by the LWSM-1554 helper on an 800-pixel-wide test screen, in English.
   A longer language is cut more. Both fit when given the size they ask for.
   **Layman:** With very large text on a small screen, two windows cut off some of their words.
@@ -18080,6 +18085,15 @@ on it.
   Kind: test.
   Source: LWSM-1642 build, 2026-12-23.
   Lanes: controller, tests.
+
+- 📋 [LWSM-1659] **A row's buttons still move for "port blocked" and other long states.**
+  Also for a health answer wider than the port text, with the health check
+  on. Keeping room for the widest state would push a row past one 600 px
+  lens view, so it needs another answer than LWSM-1643's.
+  **Layman:** When a project reads "port blocked" or "running (wrong port)", the buttons on every row still shift sideways.
+  Kind: accessibility.
+  Source: LWSM-1643 build, 2026-12-23.
+  Lanes: projectrow.
 
 ## 1.0.0 — In your language
 
