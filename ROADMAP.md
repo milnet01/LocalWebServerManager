@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1659 -->
+<!-- ants-roadmap-id-high-water: LWSM=1661 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -17825,7 +17825,7 @@ on it.
   Source: review-code-2026-11-04.
   Lanes: controller, settings, registry, service, foreign, theme, main, supervisor, scanner, firstrun.
 
-- 📋 [LWSM-1551] **The window lays out correctly in a right-to-left language.**
+- ✅ [LWSM-1551] **The window lays out correctly in a right-to-left language.**
   User request 2026-11-14: translations include right-to-left
   languages. Qt mirrors layouts when the language is right to left;
   this item finds what does not follow: hand-placed widgets, arrows
@@ -17837,6 +17837,9 @@ on it.
   embedded paths instead. Keyboard focus order and the focus ring are
   checked mirrored, for a magnifier user.
   Tested with the pseudo-translation forced right to left.
+  2026-12-23: not seen: the tray menu and notifications, which need a real
+  tray; the clipboard on Wayland. A reader of Arabic should confirm that a
+  range such as 1-65535 reads as meant.
   **Layman:** In Arabic or Hebrew the whole window flips to read from the right, and nothing is left facing the wrong way.
   Kind: feature.
   Source: user-request-2026-11-14.
@@ -18098,6 +18101,25 @@ on it.
   Kind: accessibility.
   Source: LWSM-1643 build, 2026-12-23.
   Lanes: projectrow.
+
+- 📋 [LWSM-1660] **A wrapped text loses a slice of a letter at its left edge in a right-to-left language.**
+  Qt 6.12.1 shifts every line but the last of a wrapped plain QLabel left by
+  one space; a bare QLabel does it too. Labels whose text can be selected are
+  not affected. Also: at 200% with very long wording the log panel's tool
+  buttons are slightly narrower than their text.
+  **Layman:** In Hebrew or Arabic, a long text that runs over several lines can have the last letter of a line cut.
+  Kind: accessibility.
+  Source: LWSM-1551 build, 2026-12-23.
+  Lanes: controls.
+
+- 📋 [LWSM-1661] **One Compose script test failed once with "port blocked".**
+  test_a_script_that_runs_compose_is_followed_and_stopped[detached], once on
+  2026-12-23, then 48 passes. Suspected: the stand-in Docker changes its
+  process file and its port at different moments.
+  **Layman:** An automatic check failed once and has not since; it may only be the check itself.
+  Kind: test.
+  Source: LWSM-1551 build, 2026-12-23.
+  Lanes: tests.
 
 ## 1.0.0 — In your language
 

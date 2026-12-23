@@ -23,6 +23,9 @@ signaling per
 
 ### Added
 
+- **The window reads correctly in a language written right to left.** (LWSM-1551)
+  Everything is mirrored, while paths, addresses, commands and the servers' output keep their own order. This is ready for the first such translation.
+
 - **More start commands and custom actions are accepted.** (LWSM-1641)
   `npm start`, `npm stop`, `npm restart` and `npm test` work as a start command when `package.json` has that script. A custom action can run the project's own Python environment, such as `.venv/bin/python script.py`.
 
