@@ -920,7 +920,8 @@ Threading: probing and process I/O do not block the UI. Output
 reading happens on a reader thread per running project and
 crosses into the UI via queued signals; the socket-table probe
 runs on a worker so a slow `psutil` call cannot freeze the
-window.
+window. One exception: a start asks on the window's thread whether
+`systemd-run` works, for up to 2 s where it hangs (ADR-0003).
 
 ### Persistence
 
@@ -939,7 +940,7 @@ deliberately not JSON:
 - `projects.json.bak` beside it — the registry as it was when the
   app started, written by the first save of each run (LWSM-1039).
   When the registry cannot be read and this exists, startup asks
-  whether to restore it; yes renames the unreadable file to
+  whether to restore it; yes copies the unreadable file to
   `projects.json.damaged-<time>` and restores the backup in its
   place, and no leaves both untouched.
 - `projects.json.edited-<time>` beside it — the registry as it was
