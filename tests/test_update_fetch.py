@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import os
+import socket
 import tempfile
 import threading
 import time
@@ -149,6 +150,23 @@ def test_an_error_or_a_non_200_status_is_unreachable() -> None:
         assert seen.finished == []
 
 
+@pytest.mark.gui
+def test_why_a_request_failed_is_in_the_app_log(qtbot, caplog) -> None:
+    """LWSM-1672. Offline, refused and rate-limited all read "unreachable"."""
+    with socket.socket() as held:  # bound and not listening, so it refuses
+        held.bind(("127.0.0.1", 0))
+        url = f"https://127.0.0.1:{held.getsockname()[1]}/asset"
+        download = Download(url, update_fetch.LIST_CAP)
+        seen = Outcome(download)
+
+        download.start()
+        qtbot.waitUntil(lambda: bool(seen.failed), timeout=5000)
+
+        assert seen.failed == [update_fetch.UNREACHABLE]
+        assert f"{url}: no answer to use: HTTP status None" in caplog.text
+        assert "ConnectionRefusedError" in caplog.text
+
+
 # The release-list check's reading of a reply (feeds INV-15's wording).
 
 
@@ -275,13 +293,17 @@ def test_installing_does_not_hold_the_window_while_it_writes(
     installer.installed.connect(done.append)
     failures: list[tuple[str, str]] = []
     installer.failed.connect(lambda kind, detail: failures.append((kind, detail)))
+    downloaded: list[None] = []
+    installer.downloaded.connect(lambda: downloaded.append(None))
     data = b"new app bytes"
     installer.on_signature(signing_key.sign(update.signed_message(data, "0.6.0")))
+    assert not downloaded
 
     started = time.monotonic()
     try:
         installer.on_appimage(data)
         assert time.monotonic() - started < 2, "the write held the GUI thread"
+        assert len(downloaded) == 1, "Cancel would stay, and stop nothing"
     finally:
         release.set()
     qtbot.waitUntil(lambda: bool(done or failures), timeout=5000)

@@ -247,7 +247,7 @@ keeps `app.exec()` running after the main window closes (PySide6 6.12.0,
   A `QPushButton` in a `QDialog` is auto-default, and the first becomes the
   default when shown (PySide6 6.12.0, 2026-11-11).
 - During a download: a progress bar, determinate from `appimage_size`, and
-  **Cancel** in place of the buttons.
+  **Cancel** in place of the buttons. During the install: a busy bar alone (§4.6).
 - Every control has an accessible name; every string goes through `self.tr`;
   no fixed geometry, so the text-size setting reflows it.
 - Size and place (LWSM-1582): it opens at `Settings.update_window_width` and
@@ -284,8 +284,8 @@ hides the banner. **Later** closes the window and stores nothing.
 
 Steps 3 and 4 run on a worker thread, and their result reaches the window as
 `installed` or `failed`: on the GUI thread the write of about 50 MB froze
-the window (LWSM-1592). Once the download is in, Cancel no longer stops the
-install.
+the window (LWSM-1592). Once the download is in, nothing stops the install:
+**Cancel** goes, and the window says that the update is being installed.
 
 **Nothing downloaded touches the disk before it verifies**, and the bytes
 verified are the bytes written.
@@ -338,7 +338,9 @@ def relaunch(target: Path) -> Relaunch:  # update.py
   nothing for `RELAUNCH_READY_SECONDS`, ends in a message asking the user to
   open the app by hand; the app then quits. **It does not quit where the user
   keeps editing** in an open dialog (LWSM-1637): it says that the update is used
-  the next time the app starts. A waiter that runs then meets its 60 s limit (§6).
+  the next time the app starts, closes the Update window and ends the waiter,
+  which would otherwise reopen the app after the user's own quit. A check in that
+  session counts the installed version as the running one, so it is not offered again.
 - **One pid**, because `AppRun` `exec`s the frozen app and `--onedir` has no
   bootloader parent (§2).
 - **The environment is `os.environ` as the app holds it**: `run` and `main`

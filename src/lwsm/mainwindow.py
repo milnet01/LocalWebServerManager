@@ -3607,6 +3607,9 @@ class MainWindow(QMainWindow):
         take seconds to start it, and the window goes on working meanwhile.
         """
         self._forget_relaunch()
+        if self._updates is not None and self._update_offer is not None:
+            # So that a check does not offer it again while the app stays open.
+            self._updates = replace(self._updates, installed=self._update_offer.version)
         self._update_offer = None
         self._show_update_offer()
         try:
@@ -3657,8 +3660,14 @@ class MainWindow(QMainWindow):
         """Quit even where the app will not reopen: the file is already new, so
         the next launch runs it (spec § 6). The user is told so first, or the app
         would simply vanish (LWSM-1603)."""
+        relaunch = None if self._relaunch is None else self._relaunch[0]
         self._forget_relaunch()
         if not self._open_dialogs_close():
+            if relaunch is not None:
+                # Or the app would reopen by itself when the user quits it.
+                relaunch.end()
+            if self._update_dialog is not None:
+                self._update_dialog.close()  # it says the app is about to reopen
             self.set_status_message(
                 lambda: QCoreApplication.translate(
                     "ProjectRow",

@@ -244,9 +244,23 @@ class UpdateDialog(QDialog):
         installer = self._make_installer(self._offered, self._appimage, self)
         self._installer = installer
         installer.progress.connect(self._on_progress)
+        installer.downloaded.connect(self._on_downloaded)
         installer.failed.connect(self._on_failed)
         installer.installed.connect(self._on_installed)
         installer.start()
+
+    def _on_downloaded(self) -> None:
+        """The install has begun and cannot be stopped, so Cancel goes."""
+        self._cancel.hide()
+        self._progress.setRange(0, 0)  # busy
+        self._said = Worded(
+            lambda: QCoreApplication.translate(
+                "UpdateDialog", "Installing the update. The app then reopens."
+            )
+        )
+        self._message.setText(self._said)
+        self._message.show()
+        announce(self, self._message.text())
 
     def _on_installed(self, target: object) -> None:
         self._installer = None

@@ -28,6 +28,7 @@ HOSTILE_NOTES = (
 
 class FakeInstaller(QObject):
     progress = Signal(int, int)
+    downloaded = Signal()
     installed = Signal(object)
     failed = Signal(str, str)
 
@@ -258,6 +259,23 @@ def test_a_finished_install_is_passed_on(dialog: UpdateDialog, qtbot, made) -> N
     assert "about to reopen" in dialog._message.text()
     assert dialog._message.isVisible()
     assert not dialog._cancel.isVisible()
+
+
+def test_cancel_goes_once_the_install_begins(
+    dialog: UpdateDialog, qtbot, made, spoken
+) -> None:
+    """LWSM-1672. It stayed, focused, and stopped nothing: the app was replaced and
+    reopened though the user had pressed it."""
+    qtbot.mouseClick(dialog._update, Qt.MouseButton.LeftButton)
+    made[0].downloaded.emit()
+
+    assert not dialog._cancel.isVisible()
+    assert dialog._progress.isVisible() and dialog._progress.maximum() == 0
+    assert dialog._message.text() == "Installing the update. The app then reopens."
+    assert spoken == [dialog._message.text()]
+
+    made[0].failed.emit(update_fetch.INSTALL_WRITE_FAILED, "disk full")
+    assert dialog._update.isVisible() and not dialog._progress.isVisible()
 
 
 # --- LWSM-1582: opening size and place, and the size remembered --------------

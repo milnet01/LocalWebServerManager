@@ -11,6 +11,7 @@ import base64
 import logging
 import os
 import select
+import signal
 import stat
 import subprocess
 import time
@@ -523,6 +524,27 @@ def test_a_relaunch_that_ends_at_once_does_not_run(monkeypatch, listening) -> No
     monkeypatch.setattr(supervisor, "scope_prefix", lambda _env: ("/bin/false",))
 
     assert not listening(update.relaunch(Path("/nowhere"))).runs()
+
+
+@pytest.mark.integration
+def test_a_waiter_that_is_ended_opens_nothing(
+    monkeypatch, tmp_path: Path, started, listening
+) -> None:
+    """LWSM-1672. The app stays open where the user keeps editing, and a quit
+    within the minute then opened it again."""
+    monkeypatch.setattr(supervisor, "scope_prefix", lambda _env: ())
+    monkeypatch.setattr(update.os, "getpid", lambda: os.getppid())  # one that lives
+    ran = tmp_path / "ran"
+    target = tmp_path / "target.sh"
+    target.write_text(f"#!/bin/sh\n: > '{ran}'\n")
+    target.chmod(0o755)
+    relaunch = listening(update.relaunch(target))
+    assert relaunch.runs()
+
+    relaunch.end()
+
+    assert started[0].wait(timeout=10) == -signal.SIGTERM
+    assert not ran.exists()
 
 
 @pytest.mark.integration

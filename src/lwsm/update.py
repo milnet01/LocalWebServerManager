@@ -340,8 +340,9 @@ class Relaunch:
     `runs` says which. The app must not quit before (`relaunch`).
     """
 
-    def __init__(self, heard: int) -> None:
+    def __init__(self, heard: int, waiter: subprocess.Popen[bytes]) -> None:
         self._heard = heard
+        self._waiter = waiter
 
     def fileno(self) -> int:
         return self._heard
@@ -353,6 +354,10 @@ class Relaunch:
     def close(self) -> None:
         """Stop listening. The waiter carries on."""
         os.close(self._heard)
+
+    def end(self) -> None:
+        """End the waiter: nothing opens once this app has quit."""
+        self._waiter.terminate()
 
 
 def relaunch(target: Path) -> Relaunch:
@@ -379,7 +384,7 @@ def relaunch(target: Path) -> Relaunch:
     scope = supervisor.scope_prefix(os.environ)
     heard, said = os.pipe()
     try:
-        subprocess.Popen(  # noqa: S603 — a fixed argv; no shell parses the target
+        waiter = subprocess.Popen(  # noqa: S603 — a fixed argv; no shell parses the target
             [
                 *scope,
                 "/bin/sh",
@@ -405,4 +410,4 @@ def relaunch(target: Path) -> Relaunch:
         target,
         "a scope of its own" if scope else "this app's own unit",
     )
-    return Relaunch(heard)
+    return Relaunch(heard, waiter)

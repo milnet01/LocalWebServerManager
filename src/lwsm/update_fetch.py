@@ -120,8 +120,17 @@ class Download(QObject):
             return
         self.receive(bytes(reply.readAll().data()))
         status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
+        error = reply.error() != QNetworkReply.NetworkError.NoError
+        if not self._done and (error or status != 200):
+            # What was asked, not where it ended: that address may hold a token.
+            log.warning(
+                "%s: no answer to use: HTTP status %s, %s",
+                self._url,
+                status,
+                reply.error().name,
+            )
         self.complete(
-            error=reply.error() != QNetworkReply.NetworkError.NoError,
+            error=error,
             status=status if isinstance(status, int) else None,
             final_url=reply.url().toString(),
         )
@@ -280,6 +289,7 @@ class UpdateInstaller(QObject):
     """
 
     progress = Signal(int, int)
+    downloaded = Signal()  # the install begins, and cancel() stops nothing now
     installed = Signal(object)  # the Path written
     failed = Signal(str, str)
 
@@ -334,6 +344,7 @@ class UpdateInstaller(QObject):
         if self._ended:
             return
         self._active = None
+        self.downloaded.emit()
         # A quit ends the process with `os._exit`, mid-write or not: `install`
         # replaces the file atomically, so the old copy stays whole, and the
         # temporary file such a quit leaves is swept at the next start

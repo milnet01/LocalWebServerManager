@@ -11160,7 +11160,8 @@ class Waiter:
     def __init__(self) -> None:
         self.targets: list[Path] = []
         heard, self._said = os.pipe()
-        self.relaunch = update.Relaunch(heard)
+        self.terminated = False
+        self.relaunch = update.Relaunch(heard, self)  # type: ignore[arg-type]
 
     def start(self, target: Path) -> update.Relaunch:
         self.targets.append(target)
@@ -11173,6 +11174,9 @@ class Waiter:
         if self._said >= 0:
             os.close(self._said)
             self._said = -1
+
+    def terminate(self) -> None:
+        self.terminated = True
 
     def listened_to(self) -> bool:
         """Whether the window still holds its end open."""
@@ -11389,25 +11393,35 @@ def test_quit_leaves_the_app_open_where_the_user_keeps_editing(qtbot, built) -> 
 
 @pytest.mark.parametrize("heard", ["runs", "ends"])
 def test_an_update_does_not_quit_over_what_the_user_keeps_editing(
-    qtbot, built, waiter: Waiter, told: list[str], heard: str
+    qtbot, built, release_key, waiter: Waiter, told: list[str], heard: str
 ) -> None:
     """The app no longer reopens then, so it takes back that it is about to, and
-    does not say that it will close."""
+    does not say that it will close. Nor does it reopen after a later quit, or
+    offer the same version again (LWSM-1672)."""
     window = _update_window(qtbot, built, check_on_start=False)
     window.show()
     qtbot.waitExposed(window)
+    _offer(window, (0, 6, 0))
+    window.open_update_window()
+    update_window = window._update_dialog
+    assert update_window is not None
     dialog = _Editor(window)
     dialog.open()
     qtbot.waitExposed(dialog)
 
-    window._on_update_installed(Path("/apps/x.AppImage"))
+    update_window.installed.emit(Path("/apps/x.AppImage"))
     getattr(waiter, heard)()
     qtbot.waitUntil(lambda: not waiter.listened_to())
+    assert waiter.terminated
+    assert not update_window.isVisible(), "it still says the app is about to reopen"
 
     assert window.isVisible() and dialog.isVisible()
     assert told == []
     assert "about to" not in window._banner_text.text()
     assert "next time" in window._banner_text.text()
+    _offer(window, (0, 6, 0), manual=True)
+    assert window._banner_text.text() == "No update is ready to install."
+    assert not update_window.isVisible()
     dialog.keep = False
     dialog.close()
 
