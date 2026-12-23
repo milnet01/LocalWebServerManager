@@ -42,6 +42,18 @@ signaling per
 
 ### Fixed
 
+- **Stop ends the whole of a server you started yourself in a terminal.** (LWSM-1655)
+  A server made of several processes could start itself again while the app said it had stopped. The app now stops its main process, and says so if the port is still in use afterwards.
+
+- **Pressing Stop and then Start quickly on a systemd service keeps that order.** (LWSM-1658)
+  The Start could run first, and the Stop then ended the new server.
+
+- **Closing the app while a Restart is starting the server again leads to an offer to start it.** (LWSM-1657)
+  This is about projects run by Docker Compose or a systemd service. The offer comes the next time you open the app.
+
+- **Many small faults found by the review before 0.8.0.** (LWSM-1640)
+  Among them: a page link without a port number opens when the server is on port 80 or 443; a service is never given a port below 1024; the update window no longer waits for ever if the check of a download breaks; the app says so when the folder of your own themes cannot be read; and the app's own log records more of what it does.
+
 - **Every message on screen changes language when you change the language.** (LWSM-1652)
   A few notices, a row's failure and lines in the output panel used to stay in the old one.
 

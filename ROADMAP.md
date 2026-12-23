@@ -17864,12 +17864,14 @@ on it.
   Source: user-request-2026-11-14.
   Blocked-by: LWSM-1478.
 
-- 🚧 [LWSM-1640] **The small findings of the 0.8.0 release review.**
+- ✅ [LWSM-1640] **The small findings of the 0.8.0 release review.**
   Every LOW finding of 2026-12-22 that the 0.8.0 fix items do not name:
   missing app-log lines (01.2, 02.7, 04.5, 05.2, 06.4, 07.5, 10.2, 11.5,
   12.3, 12.4, 13.4, 15.3, 16.7, 18.4), documents behind the code (01.7,
   02.8, 03.4, 03.5, 04.7), and single small faults. Findings kept outside
   the repository, in the review folder of that date.
+  2026-12-23: all 106 entries checked again; the 42 still real are fixed. The
+  checked list is with the review.
   **Layman:** A list of small tidy-ups from the big check before 0.8.0.
   Kind: review-fix.
   Source: review-code-2026-12-22.
@@ -18048,7 +18050,7 @@ on it.
   Source: claude-config session report, 2026-12-22.
   Lanes: placement.
 
-- 📋 [LWSM-1655] **Stop can report success on a multi-process server started by hand and stop nothing.**
+- ✅ [LWSM-1655] **Stop can report success on a multi-process server started by hand and stop nothing.**
   For a socket several processes share (gunicorn, `uvicorn --workers`), the
   lookup names one of them, normally a worker, not the master. Stopping the
   worker succeeds and the master starts another. Measured with a stand-in
@@ -18067,7 +18069,7 @@ on it.
   Source: review-code-2026-12-22, checked 2026-12-23.
   Lanes: updatedialog.
 
-- 📋 [LWSM-1657] **Closing the app in the start half of a Compose or service Restart leaves the project stopped.**
+- ✅ [LWSM-1657] **Closing the app in the start half of a Compose or service Restart leaves the project stopped.**
   LWSM-1642 covers the stop half. Left: a Compose Restart at its Docker
   checks, and a service start still queued.
   **Layman:** If you close the app at one exact moment of a Restart, the project can still stay stopped with no offer to start it again.
@@ -18075,12 +18077,14 @@ on it.
   Source: LWSM-1642 build, 2026-12-23.
   Lanes: controller.
 
-- 📋 [LWSM-1658] **Three controller tests fail now and then under load.**
+- ✅ [LWSM-1658] **Three controller tests fail now and then under load.**
   test_a_quit_begins_the_queued_unit_stops_and_no_start (once in eight runs
   alone on main, 2026-12-23),
   test_a_server_that_ends_after_its_start_is_named_once and
   test_a_verb_that_ends_after_the_next_click_says_nothing_about_it. In the
   first, a verb beyond the expected stops was driven after the quit.
+  2026-12-23: one was a real fault, a Start overtaking a queued Stop. 50 runs
+  of each under load pass.
   **Layman:** Three automatic checks sometimes fail for no visible reason; one may be showing a real fault when the app closes.
   Kind: test.
   Source: LWSM-1642 build, 2026-12-23.
