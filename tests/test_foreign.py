@@ -539,6 +539,27 @@ def test_looks_like_gives_up_on_an_argument_on_a_dead_mount(monkeypatch) -> None
         release.set()
 
 
+def test_a_holder_with_many_dead_arguments_does_not_hold_the_poll(dead_mount) -> None:
+    """Each was asked in turn with a time limit of its own, so a command line of
+    them held the poll for minutes and used up the questions of every project.
+
+    Dies on asking one after the other, on asking about them all, and on cutting
+    off the project's own file."""
+    dead = [f"{dead_mount.path}/{n}" for n in range(boundedpath.MAX_STUCK + 1)]
+    holder = FakeProcess(
+        1, exe="/usr/bin/python3", cmdline=("python3", *dead, str(PROJECT / "a.py"))
+    )
+    started = time.monotonic()
+    assert looks_like(1, PROJECT, process=lookup(holder)) is True
+
+    holder = FakeProcess(1, exe="/usr/bin/python3", cmdline=("python3", *dead))
+    for _poll in range(4):
+        assert looks_like(1, PROJECT, process=lookup(holder)) is False
+    assert time.monotonic() - started < 12 * boundedpath.RESOLVE_SECONDS
+    assert len(boundedpath._stuck) < boundedpath.MAX_STUCK / 2
+    assert dead_mount.held == []
+
+
 def test_holder_identity_hides_a_vanished_process_but_not_a_bug(monkeypatch) -> None:
     """LWSM-1528. A process that is gone or unreadable gives `None` for its
     start time; a `TypeError` is a defect and must not become the same blank.

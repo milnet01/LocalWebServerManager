@@ -24,6 +24,12 @@ def write_link(text: str, project: Path = PROJECT) -> Path:
     return path
 
 
+def test_a_project_on_a_dead_mount_does_not_hold_its_link(dead_mount) -> None:
+    """Open reads the link on the window's own thread. Dies on resolving inline."""
+    assert openlink.read_link(Path(dead_mount.path) / "site", 5005) is None
+    assert dead_mount.held == []
+
+
 def test_prepare_makes_a_private_directory_under_the_runtime_dir() -> None:
     path = openlink.prepare(PROJECT)
 

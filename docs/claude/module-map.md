@@ -834,9 +834,11 @@ Added later, both core:
   question about a path on its own thread with a time limit, so a path on a
   dead network mount cannot hang the poll, a scan or the window; `ask_all`
   asks several, a few at a time so one caller cannot use up `MAX_STUCK`, and `resolve` is `os.path.realpath` asked
-  so. A question whose last asking is still stuck is not asked again. Used by
+  so, `resolve_all` for several, `resolve_folder` for a project that cannot start
+  without it. A question whose last asking is still stuck is not asked again. Used by
   `foreign.looks_like`, `TrustStore`, `ports` for a socket path,
-  `service.unit_belongs_to`, `profile.folders_on_disk` and `scanner` for a
+  `service.unit_belongs_to`, `profile.folders_on_disk`, `supervisor` and
+  `openlink` for the project's folder, `compose.read_own`, and `scanner` for a
   path a project's own files name (LWSM-1638). The rescan and import worker
   has its own give-up, `mainwindow.MERGE_GIVE_UP_MS`.
 - **`src/lwsm/foreign.py`** — ADR-0004's foreign stop, for a server in no

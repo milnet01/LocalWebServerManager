@@ -9,7 +9,7 @@ A question that times out leaves its thread blocked. While it is, the same one
 is not asked again, so a mount that stays down costs one thread per question
 rather than one per poll. Past `MAX_STUCK` of them nothing new is asked.
 
-Core module: `QtCore` only marks its one sentence for translation.
+Core module: `QtCore` only marks its sentences for translation.
 """
 
 from __future__ import annotations
@@ -18,10 +18,12 @@ import errno
 import os
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import Future
 from contextlib import suppress
+from functools import partial
 from itertools import batched
+from pathlib import Path
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP
 
@@ -128,5 +130,30 @@ def resolve(path: str | os.PathLike[str], seconds: float | None = None) -> str |
     text = os.fspath(path)
     try:
         return ask(text, lambda: os.path.realpath(text), seconds)
+    except (OSError, ValueError):
+        return None
+
+
+def resolve_folder(project: str | os.PathLike[str]) -> Path:
+    """`resolve` for a caller that cannot go on without a project's folder: raises
+    `TimeoutError`, whose text is for the user, where there is no answer."""
+    resolved = resolve(project)
+    if resolved is None:
+        raise TimeoutError(
+            Message(QT_TRANSLATE_NOOP("Core", "its folder did not answer in time"))
+        )
+    return Path(resolved)
+
+
+def resolve_all(paths: Iterable[str]) -> dict[str, str]:
+    """`resolve` for each of `paths`, asked together as `ask_all` does. One it would
+    give None for is left out."""
+    answers = ask_all({path: partial(_realpath, path) for path in paths})
+    return {path: real for path, real in answers.items() if real is not None}
+
+
+def _realpath(path: str) -> str | None:
+    try:
+        return os.path.realpath(path)
     except (OSError, ValueError):
         return None

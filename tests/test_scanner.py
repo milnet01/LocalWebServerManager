@@ -30,7 +30,7 @@ import pytest
 
 import lwsm
 from core_translator import in_capitals
-from lwsm import registry, scanner, trust
+from lwsm import boundedpath, registry, scanner, trust
 from lwsm.configfile import quoted
 from lwsm.message import shown
 from lwsm.scanner import (
@@ -4860,6 +4860,47 @@ def test_a_launcher_naming_a_dead_mount_does_not_hold_the_scan(
     assert found["runs-there"].port is None
     assert not found["runs-there"].read_cleanly, "an unread file is not a clean one"
     assert result.timed_out is False
+
+
+@pytest.mark.parametrize("how", ["words", "imports"])
+def test_one_project_s_dead_paths_do_not_use_up_the_scan(
+    dead_mount, tmp_path: Path, how: str
+) -> None:
+    """Each path waited its whole limit, so a dozen of them in one project took the
+    time of the scan, and that project and every later one were left out.
+
+    Dies on asking about them all, and on counting for the scan and not the project."""
+    paths = [f"{dead_mount.path}/{n}/app.js" for n in range(12)]
+    files = (
+        {"start.sh": f"exec node {' '.join(paths)}\n"}
+        if how == "words"
+        else {
+            "start.sh": "exec node server.js\n",
+            "server.js": "".join(f'import "./far/{n}.js"\n' for n in range(12)),
+        }
+    )
+    (make_project(tmp_path, "aaa", files, "start.sh") / "far").symlink_to(
+        dead_mount.path
+    )
+    make_project(
+        tmp_path,
+        "logs-there",
+        {
+            "start.sh": f"exec python3 app.py >> {dead_mount.path}/app.log\n",
+            "app.py": "PORT = 8123\n",
+        },
+        "start.sh",
+    )
+    began = time.monotonic()
+
+    result = scan_root(tmp_path)
+
+    assert time.monotonic() - began < 8 * boundedpath.RESOLVE_SECONDS
+    found = by_name(result)
+    assert found["aaa"].port is None and not found["aaa"].read_cleanly
+    assert found["logs-there"].port.port == 8123
+    assert any("cannot be resolved" in reason for reason in result.skipped)
+    assert dead_mount.held == []
 
 
 PHP_THROUGH_WEB = '{"scripts": {"start": "php -S localhost:8090 web/r.php"}}'

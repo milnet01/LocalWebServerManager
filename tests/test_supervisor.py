@@ -3762,6 +3762,32 @@ def test_the_log_of_a_server_this_session_did_not_start_is_still_capped(
     assert supervisor.rotate_log_at(project, "demo") is False, "under the cap now"
 
 
+def test_a_project_on_a_dead_mount_holds_up_neither_the_poll_nor_the_window(
+    supervisor, dead_mount
+) -> None:
+    """The upkeep rotates the logs of rows it saw running. On a mount that had gone
+    it never came back, and no project's state was read again. A Start, a custom
+    command and the output panel ask on the window's own thread.
+
+    Dies on a resolve with no limit in any of them."""
+    project = Path(dead_mount.path) / "site"
+
+    assert supervisor.rotate_log_at(project, "site") is False
+    assert supervisor.log_path_for(project, "site").parent == supervisor.log_dir
+    for start in (
+        lambda: supervisor.start(project, "site", ("./start.sh",), 5005),
+        lambda: supervisor.compose_up(project, "site", UP, None, lambda _end: None),
+        lambda: supervisor.run_action(
+            project, "site", "Build", ("make",), None, timeout=1, on_done=lambda _: None
+        ),
+    ):
+        with pytest.raises(OSError) as caught:
+            start()
+        assert why(caught.value) == "its folder did not answer in time"
+    assert dead_mount.held == []
+    assert supervisor.running() == frozenset()
+
+
 def test_rotating_by_path_leaves_a_missing_log_alone(supervisor, project) -> None:
     """A row that never had a log here must cost one failed open, not a file."""
     assert supervisor.rotate_log_at(project, "demo") is False

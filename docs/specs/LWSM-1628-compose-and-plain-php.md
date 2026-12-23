@@ -246,8 +246,9 @@ port free, no docker command runs. That is not only cost: where systemd starts
 Docker on demand, asking would start it. One reading took 40 ms, 27 ms of it
 processor time (`time`, 2026-12-22). It has its own one-thread pool, is skipped
 rather than queued, and is given up after `COMPOSE_READ_TIMEOUT = 5` seconds.
-Resolving its folders has one more limit for them all,
-`boundedpath.RESOLVE_SECONDS`; one on a dead network share is then taken as written.
+The projects' folders are resolved first, a few at a time (`boundedpath.ask_all`).
+Resolving the containers' other folders then has one more limit for them all,
+`boundedpath.RESOLVE_SECONDS`. One on a dead network share is taken as written.
 
 **A failed reading.** A timeout proves nothing: the last reading stands, what waited
 for this one still waits, and Docker is asked again after `COMPOSE_READ_SECONDS`. Any other

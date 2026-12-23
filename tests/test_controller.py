@@ -10746,6 +10746,31 @@ def test_a_quit_begins_every_queued_compose_stop_and_waits_for_none(
     assert controller._compose_pool.waitForDone(5000)
 
 
+@pytest.mark.parametrize("argv", [("./start.sh",), UP])
+def test_a_start_on_a_dead_mount_is_refused_and_does_not_hang(
+    controllers, dead_mount, argv
+) -> None:
+    """A Compose Start, a custom command and the look at a launcher ask on the
+    window's own thread.
+
+    Dies on a resolve with no limit in any of them."""
+    path = Path(dead_mount.path) / "site"
+    command = '{"label": "Go", "kind": "run_command", "argv": ["make"]}'
+    one = ProjectRecord(
+        path=path, name="site", port=5005, argv=argv, actions=(command,)
+    )
+    controller = supervised(controllers, [one], FakeProbe(), FakeSupervisor())
+    messages = told(controller)
+    refusal = "site: its folder did not answer in time"
+
+    assert controller.launcher_check(path) == refusal
+    assert not controller.run_action(path, 0)
+    if argv == UP:
+        assert not controller.start_project(path)
+    assert set(messages) == {refusal}
+    assert dead_mount.held == []
+
+
 # --- LWSM-1635: what a second review of the above found ------------------------
 
 

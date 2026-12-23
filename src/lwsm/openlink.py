@@ -24,6 +24,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QUrl
 
+from lwsm import boundedpath
 from lwsm.applog import get_logger
 
 log = get_logger(__name__)
@@ -64,7 +65,9 @@ def link_dir(project: Path) -> Path | None:
     root = _runtime_root()
     if root is None:
         return None
-    name = str(Path(project).resolve())
+    # Within a time limit: Open asks on the window's own thread. A path that does not
+    # answer names no directory a server was given.
+    name = boundedpath.resolve(project) or str(project)
     key = hashlib.sha256(name.encode("utf-8", "surrogateescape")).hexdigest()
     return root / "lwsm" / "open" / key[:32]
 

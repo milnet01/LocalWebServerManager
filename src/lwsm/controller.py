@@ -3171,7 +3171,7 @@ class ProjectController(QObject):
             return argv
         try:
             self._supervisor.check_launcher(
-                record.path.resolve(), argv, _chosen_port(record)
+                boundedpath.resolve_folder(record.path), argv, _chosen_port(record)
             )
         except LauncherUntrusted as refusal:
             return refusal
@@ -3299,6 +3299,8 @@ class ProjectController(QObject):
             )
             return False
         try:
+            # Asked first, so what follows does not wait on a dead mount.
+            boundedpath.resolve_folder(record.path)
             fingerprint = actions.command_fingerprint(record.path, action.argv)
         except (LauncherRefused, OSError) as exc:
             self.action_failed.emit(path, _about(name, _reason(exc)))
@@ -4774,7 +4776,7 @@ class ProjectController(QObject):
                 Message(QT_TRANSLATE_NOOP("Core", "it is already being started"))
             )
         supervisor.preflight(record.effective_port, record.socket_path)
-        supervisor.check_launcher(path.resolve(), argv)
+        supervisor.check_launcher(boundedpath.resolve_folder(path), argv)
         number, lock = self._next_compose_action(path)
         self._compose_failed.discard(path)
         if unattended:

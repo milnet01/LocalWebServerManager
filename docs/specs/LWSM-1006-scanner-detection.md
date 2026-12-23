@@ -1748,7 +1748,9 @@ is the property the derivation exists for.
 - **A project's own files lead to such a mount**, by a path in `start.sh` or
   through a linked folder. That path is asked within a time limit
   (`boundedpath`): it reads as one that cannot be resolved or read, and the
-  rest of the scan goes on (LWSM-1638). Where rule 12 needs the answer to know
+  rest of the scan goes on (LWSM-1638). After `MAX_UNANSWERED_HOPS` such paths
+  in § 4.5's hops, the project's other hops are refused unasked, so that one
+  project cannot use up the scan's time. Where rule 12 needs the answer to know
   whether a script serves the app, the project is left out and its folder goes
   in `unlistable_roots`, so the merge keeps the stored launcher.
 - **A file decodes to mojibake.** `errors="replace"` means the rules run over

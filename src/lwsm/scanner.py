@@ -121,6 +121,11 @@ EXCLUDED_DIR_NAMES = frozenset(
 )
 MAX_HOP_DEPTH = 3
 
+# How many of the paths one project's files name may go unanswered before its other
+# hops are refused unasked. Not the first: a log file on a dead share must not hide
+# the server named beside it.
+MAX_UNANSWERED_HOPS = 2
+
 # How many relative imports of one launcher are followed (§ 4.5, LWSM-1155).
 # Measured 2026-08-20 against the project that motivated the rule: its
 # `serve.mjs` carries eight imports, of which five are bare (`node:http`,
@@ -216,6 +221,9 @@ class Deadline:
 
     expires_at: float
     now: Callable[[], float]
+    # How many paths named by the files of the project being read did not answer in
+    # time. Each project has a `Deadline` of its own, with the scan's end.
+    unanswered: int = 0
 
     def expired(self) -> bool:
         return self.now() >= self.expires_at
@@ -973,13 +981,7 @@ def _accept_hop(
     written = (root if base is None else base) / token
     # Within a time limit: a project's file can name a folder on a dead mount,
     # which would hold the whole scan.
-    resolved = boundedpath.resolve(written)
-    if resolved is None:
-        return None, Message(
-            QT_TRANSLATE_NOOP("Core", "hop target %1 cannot be resolved"),
-            _quoted(token),
-        )
-    target = Path(resolved)
+    target = boundedpath.resolve_folder(written)
     try:
         contained = os.path.commonpath([str(root), str(target)]) == str(root)
     except ValueError:
@@ -1019,9 +1021,17 @@ def _accept_hop(
 
 
 def _accept_hop_contained(
-    token: str, root: Path, importer: Path, base: Path | None = None
+    token: str,
+    root: Path,
+    importer: Path,
+    deadline: Deadline,
+    base: Path | None = None,
 ) -> tuple[Path | None, str | None]:
     """`_accept_hop`, with an `OSError` turned into a refusal.
+
+    A path that does not answer costs its whole time limit. After
+    `MAX_UNANSWERED_HOPS` of them no other path of this project is asked about, or
+    one project could use up the time of the scan.
 
     Contained at the HOP, which is the unit, and deliberately not at the
     `is_symlink` inside it — `Path.exists` / `is_symlink` / `is_file` re-raise
@@ -1036,8 +1046,16 @@ def _accept_hop_contained(
     out of all proportion to one unreadable file that the port merely might
     have been in, so the hop is skipped and the port stays unknown.
     """
+    unresolved = Message(
+        QT_TRANSLATE_NOOP("Core", "hop target %1 cannot be resolved"), _quoted(token)
+    )
+    if deadline.unanswered >= MAX_UNANSWERED_HOPS:
+        return None, unresolved
     try:
         return _accept_hop(token, root, importer, base)
+    except TimeoutError:
+        deadline.unanswered += 1
+        return None, unresolved
     except OSError as exc:
         return None, (
             Message(
@@ -1229,7 +1247,7 @@ def _walk_imports(
                 )
                 return None
             target, reason = _accept_hop_contained(
-                specifier, candidate, importer, importer.parent
+                specifier, candidate, importer, deadline, importer.parent
             )
             if reason is not None:
                 note(reason)
@@ -1325,7 +1343,7 @@ def _hop_target(
                 raise _BudgetExpired
             # A refusal on an OSError too, so the token before it is still
             # tried.
-            target, reason = _accept_hop_contained(token, root, launcher)
+            target, reason = _accept_hop_contained(token, root, launcher, deadline)
             if reason is not None:
                 # Step 4 takes the last token that satisfies the six
                 # constraints, which is not the same as *the last token*: a
@@ -3104,6 +3122,8 @@ def scan(
                 seen.add(candidate)
 
                 problems_before = problems
+                # Its own, for its own count of unanswered paths.
+                project_deadline = Deadline(deadline.expires_at, now)
 
                 def named_note(
                     reason: str,
@@ -3124,7 +3144,12 @@ def scan(
 
                 try:
                     launcher = _detect(
-                        candidate, raw_name, quoted, lookup, deadline, named_note
+                        candidate,
+                        raw_name,
+                        quoted,
+                        lookup,
+                        project_deadline,
+                        named_note,
                     )
                     if launcher is None:
                         port, conflicts = None, ()
@@ -3135,7 +3160,7 @@ def scan(
                         port, conflicts = launcher.port, ()
                     else:
                         port, conflicts = _settle_port(
-                            candidate, quoted, launcher, deadline, named_note
+                            candidate, quoted, launcher, project_deadline, named_note
                         )
                 except TimeoutError:
                     # Its launcher is unknown, not gone: said as a folder that

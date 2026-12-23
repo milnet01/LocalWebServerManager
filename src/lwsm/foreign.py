@@ -42,6 +42,10 @@ from lwsm.supervisor import (
 
 log = get_logger(__name__)
 
+# The poll waits while a holder's arguments are resolved, and a command line may name
+# thousands of files, each a thread held for good if it is on a dead share.
+MAX_ARGUMENTS_ASKED = 16
+
 
 class TreeRefused(Exception):
     """The holder's tree cannot be offered for stopping; the message says why."""
@@ -323,12 +327,11 @@ def looks_like(
         return True
     argv = _ask(proc.cmdline) or []
     # From 1: `argv[0]` names the program, which `exe` has already answered.
-    for argument in argv[1:]:
-        if argument.startswith("/"):
-            resolved = boundedpath.resolve(argument)
-            if resolved is not None and _inside(resolved, root):
-                return True
-    return False
+    paths = [argument for argument in argv[1:] if argument.startswith("/")]
+    # Those written as inside the project first, so the limit does not cut them off.
+    paths.sort(key=lambda path: not _inside(path, root))
+    resolved = boundedpath.resolve_all(paths[:MAX_ARGUMENTS_ASKED])
+    return any(_inside(path, root) for path in resolved.values())
 
 
 def _inside(path: str, root: str) -> bool:

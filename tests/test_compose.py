@@ -278,6 +278,24 @@ def test_a_project_reached_through_a_link_is_found(project: Path) -> None:
     assert compose.own(found, compose.resolved_project(project)) == found
 
 
+def test_a_linked_project_is_found_beside_dead_folders(
+    project: Path, dead_mount
+) -> None:
+    """A stranger's folder on a dead share used up the time of the whole reading, so
+    a project reached through a link lost its containers and read `stopped`.
+
+    Dies on asking the containers' folders first, and on forgetting a project's."""
+    link = project.with_name("link")
+    link.symlink_to(project)
+    dead = [container(f"{dead_mount.path}/{at}", at) for at in range(1, 4)]
+    docker = FakeDocker(*dead, container(project, 8), container(link, 9))
+
+    found = compose.read_own(docker, (Path(dead_mount.path) / "mine", link))
+
+    assert [one.id[-1] for one in found[link]] == ["8", "9"]
+    assert dead_mount.held == []
+
+
 def test_a_wide_port_range_is_cut(project: Path) -> None:
     wide = ", ".join(["0.0.0.0:1-65535->1-65535/tcp"] * 3000)
 

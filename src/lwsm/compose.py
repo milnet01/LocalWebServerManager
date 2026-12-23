@@ -24,7 +24,7 @@ import selectors
 import signal
 import subprocess
 import time
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple, Protocol
@@ -752,9 +752,10 @@ class _Folders:
     typed without a link.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, known: Mapping[str, str] | None = None) -> None:
+        """`known`: folders resolved already."""
         self._left = boundedpath.RESOLVE_SECONDS
-        self._known: dict[str, str] = {}
+        self._known = dict(known or {})
 
     def __call__(self, folder: str) -> str:
         if folder not in self._known:
@@ -772,9 +773,13 @@ def read(run: Run) -> tuple[Container, ...]:
 
 def read_own(run: Run, projects: Iterable[Path]) -> dict[Path, tuple[Container, ...]]:
     """One reading, as each project's own containers."""
-    folders = _Folders()
-    found = _read(run, folders)
-    return {path: own(found, folders(str(path))) for path in projects}
+    paths = {path: str(path) for path in projects}
+    # Before the containers' folders and with time of their own: a stranger's folder
+    # on a dead share must not cost a project behind a link its containers.
+    resolved = boundedpath.resolve_all(paths.values())
+    known = {text: resolved.get(text, text) for text in paths.values()}
+    found = _read(run, _Folders(known))
+    return {path: own(found, known[text]) for path, text in paths.items()}
 
 
 def _read(run: Run, folders: _Folders) -> tuple[Container, ...]:

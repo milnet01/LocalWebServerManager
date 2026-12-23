@@ -116,6 +116,17 @@ def test_a_group_that_answers_costs_no_time(tmp_path) -> None:
     assert list(found) == paths
 
 
+def test_resolving_several_leaves_out_only_those_with_no_answer(
+    dead_mount, tmp_path
+) -> None:
+    """Dies on letting one bad path end the asking for the others."""
+    link = tmp_path / "link"
+    link.symlink_to(tmp_path)
+    paths = [f"{dead_mount.path}/x", "/a\0b", str(link)]
+
+    assert boundedpath.resolve_all(paths) == {str(link): os.path.realpath(tmp_path)}
+
+
 # --- LWSM-1478: what the window shows is translated -------------------------
 
 

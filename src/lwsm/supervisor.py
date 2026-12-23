@@ -713,10 +713,15 @@ class Supervisor:
         is a *filename*: two projects called `web` in different scan roots would
         otherwise share one log, and a name containing `/` or `..` would choose
         where the log goes. Sanitising alone fixes the second and not the first.
+
+        Where the path does not answer in time it is hashed as given, which is
+        the same file unless it goes through a link.
         """
         slug = _UNSAFE_IN_FILENAME.sub("-", name)[:MAX_LOG_NAME_CHARS] or "project"
         digest = hashlib.sha256(
-            str(Path(project).resolve()).encode("utf-8", "surrogateescape")
+            (boundedpath.resolve(project) or str(project)).encode(
+                "utf-8", "surrogateescape"
+            )
         ).hexdigest()[:8]
         return self.log_dir / f"{slug}-{digest}.log"
 
@@ -776,9 +781,13 @@ class Supervisor:
         without the cap `design.md § Observability` promises (review-code
         2026-10-01 L3-M5). Opened by path with `_open_log`'s discipline; the
         child's `O_APPEND` makes truncating under it safe. A project this
-        session is running is skipped, since `rotate_if_needed` owns it.
+        session is running is skipped, since `rotate_if_needed` owns it. So is one
+        whose folder does not answer in time: the poll waits for this.
         """
-        resolved = Path(project).resolve()
+        folder = boundedpath.resolve(project)
+        if folder is None:
+            return False
+        resolved = Path(folder)
         with self._registry.lock:
             if resolved in self._registry.processes:
                 return False
@@ -881,15 +890,16 @@ class Supervisor:
         its socket taken says so in its own log.
 
         Raises `PortAlreadyBound`, `SocketAlreadyBound`, `LauncherRefused`,
-        `LauncherUntrusted`, `AlreadyRunning`, or `OSError` if the log cannot be
-        opened or the launcher cannot be executed: a missing or non-executable
-        file, checked first under a systemd scope, or an unrecognised binary
-        format, which under a scope shows only as an exit. A `ProbeError` from
+        `LauncherUntrusted`, `AlreadyRunning`, or `OSError` if the project's folder
+        does not answer in time, the log cannot be opened or the launcher
+        cannot be executed: a missing or non-executable file, checked first
+        under a systemd scope, or an unrecognised binary format, which under a
+        scope shows only as an exit. A `ProbeError` from
         the pre-flight propagates unchanged: a socket table we could not read is
         not evidence the port is free, and it is not evidence it is taken either
         — the caller decides, and the app log already carries the reason.
         """
-        resolved_project = Path(project).resolve()
+        resolved_project = boundedpath.resolve_folder(project)
         argv = tuple(argv)
         if not argv:
             raise SupervisorError("cannot start a project with an empty argv")
@@ -1260,7 +1270,7 @@ class Supervisor:
         not called.
         """
         given = Path(project)
-        resolved = given.resolve()
+        resolved = boundedpath.resolve_folder(given)
         if not compose.is_compose_up(argv):
             raise SupervisorError("not a Compose project's command")
         with self._actions_lock:
@@ -1385,7 +1395,7 @@ class Supervisor:
         `SupervisorError` once closing, and `OSError` when the log cannot be
         opened or `argv[0]` cannot be executed.
         """
-        resolved = Path(project).resolve()
+        resolved = boundedpath.resolve_folder(project)
         argv = tuple(argv)
         if not argv:
             raise SupervisorError("cannot run an empty command")
