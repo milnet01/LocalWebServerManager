@@ -2384,7 +2384,7 @@ class MainWindow(QMainWindow):
             dialog = QFileDialog(self, title, suggested, kinds)
             dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
             dialog.setDefaultSuffix("json")
-            if dialog.exec() != QFileDialog.DialogCode.Accepted:
+            if _answered(dialog) != QFileDialog.DialogCode.Accepted:
                 return None
             files = dialog.selectedFiles()
             if not files:
@@ -3236,12 +3236,20 @@ class MainWindow(QMainWindow):
         check.failed.connect(lambda why: self.on_update_check_failed(why, manual))
         check.start()
 
+    def _let_go_of_update_check(self) -> None:
+        """The check has answered: free it, or each one lives as long as the
+        window that owns it. Deferred, because it is still sending the signal
+        that called this."""
+        check, self._update_check = self._update_check, None
+        if check is not None:
+            check.deleteLater()
+
     def on_update_releases(self, releases: list[update.Release], manual: bool) -> None:
         """Offer the newest signed release, if any.
 
         A manual check offers a skipped version again (user, 2026-11-11).
         """
-        self._update_check = None
+        self._let_go_of_update_check()
         updates = self._updates
         offered = None
         if updates is not None and updates.installed is not None:
@@ -3268,7 +3276,7 @@ class MainWindow(QMainWindow):
     def on_update_check_failed(self, why: str, manual: bool) -> None:
         from lwsm.update_fetch import CHECK_UNREADABLE
 
-        self._update_check = None
+        self._let_go_of_update_check()
         log.info("update check failed (%s)", why)
         if not manual:
             return

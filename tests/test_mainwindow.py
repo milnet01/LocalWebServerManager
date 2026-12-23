@@ -10677,6 +10677,22 @@ def test_a_failed_check_is_silent_at_start_up_and_said_when_asked(
     assert wording in window._banner_text.text()
 
 
+@pytest.mark.parametrize("status", [200, 403], ids=["answered", "failed"])
+def test_a_finished_update_check_is_let_go(
+    qtbot, built, monkeypatch, release_key, status
+) -> None:
+    """LWSM-1640 (12.6). Each was the window's child, kept until it closed."""
+    from lwsm.update_fetch import UpdateCheck
+
+    window = _update_window(qtbot, built)
+
+    _drive_check(window, monkeypatch, manual=False, status=status, body=b"[]")
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    assert window._update_check is None
+    assert window.findChildren(UpdateCheck) == []
+
+
 def _offer(window: MainWindow, version, *, manual: bool = False) -> None:
     window.on_update_releases([_update_release(version)], manual)
 
@@ -12852,6 +12868,9 @@ def test_the_save_dialog_asks_about_the_name_it_really_writes(
     assert len(asked) == (0 if answer == "nothing-there" else 1)
     assert all("profile-2026.12.json" in text for text in asked)
     assert len(opened) == (2 if answer == "no" else 1), "No did not ask again"
+    # Each was the window's child, kept until it closed (LWSM-1640, 16.3).
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert window.findChildren(QFileDialog) == []
 
 
 @pytest.mark.parametrize(
