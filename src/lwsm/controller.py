@@ -4901,6 +4901,11 @@ class ProjectController(QObject):
         it came to: a row's message goes when its state changes."""
         down, self._compose_down = self._compose_down, []
         for path in down:
+            if self._compose_error is not None and path not in self._compose_failed:
+                # `up` worked and the reading after it failed, so nobody saw the
+                # server end and its log has no reason.
+                self.action_failed.emit(path, self._compose_error)
+                continue
             self.action_failed.emit(
                 path,
                 Message(

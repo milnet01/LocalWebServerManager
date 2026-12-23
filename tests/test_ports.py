@@ -8,6 +8,7 @@ Ports come from binding 0 and asking the socket, never a literal
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import os
 import signal
@@ -1146,6 +1147,42 @@ def test_a_socket_on_a_dead_mount_does_not_hold_the_snapshot(
     assert snapshot.socket_unread(dead)
     assert not snapshot.socket_unread("/run/free.sock")
     assert not snapshot.socket_bound("/run/free.sock")
+
+
+@pytest.mark.parametrize(
+    ("code", "unread"),
+    [
+        (errno.EACCES, True),
+        (errno.ENOTCONN, True),
+        (errno.EIO, True),
+        (errno.ENOENT, False),
+        (errno.ENOTDIR, False),
+    ],
+)
+def test_a_socket_nobody_may_look_at_is_not_a_stopped_one(
+    monkeypatch, code: int, unread: bool
+) -> None:
+    """A folder this account may not enter, or a mount that fails at once, read
+    as "no server there" and the row said `stopped`. Only a path that is not
+    there says that.
+
+    Dies on taking every error for a missing file."""
+    monkeypatch.setattr(sockdiag, "unix_listeners", list)
+    asked = "/run/private/app.sock"
+    real = os.open
+
+    def refuse(path, *args, **kwargs):
+        if path == asked:
+            raise OSError(code, os.strerror(code), path)
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(ports_module.os, "open", refuse)
+
+    snapshot = PortProbe().snapshot({asked, "/run/free.sock"})
+
+    assert snapshot.socket_unread(asked) is unread
+    assert not snapshot.socket_bound(asked)
+    assert not snapshot.socket_unread("/run/free.sock")
 
 
 def test_a_silent_socket_folder_is_logged_once(dead_mount, monkeypatch, caplog) -> None:

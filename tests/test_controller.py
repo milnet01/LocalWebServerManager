@@ -8359,6 +8359,21 @@ def test_a_failed_up_says_so_and_shows_its_own_log(compose_world, tmp_path) -> N
     assert world.controller.log_source(world.folder).compose_project == "site"
 
 
+def test_a_start_docker_could_not_be_asked_about_is_not_called_a_failure(
+    compose_world,
+) -> None:
+    """`up` worked and the reading after it failed: nobody saw the server stop,
+    and its log has nothing to say. What kept Docker from answering is told.
+
+    Dies on judging a failed reading as one that shows no containers."""
+    world = compose_world()
+    world.start()
+    world.docker.fails["ps"] = NO_DAEMON
+    world.finish()
+
+    assert world.said == ["Docker is not running. Start it, then try again."]
+
+
 def test_each_run_of_a_compose_project_has_its_number(compose_world) -> None:
     """LWSM-1628 § 4.7: how an open log panel knows that containers whose output
     ended are up again. Its `up` working on, or another poll, is no new run."""

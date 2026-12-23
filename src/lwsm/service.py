@@ -141,6 +141,35 @@ def _read_cgroup(pid: int) -> str:
     return Path(f"/proc/{pid}/cgroup").read_text(encoding="utf-8", errors="replace")
 
 
+def _units_of(pid: int, read_cgroup: object) -> list[str]:
+    """The units of our user's service manager that `pid` runs in, one for each
+    line of its cgroup file that names one. Empty where that cannot be read.
+
+    The manager keeps its units in slices, so the unit is the first name below the
+    manager's own that is not a slice. Cgroups below that are the unit's: with
+    `Delegate=`, or for a container, whose own systemd may name services there that
+    ours does not know."""
+    reader = read_cgroup if read_cgroup is not None else _read_cgroup
+    try:
+        raw = reader(pid)  # type: ignore[operator]
+    except (OSError, ValueError):
+        return []
+    if not isinstance(raw, str):
+        return []
+    units: list[str] = []
+    for line in raw.splitlines():
+        # A system service is not one `systemctl --user` can drive, and a user unit
+        # of the same name is a DIFFERENT unit (review-code 2026-10-01 L3-L5).
+        manager = _USER_MANAGER.search(line)
+        if manager is None:
+            continue
+        below = line[manager.end() :].strip().split("/")
+        unit = next((name for name in below if not name.endswith(".slice")), None)
+        if unit is not None:
+            units.append(unit)
+    return units
+
+
 def unit_for_pid(pid: int, *, read_cgroup: object = None) -> str | None:
     """The systemd user unit a process belongs to, or None.
 
@@ -158,27 +187,10 @@ def unit_for_pid(pid: int, *, read_cgroup: object = None) -> str | None:
     has already exited. A holder we cannot name is simply not service-managed,
     which sends the caller down the signalling path with its own disclosure.
     """
-    reader = read_cgroup if read_cgroup is not None else _read_cgroup
-    try:
-        raw = reader(pid)  # type: ignore[operator]
-    except (OSError, ValueError):
-        return None
-    if not isinstance(raw, str):
-        return None
-    # Last path segment of the deepest line: cgroup v2 writes one `0::/...`
-    # line, v1 writes several, and in both the unit is the leaf of the path.
-    for line in reversed([entry for entry in raw.splitlines() if entry.strip()]):
-        if not _USER_MANAGER.search(line):
-            # A system service is not one `systemctl --user` can drive, and a
-            # user unit of the same name is a DIFFERENT unit (review-code
-            # 2026-10-01 L3-L5).
-            continue
-        leaf = line.strip().rsplit("/", 1)[-1]
-        if not leaf.endswith(".service"):
-            continue
-        if not _drivable(leaf):
-            return None
-        return leaf
+    # The deepest line: cgroup v2 writes one `0::/...` line, v1 writes several.
+    for unit in reversed(_units_of(pid, read_cgroup)):
+        if unit.endswith(".service"):
+            return unit if _drivable(unit) else None
     return None
 
 
@@ -186,27 +198,13 @@ def is_user_manager(pid: int, *, read_cgroup: object = None) -> bool:
     """Whether `pid` is our user's service manager. It holds the port or socket of
     a service that its own `.socket` unit starts, before that service runs. Where
     its descriptors cannot be read, as with systemd 262, nobody names it."""
-    return _in_cgroup(pid, "init.scope", read_cgroup, below=False)
+    return "init.scope" in _units_of(pid, read_cgroup)
 
 
 def runs_in_unit(pid: int, unit: str, *, read_cgroup: object = None) -> bool:
     """Whether `pid` is one of `unit`'s processes, in a cgroup below the unit's
     too, where a container's are."""
-    return _in_cgroup(pid, unit, read_cgroup, below=True)
-
-
-def _in_cgroup(pid: int, name: str, read_cgroup: object, *, below: bool) -> bool:
-    """Whether `pid` is in the cgroup `name` of our user's service manager."""
-    reader = read_cgroup if read_cgroup is not None else _read_cgroup
-    try:
-        raw = reader(pid)  # type: ignore[operator]
-    except (OSError, ValueError):
-        return False
-    return any(
-        _USER_MANAGER.search(line)
-        and (line.endswith(f"/{name}") or (below and f"/{name}/" in line))
-        for line in raw.splitlines()
-    )
+    return unit in _units_of(pid, read_cgroup)
 
 
 # What `unit_belongs_to` reads. `ExecStart` is the anchor an XDG-autostart unit

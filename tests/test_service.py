@@ -105,6 +105,28 @@ def test_a_scope_is_not_a_service() -> None:
     assert unit_for_pid(9, read_cgroup=lambda pid: raw) is None
 
 
+@pytest.mark.parametrize(
+    ("below", "unit"),
+    [
+        ("app.slice/web.service/payload", "web.service"),
+        ("app.slice/web.service/system.slice/nginx.service", "web.service"),
+        ("app.slice/box.scope/system.slice/nginx.service", None),
+    ],
+    ids=["a cgroup of the unit's own", "a unit inside a container", "in a scope"],
+)
+def test_a_server_below_its_unit_s_own_cgroup_is_the_unit_s(below, unit) -> None:
+    """With `Delegate=`, or for a container, the unit's processes run in cgroups
+    below its own. `runs_in_unit` said yes to those and this named no unit, so
+    a healthy service read `port blocked`. A container's own systemd has units
+    too, which ours cannot drive.
+
+    Dies on reading only the last name, and on taking the deepest service."""
+    raw = f"0::/user.slice/user-{UID}.slice/user@{UID}.service/{below}\n"
+    assert unit_for_pid(9, read_cgroup=lambda pid: raw) == unit
+    ours = service.runs_in_unit(9, "web.service", read_cgroup=lambda pid: raw)
+    assert ours is (unit is not None)
+
+
 def test_a_process_that_has_already_exited_answers_none_rather_than_raising() -> None:
     """The socket read and this call are separate moments."""
 

@@ -162,8 +162,9 @@ def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot: ...
 8. **If steps 2 to 7 raise** (an old kernel, a container, a sandbox), the TCP
    half stands and `sockets_read` is False. The log gets one line, and
    another only after a read has worked in between.
-9. **A path whose folder does not answer in time**, on a dead mount say, is in
-   `sockets_unanswered`, and the other paths are as read (LWSM-1638).
+9. **A path nobody can look at** is in `sockets_unanswered`: its folder does not
+   answer in time, on a dead mount say, or opening it fails for any reason but
+   that nothing is there, and the other paths are as read (LWSM-1638).
    `PortSnapshot.socket_unread(path)` is true for it, and for every path where
    `sockets_read` is False: such a project reads `unknown`.
 

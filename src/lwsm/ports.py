@@ -110,8 +110,8 @@ class PortSnapshot:
     # False when the unix sockets could not be read. The two fields above are
     # then empty and say nothing: a socket project is unknown, not stopped.
     sockets_read: bool = True
-    # The asked paths whose folder did not answer in time, on a dead mount say.
-    # Each says as little, and the others are as read.
+    # The asked paths nobody could look at: on a dead mount, say, or in a folder
+    # this account may not enter. Each says as little, and the others are as read.
     sockets_unanswered: frozenset[str] = frozenset()
 
     def is_bound(self, port: int) -> bool:
@@ -227,7 +227,7 @@ class PortProbe:
         # Whether the last read of the unix sockets failed, so a kernel that
         # never answers is one line in the log and not one per poll.
         self._sockets_failed = False
-        # The paths that gave no answer last time, for the same reason.
+        # The paths nobody could look at last time, for the same reason.
         self._unanswered: frozenset[str] = frozenset()
 
     def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
@@ -272,8 +272,7 @@ class PortProbe:
         self._sockets_failed = False
         for path in sorted(unanswered - self._unanswered):
             log.warning(
-                "the folder of the socket %s did not answer in time, so its "
-                "project reads unknown",
+                "the socket %s could not be looked at, so its project reads unknown",
                 display_text(path),
             )
         self._unanswered = unanswered
@@ -349,7 +348,7 @@ def _socket_holders(
 ) -> tuple[dict[str, int | None], frozenset[str]]:
     """Each `asked` path a server listens on, and who that is where one process
     or one server can be named, by the rules a port's holder follows; then the
-    paths that did not answer in time."""
+    paths nobody could look at."""
     listeners = sockdiag.unix_listeners()
     # Within a time limit: a path on a dead mount would hold the snapshot every
     # project shares.
@@ -362,11 +361,13 @@ def _socket_holders(
         path: _one_server({pid for inode in inodes for pid in holding.get(inode, ())})
         for path, inodes in found.items()
     }
-    return holders, asked - answers.keys()
+    seen = {path for path, inodes in answers.items() if inodes is not None}
+    return holders, asked - seen
 
 
-def _listening_at(path: str, listeners: Iterable[sockdiag.Listener]) -> set[int]:
-    """The inodes of the listening sockets bound to the file now at `path`.
+def _listening_at(path: str, listeners: Iterable[sockdiag.Listener]) -> set[int] | None:
+    """The inodes of the listening sockets bound to the file now at `path`, or
+    None where nobody could look: a folder this account may not enter, say.
 
     By the file and never by the name a server passed to `bind`, which any
     account can make read like `path`. A file that was deleted or replaced is
@@ -379,8 +380,10 @@ def _listening_at(path: str, listeners: Iterable[sockdiag.Listener]) -> set[int]
     """
     try:
         file = os.open(path, os.O_PATH | os.O_CLOEXEC)
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         return set()
+    except OSError:
+        return None
     try:
         found = os.fstat(file)
         if not stat.S_ISSOCK(found.st_mode):

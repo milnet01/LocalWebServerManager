@@ -323,7 +323,8 @@ is true for; *ours* is those of them the snapshot's `answers_localhost` is true 
 The row shows `starting` until it reads `running` or `running (wrong port)`, or until a
 reading taken after the command ended is applied. If the command failed, no own
 container is up by then, or the row reads `failed`, the user is told the project did
-not stay up and to read its log. These starts teach no usual start time (LWSM-1403).
+not stay up and to read its log. If the command worked and that reading failed, the
+user is told what kept Docker from answering instead. These starts teach no usual start time (LWSM-1403).
 
 **Environment:** `build_child_env`'s allowlist plus `DOCKER_HOST`, `DOCKER_CONTEXT` and
 `DOCKER_CONFIG` where set, the same for every docker command, so all ask the same
