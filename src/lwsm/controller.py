@@ -95,9 +95,10 @@ class _UnitTurns:
     """Whose turn it is to drive one unit.
 
     A start or restart waits for the verbs before it, so that the drop-in it writes
-    is not removed by their clean-up. A stop waits for nobody: systemd replaces a
-    pending start by it, which ends the start's command too (systemctl(1),
-    `--job-mode=`, whose default is `replace`)."""
+    is not removed by their clean-up. A stop counts from its click, or one still
+    queued would run after the start clicked after it. A stop waits for nobody:
+    systemd replaces a pending start by it, which ends the start's command too
+    (systemctl(1), `--job-mode=`, whose default is `replace`)."""
 
     def __init__(self) -> None:
         self._changed = threading.Condition()
@@ -106,9 +107,12 @@ class _UnitTurns:
         self._stops_asked = 0
 
     def ask(self, verb: str) -> int:
-        """Taken at the click: how many stops had been asked for by then."""
+        """Taken at the click: how many stops had been asked for by then. Whoever asks
+        for a stop goes through `stopping` later."""
         with self._changed:
-            self._stops_asked += verb == "stop"
+            if verb == "stop":
+                self._stops_asked += 1
+                self._stopping += 1
             return self._stops_asked
 
     def stopped_since(self, asked: int) -> bool:
@@ -129,9 +133,8 @@ class _UnitTurns:
 
     @contextlib.contextmanager
     def stopping(self) -> Iterator[bool]:
-        """Yields whether a start is at work."""
+        """The stop `ask` counted, now at work. Yields whether a start is too."""
         with self._changed:
-            self._stopping += 1
             starting = self._starting
         try:
             yield starting

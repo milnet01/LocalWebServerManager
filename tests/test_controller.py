@@ -7587,6 +7587,9 @@ class ComposeWorld:
 
     def idle(self) -> bool:
         one = self.controller
+        if not one._in_flight and (one._compose_answer or one._compose_ready):
+            # It came while a snapshot was out, and waits for the app's next tick.
+            one.poll_once()
         return not (
             one._in_flight
             or one._compose._out
@@ -9844,8 +9847,43 @@ def test_a_quit_waits_for_every_foreign_stop(controllers, monkeypatch) -> None:
         controller_module.wait_for_abandoned_pools(5000)
 
 
+def test_a_start_waits_for_the_stop_clicked_before_it_though_that_is_queued(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """With every stop thread busy, a Start overtook the Stop clicked before it, and
+    that Stop then ended the server just started.
+
+    Dies on counting a stop only once it is at work."""
+    names = [f"p{n}" for n in range(controller_module.UNIT_STOP_THREADS + 1)]
+    drive = HeldDrive(*[True] * (len(names) + 1))
+    adopted(monkeypatch, drive, None)
+    records = [
+        replace(startable(name, 5000 + n), argv=(), unit=f"{name}.service")
+        for n, name in enumerate(names)
+    ]
+    controller = supervised(controllers, records, FakeProbe(), FakeSupervisor())
+    done: list[tuple[str, str]] = []
+    controller.action_done.connect(lambda path, verb: done.append((path.name, verb)))
+    for name in names:
+        controller.stop_project(Path(f"/srv/{name}"))
+    last = names[-1]
+    controller.start_project(Path(f"/srv/{last}"))
+    try:
+        # The start has its thread by now, and may not use it yet.
+        assert not controller._service_pool.waitForDone(200)
+        assert ("start", f"{last}.service") not in drive.calls
+        drive.release.set()
+        qtbot.waitUntil(lambda: (last, "start") in done, timeout=5000)
+    finally:
+        drive.release.set()
+    assert [verb for verb, unit in drive.calls if unit == f"{last}.service"] == [
+        "stop",
+        "start",
+    ]
+
+
 def test_a_quit_begins_the_queued_unit_stops_and_no_start(
-    controllers, monkeypatch
+    qtbot, controllers, monkeypatch
 ) -> None:
     """A Stop still waiting for its turn was lost with the app. A Start or Restart
     that has not begun is no longer wanted.
@@ -9868,6 +9906,9 @@ def test_a_quit_begins_the_queued_unit_stops_and_no_start(
     try:
         controller.stop()
         begun = sorted(("stop", f"{name}.service") for name in names)
+        # None has ended, so each began on a thread of its own. A busy machine may
+        # take longer over that than the quit waits.
+        qtbot.waitUntil(lambda: len(drive.calls) >= len(begun), timeout=5000)
         assert sorted(drive.calls) == begun
         drive.release.set()
         assert controller_module.wait_for_abandoned_pools(5000) == 0
