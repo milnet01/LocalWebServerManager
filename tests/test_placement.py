@@ -295,6 +295,16 @@ def test_kwin_on_bus_reads_the_bus_answer() -> None:
     assert not kwin_on_bus(no_bus)
 
 
+def test_a_refused_question_about_kwin_is_in_the_log(caplog) -> None:
+    """LWSM-1672 (18.4). Centre on screen is then off for the session."""
+
+    def refuse(argv, **kw):
+        return subprocess.CompletedProcess(argv, 1, b"", b"Failed to open connection\n")
+
+    assert kwin_on_bus(refuse) is False
+    assert "Failed to open connection" in caplog.text
+
+
 def test_kwin_on_bus_timing_out_is_not_asked_rather_than_no() -> None:
     """LWSM-1532. The contrast read answers a timeout as None, \"not answered\",
     and `kwin_on_bus` answered the same event False: a bus that did not reply

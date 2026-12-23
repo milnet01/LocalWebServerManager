@@ -282,7 +282,14 @@ def kwin_on_bus(
     except (OSError, subprocess.SubprocessError) as exc:
         log.warning("could not ask the session bus whether KWin runs: %s", exc)
         return False
-    return result.returncode == 0 and b"boolean true" in (result.stdout or b"")
+    if result.returncode != 0:
+        log.warning(
+            "the session bus would not say whether KWin runs: %s",
+            result.stderr.decode("utf-8", "replace").strip()
+            or f"exit status {result.returncode}",
+        )
+        return False
+    return b"boolean true" in (result.stdout or b"")
 
 
 def placement_available(

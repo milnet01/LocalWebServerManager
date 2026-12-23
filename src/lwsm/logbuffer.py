@@ -96,6 +96,11 @@ _OPEN_OSC = re.compile(r"\x1b\][^\x07\x18\x1a\x1b]*\Z")
 _OPEN_DCS = re.compile(r"\x1b[PX^_][^\x18\x1a\x1b]*\Z")
 _OSC_END = re.compile(r"[\x07\x18\x1a\x1b]")
 _DCS_END = re.compile(r"[\x18\x1a\x1b]")
+# Either kind of string where something ends it, up to that end.
+_ENDED_STRING = re.compile(
+    r"\x1b\][^\x07\x18\x1a\x1b]*(?=[\x07\x18\x1a\x1b])"
+    r"|\x1b[PX^_][^\x18\x1a\x1b]*(?=[\x18\x1a\x1b])"
+)
 # What is left of `configfile`'s display set once those are gone, tab aside:
 # C1, the line separators and the direction controls. Shown as U+FFFD, as a
 # name is: a line ending in U+202E reversed the panel's own "Last error: %1"
@@ -325,7 +330,12 @@ def _bounded_partial(partial: str) -> str:
         cut = max(cut, body.rfind("\r", outside, found.start()) + 1)
         outside = found.end()
     cut = max(cut, body.rfind("\r", outside) + 1)
-    return (body[cut:] + partial[len(body) :])[:MAX_PARTIAL_CHARS]
+    kept = body[cut:] + partial[len(body) :]
+    if len(kept) > MAX_PARTIAL_CHARS:
+        # Or the cap could cut off a string's end and keep its start, and the lines
+        # that follow would be taken for its payload.
+        kept = _ENDED_STRING.sub("", kept)
+    return kept[:MAX_PARTIAL_CHARS]
 
 
 @dataclass(frozen=True)
@@ -598,6 +608,7 @@ class CommandFollower(_Follower):
                     **self._where,
                 )
             except OSError as exc:
+                log.warning("could not read a log (argv %r): %s", self._argv, exc)
                 self._on_error(self._missing_reason, str(exc))
                 return
             self._process = process
@@ -616,6 +627,9 @@ class CommandFollower(_Follower):
         with self._lock:
             code = process.wait()
         if not self._stopping.is_set():
+            log.info(
+                "reading a log, pid %d, ended by itself with code %d", process.pid, code
+            )
             self._on_error(self._ended_reason, str(code))
 
     def stop(self) -> None:

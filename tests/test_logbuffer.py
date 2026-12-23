@@ -219,6 +219,22 @@ def test_a_character_split_across_two_reads_is_decoded_whole() -> None:
 # --- the journal argv --------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("opening", "end"),
+    [("\x1b]1337;File=:", "\x07"), ("\x1bPq", "\x1b\\")],
+    ids=["OSC", "DCS"],
+)
+def test_a_long_inline_picture_hides_nothing_after_it(opening: str, end: str) -> None:
+    """LWSM-1672 (11.3). The end of a string longer than an unfinished line may
+    be was cut off when it came before the newline, so the lines after it were
+    held as part of the picture and then dropped."""
+    ring = LogBuffer()
+    ring.feed(opening + "A" * logbuffer.MAX_PARTIAL_CHARS)
+    ring.feed("A" * 100 + end + "after")
+
+    assert ring.feed("\n\x1b[32mnext\x1b[0m\n") == ["after", "next"]
+
+
 def test_the_journal_argv_names_the_unit_so_it_cannot_be_read_as_an_option() -> None:
     """ADR-0003's verb table, logs row: `journalctl --user -u <unit> -f`.
 
@@ -503,6 +519,30 @@ def test_a_compose_name_docker_would_not_give_is_never_run() -> None:
     """A label is text from outside: `--help` is no project's name."""
     with pytest.raises(ValueError, match="not a Compose name"):
         ComposeFollower("--help", print, print)
+
+
+def test_why_a_reader_did_not_start_or_go_on_is_in_the_app_log(caplog) -> None:
+    """LWSM-1672 (11.4). The panel says only that the output cannot be read."""
+    caplog.set_level(logging.INFO, logger="lwsm")
+
+    def refuse(*_args, **_kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    ComposeFollower("web", print, lambda *_: None, popen=refuse)._run()
+    assert "Permission denied" in caplog.text
+    assert "'docker'" in caplog.text
+
+    collected = Collected()
+    ending = JournalFollower(
+        "web.service",
+        collected.on_text,
+        collected.on_error,
+        popen=fake_journal("raise SystemExit(7)"),
+    )
+    ending.start()
+    wait_for(lambda: collected.errors)
+    ending.stop()
+    assert "ended by itself with code 7" in caplog.text
 
 
 @pytest.mark.gui
