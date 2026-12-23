@@ -476,7 +476,9 @@ class StartedStore:
         if path is not None:
             self._load(path)
 
-    def freeze(self, *, forget: Iterable[Path] = ()) -> None:
+    def freeze(
+        self, *, forget: Iterable[Path] = (), offer: Iterable[StartedEntry] = ()
+    ) -> None:
         """Stop writing the file; entries still change in memory (LWSM-1447).
 
         A quitting copy releases the single-instance socket before its queued
@@ -487,10 +489,15 @@ class StartedStore:
         `forget` names the projects whose stop is queued: their entries go in
         one last save before the freeze, or a relaunch adopts a server this
         copy is about to kill (LWSM-1508).
+
+        `offer` holds entries to leave behind in that save, whatever `forget`
+        says of their projects: those a Restart was still stopping (LWSM-1642).
         """
         with self._lock:
             gone = [p for p in forget if self._entries.pop(p, None) is not None]
-            if gone:
+            left = {entry.project: entry for entry in offer}
+            self._entries.update(left)
+            if gone or left:
                 self._save()
             self._frozen = True
 

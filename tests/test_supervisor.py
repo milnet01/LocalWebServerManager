@@ -4029,6 +4029,49 @@ def test_a_stop_still_queued_at_quit_is_not_left_for_a_relaunch(
         quitting.close()
 
 
+@pytest.mark.parametrize("stop_is", ["queued", "over"])
+def test_a_quit_in_a_restart_leaves_the_project_to_be_offered(
+    tmp_path: Path, project: Path, monkeypatch, stop_is: str
+) -> None:
+    """INV-9 of LWSM-1428 (LWSM-1642): a quit during the stop half of a Restart
+    left the server stopped, and the next launch was told nothing of it.
+
+    The relaunch is handed the project to offer. It adopts nothing, even while
+    the server is still up: this copy is about to stop that one.
+    """
+    record = tmp_path / "state" / "started.json"
+    quitting = started_session(tmp_path, record)
+    release = threading.Event()
+    real_stop = quitting.stop
+
+    def held_stop(*args, **kwargs):
+        release.wait(timeout=30)
+        return real_stop(*args, **kwargs)
+
+    monkeypatch.setattr(quitting, "stop", held_stop)
+    try:
+        start_sleeper(quitting, project)
+        fields = set(stored(record)[0]) - {"since_boot", "boot_id"}
+        future = quitting.stop_async(project, grace=0.5)
+        if stop_is == "over":
+            release.set()
+            future.result(timeout=30)
+            assert stored(record) == [], "the stop half clears the record as before"
+        quitting.freeze_started_record([(project, "demo", 3001)])
+
+        assert [set(entry) for entry in stored(record)] == [fields]
+        relaunch = started_session(tmp_path, record)
+        assert relaunch.adopt() == frozenset()
+        assert [entry.project for entry in relaunch.not_adopted] == [project]
+        assert stored(record) == [], "offered once, not at every launch"
+        relaunch.close()
+        release.set()
+        future.result(timeout=30)
+    finally:
+        release.set()
+        quitting.close()
+
+
 def test_a_group_that_ended_on_its_own_is_forgotten(
     tmp_path: Path, project: Path
 ) -> None:

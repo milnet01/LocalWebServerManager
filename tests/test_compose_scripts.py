@@ -26,6 +26,7 @@ from lwsm import supervisor as supervisor_module
 from lwsm.controller import ProjectController, ProjectStatus
 from lwsm.ports import PortProbe, PortSnapshot
 from lwsm.registry import ProjectRecord
+from lwsm.stores import StartedStore
 from lwsm.supervisor import Supervisor, _alive
 from lwsm.trust import launcher_fingerprint
 
@@ -146,7 +147,7 @@ class Site:
         start.write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
         start.chmod(0o700)
         argv = ("./start.sh",)
-        probe = RootHeldProbe(self.docker)
+        self.probe = probe = RootHeldProbe(self.docker)
         self.supervisor = Supervisor(probe=probe, log_dir=tmp_path / "logs")
         self.supervisor.trust.confirm(
             self.folder, launcher_fingerprint(self.folder.resolve(), argv)
@@ -248,6 +249,38 @@ def test_a_script_gets_longer_than_the_usual_grace_to_stop_its_container(
     assert one.docker.container is None
     assert one.verbs() == {"compose", "ps"}
     assert one.said == []
+
+
+@pytest.mark.integration
+def test_a_script_whose_restart_a_quit_cut_off_is_offered_next_time(
+    site, tmp_path: Path
+) -> None:
+    """INV-9 of LWSM-1428 (LWSM-1642), from the Restart to the next launch's offer."""
+    one = site("docker compose up")
+    record = tmp_path / "started.json"
+    one.supervisor.started = StartedStore(record)
+    one.start()
+    one.controller.restart_project(one.folder)
+    one.controller.stop()
+    one.controller.freeze_started_record()
+    one.controller.close_supervisor()
+    assert one.docker.container is None, "the stop half was not finished"
+
+    relaunch = Supervisor(
+        probe=one.probe, log_dir=tmp_path / "logs", started=StartedStore(record)
+    )
+    assert relaunch.adopt() == frozenset()
+    controller = ProjectController(one.controller.records(), one.probe, relaunch)
+    offered: list[object] = []
+    controller.restore_offered.connect(offered.append)
+    controller.offer_restore(entry.project for entry in relaunch.not_adopted)
+    try:
+        controller.poll_once()
+        one._qtbot.waitUntil(lambda: bool(offered), timeout=20000)
+        assert offered == [(one.folder,)]
+    finally:
+        controller.stop()
+        controller.close_supervisor()
 
 
 @pytest.mark.integration

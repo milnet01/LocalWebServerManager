@@ -2095,6 +2095,66 @@ def test_a_restart_starts_only_after_the_stop_has_finished(qtbot, controllers) -
     assert controller.rows()[0].status is ProjectStatus.STARTING
 
 
+class RecordingSupervisor(FakeSupervisor):
+    """Keeps what the quit asked to be left for the next launch to offer."""
+
+    left: list[tuple[Path, str, int | None]] | None = None
+
+    def freeze_started_record(self, restarting=()) -> None:
+        self.left = list(restarting)
+
+
+@pytest.mark.parametrize(
+    ("ending", "left"),
+    [
+        ("restart, still stopping", [(Path("/srv/a"), "a", 5005)]),
+        ("restart, stop unheard", [(Path("/srv/a"), "a", 5005)]),
+        ("restart, done", []),
+        ("restart, stop failed", []),
+        ("restart, stop refused", []),
+        ("restart, start refused", []),
+        ("stop", []),
+    ],
+)
+def test_a_quit_names_only_the_restarts_it_cut_off(
+    qtbot, controllers, ending: str, left: list
+) -> None:
+    """INV-9 of LWSM-1428 (LWSM-1642): only a Restart whose start half can no
+    longer come. After any other ending the record is what it was."""
+    supervisor = RecordingSupervisor()
+    controller = supervised(controllers, [startable()], FakeProbe(), supervisor)
+    path = Path("/srv/a")
+    controller.start_project(path)
+    said: list[str] = []
+    controller.action_failed.connect(lambda _path, text: said.append(text))
+
+    if ending == "restart, stop refused":
+        supervisor.stop_refusal = RuntimeError("no more stops")
+    if ending == "stop":
+        controller.stop_project(path)
+    else:
+        controller.restart_project(path)
+    if ending == "restart, done":
+        supervisor.futures[0].set_result(StopOutcome(exit_code=0))
+        qtbot.waitUntil(lambda: len(supervisor.started) == 2, timeout=2000)
+    elif ending == "restart, stop failed":
+        supervisor.futures[0].set_exception(RuntimeError("the pool fell over"))
+        qtbot.waitUntil(lambda: bool(said), timeout=2000)
+    elif ending == "restart, start refused":
+        supervisor.refusal = LauncherRefused("start.sh is unreadable")
+        supervisor.futures[0].set_result(StopOutcome(exit_code=0))
+        qtbot.waitUntil(lambda: bool(said), timeout=2000)
+
+    controller.stop()
+    if ending == "restart, stop unheard":
+        # Its end is posted to a controller that listens no more.
+        supervisor.futures[0].set_result(StopOutcome(exit_code=0))
+        qtbot.wait(1)
+    controller.freeze_started_record()
+
+    assert supervisor.left == left
+
+
 def test_a_stop_that_raises_clears_the_overlay_and_reports(qtbot, controllers) -> None:
     """`concurrent.futures` logs an exception out of a done-callback and drops
     it, so without the catch the row would read `stopping` for the life of the
@@ -3317,6 +3377,29 @@ def test_restarting_a_service_project_is_one_verb(
     qtbot.waitUntil(lambda: bool(drive.calls), timeout=2000)
 
     assert drive.calls == [("restart", "ants-stats.service")]
+
+
+def test_a_quit_in_a_service_restart_leaves_nothing_to_offer(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """INV-9 of LWSM-1428 (LWSM-1642): systemd does both halves, so the server
+    comes back whether or not this app is still there."""
+    drive = RecordingDrive()
+    adopted(monkeypatch, drive, "ants-stats.service")
+    supervisor = RecordingSupervisor()
+    controller = supervised(
+        controllers, [startable("a", 4321)], HoldingProbe({4321: 1290}), supervisor
+    )
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+
+    controller.restart_project(Path("/srv/a"))
+    qtbot.waitUntil(lambda: bool(drive.calls), timeout=2000)
+    controller.stop()
+    controller.freeze_started_record()
+
+    assert drive.calls == [("restart", "ants-stats.service")]
+    assert supervisor.left == []
 
 
 def _restarted_unit_that_reports(qtbot, controllers, monkeypatch, state):
@@ -8438,6 +8521,32 @@ def test_restarting_a_script_stops_its_containers_first(compose_world) -> None:
     world.docker.gate.set()
     world.wait(world.idle)
     assert world.status is ProjectStatus.STARTING
+
+
+@pytest.mark.parametrize("press", ["restart", "stop"])
+@pytest.mark.parametrize("argv", [UP, SCRIPT], ids=["compose file", "script"])
+def test_a_quit_in_a_docker_restart_names_the_project(
+    compose_world, press: str, argv
+) -> None:
+    """INV-9 of LWSM-1428 (LWSM-1642). A Compose file's project has no entry of
+    its own, since Docker holds its server, and is left stopped all the same."""
+    world = compose_world(argv=argv)
+    left: list[object] = []
+    world.supervisor.freeze_started_record = lambda restarting=(): left.extend(
+        restarting
+    )
+    world.has(WEB, held={8080})
+    world.settle()
+    release = threading.Event()
+    world.docker.on_stop = lambda: release.wait(30)
+
+    getattr(world.controller, f"{press}_project")(world.folder)
+    world.wait(lambda: len(world.asked("stop")) == 1)
+    release.set()
+    world.controller.stop()
+    world.controller.freeze_started_record()
+
+    assert left == ([(world.folder, "site", 8080)] if press == "restart" else [])
 
 
 def test_a_script_s_row_reads_stopping_until_docker_is_done(compose_world) -> None:

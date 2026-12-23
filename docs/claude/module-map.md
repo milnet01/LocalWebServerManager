@@ -659,7 +659,8 @@ built under § Review cadence's build-first default:
 - **`src/lwsm/stores.py`** — core. The two small files the
   supervisor keeps: `TrustStore` (`trust.json`, the launchers the user
   confirmed; LWSM-1046) and `StartedStore` with `StartedEntry`
-  (`started.json`, the servers a relaunch adopts back; LWSM-1428), plus their
+  (`started.json`, the servers a relaunch adopts back, or offers to start where
+  a quit cut their Restart off; LWSM-1428), plus their
   `default_*_path` functions. Moved out of `supervisor.py` by LWSM-1492, with
   one shared reader and writer. A `TrustStore` verb returns why a change was
   not saved, and `revoke` raises `TrustNotWithdrawn` where it may have

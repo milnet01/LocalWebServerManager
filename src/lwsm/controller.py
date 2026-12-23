@@ -4024,12 +4024,23 @@ class ProjectController(QObject):
         """Stop the supervisor writing `started.json`, if there is one (LWSM-1447).
 
         Optional on the supervisor, as `close` is, so test doubles need not grow
-        it.
+        it. A Restart still in its stop half never gets its start half now, so the
+        record keeps its project for the next launch to offer (LWSM-1642).
         """
         if self._supervisor is not None:
             freeze = getattr(self._supervisor, "freeze_started_record", None)
             if freeze is not None:
-                freeze()
+                freeze(
+                    [
+                        (
+                            self._held_as(record.path),
+                            record.name,
+                            record.effective_port,
+                        )
+                        for record in self._records
+                        if record.path in self._restarting
+                    ]
+                )
 
     def poll_once(self) -> None:
         if self._stopped:

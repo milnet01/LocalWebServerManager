@@ -66,7 +66,8 @@ this session.
   `Supervisor.log_path_for`. No path is read from the file.
 - `pid`: the launcher's PID, which `start_new_session=True` also makes the
   process-group id.
-- `create_time`: `psutil.Process.create_time()` taken at spawn.
+- `create_time`: `psutil.Process.create_time()` taken at spawn. `0` in an
+  entry a quit wrote for a Restart it cut off (§ 4.5).
 - `port`: the port passed as `PORT`, or `null`.
 - `socket` (LWSM-1020): the unix socket path the project was started for, or
   `null`; a file written before it has none. An entry holding anything else is
@@ -97,6 +98,7 @@ gets that.
 | `reap_exited()` drops the project | removed |
 | `adopt()` refuses the entry | removed |
 | `close()` | kept: the servers outlive the app |
+| a quit during the stop half of a Restart | written again, naming no process (§ 4.5) |
 
 ### 4.3 Adoption
 
@@ -156,6 +158,27 @@ every older process exited within one tick, leaving only a newer one; the
 safe direction. Every signal still goes through a `psutil.Process` handle,
 which refuses a reused PID.
 
+### 4.5 A Restart the quit cut off
+
+A quit carries out the stop half of a Restart and never begins the start half,
+which left the server stopped with nothing said (LWSM-1642). So the freeze
+writes an entry for each such project, and the next launch offers to start it
+as it offers every refused entry (LWSM-1035).
+
+The entry has the fields of § 4.1 and names no process: `pid` is the quitting
+app's own, `create_time` is `0`, and `since_boot` and `boot_id` are absent.
+Step 1 of § 4.3 always refuses it, so a relaunch cannot adopt the server
+this copy is still stopping (LWSM-1508).
+
+It covers a server of the supervisor's own and a Compose project, whose server
+Docker holds and which has no other entry. A service's restart needs none:
+`systemctl restart` does both halves without this app. A Restart that ended
+before the quit, whichever way, leaves the record as it was, and a plain Stop
+still removes the entry.
+
+The offer is answered by the first poll, so a relaunch that polls before the
+stop has ended offers nothing.
+
 ## 5. Invariants
 
 - **INV-1** — A started child is recorded with its launcher's PID and
@@ -166,7 +189,8 @@ which refuses a reused PID.
 
 - **INV-2** — A stop, or a group found gone, removes the entry. Once a quit
   has frozen the record (LWSM-1447), a stop leaves the file unwritten; the
-  freeze first removes the entries of stops still queued (LWSM-1508).
+  freeze first removes the entries of stops still queued (LWSM-1508), then
+  writes those of INV-9.
   *Test:* `tests/test_supervisor.py::test_a_start_is_recorded_and_a_stop_forgets_it`,
   `::test_a_group_that_ended_on_its_own_is_forgotten`,
   `::test_a_stop_after_quit_began_leaves_a_relaunch_s_record_alone`,
@@ -210,6 +234,17 @@ nothing.
   *Breaks when:* adoption compares the wall-clock `create_time` where
   `since_boot` is stored, or ignores `boot_id`.
 
+- **INV-9** — A Restart that a quit cut off before its start half leaves an
+  entry that is never adopted and is offered once (LWSM-1642). No other stop
+  leaves one.
+  *Test:* `tests/test_supervisor.py::test_a_quit_in_a_restart_leaves_the_project_to_be_offered`,
+  `tests/test_controller.py::test_a_quit_names_only_the_restarts_it_cut_off`,
+  `::test_a_quit_in_a_docker_restart_names_the_project`,
+  `::test_a_quit_in_a_service_restart_leaves_nothing_to_offer`,
+  `tests/test_compose_scripts.py::test_a_script_whose_restart_a_quit_cut_off_is_offered_next_time`.
+  *Breaks when:* the next launch says nothing of the stopped project, adopts the
+  server the last copy was stopping, or offers a project the user stopped.
+
 ## 6. Failure modes
 
 - **The file cannot be read, or is malformed.** Logged; nothing is adopted;
@@ -231,11 +266,13 @@ nothing.
 
 ## 7. Tests
 
-- `tests/test_supervisor.py` — INV-1 to INV-8.
+- `tests/test_supervisor.py` — INV-1 to INV-9.
+- `tests/test_controller.py` and `tests/test_compose_scripts.py` — INV-9.
 
-The invariants' *Test:* lines name each test. Every test spawns real children in
-its own session and uses a `started.json` under the test's private
-`XDG_STATE_HOME`.
+The invariants' *Test:* lines name each test. Every test in
+`test_supervisor.py` and `test_compose_scripts.py` spawns real children in its
+own session and uses a `started.json` in its own temporary folder; those in
+`test_controller.py` use a stand-in supervisor.
 
 ## 8. Alternatives considered (and rejected)
 
@@ -257,7 +294,7 @@ its own session and uses a `started.json` under the test's private
 
 | Clause | What checks it |
 |---|---|
-| INV-1 to INV-8 | the tests named on each |
+| INV-1 to INV-9 | the tests named on each |
 | § 4.4 PID-reuse argument | INV-7's test, with the reissue simulated |
 | § 4.1 no path read from the file | **nothing mechanical** — read in review |
 

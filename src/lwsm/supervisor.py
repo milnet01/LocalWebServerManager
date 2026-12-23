@@ -33,7 +33,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -2350,7 +2350,9 @@ class Supervisor:
             return False
         return self._leader_alive(managed) or bool(self._group_members(managed))
 
-    def freeze_started_record(self) -> None:
+    def freeze_started_record(
+        self, restarting: Iterable[tuple[Path, str, int | None]] = ()
+    ) -> None:
         """Stop writing `started.json`, before a quit lets a relaunch in.
 
         `main` calls it before releasing the single-instance socket, and
@@ -2358,10 +2360,22 @@ class Supervisor:
         `StartedStore.freeze`. The queued stops' entries are forgotten first
         (LWSM-1508). If one of those stops then fails, its server reads
         `running (foreign)` next launch: the safe direction.
+
+        `restarting` names each project, with its display name and port, whose
+        Restart the quit cut off before its start half (LWSM-1642). Its entry
+        names no process: a relaunch must not adopt the server this copy is still
+        stopping, only offer to start the project. No process has a
+        `create_time` of 0, so `adopt` always refuses it into `not_adopted`.
         """
         with self._registry.lock:
             queued = set(self._registry.stops_queued)
-        self.started.freeze(forget=queued)
+        self.started.freeze(
+            forget=queued,
+            offer=[
+                StartedEntry(project, name, os.getpid(), 0.0, port)
+                for project, name, port in restarting
+            ],
+        )
 
     def close(self) -> None:
         """Release our descriptors and threads, and **leave the servers running**.
