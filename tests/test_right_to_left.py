@@ -63,7 +63,7 @@ from lwsm.startcommanddialog import StartCommandDialog
 from lwsm.theme import THEMES
 from lwsm.themedialog import QuestionDialog, not_removed
 from test_translated import DIALOGS
-from window_fixtures import assert_a_start_moves_nothing, wait_for_first_poll
+from window_fixtures import assert_no_state_moves_a_button, wait_for_first_poll
 
 pytestmark = pytest.mark.gui
 
@@ -453,10 +453,13 @@ def test_the_start_counters_line_up(opened, code, translations) -> None:
 
 
 @pytest.mark.parametrize("percent", [100, 200])
-def test_no_button_moves_while_a_project_starts(monkeypatch, opened, percent) -> None:
+@pytest.mark.parametrize("health_check", [False, True], ids=["", "health check"])
+def test_no_button_moves_in_any_state(
+    monkeypatch, opened, percent, health_check
+) -> None:
     window = opened("he")
     window.set_text_scale(percent)
-    assert_a_start_moves_nothing(window, monkeypatch)
+    assert_no_state_moves_a_button(window, monkeypatch, health_check=health_check)
 
 
 def _ink(label: QLabel) -> tuple[int, int]:

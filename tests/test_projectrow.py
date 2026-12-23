@@ -54,9 +54,10 @@ from window_fixtures import (
     FakeScanResult,
     _action_text,
     _entries,
-    assert_a_start_moves_nothing,
+    assert_no_state_moves_a_button,
     browser_window,
     changed_pixels,
+    cut_cells,
     focus_by_keyboard,
     record,
     rescan_window,
@@ -249,6 +250,42 @@ def test_the_glyph_sits_beside_the_state_word_in_either_direction(
         assert max(xs) <= word.left(), "the glyph is not on the word's left"
         gap = word.left() - max(xs)
     assert gap <= row._glyph_width, f"the glyph is {gap} px from its word"
+
+
+@pytest.mark.parametrize("status", ProjectStatus)
+@pytest.mark.parametrize("percent", [100, 200])
+def test_the_glyph_is_level_with_the_first_line_of_the_state(
+    qtbot, built, status, percent
+) -> None:
+    """LWSM-1659. A long state wraps, and a glyph centred on the cell sat beside
+    the gap between two of its lines. Measured from the pixels."""
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe(5005))
+    window.set_text_scale(percent)
+    shown(qtbot, window)
+    row = rows_of(window)[0]
+    row.update_from(dataclasses.replace(row._view, status=status))
+    QApplication.processEvents()
+
+    def rows_of_ink(changes) -> list[int]:
+        before = row.grab().toImage()
+        changes()
+        after = row.grab().toImage()
+        return [
+            y
+            for y in range(before.height())
+            if any(
+                before.pixel(x, y) != after.pixel(x, y) for x in range(before.width())
+            )
+        ]
+
+    glyph = rows_of_ink(lambda: setattr(row, "_glyph_text", ""))
+    # The rest of the text blanked out keeps the first line where it was.
+    first, *rest = row._state.text().split("\n")
+    word = rows_of_ink(lambda: row._state.setText("\n".join(["", *(rest or [""])])))
+    row_height = row._state.fontMetrics().height()
+    assert glyph and word
+    assert abs((glyph[0] + glyph[-1]) - (word[0] + word[-1])) / 2 <= row_height / 4
+    assert first
 
 
 def test_the_state_word_is_still_coloured_from_the_theme(qtbot, built) -> None:
@@ -870,7 +907,7 @@ def test_an_unmapped_state_does_not_crash_the_row(qtbot, built) -> None:
     row.update_from(invented)
 
     # The word still carries the state, which is the signal that must survive.
-    assert row._state.text() == "running (foreign)"
+    assert row._state.text() == "running\n(foreign)"
 
 
 def test_the_row_resizes_its_cells_when_the_font_grows(qtbot, built) -> None:
@@ -2878,26 +2915,107 @@ def test_a_starting_row_says_its_usual_time(usual, seconds, shown, spoken) -> No
     assert projectrow.state_spoken(view) == spoken
 
 
-# --- LWSM-1643: a start moves nothing in any row -------------------------------
+# --- LWSM-1643, LWSM-1659: no state moves a button of any row ------------------
 
 
 @pytest.mark.parametrize("percent", [100, 150, 200])
 @pytest.mark.parametrize("names", ["a", "abc"], ids=["one row", "three rows"])
-def test_no_button_moves_from_a_start_to_a_stop(
-    qtbot, built, monkeypatch, names, percent
+@pytest.mark.parametrize("health_check", [False, True], ids=["", "health check"])
+def test_no_button_moves_in_any_state(
+    qtbot, built, monkeypatch, names, percent, health_check
 ) -> None:
-    """The state column grew for the start counter and shrank after it, so
-    every row's buttons moved sideways twice, under a magnifier user's pointer
-    on its way to one of them.
+    """The state column grew for the start counter and for a long state, and
+    shrank after it, so every row's buttons moved sideways twice, under a
+    magnifier user's pointer on its way to one of them. The port's did the same
+    for a health answer.
 
-    Dies on putting the counter back in the state cell, and on a port cell
-    that gives no room to the "(confirmed)" its first run brings."""
+    Dies on putting the counter back in the state cell, on a port cell that
+    gives no room to the "(confirmed)" its first run brings, and on a state or
+    an answer that does not wrap (LWSM-1659)."""
     records = [record(name, 5005 + i) for i, name in enumerate(names)]
     window, _ = window_for(qtbot, built, records, FakeProbe())
     window.set_text_scale(percent)
     shown(qtbot, window)
 
-    assert_a_start_moves_nothing(window, monkeypatch)
+    assert_no_state_moves_a_button(window, monkeypatch, health_check=health_check)
+
+
+LONG_WORD = "someone-else-has-the-port"
+
+
+def _long_words(status) -> str:
+    return LONG_WORD if status is ProjectStatus.PORT_BLOCKED else "on"
+
+
+def test_the_longest_word_of_any_state_fits_its_column(
+    qtbot, built, monkeypatch
+) -> None:
+    """LWSM-1659, for a language with one long word where English has two short
+    ones. The text size changes after the words do, and wraps them again."""
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe(5005))
+    shown(qtbot, window)
+    row = rows_of(window)[0]
+    row.update_from(dataclasses.replace(row._view, status=ProjectStatus.PORT_BLOCKED))
+    monkeypatch.setattr(projectrow, "state_word", _long_words)
+    window.set_text_scale(150)
+    QApplication.processEvents()
+
+    assert row._state.text() == LONG_WORD
+    assert cut_cells(row) == []
+    kept = row.natural_widths()[0]
+    row.update_from(dataclasses.replace(row._view, status=ProjectStatus.STOPPED))
+    assert row.natural_widths()[0] == kept, "the column narrowed after it"
+
+
+def test_a_third_line_of_state_makes_no_row_taller(qtbot, monkeypatch) -> None:
+    """LWSM-1659: "running (wrong port)" takes three lines, and the third comes
+    out of the space round them."""
+    tall = ProjectRow(starting_view(1.0), Theme.default())
+    qtbot.addWidget(tall)
+    monkeypatch.setattr(projectrow, "state_word", lambda _status: "on")
+    plain = ProjectRow(starting_view(1.0), Theme.default())
+    qtbot.addWidget(plain)
+
+    assert tall._state.minimumHeight() > plain._state.minimumHeight(), "precondition"
+    assert tall.sizeHint().height() == plain.sizeHint().height()
+
+
+def test_the_windows_smallest_size_holds_the_widest_answer(
+    qtbot, built, monkeypatch
+) -> None:
+    """LWSM-1659. An answer that comes must not widen the window (LWSM-1637),
+    also where it is wider than any port line."""
+    monkeypatch.setattr(projectrow, "health_text", lambda _answer: "m" * 40)
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe(5005))
+    shown(qtbot, window)
+    row = rows_of(window)[0]
+
+    view = dataclasses.replace(row._view, health=controller_module.HealthAnswer(None))
+    row.update_from(view)
+    needed = row.natural_widths()[2]
+    row.apply_column_widths(row.natural_widths())
+    QApplication.processEvents()
+
+    assert row._port.width() == needed
+    assert row.plain_size().width() >= row.sizeHint().width()
+
+
+def test_a_row_keeps_room_for_an_answer_at_a_new_text_size(qtbot, built) -> None:
+    """LWSM-1659. The row is not told its project again when the text grows, and
+    kept the height that suited the smaller text."""
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe(5005))
+    shown(qtbot, window)
+    row = rows_of(window)[0]
+    row.update_from(dataclasses.replace(row._view, health_check=True))
+    window.set_text_scale(200)
+    QApplication.processEvents()
+    kept = row.sizeHint().height()
+
+    answer = controller_module.HealthAnswer(500)
+    row.update_from(dataclasses.replace(row._view, health=answer))
+    QApplication.processEvents()
+
+    assert row.sizeHint().height() == kept
 
 
 def test_no_button_moves_when_a_run_settles_which_port_it_is(
@@ -2908,7 +3026,7 @@ def test_no_button_moves_when_a_run_settles_which_port_it_is(
     window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
     shown(qtbot, window)
 
-    assert_a_start_moves_nothing(window, monkeypatch, port_conflicts=CONFLICT)
+    assert_no_state_moves_a_button(window, monkeypatch, port_conflicts=CONFLICT)
 
 
 def test_a_counter_too_long_for_its_room_drops_the_usual_time(qtbot) -> None:

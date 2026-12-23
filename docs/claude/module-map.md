@@ -470,16 +470,17 @@ Added at P02 (LWSM-1005), contract in
   a window taller than the screen that cannot be shrunk.
   **The size floor (`_apply_size_floor`) follows only the set of rows, their
   names, the language, the text size and the screen** (LWSM-1637). It is
-  measured from `ProjectRow.plain_size`, which counts the state and port
-  cells at their widest, so a poll cannot move it. `_fit_window` is the one
+  measured from `ProjectRow.plain_size`, which counts the port cell at its
+  widest, so a poll cannot move it. `_fit_window` is the one
   place that makes the window bigger, for the floor or the open log panel, or
   smaller again. `_users_size` gives the size the user had before it, or before
   the screen cut that short, and that is what `closeEvent` saves. **The state
-  column does not keep that widest width at rest**: it would put the buttons
-  past the 600 px lens view. It keeps the widest word of an ordinary start and
-  stop, so only the longer states, such as "port blocked", widen it
-  (LWSM-1643). Qt never says a window is tiled; `_size_is_the_desktops`
-  tells it by size.
+  column never changes width for a state** (`projectrow.state_width`). Room for
+  "running (wrong port)" on one line would put the buttons past the 600 px lens
+  view, so a state longer than an ordinary start and stop's wraps, and every row
+  keeps the height of the longest (LWSM-1659). A row with its health check on
+  keeps the port cell's room for any answer. Qt never says a window is tiled;
+  `_size_is_the_desktops` tells it by size.
   Since LWSM-1031 it also owns the **theme picker** — `_build_theme_menu`,
   `set_theme` and `ProjectRow.apply_theme`. **The swap goes to the
   APPLICATION palette, the window's style sheet and then every row**, which

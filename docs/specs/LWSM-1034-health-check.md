@@ -250,8 +250,8 @@ the existing two:
 Both setters follow `set_project_browser`: `replace` the record, then
 `_write_records` with a translated status message naming the project.
 
-**The port cell.** When `RowView.health` is set, `port_cell_text`'s output
-gains a last line: `HTTP %1` with the code substituted by `str.replace` as
+**The port cell.** When `RowView.health` is set, the cell's text, which is
+`port_cell_text`'s, gains a last line: `HTTP %1` with the code substituted by `str.replace` as
 `port_text` does, or `no response` when `code` is `None`. Under `HTTP %1`
 goes `code_meaning`'s word for the code's class (LWSM-1418): `OK` for 200–299,
 `redirects` for 300–399, `not found` for 404, `refused` for the rest of
@@ -260,7 +260,9 @@ goes `code_meaning`'s word for the code's class (LWSM-1418): `OK` for 200–299,
 word gets its own line because `HTTP 500 server error` on one is 132 px, wider
 than the cell's widest line. All are translated. The cell's accessible name
 joins the confidence line with a space, as today, and the health lines with
-`, ` then a space: `port 5005 (confirmed), HTTP 500 server error`.
+`, ` then a space: `port 5005 (confirmed), HTTP 500 server error`. While
+`RowView.health_check` is on, the cell keeps the width and height of the
+largest answer, so one that comes or goes moves no button (LWSM-1659).
 
 **The detail.** `port_detail` gains one last sentence when `health` is set:
 `The site answered HTTP %1 (%2) to %3.` with the word, `The site answered

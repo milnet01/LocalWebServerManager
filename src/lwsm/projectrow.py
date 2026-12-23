@@ -278,17 +278,44 @@ def start_counter(row: RowView) -> tuple[str, ...]:
     )
 
 
-def widest_state_word(metrics: QFontMetrics) -> int:
-    """The room the state cell needs for any state's word.
+def wrapped(text: str, width: int, metrics: QFontMetrics) -> str:
+    """`text` with its lines broken at spaces, so that each fits `width`.
 
-    The window's size floor counts it from the start, so a project that
-    changes state does not move the edge of the window (LWSM-1637).
-
-    The column itself does not keep it: at rest that puts the row's buttons
-    past the one lens view `design-accessibility.md` holds a row to.
+    A single word wider than that keeps a line of its own, too wide.
     """
+    lines = []
+    for line in text.split("\n"):
+        first, *words = line.split(" ")
+        kept = first
+        for word in words:
+            if metrics.horizontalAdvance(f"{kept} {word}") <= width:
+                kept = f"{kept} {word}"
+            else:
+                lines.append(kept)
+                kept = word
+        lines.append(kept)
+    return "\n".join(lines)
+
+
+def state_width(metrics: QFontMetrics) -> int:
+    """The width the state column keeps, whatever state its rows are in.
+
+    Every word an ordinary start and stop goes through fits it on one line. A
+    longer state wraps, so only its longest word counts. Kept wide enough for
+    one of those whole, the column would put the row's buttons past the one
+    lens view `design-accessibility.md` holds a row to (LWSM-1659).
+    """
+    ordinary = (
+        ProjectStatus.STOPPED,
+        ProjectStatus.UNKNOWN,
+        ProjectStatus.STARTING,
+        ProjectStatus.RUNNING,
+        ProjectStatus.STOPPING,
+    )
+    words = [word for status in ProjectStatus for word in state_word(status).split()]
     return max(
-        metrics.horizontalAdvance(state_word(status)) for status in ProjectStatus
+        metrics.horizontalAdvance(text)
+        for text in ("stopped_", *map(state_word, ordinary), *words)
     )
 
 
@@ -338,7 +365,8 @@ def port_text(effective_port: int | None) -> str:
 
 
 def port_cell_text(row: RowView) -> str:
-    """The port cell: the number, and how sure the app is of it.
+    """The port cell: the number, and how sure the app is of it. A health
+    check's answer goes under it (`PortCell`).
 
     LWSM-1038 § 4.5, first match winning. A port the user set says nothing
     more; a port the project was seen on says *confirmed*, above LWSM-1385's
@@ -352,10 +380,7 @@ def port_cell_text(row: RowView) -> str:
     is only as wide as its longer line. `ProjectRow` joins the lines with a
     space wherever the text is read aloud.
     """
-    lines = _port_lines(row)
-    if row.health is not None:
-        lines = f"{lines}\n{health_text(row.health)}"
-    return lines
+    return _port_lines(row)
 
 
 def port_cell_spoken(row: RowView) -> str:
@@ -423,6 +448,19 @@ def health_text(answer: HealthAnswer) -> str:
     )
     meaning = code_meaning(answer.code)
     return code if meaning is None else f"{code}\n{meaning}"
+
+
+# An answer of each wording `health_text` has.
+EVERY_ANSWER = tuple(HealthAnswer(code) for code in (None, 200, 300, 400, 404, 500))
+
+
+def answer_width(metrics: QFontMetrics) -> int:
+    """The width that holds any health answer."""
+    return max(
+        metrics.horizontalAdvance(line)
+        for answer in EVERY_ANSWER
+        for line in health_text(answer).split("\n")
+    )
 
 
 def usage_text(usage: Usage) -> str:
@@ -655,6 +693,16 @@ class BrowserPicker(WheelProofComboBox):
             view.selectionModel().clearCurrentIndex()
 
 
+def _first_line_top(label: QLabel) -> int:
+    """Where the first line of `label` starts. The label centres its lines as
+    a block."""
+    metrics = label.fontMetrics()
+    inner = label.contentsRect()
+    lines = label.text().count("\n") + 1
+    block = lines * metrics.lineSpacing() - metrics.leading()
+    return inner.top() + max(0, (inner.height() - block) // 2)
+
+
 class PortCell(QLabel):
     """The port cell, with a side text painted after it: a running server's CPU
     and memory, or how long a starting one has been starting (LWSM-1643). Only
@@ -682,6 +730,9 @@ class PortCell(QLabel):
         # The cell as it should read, before `fit` elides a socket path.
         self._full = ""
         self._path_first = False
+        # The health check's answer under it, and whether there can be one.
+        self._answer = ""
+        self._answers_come = False
 
     def side_text(self) -> str:
         """The side text as painted, or "" for none: the first wording that
@@ -707,12 +758,35 @@ class PortCell(QLabel):
             self._reserve = width
             self.update()
 
-    def set_cell_text(self, text: str, *, path_first: bool) -> None:
-        """Show `text`; `path_first` says its first line is a socket path,
-        which `fit` may elide (LWSM-1020)."""
+    def set_cell_text(
+        self,
+        text: str,
+        *,
+        path_first: bool,
+        answer: HealthAnswer | None = None,
+        checked: bool = False,
+    ) -> None:
+        """Show `text`, and the health check's `answer` under it.
+
+        `path_first` says the first line is a socket path, which `fit` may elide
+        (LWSM-1020). `checked` says the health check is on: the cell then keeps
+        the room of the widest and the tallest answer, so one that comes or goes
+        moves nothing (LWSM-1659).
+        """
         self._full = text
         self._path_first = path_first
-        self._show(*text.split("\n"))
+        self._answer = "" if answer is None else health_text(answer)
+        self._answers_come = checked or answer is not None
+        self._show(*self._lines())
+        self.keep_answer_room(self.fontMetrics())
+
+    def keep_answer_room(self, metrics: QFontMetrics) -> None:
+        """Keep the height of the tallest answer, if there can be one."""
+        lines = 0
+        if self._answers_come:
+            answers = max(health_text(answer).count("\n") for answer in EVERY_ANSWER)
+            lines = self._full.count("\n") + 1 + answers + 1
+        self.setMinimumHeight(lines * metrics.lineSpacing())
 
     def text_width(self) -> int:
         """The widest line the text asks for, without the side text's room.
@@ -727,7 +801,8 @@ class PortCell(QLabel):
         )
         if self._path_first:
             first = min(first, self.widest_port_line())
-        return max([first, *rest])
+        answers = answer_width(metrics) if self._answers_come else 0
+        return max([first, *rest, answers])
 
     def confirmed_width(self, conflicts: bool) -> int:
         """The widest word a detected port has now or gets from its first run,
@@ -754,13 +829,17 @@ class PortCell(QLabel):
         names the file. The tooltip and the spoken text carry the whole path."""
         if not self._path_first:
             return
-        path, *rest = self._full.split("\n")
+        path, *rest = self._lines()
         metrics = self.fontMetrics()
         room = width - self._reserve
         # The guard is `ProjectRow._elide_name`'s.
         if metrics.horizontalAdvance(path) > room:
             path = metrics.elidedText(path, Qt.TextElideMode.ElideLeft, room)
         self._show(path, *rest)
+
+    def _lines(self) -> list[str]:
+        answer = self._answer.split("\n") if self._answer else []
+        return self._full.split("\n") + answer
 
     def _show(self, first: str, *rest: str) -> None:
         # Only a path stands alone; the other lines are sentences of the app's.
@@ -785,12 +864,9 @@ class PortCell(QLabel):
             return
         metrics = self.fontMetrics()
         room = self._side_room()
-        # Level with the port's own line, the first of the cell's lines, which
-        # the label centres as a block.
+        # Level with the port's own line, the first of the cell's lines.
         inner = self.contentsRect()
-        lines = self.text().count("\n") + 1
-        block = lines * metrics.lineSpacing() - metrics.leading()
-        top = inner.top() + max(0, (inner.height() - block) // 2)
+        top = _first_line_top(self)
         # The column's far end, which every row shares, so the side texts line
         # up. A right-to-left layout mirrors the text to the right, so there the
         # room is at the left.
@@ -1099,27 +1175,22 @@ class ProjectRow(QFrame):
         # next natural width would make the column monotonic — it would grow
         # when a long-named project appeared and never shrink when it left
         # (LWSM-1145).
-        # Every word an ordinary start and stop goes through, so neither moves
-        # the buttons in a language where they differ in width (LWSM-1643).
-        self._state_floor = max(
-            metrics.horizontalAdvance(text)
-            for text in (
-                "stopped_",
-                *(
-                    state_word(status)
-                    for status in (
-                        ProjectStatus.STOPPED,
-                        ProjectStatus.UNKNOWN,
-                        ProjectStatus.STARTING,
-                        ProjectStatus.RUNNING,
-                        ProjectStatus.STOPPING,
-                    )
-                ),
-            )
+        self._state_floor = state_width(metrics)
+        # Every row keeps the lines of the longest state, and never fewer than
+        # the two of a port and where it was found, so no state makes a row
+        # taller (LWSM-1659).
+        state_lines = max(
+            2,
+            *(
+                wrapped(state_word(status), self._state_floor, metrics).count("\n") + 1
+                for status in ProjectStatus
+            ),
         )
+        self._state.setMinimumHeight(state_lines * metrics.lineSpacing())
         # With the room the CPU and memory figure keeps after it (LWSM-1556),
         # which the cell's size hint carries too, so floor and hint agree.
         self._port.set_usage_reserve(usage_reserve(metrics))
+        self._port.keep_answer_room(metrics)
         self._port_floor = (
             metrics.horizontalAdvance("no port_") + self._port.usage_reserve()
         )
@@ -1141,11 +1212,18 @@ class ProjectRow(QFrame):
         # the right. Qt mirrors the cells but not these margins (measured
         # 2026-11-05, LWSM-1476), so the side is chosen here.
         glyph_left = 0 if self.isRightToLeft() else self._glyph_width
+        # Lines past the second come out of the space above and below first, so
+        # that rows get no taller for a state few of them are ever in.
+        spare = min(
+            self._base_margins.top(),
+            self._base_margins.bottom(),
+            (state_lines - 2) * metrics.lineSpacing() // 2,
+        )
         layout.setContentsMargins(
             self._base_margins.left() + glyph_left,
-            self._base_margins.top(),
+            self._base_margins.top() - spare,
             self._base_margins.right() + self._glyph_width - glyph_left,
-            self._base_margins.bottom(),
+            self._base_margins.bottom() - spare,
         )
         # The side the row is read from. Left to itself a label takes the direction
         # of its own first letter, so an English name in a Hebrew window, or the
@@ -1186,10 +1264,18 @@ class ProjectRow(QFrame):
         self.browser_box.setMinimumHeight(MIN_TARGET_PX)
         self._apply_browser_tooltip()
 
+        self._show_state()
+
         # The buttons are sized from the same metric and so go stale with it.
         # No `hasattr` guard: both callers — the end of `__init__` and a later
         # `FontChange` — run after every widget exists (LWSM-1280).
         self._fit_buttons()
+
+    def _show_state(self) -> None:
+        """The state's word, wrapped to the width its column keeps."""
+        if self._view is not None:
+            word = state_word(self._view.status)
+            self._state.setText(wrapped(word, self._state_floor, self.fontMetrics()))
 
     def show_error(self, message: str, *, say: bool = True) -> None:
         """Put a failure under this row's controls, and announce it.
@@ -1496,10 +1582,10 @@ class ProjectRow(QFrame):
         """The room this row takes with a plain port cell and nothing under it.
 
         What the window's size floor is measured from (LWSM-1637). An error, a
-        button or a health answer under the row makes it taller for a while,
-        and a state or a port line can widen its cell, and none of them may
-        move the window. So those two cells count at the widest they get, and
-        at the two lines of a port and where it was found.
+        button under the row makes it taller for a while, a health check for as
+        long as it is on, and a port line or an answer can widen its cell. None
+        of them may move the window, so the port cell counts at the widest it
+        gets, and the row at the lines of its state.
         """
         outer = self._outer_layout.contentsMargins()
         margins = self._cells_layout.contentsMargins()
@@ -1512,14 +1598,15 @@ class ProjectRow(QFrame):
         ]
         widest_port = max(
             self._port_floor,
-            self._port.widest_port_line() + self._port.usage_reserve(),
+            max(self._port.widest_port_line(), answer_width(self.fontMetrics()))
+            + self._port.usage_reserve(),
         )
         frame = 2 * self.frameWidth()
         # Each of the two has the layout's spacing after it, as the others do
         # but the last.
         gaps = (len(fixed) + 1) * self._cells_layout.spacing()
         return QSize(
-            widest_state_word(self.fontMetrics())
+            self._state_floor
             + widest_port
             + sum(size.width() for size in fixed)
             + gaps
@@ -1529,7 +1616,7 @@ class ProjectRow(QFrame):
             + outer.right()
             + frame,
             max(
-                2 * self._name.sizeHint().height(),
+                self._state.minimumHeight(),
                 *(size.height() for size in fixed),
             )
             + margins.top()
@@ -1726,15 +1813,14 @@ class ProjectRow(QFrame):
         glyph_painter = QPainter(self)
         glyph_painter.setPen(self._glyph_color)
         glyph_painter.drawText(
-            # Centred on the STATE CELL rather than on the row, which are the
-            # same rectangle until a failure line is shown and are not
-            # afterwards — the glyph would drift down the taller row and sit
-            # beside nothing (LWSM-1032).
+            # Beside the first line of the STATE CELL, never centred on the row:
+            # a failure line under it makes the row taller, and the glyph would
+            # drift down to sit beside nothing (LWSM-1032).
             QRect(
                 self._glyph_left(),
-                self._state.y(),
+                self._state.y() + _first_line_top(self._state),
                 self._glyph_width,
-                self._state.height(),
+                self._state.fontMetrics().height(),
             ),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignHCenter,
             self._glyph_text,
@@ -2050,7 +2136,7 @@ class ProjectRow(QFrame):
 
         # The word alone: the start counter goes after the port, in room every
         # row keeps, so that it moves no button (LWSM-1643).
-        self._state.setText(state_word(row.status))
+        self._show_state()
         # What a screen reader hears, which says more than the word does: that a
         # start is slow, or how long one usually takes (LWSM-1402).
         self._state.setAccessibleName(state_spoken(row))
@@ -2104,7 +2190,10 @@ class ProjectRow(QFrame):
         self._offer_output(row.status is ProjectStatus.FAILED)
         self._label_output_button()
         self._port.set_cell_text(
-            port_cell_text(row), path_first=row.socket_path is not None
+            port_cell_text(row),
+            path_first=row.socket_path is not None,
+            answer=row.health,
+            checked=row.health_check,
         )
         if self._port_width:
             self._port.fit(self._port_width)

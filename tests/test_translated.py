@@ -47,7 +47,7 @@ from lwsm.startcommanddialog import StartCommandDialog
 from lwsm.theme import THEMES
 from lwsm.themedialog import QuestionDialog, not_removed
 from lwsm.updatedialog import UpdateDialog
-from window_fixtures import assert_a_start_moves_nothing, wait_for_first_poll
+from window_fixtures import assert_no_state_moves_a_button, wait_for_first_poll
 
 pytestmark = pytest.mark.gui
 
@@ -817,12 +817,13 @@ def test_the_startup_summary_takes_the_plural_form_of_its_number(
 
 
 @pytest.mark.parametrize("percent", [100, 150, 200])
-def test_no_button_moves_from_a_start_to_a_stop_in_longer_words(
-    monkeypatch, opened, percent
+@pytest.mark.parametrize("health_check", [False, True], ids=["", "health check"])
+def test_no_button_moves_in_any_state_in_longer_words(
+    monkeypatch, opened, percent, health_check
 ) -> None:
-    """LWSM-1643, where the four state words differ more in width than the
-    column's English floor allows for."""
+    """LWSM-1643 and LWSM-1659, where the state words differ more in width than
+    the column's English floor allows for, and some take three lines."""
     window = opened("de")
     window.set_text_scale(percent)
 
-    assert_a_start_moves_nothing(window, monkeypatch)
+    assert_no_state_moves_a_button(window, monkeypatch, health_check=health_check)

@@ -13,7 +13,7 @@ from PySide6.QtCore import (
     QPoint,
     Qt,
 )
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication
 
 from lwsm import (
     browsers,
@@ -22,6 +22,7 @@ from lwsm import (
 )
 from lwsm.browsers import Browser
 from lwsm.controller import (
+    HealthAnswer,
     ProjectController,
     ProjectStatus,
 )
@@ -383,26 +384,70 @@ START_TO_STOP = (
 )
 
 
-def assert_a_start_moves_nothing(
+# And the states it can be found in instead (LWSM-1659).
+EVERY_STATE = (
+    *START_TO_STOP,
+    *({"status": status, "port_confirmed": True} for status in ProjectStatus),
+)
+# With the health check on, each wording of its answer.
+EVERY_ANSWER = tuple(
+    {
+        "status": ProjectStatus.RUNNING,
+        "port_confirmed": True,
+        "health": HealthAnswer(code),
+    }
+    for code in (None, 204, 302, 403, 404, 500)
+)
+
+
+def cut_cells(row: ProjectRow) -> list[str]:
+    """The row's state and port cells with less room than their text needs."""
+    cut = []
+    for cell, kept in ((row._state, 0), (row._port, row._port.usage_reserve())):
+        metrics = cell.fontMetrics()
+        lines = cell.text().split("\n")
+        wide = max(metrics.horizontalAdvance(line) for line in lines)
+        if (
+            wide > cell.width() - kept
+            or cell.height() < len(lines) * metrics.lineSpacing()
+        ):
+            cut.append(f"{cell.text()!r} in {cell.size()}")
+    return cut
+
+
+def assert_no_state_moves_a_button(
     window: MainWindow, monkeypatch, **fields: object
 ) -> None:
-    """Take the first row, with `fields` set, through `START_TO_STOP`; every
-    row's buttons keep their place and every row its size."""
+    """Take the first row, with `fields` set, through every state; every row's
+    buttons keep their place, every row its height, and no word is cut."""
     first, *others = window._controller.rows()
     first = dataclasses.replace(first, **fields)
     # A row not yet polled says "unknown", which can be the widest word and
     # would then hold the column open for the first row.
     others = [dataclasses.replace(o, status=ProjectStatus.STOPPED) for o in others]
 
-    def places() -> dict:
-        return {
-            (row.shown_name(), button.text()): button.mapTo(window, QPoint(0, 0)).x()
-            for row in window._ordered_rows()
-            for button in row.findChildren(QPushButton)
-        } | {row.shown_name(): row.size().toTuple() for row in window._ordered_rows()}
+    def places(*, failed: bool) -> dict:
+        found = {}
+        for row in window._ordered_rows():
+            name = row.shown_name()
+            for button in (
+                row.start_button,
+                row.stop_button,
+                row.restart_button,
+                row.open_button,
+            ):
+                found[name, button.text()] = (
+                    button.mapTo(window, QPoint(0, 0)).x(),
+                    button.mapTo(row, QPoint(0, 0)).y(),
+                )
+            # "View output" stands under a failed row, which is taller for it.
+            if not (failed and row is window._rows[first.path]):
+                found[name] = row.height()
+        return found
 
-    seen = []
-    for change in START_TO_STOP:
+    changes = EVERY_STATE + (EVERY_ANSWER if first.health_check else ())
+    before = None
+    for change in changes:
         views = [dataclasses.replace(first, **change), *others]
         monkeypatch.setattr(window._controller, "rows", lambda views=views: views)
         window._controller.projects_changed.emit()
@@ -410,14 +455,14 @@ def assert_a_start_moves_nothing(
         # out to the window; two passes read some places too early.
         for _ in range(10):
             QApplication.processEvents()
-        seen.append(places())
-    for change, place in zip(START_TO_STOP, seen, strict=True):
+        seen = places(failed=change["status"] is ProjectStatus.FAILED)
+        before = before or seen
         moved = {
-            what: (seen[0][what], at)
-            for what, at in place.items()
-            if at != seen[0][what]
+            what: (before[what], at) for what, at in seen.items() if at != before[what]
         }
         assert not moved, f"at {change}: {moved}"
+        cut = [cell for row in window._ordered_rows() for cell in cut_cells(row)]
+        assert not cut, f"at {change}: {cut}"
 
 
 def running_with(view, usage):
