@@ -712,6 +712,8 @@ def open_url(browser: Browser, url: str) -> None:
                 QT_TRANSLATE_NOOP("Core", "could not launch %1: %2"), browser.name, exc
             )
         ) from exc
+    # Never the address, which can hold a one-use link.
+    log.info("opened %s as pid %d", browser.entry_id, proc.pid)
     # Reaped, or it stays a zombie until some later `Popen` happens to run
     # `subprocess._cleanup` (LWSM-1279). A daemon thread per launch is the
     # cheapest reaper that touches no signal handling, which `supervisor.py`'s

@@ -518,6 +518,47 @@ def test_run_bounds_the_exit_when_main_raises(monkeypatch) -> None:
     assert bounded == [1], "an exception out of main() skipped the bounded exit"
 
 
+@pytest.mark.gui
+@pytest.mark.usefixtures("qapp")
+def test_what_a_slot_raises_reaches_the_app_log(monkeypatch, caplog) -> None:
+    """LWSM-1640 (review 01.4). PySide6 prints it and goes on, on a stderr nobody
+    sees where the app was started from a menu. The hook that was there still runs,
+    and is there again afterwards."""
+    from PySide6.QtCore import QObject, Signal
+
+    from lwsm import controller as controller_module
+
+    class Button(QObject):
+        pressed = Signal()
+
+    def broken() -> None:
+        raise KeyError("no such row")
+
+    def main() -> int:
+        button = Button()
+        button.pressed.connect(broken)
+        button.pressed.emit()
+        return 0
+
+    passed_on: list[type[BaseException]] = []
+
+    def before(kind, exc, trace) -> None:
+        passed_on.append(kind)
+
+    monkeypatch.setattr(sys, "excepthook", before)
+    monkeypatch.setattr(entry, "main", main)
+    monkeypatch.setattr(
+        controller_module, "exit_without_waiting_for_abandoned_pools", lambda code: None
+    )
+
+    assert entry.run() == 0
+
+    assert "an exception was not caught" in caplog.text
+    assert "KeyError: 'no such row'" in caplog.text
+    assert passed_on == [KeyError]
+    assert sys.excepthook is before
+
+
 @pytest.mark.parametrize("flag", ["--version", "--help"])
 def test_version_and_help_print_no_crash_traceback(monkeypatch, caplog, flag) -> None:
     """argparse ends `--version` and `--help` by raising `SystemExit(0)`.
@@ -4495,7 +4536,7 @@ def test_why_the_list_or_its_backup_could_not_be_read_is_said_translated(
 
 @pytest.mark.gui
 def test_what_applying_a_profile_did_is_said_translated(
-    qtbot, tmp_path, monkeypatch
+    qtbot, tmp_path, monkeypatch, caplog
 ) -> None:
     """Every part of the sentence, with the settings file refusing the save."""
     from lwsm import profile
@@ -4526,6 +4567,8 @@ def test_what_applying_a_profile_did_is_said_translated(
     assert f"«Not added, did not answer in time: '{asleep}'.»" in said
     assert "«Not added, past the limit of 2 scan folders: " in said
     assert "«Settings could not be saved: «refusing to overwrite the" in said
+    # LWSM-1640 (review 01.2): in English, in the app log too.
+    assert "a preference was not saved: refusing to overwrite the" in caplog.text
     assert unmarked(said).startswith("Preferences loaded. Scan folders added: ")
 
 

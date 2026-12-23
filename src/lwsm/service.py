@@ -633,7 +633,13 @@ def set_drop_in(
             # The reload may still have loaded the file just removed, and a
             # manual start would then run on its stale PORT. Reload once more,
             # now that the file is gone (LWSM-1528).
-            reload_user_manager()
+            again = reload_user_manager()
+            if not again.ok:
+                log.warning(
+                    "%s may still have the port setting just removed: %s",
+                    unit,
+                    again.reason,
+                )
         return reloaded
     if drop_in_seen(unit, path) is False:
         # The folder is THIS app's `XDG_CONFIG_HOME`; systemd reads its user
@@ -780,8 +786,13 @@ def sweep_drop_ins() -> list[str]:
         cleared.append(unit)
     if cleared:
         log.info("removed leftover drop-ins from %s", ", ".join(cleared))
-        if reload_user_manager().timed_out:
-            reload_user_manager()
+        reloaded = reload_user_manager()
+        if reloaded.timed_out:
+            reloaded = reload_user_manager()
+        if not reloaded.ok:
+            log.warning(
+                "systemd may still use the drop-ins just removed: %s", reloaded.reason
+            )
     return cleared
 
 

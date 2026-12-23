@@ -954,6 +954,33 @@ def test_a_timed_out_reload_after_a_clear_is_tried_once_more(monkeypatch) -> Non
     assert calls == ["daemon-reload", "daemon-reload"]
 
 
+@pytest.mark.parametrize(
+    ("answers", "logged"),
+    [((True,), False), ((False, True), False), ((False, False), True)],
+    ids=["read", "read the second time", "never read"],
+)
+@pytest.mark.parametrize("route", ["sweep", "set"])
+def test_drop_ins_systemd_may_still_hold_are_in_the_app_log(
+    monkeypatch, caplog, route: str, answers: tuple[bool, ...], logged: bool
+) -> None:
+    """LWSM-1640 (review 06.7): the second reload's answer was not looked at."""
+    calls = _reload_script(monkeypatch, True)
+    service.set_drop_in("a.service", 4321)
+    calls = _reload_script(monkeypatch, *answers)
+    if route == "sweep":
+        assert service.sweep_drop_ins() == ["a.service"]
+    else:
+        service.set_drop_in("a.service", 4321)
+
+    assert len(calls) == len(answers)
+    told = [
+        line
+        for line in caplog.messages
+        if "drop-ins just removed" in line or "port setting just removed" in line
+    ]
+    assert bool(told) is logged
+
+
 def test_a_refused_field_is_blank_but_a_bug_is_not_hidden() -> None:
     """LWSM-1528. `describe_holder` blanks what the process refuses to say; a
     `TypeError` from reading it is a defect, not a blank field.

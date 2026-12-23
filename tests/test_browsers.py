@@ -693,7 +693,7 @@ def test_open_url_spawns_the_expanded_argv_detached_and_never_a_shell(
     def fake_popen(argv, **kwargs):
         seen["argv"] = argv
         seen["kwargs"] = kwargs
-        return type("Proc", (), {"wait": lambda self, timeout=None: 0})()
+        return type("Proc", (), {"pid": 1, "wait": lambda self, timeout=None: 0})()
 
     monkeypatch.setattr(subprocess, "Popen", fake_popen)
     browsers.open_url(
@@ -1246,6 +1246,8 @@ def test_open_url_reaps_the_browser_it_started(monkeypatch) -> None:
     waited = threading.Event()
 
     class Proc:
+        pid = 4711
+
         def wait(self, timeout=None):
             waited.set()
             return 0
@@ -1254,6 +1256,27 @@ def test_open_url_reaps_the_browser_it_started(monkeypatch) -> None:
     browsers.open_url(Browser("b.desktop", "B", ("/bin/b", "%u")), "http://x/")
 
     assert waited.wait(timeout=5), "nothing ever waited on the browser process"
+
+
+def test_a_browser_opened_is_in_the_app_log_without_its_address(
+    monkeypatch, caplog
+) -> None:
+    """LWSM-1640 (review 07.5). The address can hold a one-use link."""
+    caplog.set_level(logging.INFO, logger="lwsm")
+
+    class Proc:
+        pid = 4711
+
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(subprocess, "Popen", lambda argv, **kwargs: Proc())
+    browsers.open_url(
+        Browser("b.desktop", "B", ("/bin/b", "%u")), "http://localhost:1/?token=hunter2"
+    )
+
+    assert "opened b.desktop as pid 4711" in caplog.text
+    assert "hunter2" not in caplog.text
 
 
 def test_an_entry_saved_with_a_byte_order_mark_is_still_read(tmp_path: Path) -> None:

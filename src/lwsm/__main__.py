@@ -12,7 +12,9 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from pathlib import Path
+from types import TracebackType
 from typing import TYPE_CHECKING
 
 from lwsm import __version__, applog
@@ -630,6 +632,9 @@ def build_window(
                 not_durable.append(why(exc))
             except (ConfigFileError, OSError, RuntimeError) as exc:
                 failures.append(why(exc))
+                applog.get_logger(__name__).warning(
+                    "a preference was not saved: %s", why(exc)
+                )
         parts = [*notes]
         if failures:
             parts.append(
@@ -1789,6 +1794,20 @@ def _forget_bundle_environment(app: QApplication) -> None:
         os.environ.pop(name, None)
 
 
+def _log_uncaught(
+    before: Callable[..., object],
+    kind: type[BaseException],
+    exc: BaseException,
+    trace: TracebackType | None,
+) -> None:
+    """A `sys.excepthook`: PySide6 hands it what a slot raised, which went to stderr
+    alone, where nobody who started the app from a menu can see it. Then `before`."""
+    applog.get_logger(__name__).error(
+        "an exception was not caught", exc_info=(kind, exc, trace)
+    )
+    before(kind, exc, trace)
+
+
 def run() -> int:
     """The shipped `lwsm` command: `main`, then a process exit that is bounded.
 
@@ -1807,6 +1826,8 @@ def run() -> int:
 
     _restore_launch_library_path()
     _keep_absolute_path_entries()
+    before = sys.excepthook
+    sys.excepthook = partial(_log_uncaught, before)
     try:
         code = main()
     except SystemExit as exc:
@@ -1827,6 +1848,9 @@ def run() -> int:
         applog.get_logger(__name__).exception("the app ended on an exception")
         exit_without_waiting_for_abandoned_pools(1)
         raise
+    finally:
+        # Logged above already where it ends the app.
+        sys.excepthook = before
     exit_without_waiting_for_abandoned_pools(code)
     return code
 

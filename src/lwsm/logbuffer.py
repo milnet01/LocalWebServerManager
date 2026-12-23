@@ -601,6 +601,7 @@ class CommandFollower(_Follower):
                 self._on_error(self._missing_reason, str(exc))
                 return
             self._process = process
+            log.info("reading a log as pid %d (argv %r)", process.pid, self._argv)
         stdout = process.stdout
         if stdout is None:  # cannot happen with stdout=PIPE; a fake may omit it
             self._on_error(self._missing_reason, "no output pipe")
@@ -628,8 +629,14 @@ class CommandFollower(_Follower):
             if process is not None and process.returncode is None:
                 with contextlib.suppress(OSError):
                     os.killpg(process.pid, signal.SIGTERM)
-                    _ended(process, STOP_WAIT_SECONDS)
+                    ended = _ended(process, STOP_WAIT_SECONDS)
+                    # Sent either way, for what the first left in the group.
                     os.killpg(process.pid, signal.SIGKILL)
+                    log.info(
+                        "stopped reading a log, pid %d%s",
+                        process.pid,
+                        "" if ended else ": it had to be killed",
+                    )
                 process.wait()
         self._join()
         if process is not None and process.stdout is not None:

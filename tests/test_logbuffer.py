@@ -9,6 +9,7 @@ GUI thread. No widget here, so every behaviour is tested without a display
 from __future__ import annotations
 
 import errno
+import logging
 import os
 import sys
 import threading
@@ -19,6 +20,7 @@ import psutil
 import pytest
 
 from core_translator import core_translated
+from lwsm import logbuffer
 from lwsm.compose import log_command
 from lwsm.logbuffer import (
     MAX_LINE_CHARS,
@@ -377,6 +379,33 @@ def test_the_journal_follower_streams_the_reader_and_stops_it(tmp_path) -> None:
     assert popen.kwargs["start_new_session"] is True
     assert popen.kwargs["stdin"] is not None
     assert collected.errors == [], "a stop we asked for is not an error"
+
+
+@pytest.mark.parametrize("stubborn", [False, True])
+def test_a_log_reader_s_start_and_end_are_in_the_app_log(
+    monkeypatch, caplog, stubborn: bool
+) -> None:
+    """LWSM-1640 (review 11.5)."""
+    monkeypatch.setattr(logbuffer, "STOP_WAIT_SECONDS", 0.3 if stubborn else 10)
+    caplog.set_level(logging.INFO, logger="lwsm")
+    ignore = "signal.signal(signal.SIGTERM, signal.SIG_IGN)" if stubborn else ""
+    popen = fake_journal(
+        f"import signal, time\n{ignore}\nprint('up', flush=True)\ntime.sleep(60)\n"
+    )
+    collected = Collected()
+    follower = JournalFollower(
+        "web.service", collected.on_text, collected.on_error, popen=popen
+    )
+    follower.start()
+    try:
+        wait_for(lambda: "up" in collected.joined())
+    finally:
+        follower.stop()
+
+    assert "reading a log as pid " in caplog.text
+    assert "--unit=web.service" in caplog.text
+    assert "stopped reading a log, pid " in caplog.text
+    assert ("it had to be killed" in caplog.text) is stubborn
 
 
 def test_a_journal_reader_that_ends_on_its_own_is_reported() -> None:

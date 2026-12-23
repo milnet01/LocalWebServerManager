@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import errno
 import json
+import logging
 import os
 import re
 import stat
@@ -36,6 +37,9 @@ from pathlib import Path
 from PySide6.QtCore import QT_TRANSLATE_NOOP
 
 from lwsm.message import Message, counted, shown, why
+
+# Not `applog.get_logger`: that module imports this one.
+log = logging.getLogger("lwsm.configfile")
 
 
 class ConfigFileError(Exception):
@@ -683,6 +687,7 @@ def write_atomically(
             ) from exc
         raise
 
+    log.info("wrote %s (%d bytes)", quoted(str(path)), len(data))
     # Step 4, and deliberately outside the block above: the new file is already
     # in place, there is no temporary left to unlink, and rolling back would mean
     # having kept a copy of the old one — which is LWSM-1039. A failure here is

@@ -9,6 +9,8 @@ pin the sequence once; each caller's own tests pin its wording.
 from __future__ import annotations
 
 import errno
+import logging
+import os
 from pathlib import Path
 
 import pytest
@@ -312,3 +314,30 @@ def test_the_tail_of_a_bounded_list_is_translated(qapp) -> None:
             "a",
             "AND 2 MORE, NOT SHOWN",
         ]
+
+
+@pytest.mark.parametrize("durable", [True, False])
+def test_every_file_written_is_in_the_app_log(
+    tmp_path: Path, monkeypatch, caplog, durable: bool
+) -> None:
+    """LWSM-1640 (review 01.2): one that was written, and not made durable, too."""
+    from lwsm import configfile
+
+    caplog.set_level(logging.INFO, logger="lwsm")
+    path = tmp_path / "a.json"
+    if durable:
+        write_atomically(path, b"{}", prefix=".a-")
+    else:
+        real, synced = os.fsync, []
+
+        def second_fails(fd: int) -> None:
+            synced.append(fd)
+            if len(synced) > 1:
+                raise OSError(5, "Input/output error")
+            real(fd)
+
+        monkeypatch.setattr(configfile.os, "fsync", second_fails)
+        with pytest.raises(configfile.ConfigFileNotDurable):
+            write_atomically(path, b"{}", prefix=".a-")
+
+    assert f"wrote '{path}' (2 bytes)" in caplog.text
