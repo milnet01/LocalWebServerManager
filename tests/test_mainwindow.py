@@ -1,4 +1,6 @@
-"""LWSM-1005 INV-6, INV-7, INV-13, INV-15 — the row tells the truth, accessibly.
+"""The window: what it holds, asks, saves and says (`lwsm.mainwindow`).
+
+One row on its own is `test_projectrow.py`'s.
 
 Headless under QT_QPA_PLATFORM=offscreen (`docs/standards/testing-overrides.md § T6`),
 which conftest.py sets when it is unset.
