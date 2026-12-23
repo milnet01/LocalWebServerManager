@@ -24,11 +24,8 @@ Usage:
     uv run python scripts/derive_state_tokens.py
 
 It prints the token block for every palette in `theme.THEMES`, with each
-measured ratio as a trailing comment, and reports any FIXED token (`text`,
-`muted_text`, `attention`, `border` and `accent` against `window` at the
-indicator floor, and `base` text on `accent`) that falls short — which is how
-the four
-divergences from finbreak were found.
+measured ratio as a trailing comment, and reports every pair
+`lwsm.contrast.shortfalls` finds in the palette with those values in it.
 """
 
 from __future__ import annotations
@@ -39,9 +36,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+from lwsm import contrast
 from lwsm.contrast import (
     HIGH_CONTRAST_FLOOR,
-    INDICATOR_FLOOR,
     STATE_SEPARATION,
     SURFACES,
     TEXT_FLOOR,
@@ -126,32 +123,38 @@ def separate(
 
 
 def main() -> int:
-    shortfalls = 0
+    missed = 0
     for name, theme in THEMES.items():
         floor = HIGH_CONTRAST_FLOOR if theme.high_contrast else TEXT_FLOOR
         backgrounds = [getattr(theme, surface) for surface in SURFACES]
 
         print(f'    "{name}": Theme(')
-        placed: list[str] = []
+        derived: dict[str, str] = {}
         for token, (hue, saturation) in STATES.items():
             value, ratio, cleared = solve(
                 hue, saturation, backgrounds, floor, theme.is_dark
             )
             if cleared and any(
-                delta_e2000(value, other) < STATE_SEPARATION for other in placed
+                delta_e2000(value, other) < STATE_SEPARATION
+                for other in derived.values()
             ):
                 value, ratio, cleared = separate(
-                    hue, saturation, backgrounds, floor, theme.is_dark, placed
+                    hue,
+                    saturation,
+                    backgrounds,
+                    floor,
+                    theme.is_dark,
+                    list(derived.values()),
                 )
                 if not cleared:
-                    shortfalls += 1
+                    missed += 1
                     print(
                         f"# SHORTFALL {name}: {token} cannot sit "
                         f"{STATE_SEPARATION} from the tokens before it"
                     )
                     continue
             if cleared:
-                placed.append(value)
+                derived[token] = value
                 print(f'        {token}="{value}",  # {ratio:.2f}:1')
             else:
                 # Deliberately NOT the pasteable form. This output is copied
@@ -159,52 +162,32 @@ def main() -> int:
                 # like one — and the comment beside it would then assert a
                 # ratio the value does not have, which `test_theme.py`
                 # recomputes and would redden the build far from here.
-                shortfalls += 1
+                missed += 1
                 print(
                     f"# SHORTFALL {name}: {token} cleared nothing — "
                     f"closest {value} at {ratio:.2f} (floor {floor})"
                 )
         print("    ),")
 
-        for token in ("text", "muted_text", "attention"):
-            for surface in SURFACES:
-                ratio = contrast_ratio(getattr(theme, token), getattr(theme, surface))
-                if ratio < floor:
-                    shortfalls += 1
-                    print(
-                        f"# SHORTFALL {name}: {token}/{surface} = {ratio:.2f} "
-                        f"(floor {floor})"
-                    )
-        for surface in SURFACES:
-            ratio = contrast_ratio(theme.border, getattr(theme, surface))
-            if ratio < INDICATOR_FLOOR:
-                shortfalls += 1
-                print(
-                    f"# SHORTFALL {name}: border/{surface} = {ratio:.2f} "
-                    f"(indicator floor)"
-                )
-        ratio = contrast_ratio(theme.accent, theme.window)
-        if ratio < INDICATOR_FLOOR:
-            shortfalls += 1
-            print(f"# SHORTFALL {name}: accent/window = {ratio:.2f} (indicator floor)")
-        # The accent is also a TEXT background: `Theme.palette` binds Highlight
-        # to it and HighlightedText to `base`, so every selection paints one on
-        # the other. Checking accent against `window` alone, and against the
-        # indicator floor, could not see that — and four palettes were below
-        # the text floor with the tool reporting no shortfall (LWSM-1207).
-        ratio = contrast_ratio(theme.accent, theme.base)
-        if ratio < floor:
-            shortfalls += 1
+        # Every other pair is judged by the app's own list, over the colours as
+        # they would read once pasted. A state token with no solved value is
+        # already counted above, so its pairs are left out.
+        colours = {**theme.colours(), **derived}
+        for pair in contrast.shortfalls(colours, floor):
+            states = {pair.first, pair.second} & set(contrast.STATE_TOKENS)
+            if not states <= derived.keys():
+                continue
+            missed += 1
             print(
-                f"# SHORTFALL {name}: base/accent = {ratio:.2f} "
-                f"(floor {floor}, selected text)"
+                f"# SHORTFALL {name}: {pair.first}/{pair.second} = "
+                f"{pair.measured:.2f} (needs {pair.needed}, {pair.kind})"
             )
 
-    print(f"\n# {shortfalls} shortfall(s).")
+    print(f"\n# {missed} shortfall(s).")
     # Nonzero on any shortfall (LWSM-1246). It returned 0 unconditionally, so
     # a run that could not solve a token was indistinguishable, to a caller
     # and to CI, from a clean one.
-    return 1 if shortfalls else 0
+    return 1 if missed else 0
 
 
 if __name__ == "__main__":

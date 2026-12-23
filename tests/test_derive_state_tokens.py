@@ -149,3 +149,59 @@ def test_each_unsolved_token_adds_one_to_the_count(
     assert with_all - with_one == len(every) - 1, (
         "an unsolved token was reported but left out of the count"
     )
+
+
+@pytest.mark.parametrize(
+    ("changes", "pair"),
+    [
+        # A focus ring lost on a surface other than the window.
+        ({"alt_base": Theme.default().accent}, "accent/alt_base"),
+        # A state word drawn in the body text's colour carries no state.
+        ({"text": "state_running"}, "state_running/text"),
+    ],
+)
+def test_it_reports_every_pair_the_app_judges(
+    monkeypatch: pytest.MonkeyPatch, capsys, changes: dict[str, str], pair: str
+) -> None:
+    """LWSM-1640 (13.2): the script judges by `contrast.shortfalls`, so it
+    cannot pass a palette the app and `tests/test_theme.py` refuse.
+
+    The second case takes the colour the script will DERIVE as the text colour,
+    so it also dies on judging the old literals instead of what is printed for
+    pasting.
+    """
+    module = load_script()
+    theme = dataclasses.replace(Theme.default(), state_running="#000000")
+    if changes.get("text") == "state_running":
+        hue, saturation = module.STATES["state_running"]
+        surfaces = [getattr(theme, name) for name in module.SURFACES]
+        value, _ratio, cleared = module.solve(
+            hue, saturation, surfaces, module.TEXT_FLOOR, theme.is_dark
+        )
+        assert cleared, "precondition: the colour to collide with was solved"
+        changes = {"text": value}
+    monkeypatch.setattr(
+        module, "THEMES", {"broken": dataclasses.replace(theme, **changes)}
+    )
+
+    status = module.main()
+    out = capsys.readouterr().out
+
+    assert pair in out, out
+    assert status != 0
+
+
+def test_an_unsolved_token_is_counted_once(
+    monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    """A token with no solved value is reported as that, and its old literal
+    is not judged as though the run had printed it."""
+    module = load_script()
+    monkeypatch.setattr(module, "THEMES", {"unsolvable": unsolvable_theme()})
+
+    module.main()
+    out = capsys.readouterr().out
+
+    assert "cleared nothing" in out, out
+    judged = [line for line in out.splitlines() if "/" in line]
+    assert not [line for line in judged if "state_" in line], out
