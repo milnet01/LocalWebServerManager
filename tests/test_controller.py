@@ -4810,6 +4810,66 @@ def test_a_service_start_longer_than_our_wait_is_not_a_failed_one(
     assert (path in controller._overlays) is not bool(said)
 
 
+class UnreadSocketProbe(FakeProbe):
+    def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
+        return replace(super().snapshot(sockets), sockets_read=False)
+
+
+@pytest.mark.parametrize("socket", [None, "/run/a.sock"], ids=["no port", "unread"])
+@pytest.mark.parametrize("timed_out", [True, False], ids=["timed out", "accepted"])
+@pytest.mark.parametrize(
+    ("state", "said"),
+    [
+        ("active", []),
+        (None, []),
+        ("failed", ["a did not stay up: its service is failed"]),
+        ("inactive", ["a did not stay up: its service is inactive"]),
+    ],
+)
+def test_a_service_start_no_poll_can_see_ends_on_the_unit_s_state(
+    qtbot, controllers, monkeypatch, reloads, socket, timed_out, state, said
+) -> None:
+    """LWSM-1693. The first poll ended the row's `starting`, so a service slower
+    than our wait was called failed while systemd was still starting it.
+
+    Dies on ending it with the poll, and on never ending it."""
+    drive = HeldDrive(not timed_out, True)
+    drive.timed_out = timed_out
+    monkeypatch.setattr(controller_module, "drive_unit", drive)
+    now: list[str | None] = ["activating"]
+    monkeypatch.setattr(controller_module, "unit_state", lambda unit: now[0])
+    unseen = replace(unit_record(port=None), socket_path=socket)
+    controller = supervised(
+        controllers, [unseen], UnreadSocketProbe(), FakeSupervisor()
+    )
+    messages = told(controller)
+
+    def poll() -> None:
+        controller.poll_once()
+        qtbot.waitUntil(
+            lambda: not controller._in_flight and not controller._unit_checks_in_flight,
+            timeout=5000,
+        )
+
+    try:
+        controller.start_project(PROJECT_A)
+        poll()
+        poll()
+        assert controller._status_of(PROJECT_A) is ProjectStatus.STARTING
+    finally:
+        drive.release.set()
+    qtbot.waitUntil(lambda: PROJECT_A in controller._watched_units, timeout=5000)
+    poll()
+    poll()
+    assert controller._status_of(PROJECT_A) is ProjectStatus.STARTING
+
+    now[0] = state
+    poll()
+
+    assert controller._status_of(PROJECT_A) is ProjectStatus.UNKNOWN
+    assert messages == said
+
+
 def test_a_slow_start_whose_server_already_answers_says_nothing(
     qtbot, controllers
 ) -> None:

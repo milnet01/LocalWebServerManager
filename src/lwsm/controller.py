@@ -4449,7 +4449,8 @@ class ProjectController(QObject):
 
         ADR-0004's `failed` needs evidence, not a timer, and a unit in
         `failed` or `inactive` is that evidence. Anything else, including an
-        unreadable state, leaves the overlay to the poll.
+        unreadable state, leaves the overlay to the poll, except where no poll
+        can see the server: then it ends once the unit is up, or cannot be read.
         """
         asked_for = self._unit_checks_in_flight.pop(path, None)
         if self._stopped:
@@ -4464,6 +4465,13 @@ class ProjectController(QObject):
             # A restart that outlasted our wait is past stopping the old server.
             self._evidence_from[path] = self._snapshots_sent + 1
         if state not in ENDED_STATES:
+            if (
+                (state is None or state in UP_STATES)
+                and path in self._watched_units
+                and self._overlays.get(path) is ProjectStatus.STARTING
+                and self._no_poll_can_see(self._record(path))
+            ):
+                self._clear_overlay(path)
             return
         if self._watched_units.pop(path, None) is None:
             return
@@ -4737,6 +4745,13 @@ class ProjectController(QObject):
             and self._snapshot.socket_unread(record.socket_path)
         )
 
+    def _no_poll_can_see(self, record: ProjectRecord | None) -> bool:
+        """Whether no poll can say that this project's server is up: it has no
+        port or socket, or its socket could not be looked at."""
+        return record is not None and (
+            record.endpoint is None or self._sockets_unread(record)
+        )
+
     def _overlay_ends(self, path: Path, pending: ProjectStatus) -> bool:
         """Whether the last poll ended this project's overlay (`_settle_overlay`)."""
         if path not in self._statuses:
@@ -4751,6 +4766,9 @@ class ProjectController(QObject):
         ):
             return False  # its command is still at work
         record = self._record(path)
+        if path in self._service_starts and self._no_poll_can_see(record):
+            # systemd can say what no poll can: `_on_unit_state` ends it.
+            return False
         if record is not None and record.endpoint is None:
             # Nothing to wait for, so the overlay ends here (LWSM-1133).
             # `port is None` means *unknown, never a guess*, so `_classify`

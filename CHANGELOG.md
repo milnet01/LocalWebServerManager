@@ -91,6 +91,9 @@ signaling per
 - **One unix socket that cannot be read no longer hides the state of the others.** (LWSM-1694)
   Every project on a unix socket used to read "unknown" until it could be read again.
 
+- **A slow systemd service without a known port is no longer reported as failed.** (LWSM-1693)
+  A project whose port is not known, or whose unix socket cannot be read, now stays on "starting" until systemd says that the service is up or has ended. Stop works meanwhile.
+
 - **The focus ring round a row stays in view.** (LWSM-1672)
   The message and buttons under the row used to cover part of it. Dismiss and What's new now sit at the top of a long notice.
 

@@ -215,6 +215,10 @@ So the rule is now:
   moment. **Stop stays usable on a `starting` row**, for our own
   child and for a start through a unit, so a start that never binds
   can be cancelled (LWSM-1372, LWSM-1527).
+- **Where no poll can see a unit's server** (no known port, or a
+  socket that cannot be read), the unit's own state ends
+  `starting`: once it is up, once it has ended, or when systemd
+  cannot be asked (LWSM-1693).
 - **Bind time is learned, exactly as the port is** (LWSM-1038).
   Once a project has been observed binding in ~40 s, the app knows
   that and can say "usually ready in about 40 seconds" instead of
