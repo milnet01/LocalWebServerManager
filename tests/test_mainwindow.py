@@ -35,8 +35,14 @@ from PySide6.QtCore import (
     QUrl,
     Signal,
 )
-from PySide6.QtGui import QPalette, QShowEvent
-from PySide6.QtWidgets import QApplication, QDialog, QWidgetItem
+from PySide6.QtGui import QKeyEvent, QPalette, QShowEvent
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QMessageBox,
+    QWidget,
+    QWidgetItem,
+)
 
 from banner import message_of
 from core_translator import in_capitals, marked, unmarked
@@ -95,6 +101,7 @@ from lwsm.theme import (
     Theme,
     imported_theme,
 )
+from lwsm.themedialog import Question
 from lwsm.themefile import ThemeStore, read_theme
 from lwsm.trust import LauncherUntrusted
 from theme_samples import fog, harbour, recoloured, theme_of, write_json
@@ -3733,6 +3740,44 @@ def test_a_refused_theme_name_is_english_in_the_log_and_translated_on_screen(
     assert "is the name of a theme" in caplog.text
     # In whatever language it is by the time it is drawn.
     assert "is the name of a theme" in drawn(why(refused.value))
+
+
+@pytest.mark.parametrize("kind", ["restore offer", "message box", "text prompt"])
+def test_an_enter_held_down_answers_no_question(
+    qtbot, built, monkeypatch, kind: str
+) -> None:
+    """LWSM-1672 (16.3). Held on what opened the question, it went on to press the
+    default button before a word of it was read."""
+    window = themed_window(qtbot, built)
+    still_open: list[bool] = []
+
+    def hold_enter(dialog: QDialog) -> int:
+        dialog.show()
+        for where in (dialog, *dialog.findChildren(QWidget)):
+            for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                held = QKeyEvent(
+                    QEvent.Type.KeyPress,
+                    key,
+                    Qt.KeyboardModifier.NoModifier,
+                    "\r",
+                    True,
+                )
+                QApplication.sendEvent(where, held)
+        still_open.append(dialog.isVisible())
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(QDialog, "exec", hold_enter)
+    monkeypatch.setattr(QMessageBox, "exec", hold_enter)
+    if kind == "restore offer":
+        window._ask_dialog(
+            Question("Start?", "Start these?", ("a",), "Yes", "No", True)
+        )
+    elif kind == "message box":
+        window._may_replace("/srv/a.json")
+    else:
+        window._ask_text("Port", "Which port?", "3000")
+
+    assert still_open == [True]
 
 
 def removal(window: MainWindow, shown: str):

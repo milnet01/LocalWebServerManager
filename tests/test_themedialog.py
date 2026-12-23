@@ -7,9 +7,9 @@ When a question is asked, and what an answer does, is the window's and is in
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QTextOption
-from PySide6.QtWidgets import QApplication, QDialog, QPushButton
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QKeyEvent, QTextOption
+from PySide6.QtWidgets import QApplication, QDialog, QPushButton, QWidget
 
 from core_translator import in_capitals
 from lwsm.contrast import Shortfall, shortfalls
@@ -19,6 +19,7 @@ from lwsm.themedialog import (
     Question,
     QuestionDialog,
     builtin_name_reason,
+    discards_changes,
     import_question,
     refusal,
     remove_question,
@@ -43,6 +44,32 @@ def shown(qtbot, question: Question) -> QuestionDialog:
 def warning() -> Question:
     theme = theme_of(fog())
     return import_question(theme, shortfalls(theme.colours), replaces=None)
+
+
+def test_a_held_enter_does_not_answer_whether_to_leave(qtbot, monkeypatch) -> None:
+    """LWSM-1672 (19.3). Held on Cancel, it chose Keep editing by itself."""
+    still_open: list[bool] = []
+
+    def hold_enter(dialog: QDialog) -> int:
+        dialog.show()
+        for where in (dialog, *dialog.findChildren(QPushButton)):
+            held = QKeyEvent(
+                QEvent.Type.KeyPress,
+                Qt.Key.Key_Return,
+                Qt.KeyboardModifier.NoModifier,
+                "\r",
+                True,
+            )
+            QApplication.sendEvent(where, held)
+        still_open.append(dialog.isVisible())
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(QDialog, "exec", hold_enter)
+    window = QWidget()
+    qtbot.addWidget(window)
+
+    assert not discards_changes(window)
+    assert still_open == [True]
 
 
 def test_every_shortfall_has_a_line_of_its_own(qtbot) -> None:

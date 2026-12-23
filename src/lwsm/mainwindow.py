@@ -108,6 +108,7 @@ from lwsm.controller import (
 from lwsm.controls import (
     MIN_TARGET_PX,
     WrappedLabel,
+    act_once_on_enter,
     announce,
 )
 from lwsm.foreign import HolderIdentity, Tree, TreeRefused, enumerate_tree
@@ -276,7 +277,10 @@ def _answered(dialog: QDialog) -> int:
     (review-code 2026-10-08 L07-L5). `deleteLater` for `open_settings`'
     reason (LWSM-1276): it is deferred to the event loop, so nothing the
     caller reads after `exec()` is gone yet.
+
+    An Enter still held from what opened the prompt does not answer it.
     """
+    act_once_on_enter(dialog)
     try:
         return dialog.exec()
     finally:

@@ -10,7 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QEvent
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication, QDialog
 
 from core_translator import in_capitals
@@ -87,6 +88,27 @@ def test_a_scanned_direction_override_cannot_reverse_the_line(tmp_path) -> None:
     )
 
     assert not any("‪" <= c <= "‮" or "⁦" <= c <= "⁩" for c in line)
+
+
+def test_a_held_enter_does_not_save_the_list_unread(qtbot) -> None:
+    """LWSM-1672 (19.3). Save is the default button."""
+    dialog = build(qtbot, [project("web")])
+    with qtbot.waitExposed(dialog):
+        dialog.show()
+
+    for where in (dialog, dialog._boxes[0], dialog._save, dialog._later):
+        QApplication.sendEvent(
+            where,
+            QKeyEvent(
+                QEvent.Type.KeyPress,
+                Qt.Key.Key_Return,
+                Qt.KeyboardModifier.NoModifier,
+                "\r",
+                True,
+            ),
+        )
+
+    assert dialog.isVisible()
 
 
 def test_an_ampersand_in_a_name_is_shown_not_taken_as_a_shortcut(qtbot) -> None:

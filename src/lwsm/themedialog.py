@@ -45,7 +45,12 @@ from PySide6.QtWidgets import (
 from lwsm import message
 from lwsm.configfile import display_text
 from lwsm.contrast import Shortfall
-from lwsm.controls import SCREEN_SHARE, Application, WrappedLabel
+from lwsm.controls import (
+    SCREEN_SHARE,
+    Application,
+    WrappedLabel,
+    act_once_on_enter,
+)
 from lwsm.mainwindow import MIN_TARGET_PX, _filled
 from lwsm.message import Message
 from lwsm.projectrow import state_word
@@ -495,6 +500,7 @@ def discards_changes(parent: QWidget) -> bool:
         ),
         parent,
     )
+    act_once_on_enter(dialog)
     try:
         return dialog.exec() == QDialog.DialogCode.Accepted
     finally:

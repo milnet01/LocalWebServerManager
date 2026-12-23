@@ -37,6 +37,7 @@ from lwsm.controls import (
     FormScroller,
     WrappedLabel,
     WrappingCheckBox,
+    act_once_on_enter,
     open_within_screen,
 )
 from lwsm.mainwindow import MIN_TARGET_PX, _filled
@@ -161,6 +162,7 @@ class FirstRunDialog(QDialog):
         layout.addWidget(self._buttons)
 
         self._retranslate()
+        act_once_on_enter(self)
         open_within_screen(self, self._buttons)
 
     def _retranslate(self) -> None:
