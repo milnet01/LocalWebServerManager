@@ -132,6 +132,11 @@ Added at P02 (LWSM-1005), contract in
   them use Qt for. `counted` marks one that says a number of
   anything, and the `Message` keeps the number, so `shown()` can take a plural
   form (LWSM-1554). A limit that never changes is marked too (LWSM-1651).
+  **`Worded`** does the same for a sentence of the window's own: it holds the
+  function that words it, and `shown()` calls that again. `together` runs such
+  sentences on. Text that stays on screen is always one of the two, never a
+  translated `str` (LWSM-1652); `tests/test_translatable.py` reads the source
+  for one.
 - **`src/lwsm/language.py`** — core, `QtCore` only (LWSM-1554). Which languages
   the app can show and which one it does: `available` lists the `.qm` files in
   `TRANSLATIONS_DIR`, `best_match` answers for the system's languages, and
@@ -139,7 +144,10 @@ Added at P02 (LWSM-1005), contract in
   default `QLocale`, which every number shown follows. It always sends
   `LanguageChange`, because Qt sends none when only the number format changed,
   and that event is what every open window redraws itself on. The entry point's
-  `_speak` calls it, and sets the layout direction, which needs `QtGui`.
+  `_speak` calls it, and sets the layout direction, which needs `QtGui`. A
+  modal dialog of the window's own is not worded again, so a language that a
+  profile's import brings waits until none is open (`speak_language` in
+  `build_window`, LWSM-1652).
   `scripts/translations.sh` refreshes the `.ts` files and builds the `.qm` ones;
   none is committed, and with none the app is in English.
 - **`src/lwsm/health.py`** — core, no Qt at all (LWSM-1034). `ask` and

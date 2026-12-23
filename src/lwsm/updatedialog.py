@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
 
 from lwsm import update_fetch
 from lwsm.controls import announce, stack_wide_buttons
+from lwsm.message import Worded, shown
 from lwsm.update import Release, Version, format_version
 from lwsm.update_fetch import UpdateInstaller
 
@@ -111,7 +112,8 @@ class UpdateDialog(QDialog):
             lambda release, path, owner: UpdateInstaller(release, path, owner)
         )
         self._installer: UpdateInstaller | None = None
-        self._failure: tuple[str, str] | None = None
+        # What the message line says, worded again on a change of language.
+        self._said = ""
 
         layout = QVBoxLayout(self)
         self._heading = QLabel(self)
@@ -201,8 +203,7 @@ class UpdateDialog(QDialog):
         ):
             button.setText(text)
             button.setAccessibleName(text.replace("&", ""))
-        if self._failure is not None:
-            self._message.setText(self._failure_text(*self._failure))
+        self._message.setText(shown(self._said))
 
     def _notes_markdown(self) -> str:
         """Each release under its heading, newest first, then what is missing."""
@@ -233,7 +234,7 @@ class UpdateDialog(QDialog):
         super().changeEvent(event)
 
     def _start(self) -> None:
-        self._failure = None
+        self._said = ""
         self._message.hide()
         self._set_downloading(True)
         size = self._offered.appimage_size
@@ -251,12 +252,13 @@ class UpdateDialog(QDialog):
         self._installer = None
         self._cancel.hide()
         self._progress.hide()
-        self._message.setText(
-            QCoreApplication.translate(
+        self._said = Worded(
+            lambda: QCoreApplication.translate(
                 "UpdateDialog",
                 "The update is installed. The app is about to reopen.",
             )
         )
+        self._message.setText(self._said)
         self._message.show()
         self.installed.emit(target)
 
@@ -267,8 +269,8 @@ class UpdateDialog(QDialog):
     def _on_failed(self, kind: str, detail: str) -> None:
         self._installer = None
         self._set_downloading(False)
-        self._failure = (kind, detail)
-        self._message.setText(self._failure_text(kind, detail))
+        self._said = Worded(lambda: self._failure_text(kind, detail))
+        self._message.setText(self._said)
         self._message.show()
         # Focus is on a button, which says nothing of why (LWSM-1637).
         announce(self, self._message.text())

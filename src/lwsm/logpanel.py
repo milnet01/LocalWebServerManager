@@ -77,6 +77,7 @@ from lwsm.logbuffer import (
     LogFeed,
     LogSource,
 )
+from lwsm.message import Worded
 from lwsm.message import shown as _shown
 
 # The fewest lines the view shows when it opens. A count of lines, never
@@ -376,10 +377,13 @@ class LogPanel(QFrame):
         cursor.movePosition(
             QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor
         )
+        line = block.text()
         self._show_found(
             cursor,
-            _named(
-                QCoreApplication.translate("LogPanel", "Last error: %1"), block.text()
+            Worded(
+                lambda: _named(
+                    QCoreApplication.translate("LogPanel", "Last error: %1"), line
+                )
             ),
         )
 
@@ -395,9 +399,12 @@ class LogPanel(QFrame):
             return
         clipboard = QGuiApplication.clipboard()
         clipboard.setText(block.text())
-        self._notice = _named(
-            QCoreApplication.translate("LogPanel", "Copied the last error: %1"),
-            block.text(),
+        line = block.text()
+        self._notice = Worded(
+            lambda: _named(
+                QCoreApplication.translate("LogPanel", "Copied the last error: %1"),
+                line,
+            )
         )
         self._show_status()
         _announce(self.view, self._notice)
@@ -440,26 +447,30 @@ class LogPanel(QFrame):
         if wrapped:
             found = document.find(needle, edge, flags)
         if found.isNull():
-            self._notice = _named(
-                QCoreApplication.translate("LogPanel", "No match for %1."), needle
+            self._notice = Worded(
+                lambda: _named(
+                    QCoreApplication.translate("LogPanel", "No match for %1."), needle
+                )
             )
             self._show_status()
             _announce(self.view, self._notice)
             return
         line = found.block().text()
-        if wrapped:
-            template = (
-                QCoreApplication.translate(
+
+        def found_text() -> str:
+            if not wrapped:
+                template = QCoreApplication.translate("LogPanel", "Found: %1")
+            elif backward:
+                template = QCoreApplication.translate(
                     "LogPanel", "Searched from the bottom again. Found: %1"
                 )
-                if backward
-                else QCoreApplication.translate(
+            else:
+                template = QCoreApplication.translate(
                     "LogPanel", "Searched from the top again. Found: %1"
                 )
-            )
-        else:
-            template = QCoreApplication.translate("LogPanel", "Found: %1")
-        self._show_found(found, _named(template, line))
+            return _named(template, line)
+
+        self._show_found(found, Worded(found_text))
 
     def _show_found(self, cursor: QTextCursor, notice: str) -> None:
         """Select `cursor`, centre it, move focus to it and say `notice`."""
@@ -478,8 +489,10 @@ class LogPanel(QFrame):
         return block if block.isValid() else None
 
     def _say_no_errors(self) -> None:
-        self._notice = QCoreApplication.translate(
-            "LogPanel", "No error lines in this output."
+        self._notice = Worded(
+            lambda: QCoreApplication.translate(
+                "LogPanel", "No error lines in this output."
+            )
         )
         self._show_status()
         _announce(self.view, self._notice)
@@ -526,68 +539,57 @@ class LogPanel(QFrame):
             self._show_status()
 
     def _on_failed(self, reason: str, detail: str) -> None:
+        self._failure = Worded(lambda: self._failure_text(reason, detail))
+        self._show_status()
+        _announce(self.view, self._failure)
+
+    @staticmethod
+    def _failure_text(reason: str, detail: str) -> str:
         detail = _shown(display_message(detail))
         if reason == NO_JOURNAL:
-            self._failure = QCoreApplication.translate(
+            return QCoreApplication.translate(
                 "LogPanel",
                 "The system journal cannot be read here, so this service's "
                 "output cannot be shown.",
             )
-        elif reason == BAD_UNIT:
-            self._failure = _named(
-                QCoreApplication.translate(
-                    "LogPanel",
-                    "%1 is not a valid unit name, so its output cannot be shown.",
-                ),
-                detail,
-            )
-        elif reason == JOURNAL_FAILED:
-            self._failure = _named(
-                QCoreApplication.translate("LogPanel", "The journal reader failed: %1"),
-                detail,
-            )
-        elif reason == JOURNAL_ENDED:
-            self._failure = _named(
-                QCoreApplication.translate(
-                    "LogPanel", "The journal reader stopped (exit %1)."
-                ),
-                detail,
-            )
-        elif reason == NO_DOCKER:
-            self._failure = QCoreApplication.translate(
+        if reason == NO_DOCKER:
+            return QCoreApplication.translate(
                 "LogPanel",
                 "Docker cannot be run here, so this project's output cannot be shown.",
             )
+        if reason == BAD_UNIT:
+            template = QCoreApplication.translate(
+                "LogPanel",
+                "%1 is not a valid unit name, so its output cannot be shown.",
+            )
+        elif reason == JOURNAL_FAILED:
+            template = QCoreApplication.translate(
+                "LogPanel", "The journal reader failed: %1"
+            )
+        elif reason == JOURNAL_ENDED:
+            template = QCoreApplication.translate(
+                "LogPanel", "The journal reader stopped (exit %1)."
+            )
         elif reason == COMPOSE_ENDED:
-            self._failure = _named(
-                QCoreApplication.translate(
-                    "LogPanel",
-                    "Docker has no more output to give (exit %1). Its containers "
-                    "have stopped, or Docker has.",
-                ),
-                detail,
+            template = QCoreApplication.translate(
+                "LogPanel",
+                "Docker has no more output to give (exit %1). Its containers "
+                "have stopped, or Docker has.",
             )
         elif reason == COMPOSE_FAILED:
-            self._failure = _named(
-                QCoreApplication.translate(
-                    "LogPanel", "Docker's output cannot be read: %1"
-                ),
-                detail,
+            template = QCoreApplication.translate(
+                "LogPanel", "Docker's output cannot be read: %1"
             )
         else:
-            self._failure = _named(
-                QCoreApplication.translate(
-                    "LogPanel", "The log file cannot be read: %1"
-                ),
-                detail,
+            template = QCoreApplication.translate(
+                "LogPanel", "The log file cannot be read: %1"
             )
-        self._show_status()
-        _announce(self.view, self._failure)
+        return _named(template, detail)
 
     def _show_status(self) -> None:
         source = self._source
         if self._failure:
-            text = self._failure
+            text = _shown(self._failure)
         elif not source.readable:
             text = QCoreApplication.translate(
                 "LogPanel", "There is no output to show for this project."
@@ -608,7 +610,7 @@ class LogPanel(QFrame):
                 "follow new output again.",
             )
         if self._notice and not self._failure:
-            shown = self._notice
+            shown = _shown(self._notice)
             if len(shown) > _NOTICE_SHOWN_CHARS:
                 shown = shown[: _NOTICE_SHOWN_CHARS - 1] + "…"
             text = f"{shown} {text}"

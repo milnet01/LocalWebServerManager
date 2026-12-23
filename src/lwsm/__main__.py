@@ -29,6 +29,9 @@ if TYPE_CHECKING:
     from lwsm.placement import Rect
     from lwsm.themefile import ThemeStore
 
+# How often a language that waits for a dialog to close looks again.
+LANGUAGE_WAIT_MS = 200
+
 
 def build_window(
     projects_path: Path | None = None,
@@ -74,15 +77,16 @@ def build_window(
     the whole process, so `main` gives one and a test that does not stays in
     English.
     """
-    from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QLocale
+    from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QLocale, QTimer
+    from PySide6.QtWidgets import QApplication
 
     from lwsm import autostart, scanroots
     from lwsm.configfile import ConfigFileError, ConfigFileNotDurable, quoted
     from lwsm.controller import ProjectController
     from lwsm.language import ENGLISH
-    from lwsm.mainwindow import MainWindow, UpdateContext, _filled
+    from lwsm.mainwindow import MainWindow, UpdateContext, _filled, _list_join
     from lwsm.mergetask import RescanContext
-    from lwsm.message import Message, joined, why
+    from lwsm.message import Message, Worded, joined, together, why
     from lwsm.message import shown as _shown
     from lwsm.placement import pair_or_none
     from lwsm.ports import PortProbe
@@ -458,8 +462,23 @@ def build_window(
         roots_unsaved = False
         roots_on_disk = tuple(roots) or scan_root_fallback()
 
+    def speak_language() -> None:
+        """Speak `language`, once no dialog is waiting for an answer.
+
+        Preferences applies its own choice after it has closed. A profile's
+        import can finish while another dialog is open, and one that waits for
+        an answer is not worded again: it and the window behind it change
+        together when it closes (LWSM-1652).
+        """
+        if translations is None:
+            return
+        if QApplication.activeModalWidget() is not None:
+            QTimer.singleShot(LANGUAGE_WAIT_MS, window, speak_language)
+            return
+        _speak(translations, language)
+
     def folders(paths: Iterable[Path]) -> str:
-        return ", ".join(quoted(str(path)) for path in paths)
+        return _list_join([quoted(str(path)) for path in paths])
 
     def apply_preferences(
         values: Mapping[str, object] | None,
@@ -492,8 +511,7 @@ def build_window(
         def set_language() -> None:
             nonlocal language
             language = chosen.language
-            if translations is not None:
-                _speak(translations, language)
+            speak_language()
 
         # One entry per setting, in the order they apply. The language first, so
         # that what the others say is in it. The theme and text
@@ -534,16 +552,20 @@ def build_window(
         notes: list[str] = []
         if "theme" in changes and window.theme_id() != chosen.theme:
             notes.append(
-                QCoreApplication.translate(
-                    "Startup",
-                    "The theme %1 is not in this version, so the default is used.",
-                ).replace("%1", quoted(chosen.theme))
+                Worded(
+                    lambda: QCoreApplication.translate(
+                        "Startup",
+                        "The theme %1 is not in this version, so the default is used.",
+                    ).replace("%1", quoted(chosen.theme))
+                )
             )
             changes["theme"] = window.theme_id()
         if "text_scale" in changes and window.text_scale() != chosen.text_scale:
             notes.append(
-                QCoreApplication.translate(
-                    "Startup", "The text size cannot be changed on this desktop."
+                Worded(
+                    lambda: QCoreApplication.translate(
+                        "Startup", "The text size cannot be changed on this desktop."
+                    )
                 )
             )
             del changes["text_scale"]
@@ -555,18 +577,23 @@ def build_window(
                 roots_on_disk = merged.on_disk
             if merged.added:
                 notes.append(
-                    QCoreApplication.translate(
-                        "Startup",
-                        "Kept in the folder list, where they were added by hand: %1.",
-                    ).replace("%1", folders(merged.added))
+                    Worded(
+                        lambda: QCoreApplication.translate(
+                            "Startup",
+                            "Kept in the folder list, where they were added by "
+                            "hand: %1.",
+                        ).replace("%1", folders(merged.added))
+                    )
                 )
             if merged.removed:
                 notes.append(
-                    QCoreApplication.translate(
-                        "Startup",
-                        "Left out of the folder list, where they were removed by "
-                        "hand: %1.",
-                    ).replace("%1", folders(merged.removed))
+                    Worded(
+                        lambda: QCoreApplication.translate(
+                            "Startup",
+                            "Left out of the folder list, where they were removed by "
+                            "hand: %1.",
+                        ).replace("%1", folders(merged.removed))
+                    )
                 )
             # `or scan_root_fallback()`, because an empty list is not "scan
             # nowhere" anywhere else: `default_scan_roots` resolves an empty
@@ -606,17 +633,21 @@ def build_window(
         parts = [*notes]
         if failures:
             parts.append(
-                QCoreApplication.translate(
-                    "Startup", "Settings could not be saved: %1"
-                ).replace("%1", _shown(joined(failures)))
+                Worded(
+                    lambda: QCoreApplication.translate(
+                        "Startup", "Settings could not be saved: %1"
+                    ).replace("%1", _shown(joined(failures)))
+                )
             )
         if not_durable:
             parts.append(
-                QCoreApplication.translate(
-                    "Startup", "Settings saved, but may not survive a crash: %1"
-                ).replace("%1", _shown(joined(not_durable)))
+                Worded(
+                    lambda: QCoreApplication.translate(
+                        "Startup", "Settings saved, but may not survive a crash: %1"
+                    ).replace("%1", _shown(joined(not_durable)))
+                )
             )
-        return " ".join(parts)
+        return together(*parts)
 
     def apply_profile_extras(
         extras: ProfileExtras,
@@ -643,10 +674,13 @@ def build_window(
                 theme_note = window.add_theme(extras.theme)
             except ConfigFileError as exc:
                 log.warning("the profile's theme could not be stored: %s", exc)
-                theme_note = QCoreApplication.translate(
-                    "Startup",
-                    "Its theme could not be stored, so yours was not changed: %1",
-                ).replace("%1", _shown(why(exc)))
+                reason = why(exc)
+                theme_note = Worded(
+                    lambda: QCoreApplication.translate(
+                        "Startup",
+                        "Its theme could not be stored, so yours was not changed: %1",
+                    ).replace("%1", _shown(reason))
+                )
                 values = {key: value for key, value in values.items() if key != "theme"}
         merged = merged_scan_roots(
             window.scan_roots(), extras.scan_roots or (), on_disk
@@ -655,46 +689,58 @@ def build_window(
         parts: list[str] = []
         if extras.preferences is not None:
             parts.append(
-                QCoreApplication.translate("Startup", "Preferences loaded.")
-                if values is not None
-                else QCoreApplication.translate("Startup", "Preferences not changed.")
+                Worded(
+                    lambda: (
+                        QCoreApplication.translate("Startup", "Preferences loaded.")
+                        if values is not None
+                        else QCoreApplication.translate(
+                            "Startup", "Preferences not changed."
+                        )
+                    )
+                )
             )
         if theme_note:
             parts.append(theme_note)
         if merged.added:
             parts.append(
-                QCoreApplication.translate(
-                    "Startup", "Scan folders added: %1."
-                ).replace("%1", QLocale().toString(len(merged.added)))
+                Worded(
+                    lambda: QCoreApplication.translate(
+                        "Startup", "Scan folders added: %1."
+                    ).replace("%1", QLocale().toString(len(merged.added)))
+                )
             )
         if merged.skipped:
             parts.append(
-                QCoreApplication.translate(
-                    "Startup", "Not added, missing here or unusable: %1."
-                ).replace("%1", folders(merged.skipped))
+                Worded(
+                    lambda: QCoreApplication.translate(
+                        "Startup", "Not added, missing here or unusable: %1."
+                    ).replace("%1", folders(merged.skipped))
+                )
             )
         if merged.unanswered:
             parts.append(
-                QCoreApplication.translate(
-                    "Startup", "Not added, did not answer in time: %1."
-                ).replace("%1", folders(merged.unanswered))
+                Worded(
+                    lambda: QCoreApplication.translate(
+                        "Startup", "Not added, did not answer in time: %1."
+                    ).replace("%1", folders(merged.unanswered))
+                )
             )
         if merged.over_limit:
             parts.append(
-                _filled(
-                    QCoreApplication.translate(
-                        "Startup",
-                        "Not added, past the limit of %1 scan folders: %2.",
-                        None,
-                        MAX_PROFILE_SCAN_ROOTS,
-                    ),
-                    QLocale().toString(MAX_PROFILE_SCAN_ROOTS),
-                    folders(merged.over_limit),
+                Worded(
+                    lambda: _filled(
+                        QCoreApplication.translate(
+                            "Startup",
+                            "Not added, past the limit of %1 scan folders: %2.",
+                            None,
+                            MAX_PROFILE_SCAN_ROOTS,
+                        ),
+                        QLocale().toString(MAX_PROFILE_SCAN_ROOTS),
+                        folders(merged.over_limit),
+                    )
                 )
             )
-        if failed:
-            parts.append(failed)
-        return " ".join(parts)
+        return together(*parts, failed)
 
     def profile_extras() -> tuple[tuple[str, str], ...]:
         """The preferences and folders an export writes, from the live values
@@ -929,11 +975,13 @@ def start_first_run(
     from PySide6.QtCore import QCoreApplication
 
     from lwsm.configfile import ConfigFileError, ConfigFileNotDurable
-    from lwsm.message import shown, why
+    from lwsm.message import Worded, shown, together, why
 
     if not window.is_first_run():
         return
-    looking = QCoreApplication.translate("Startup", "Looking for projects...")
+    looking = Worded(
+        lambda: QCoreApplication.translate("Startup", "Looking for projects...")
+    )
     note = ""
     if not any(_is_dir(root) for root in window.scan_roots()):
         choose = (
@@ -942,7 +990,7 @@ def start_first_run(
         chosen = choose(window)
         if not chosen:
             window.set_status_message(
-                QCoreApplication.translate(
+                lambda: QCoreApplication.translate(
                     "Startup",
                     "No folder chosen. Choose one in Preferences, then press Rescan.",
                 )
@@ -966,12 +1014,15 @@ def start_first_run(
             applog.get_logger(__name__).warning(
                 "the chosen folder could not be remembered: %s", exc
             )
-            note = QCoreApplication.translate(
-                "Startup",
-                "The chosen folder could not be remembered, so the next start "
-                "will ask for it again: %1",
-            ).replace("%1", shown(why(exc)))
-    window.set_status_message(" ".join(part for part in (note, looking) if part))
+            reason = why(exc)
+            note = Worded(
+                lambda: QCoreApplication.translate(
+                    "Startup",
+                    "The chosen folder could not be remembered, so the next start "
+                    "will ask for it again: %1",
+                ).replace("%1", shown(reason))
+            )
+    window.set_status_message(together(note, looking))
     window.start_rescan(note)
 
 

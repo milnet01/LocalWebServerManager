@@ -16,7 +16,7 @@ import ast
 import re
 import subprocess
 import xml.etree.ElementTree as ET
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
 from pathlib import Path
 
 import pytest
@@ -615,3 +615,115 @@ def test_a_part_of_a_sentence_comes_with_a_note_that_says_so(
 ) -> None:
     (message,) = [m for m in for_a_translator if m.findtext("source") == source]
     assert "project" in (message.findtext("extracomment") or "")
+
+
+# --- LWSM-1652: what stays on screen is worded again -------------------------
+
+# What shows its argument in the message strip or on a row, or adds it to what does.
+_SHOWS = {
+    *("set_status_message", "start_rescan", "together", "_apply_merge"),
+    *("_finish_rescan", "_holder_appeared_while_deciding", "_refuse_import"),
+    *("_report_failure", "_save_setting", "_switch_theme", "_write_records"),
+}
+
+
+def _outside_lambdas(node: ast.AST) -> Iterator[ast.AST]:
+    """`node` and what is under it, less what a `lambda` puts off."""
+    if not isinstance(node, ast.Lambda):
+        yield node
+        for child in ast.iter_child_nodes(node):
+            yield from _outside_lambdas(child)
+
+
+def _worded_once(source: str) -> list[str]:
+    """Each sentence that is shown in the language of the moment for good."""
+    tree = ast.parse(source)
+    functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]
+    offences = set()
+
+    def look(node: ast.AST) -> None:
+        offences.update(
+            f"{part.lineno}: {ast.unparse(part)}"
+            for part in _outside_lambdas(node)
+            if isinstance(part, ast.Call) and _called(part) == "translate"
+        )
+
+    makers = set()
+    for function in functions:
+        shown = [
+            argument
+            for call in ast.walk(function)
+            if isinstance(call, ast.Call) and _called(call) in _SHOWS
+            for argument in (*call.args, *(word.value for word in call.keywords))
+        ]
+        names = set()
+        for argument in shown:
+            look(argument)
+            for part in ast.walk(argument):
+                if isinstance(part, ast.Name):
+                    names.add(part.id)
+            makers |= {_called(part) for part in _outside_lambdas(argument)}
+        for node in ast.walk(function):
+            if isinstance(node, ast.Assign | ast.AugAssign):
+                targets = (
+                    node.targets if isinstance(node, ast.Assign) else [node.target]
+                )
+                if any(isinstance(t, ast.Name) and t.id in names for t in targets):
+                    look(node.value)
+                    makers |= {_called(part) for part in _outside_lambdas(node.value)}
+            elif (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "append"
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id in names
+            ):
+                look(node)
+    # The functions that make one of those, by what they return.
+    for function in functions:
+        if function.name in makers:
+            for node in ast.walk(function):
+                if isinstance(node, ast.Return) and node.value is not None:
+                    look(node.value)
+    return sorted(offences)
+
+
+@pytest.mark.parametrize("name", ["mainwindow.py", "__main__.py"])
+def test_a_sentence_left_on_screen_is_worded_again(name: str) -> None:
+    """Put each in `Worded`, or hand `set_status_message` a function."""
+    assert (
+        _worded_once((REPO / "src" / "lwsm" / name).read_text(encoding="utf-8")) == []
+    )
+
+
+SENTENCE = 'QCoreApplication.translate("ProjectRow", "%1 started")'
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        f"self.set_status_message({SENTENCE})",
+        f'self.set_status_message({SENTENCE}.replace("%1", name))',
+        f"said = {SENTENCE}\n    self.set_status_message(said)",
+        f"said = {SENTENCE}\n    self.set_status_message(lambda: _shown(said))",
+        f"said += {SENTENCE}\n    self._finish_rescan(said)",
+        f"parts.append({SENTENCE})\n    return together(*parts)",
+        f"self.set_status_message(self.f(x))\n    return {SENTENCE}",
+        f"said = self.f(x)\n    self._report_failure(p, said)\n    return {SENTENCE}",
+    ],
+)
+def test_the_wording_guard_sees_a_planted_offence(body: str) -> None:
+    assert _worded_once(f"def f(self, x):\n    {body}\n")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        f"self.set_status_message(lambda: {SENTENCE})",
+        f"said = Worded(lambda: {SENTENCE})\n    self.set_status_message(said)",
+        "self.set_status_message(lambda: f(x))\n    return " + SENTENCE,
+        f"title = {SENTENCE}\n    box.setWindowTitle(title)",
+    ],
+)
+def test_the_wording_guard_passes_a_sentence_said_again(body: str) -> None:
+    assert _worded_once(f"def f(self, x):\n    {body}\n") == []

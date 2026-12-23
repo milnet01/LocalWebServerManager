@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from PySide6.QtCore import QCoreApplication, QObject, QTranslator, Signal
 
-from lwsm.message import Message, joined, shown, why
+from lwsm.message import Message, Worded, joined, shown, together, why
 
 
 class Backwards(QTranslator):
@@ -91,3 +91,23 @@ def test_an_object_signal_keeps_the_message(qapp) -> None:
     message = Message("no %1 entry", "x")
     source.said.emit(message)
     assert isinstance(got[0], Message)
+
+
+def test_worded_text_is_worded_again_when_drawn(qapp) -> None:
+    """LWSM-1652: also as one of the values in a `Message`."""
+    count = [1]
+    said = Worded(lambda: f"{count[0]} saved")
+    whole = Message("%1, then more", said)
+    count[0] = 2
+
+    assert (said, whole) == ("1 saved", "1 saved, then more")
+    assert shown(said) == "2 saved"
+    assert shown(whole) == "2 saved, then more"
+
+
+def test_sentences_run_together_are_each_worded_again(translated) -> None:
+    said = Message("%1 cannot read %2", "app", "f")
+    whole = together("", said, "plain", between=" - ")
+
+    assert whole == shown(whole) == "[f unreadable by app] - plain"
+    assert together("", "") == ""

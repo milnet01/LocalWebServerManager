@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QLabel,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QStyleOptionButton,
@@ -24,16 +26,20 @@ from PySide6.QtWidgets import (
 
 import pseudo_translation
 from banner import message_of
-from lwsm import language
+from lwsm import language, logbuffer, registry
 from lwsm.__main__ import _speak, build_window
 from lwsm.actionsdialog import ActionForm, ActionsDialog
-from lwsm.configfile import BoundedReasons, display_message
+from lwsm.configfile import BoundedReasons, ConfigFileError, display_message
 from lwsm.controls import SCREEN_SHARE, WrappingCheckBox
 from lwsm.firstrun import FirstRunDialog
+from lwsm.logbuffer import LogSource
+from lwsm.logpanel import LogPanel
 from lwsm.mainwindow import MainWindow
+from lwsm.mergetask import Imported
 from lwsm.message import Message, counted, shown
 from lwsm.portlookup import PortLookupDialog
-from lwsm.registry import ProjectRecord
+from lwsm.profile import ProfileExtras
+from lwsm.registry import CHANGED, NEW, MergeResult, ProjectRecord, RegistryError
 from lwsm.settings import default_settings_path
 from lwsm.settings import load as load_settings
 from lwsm.settingsdialog import SettingsDialog
@@ -498,6 +504,203 @@ def test_a_message_on_screen_is_said_again_in_the_new_language(
 
     assert row._error.text() == said
     assert message_of(window) == "already words"
+
+
+def _hide(window: MainWindow, path: Path, _monkeypatch) -> None:
+    window.set_project_hidden(path, True)
+
+
+def _unsaved(window: MainWindow, path: Path, monkeypatch) -> None:
+    """The sentence of a refused save holds the one of the edit."""
+
+    def refuse(*_args, **_kwargs):
+        raise RegistryError(Message("%1 is not a regular file", "alpha"))
+
+    monkeypatch.setattr(registry, "save_projects", refuse)
+    window.set_project_hidden(path, True)
+
+
+def _set_aside(window: MainWindow, path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(registry, "save_projects", lambda *_a, **_k: Path("alpha"))
+    window.set_project_hidden(path, True)
+
+
+def _rescanned(window: MainWindow, _path: Path, _monkeypatch) -> None:
+    window._rescan_note = "alpha"
+    records = window._controller.records()
+    window._on_rescan_done(MergeResult(records, [], {NEW: 1, CHANGED: 2}))
+
+
+def _first_saved(window: MainWindow, _path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(window, "is_first_run", lambda: True)
+    monkeypatch.setattr(window, "_confirm_first_run", lambda records, _s: records[:1])
+    window._on_rescan_done(MergeResult(window._controller.records(), [], {}))
+
+
+def _imported(window: MainWindow, _path: Path, monkeypatch) -> None:
+    def broken(*_args) -> str:
+        raise TypeError("a bug")
+
+    window._import_extras = (ProfileExtras(None, None, ()), True)
+    monkeypatch.setattr(window, "_apply_profile_extras", broken)
+    merged = MergeResult(window._controller.records(), [], {NEW: 1})
+    window._on_import_done(Imported(merged, {}))
+
+
+def _theme_unsaved(window: MainWindow, _path: Path, monkeypatch) -> None:
+    def refuse(_theme: str) -> None:
+        raise ConfigFileError(Message("%1 is not a regular file", "alpha"))
+
+    monkeypatch.setattr(window, "_save_theme", refuse)
+    window._switch_theme("parchment", "alpha")
+
+
+def _restarted(window: MainWindow, path: Path, _monkeypatch) -> None:
+    window._report_done(path, "restart")
+
+
+@pytest.mark.parametrize(
+    "say",
+    [
+        _hide,
+        _unsaved,
+        _set_aside,
+        _rescanned,
+        _first_saved,
+        _imported,
+        _theme_unsaved,
+        _restarted,
+    ],
+)
+def test_the_windows_own_message_is_said_again_in_the_new_language(
+    tmp_path, opened, translations, monkeypatch, say
+) -> None:
+    """LWSM-1652. Each was a plain string by the time it was shown, such as
+    "Saved 1 of 2 projects"; and back again."""
+    window = opened("en")
+    say(window, tmp_path / "alpha", monkeypatch)
+    english = message_of(window)
+    assert english
+
+    translations.apply("de")
+    QApplication.processEvents()
+
+    left = pseudo_translation.without_translated(message_of(window))
+    # Between two sentences, and a name on its own.
+    assert left.replace("alpha", "").strip(" —") == "", message_of(window)
+
+    translations.apply("en")
+    QApplication.processEvents()
+    assert message_of(window) == english
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        logbuffer.NO_JOURNAL,
+        logbuffer.BAD_UNIT,
+        logbuffer.JOURNAL_FAILED,
+        logbuffer.JOURNAL_ENDED,
+        logbuffer.NO_DOCKER,
+        logbuffer.COMPOSE_ENDED,
+        logbuffer.COMPOSE_FAILED,
+        logbuffer.UNREADABLE,
+    ],
+)
+def test_the_log_panels_failure_is_said_again_in_the_new_language(
+    qtbot, translations, reason
+) -> None:
+    panel = LogPanel()
+    qtbot.addWidget(panel)
+    panel.open_for("alpha", LogSource())
+    panel._on_failed(reason, "7")
+    english = panel.status.text()
+
+    translations.apply("de")
+    QApplication.processEvents()
+    assert pseudo_translation.without_translated(panel.status.text()) == ""
+    assert panel.view.accessibleDescription() == panel.status.text()
+
+    translations.apply("en")
+    QApplication.processEvents()
+    assert panel.status.text() == english
+
+
+def _wrapped_search(panel: LogPanel, *, backward: bool) -> None:
+    for _ in range(2):
+        panel._find(backward=backward)
+
+
+@pytest.mark.parametrize(
+    ("find", "act"),
+    [
+        ("", LogPanel.jump_to_last_error),
+        ("", LogPanel.copy_last_error),
+        ("nowhere", LogPanel.find_next),
+        ("boom", LogPanel.find_next),
+        ("boom", partial(_wrapped_search, backward=False)),
+        ("boom", partial(_wrapped_search, backward=True)),
+    ],
+    ids=["jump", "copy", "no match", "found", "wrapped", "wrapped back"],
+)
+@pytest.mark.parametrize("line", ["ERROR boom", "boom"], ids=["error", "no error"])
+def test_the_log_panels_last_find_is_said_again_in_the_new_language(
+    qtbot, translations, find, act, line
+) -> None:
+    panel = LogPanel()
+    qtbot.addWidget(panel)
+    panel.open_for("alpha", LogSource(file=Path("/none")))
+    panel._stop_feed()
+    panel.append_lines([line])
+    panel.find_box.setText(find)
+    act(panel)
+    english = panel.status.text()
+    assert panel._notice in english
+
+    translations.apply("de")
+    QApplication.processEvents()
+    assert pseudo_translation.without_translated(panel.status.text()).strip() == ""
+
+    translations.apply("en")
+    QApplication.processEvents()
+    assert panel.status.text() == english
+
+
+def test_the_update_windows_message_is_said_again_in_the_new_language(
+    qtbot, tmp_path, translations
+) -> None:
+    dialog = _update(tmp_path)
+    assert isinstance(dialog, UpdateDialog)
+    qtbot.addWidget(dialog)
+    dialog._on_installed(tmp_path)
+    english = dialog._message.text()
+
+    translations.apply("de")
+    QApplication.processEvents()
+    assert dialog._message.text() != english
+    assert pseudo_translation.without_translated(dialog._message.text()) == ""
+
+
+def test_a_new_language_waits_for_a_dialog_that_wants_an_answer(
+    qtbot, tmp_path, opened
+) -> None:
+    """A profile's import can finish while another dialog is open. Its words
+    would stay as they were, with Qt's own buttons and the window changed."""
+    window = opened("en")
+    english = window._settings_action.text()
+    extras = ProfileExtras({"language": "de"}, None, ())
+    question = QMessageBox(window)
+    question.open()
+    assert QApplication.activeModalWidget() is question
+
+    assert window._apply_profile_extras is not None
+    window._apply_profile_extras(extras, True, {})
+    qtbot.wait(300)
+    assert window._settings_action.text() == english
+    assert load_settings(default_settings_path()).settings.language == "de"
+
+    question.done(0)
+    qtbot.waitUntil(lambda: window._settings_action.text() != english)
 
 
 def test_preferences_offers_no_language_while_english_is_the_only_one(

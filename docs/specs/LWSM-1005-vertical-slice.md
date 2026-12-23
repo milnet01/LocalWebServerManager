@@ -692,9 +692,10 @@ choice rather than a wrapper:
   user-visible impact in P02, which has no language switcher; a switcher
   installs the translator itself and can send the event.
 
-  The message banner is deliberately **not** re-derived on a language change:
-  `build_window` may have replaced the notice summary with a `RegistryError`,
-  and re-applying the summary would silently overwrite it.
+  The message banner says its own last message again on a language change,
+  whatever that was (LWSM-1554, LWSM-1652). It does not go back to the notice
+  summary: `build_window` may have replaced that with a `RegistryError`, which
+  re-applying the summary would silently overwrite.
 
 Nothing sets a colour literal, a font family or a pixel size: colours come
 from tokens, sizes from the text metric (`§ O7`).
