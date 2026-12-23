@@ -37,6 +37,8 @@ MAX_LAUNCHER_BYTES = 1 << 20
 # package, so an ordinary project's passes the cap above.
 _PNP_FILE = ".pnp.cjs"
 MAX_PNP_BYTES = 16 << 20
+# A file a command names is often a whole server built into one.
+MAX_NAMED_BYTES = 16 << 20
 
 
 def _most_bytes(path: Path) -> int:
@@ -243,28 +245,72 @@ def named_files(project: Path, argv: tuple[str, ...]) -> tuple[str, ...]:
     run: `./node_modules/.bin/tsx server.ts` runs `server.ts` (LWSM-1664).
 
     `()` for a program found on the `PATH`: `launcher_path` names its file and
-    refuses the forms it cannot read. What is no source code counts only for a
-    program known to run its words, because a database or a log changes on every
-    run and would ask each time.
+    refuses the forms it cannot read.
     """
     if "/" not in argv[0]:
         return ()
     root = project.resolve()
     program = Path(argv[0]).name
-    found: list[str] = []
-    for word in argv[1:]:
-        name = as_node_finds(project, program, word)
-        if not (
-            name.endswith(_SOURCE_ENDINGS) or _runs_its_word(project, program, name)
-        ):
+    found: dict[str, None] = {}
+    for position, word in enumerate(argv[1:]):
+        if word.startswith("-"):
             continue
-        path = root / name
-        if os.path.isfile(path) and (
-            Path(os.path.normpath(path)).is_relative_to(root)
-            or path.resolve().is_relative_to(root)
-        ):
-            found.append(name)
+        if os.path.isfile(root / word):
+            names = [word] if _is_code(project, program, word, position == 0) else []
+        else:
+            names = _names_without_ending(program, word)
+        for name in names:
+            path = root / name
+            if os.path.isfile(path) and (
+                Path(os.path.normpath(path)).is_relative_to(root)
+                or path.resolve().is_relative_to(root)
+            ):
+                found[name] = None
     return tuple(found)
+
+
+def _is_code(project: Path, program: str, word: str, first: bool) -> bool:
+    """Whether the file `word` names counts for `named_files`: source code, or what
+    `program` is known to run. Not a database or a log, which changes on every run
+    and would ask each time."""
+    if word.lower().endswith(_SOURCE_ENDINGS):
+        return True
+    ending = Path(word).suffix.lower()
+    return _runs_its_word(project, program, word) and (
+        not ending or (first and ending != ".json")
+    )
+
+
+def _names_without_ending(program: str, word: str) -> list[str]:
+    """The files `word` may stand for where it is not one itself: a file without its
+    ending, a module (`main:app`, `-m app.main`), a `.js` compiled from another
+    language, and, for a program known to run files, a folder."""
+    plain = word.rstrip("/")
+    stems = dict.fromkeys(
+        (plain, plain.removesuffix(".js"), plain.split(":")[0].replace(".", "/"))
+    )
+    names = [stem + ending for stem in stems if stem for ending in _SOURCE_ENDINGS]
+    if _INTERPRETER.fullmatch(program) or program in _RUNS_BY_ENDING:
+        inside = ("__main__.py", *(f"index{ending}" for ending in _JS_ENDINGS))
+        names += [f"{stem}/{name}" for stem in stems if stem for name in inside]
+    return names
+
+
+def check_read_files(project: Path, argv: tuple[str, ...]) -> None:
+    """Raise `LauncherRefused` for a file that changes what `argv` runs, beside its
+    launcher, and that the gate cannot vouch for. One that is absent is fine."""
+    for name in settings_files(argv):
+        path = project / name
+        if (
+            is_there(path)
+            and bounded_regular_bytes(validate_launcher(project, path)) is None
+        ):
+            raise LauncherRefused(unreadable_launcher(path))
+    for name in named_files(project, argv):
+        path = project / name
+        target = validate_launcher(project, path, most=MAX_NAMED_BYTES)
+        if bounded_regular_bytes(target, most=MAX_NAMED_BYTES) is None:
+            raise LauncherRefused(unreadable_launcher(path))
 
 
 def is_there(path: Path) -> bool:
@@ -514,7 +560,7 @@ _INTERPRETER = re.compile(
 # name: these take no command of their own.
 _JS_ENDINGS = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx")
 # Files that are programs whatever runs them (`named_files`).
-_SOURCE_ENDINGS = (*_JS_ENDINGS, ".py", ".rb", ".php", ".pl", ".lua", ".sh")
+_SOURCE_ENDINGS = (*_JS_ENDINGS, ".py", ".rb", ".php", ".pl", ".lua", ".sh", ".bash")
 _RUNS_BY_ENDING: dict[str, tuple[str, ...]] = {
     # `dotnet` ignores the case of its ending.
     "dotnet": (".dll",),
@@ -782,7 +828,9 @@ def _as_written(project: Path, name: str) -> Path | None:
     return written
 
 
-def validate_launcher(project: Path, launcher: Path) -> Path:
+def validate_launcher(
+    project: Path, launcher: Path, *, most: int | None = None
+) -> Path:
     """Refuse the launchers ADR-0003 § Trust refuses outright; return the target.
 
     Two refusals, and they are about the resolved *target* because that is what
@@ -838,7 +886,8 @@ def validate_launcher(project: Path, launcher: Path) -> Path:
     # on a content change. Refusing here rather than hashing a prefix is
     # `scanner.py`'s discipline, and `start()` reaches this before it
     # fingerprints anything (LWSM-1227).
-    if info.st_size > _most_bytes(resolved):
+    most = _most_bytes(resolved) if most is None else most
+    if info.st_size > most:
         raise LauncherRefused(
             Message(
                 counted(
@@ -847,10 +896,10 @@ def validate_launcher(project: Path, launcher: Path) -> Path:
                     "cannot be fingerprinted whole and a change past the cap would "
                     "not re-arm the trust gate",
                     None,
-                    _most_bytes(resolved),
+                    most,
                 ),
                 resolved,
-                _most_bytes(resolved),
+                most,
             )
         )
     _refuse_rewritable(resolved, info)
@@ -1155,8 +1204,8 @@ def launcher_confirmation(
         digest.update(_settings_material(settings))
         # Nothing for a command that names none, so an earlier yes to it holds.
         for name in named_files(project, argv):
-            named = _resolved_bytes(project / name)
-            # `check_launcher` refuses one it cannot read.
+            named = _resolved_bytes(project / name, most=MAX_NAMED_BYTES)
+            # `check_read_files` refuses one it cannot read.
             digest.update(framed(b"named " + os.fsencode(name), named or b""))
         digest.update(b"\0content\0")
         digest.update(content)
@@ -1366,17 +1415,18 @@ def _npm_parts(project: Path, argv: tuple[str, ...]) -> _NpmParts | None:
     return tuple(found), settings
 
 
-def _resolved_bytes(path: Path) -> bytes | None:
+def _resolved_bytes(path: Path, *, most: int | None = None) -> bytes | None:
     """`bounded_regular_bytes` of `path` with any symlink resolved first."""
     try:
-        return bounded_regular_bytes(path.resolve())
+        return bounded_regular_bytes(path.resolve(), most=most)
     except OSError:
         return None
 
 
-def bounded_regular_bytes(path: Path) -> bytes | None:
+def bounded_regular_bytes(path: Path, *, most: int | None = None) -> bytes | None:
     """The content of one regular file, or `None` when it is unreadable, not a
-    regular file or over the cap. Reads launchers, `package.json` and `.npmrc`.
+    regular file or over the cap (`most`, else the file's own). Reads launchers,
+    `package.json` and `.npmrc`.
 
     `O_NOFOLLOW` and `O_NONBLOCK` because a symlink here would be read straight
     through, and a FIFO planted at `start.sh` would block the fingerprint
@@ -1401,7 +1451,7 @@ def bounded_regular_bytes(path: Path) -> bytes | None:
         # which would hash a prefix as though it were the file
         # (known-issue-056, LWSM-1321).
         data = b""
-        most = _most_bytes(path)
+        most = _most_bytes(path) if most is None else most
         while len(data) <= most:
             chunk = os.read(fd, most + 1 - len(data))
             if not chunk:

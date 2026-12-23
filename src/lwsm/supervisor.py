@@ -58,17 +58,15 @@ from lwsm.trust import (
     LauncherUntrusted,
     SupervisorError,
     bounded_regular_bytes,
+    check_read_files,
     checked_compose_files,
     command_on_port,
     compose_fingerprint,
     is_script_run,
-    is_there,
     launcher_confirmation,
     launcher_path,
-    named_files,
     no_script_reason,
     refuse_two_readings,
-    settings_files,
     unknown_shape,
     unreadable_launcher,
     validate_launcher,
@@ -1038,14 +1036,7 @@ class Supervisor:
         # (LWSM-1363), also for `bun app.ts`, whose file is the launcher,
         # and so does a file that a program written with a path is given
         # (LWSM-1664).
-        for name in (*settings_files(argv), *named_files(resolved_project, argv)):
-            path = resolved_project / name
-            if (
-                is_there(path)
-                and bounded_regular_bytes(validate_launcher(resolved_project, path))
-                is None
-            ):
-                raise LauncherRefused(unreadable_launcher(path))
+        check_read_files(resolved_project, argv)
         refuse_two_readings(resolved_project, argv)
         launcher = launcher_path(resolved_project, argv)
         if launcher is not None:

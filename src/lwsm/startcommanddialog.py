@@ -48,6 +48,7 @@ def _file_refusal(project: Path, argv: tuple[str, ...]) -> str | None:
         if compose.is_compose_up(argv):
             trust.checked_compose_files(project)
             return None
+        trust.check_read_files(project.resolve(), argv)
         trust.refuse_two_readings(project, argv)
         if trust.is_script_run(argv):
             trust.validate_launcher(project, project / "package.json")

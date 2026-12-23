@@ -663,7 +663,7 @@ built under § Review cadence's build-first default:
   the system does; `_FIXED_FILES` is the one table of the
   files a program reads by a fixed name, for launchers and custom commands;
   `named_files` adds the project files that a program written with a path is given,
-  LWSM-1664; `_SHAPES` is the table of
+  and `check_read_files` holds them to the refusals, LWSM-1664; `_SHAPES` is the table of
   framework commands and their files, and `hugo_config` names Hugo's for
   `scanner` too, LWSM-1023), `port_arguments` (what to add to a command
   whose server ignores `PORT`, from `_SHAPES` and `_NPM_SCRIPTS`; its result

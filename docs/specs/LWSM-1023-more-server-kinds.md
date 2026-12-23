@@ -372,12 +372,15 @@ refuses a named symlink that leaves the project.
   because a command of Yarn's own called `dev` would run instead of the script.
 - **A program written with a path** (`./node_modules/.bin/tsx server.ts`,
   LWSM-1664) is bound to its own file, and to each file of the project that its
-  arguments name (`trust.named_files`): any file where the program is known to run
-  its words, and only source code (`trust._SOURCE_ENDINGS`) for any other program,
-  so a database or a log named in a command does not ask again on every run. The
-  settings files are looked up by the program's last name part, and a script
-  runner's include the whole `package.json`. An option with the file attached
-  (`--config=x.js`) is not read.
+  arguments name (`trust.named_files`), up to `trust.MAX_NAMED_BYTES`: source code
+  (`trust._SOURCE_ENDINGS`), and what a program known to run its words is given
+  without an ending or as its first word. A database or a log is not, or it would
+  ask again on every run. A word that is no file is also tried with those endings
+  and as a module (`main:app`, `-m app.main`), and, for a program known to run
+  files, as a folder with an `index` or `__main__.py`. The settings files are looked
+  up by the program's last name part, and a script runner's include the whole
+  `package.json`. Outside: an option with the file attached (`--config=x.js`), and
+  what a folder's own `package.json` names.
 - **`make`** is bound to the first of `GNUmakefile`, `makefile` and `Makefile`
   present, the order GNU make uses
   (https://www.gnu.org/software/make/manual/html_node/Makefile-Names.html).
@@ -690,7 +693,7 @@ docstrings say so.
 | § 4.6 a `..` after a link | `tests/test_trust.py::test_a_path_that_programs_read_in_two_ways_is_refused` |
 | § 4.6 what the question leaves out | `tests/test_trust.py::test_a_settings_file_that_leads_to_an_env_file_is_not_shown`, `::test_a_long_settings_file_is_cut_and_the_question_says_so` |
 | § 4.6 a refusal says what to do | `tests/test_trust.py::test_a_refused_command_is_told_what_to_do`, `::test_a_writable_file_s_refusal_says_the_command_that_mends_it` |
-| § 4.6 a program written with a path | `tests/test_trust.py::test_a_program_written_with_a_path_binds_the_files_its_command_names`, `::test_a_file_the_server_only_writes_to_does_not_ask_again`, `::test_a_yes_to_a_command_that_names_no_other_file_still_holds` |
+| § 4.6 a program written with a path | `tests/test_trust.py::test_a_program_written_with_a_path_binds_the_files_its_command_names`, `::test_a_file_the_server_only_writes_to_does_not_ask_again`, `::test_a_large_built_file_in_a_command_is_no_reason_to_refuse_it`, `::test_a_yes_to_a_command_that_names_no_other_file_still_holds` |
 | § 4.6 `make` | `tests/test_trust.py::test_make_is_bound_to_the_makefile_it_reads` |
 | INV-5 | `tests/test_supervisor.py::test_a_new_shape_with_a_file_outside_the_project_is_refused` |
 | INV-6 | `tests/test_scanner.py` corpus test (pre-existing fixtures) |

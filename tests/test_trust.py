@@ -1179,6 +1179,16 @@ def _tool(project: Path, name: str) -> str:
         # What the bare name of the program is bound to as well.
         ("nodemon", ("server.js",), "nodemon.json"),
         ("npm", ("run", "dev"), "package.json"),
+        # Named without its ending, as a module, or as a folder.
+        ("tsx", ("./src/server",), "src/server.ts"),
+        ("ts-node-dev", ("server",), "server.ts"),
+        ("nodemon", ("server",), "server.js"),
+        ("tsx", ("other.js",), "other.ts"),
+        ("python", ("-m", "sub.serve"), "sub/serve.py"),
+        ("uvicorn", ("main:app",), "main.py"),
+        ("python", ("sub",), "sub/__main__.py"),
+        ("node", ("sub",), "sub/index.js"),
+        ("start.sh", ("APP.PY",), "APP.PY"),
     ],
 )
 def test_a_program_written_with_a_path_binds_the_files_its_command_names(
@@ -1203,17 +1213,42 @@ def test_a_program_written_with_a_path_binds_the_files_its_command_names(
         supervisor.check_launcher(project, argv)
 
 
+@pytest.mark.parametrize(
+    ("tool", "rest", "written"),
+    [
+        ("start.sh", ("--db", "app.sqlite", "/etc/hostname"), "app.sqlite"),
+        ("tsx", ("server.ts", "app.sqlite"), "app.sqlite"),
+        ("json-server", ("db.json",), "db.json"),
+        ("nodemon", ("--log", "app.log", "server.js"), "app.log"),
+    ],
+)
 def test_a_file_the_server_only_writes_to_does_not_ask_again(
-    project: Path, supervisor: Supervisor
+    project: Path,
+    supervisor: Supervisor,
+    tool: str,
+    rest: tuple[str, ...],
+    written: str,
 ) -> None:
     """A database or a log named in the command changes on every run."""
-    argv = (_tool(project, "start.sh"), "--db", "app.sqlite", "/etc/hostname")
-    (project / "app.sqlite").write_bytes(b"1")
+    argv = (_tool(project, tool), *rest)
+    (project / written).write_bytes(b"1")
     _asked(supervisor, project, argv)
 
-    (project / "app.sqlite").write_bytes(b"2")
+    (project / written).write_bytes(b"2" * ((1 << 20) + 1))
 
     supervisor.check_launcher(project, argv)
+
+
+def test_a_large_built_file_in_a_command_is_no_reason_to_refuse_it(
+    project: Path, supervisor: Supervisor
+) -> None:
+    """A bundled server is often larger than a launcher may be."""
+    argv = (_tool(project, "node"), "bundle.js")
+    (project / "bundle.js").write_bytes(b"1" * ((1 << 20) + 1))
+    _asked(supervisor, project, argv)
+
+    (project / "bundle.js").write_bytes(b"1" * (1 << 20) + b"2")
+    _asked(supervisor, project, argv)
 
 
 def test_a_yes_to_a_command_that_names_no_other_file_still_holds(

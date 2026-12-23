@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLineEdit, QWidget
 
 from core_translator import in_capitals
-from lwsm import trust
+from lwsm import startcommanddialog, trust
 from lwsm.mainwindow import MIN_TARGET_PX
 from lwsm.message import Message
 from lwsm.startcommanddialog import StartCommandDialog
@@ -368,3 +368,19 @@ def test_why_a_file_is_refused_is_translated(
     assert dialog.error_label.text() == (
         "The command cannot be used: serve.py IS REFUSED"
     )
+
+
+def test_a_file_that_start_would_refuse_is_refused_here_too(tmp_path: Path) -> None:
+    """LWSM-1664. OK took a command whose named file another account may change, and
+    every Start then refused it."""
+    tool = tmp_path / "start.sh"
+    tool.write_text("#!/bin/sh\n", encoding="utf-8")
+    tool.chmod(0o755)
+    named = tmp_path / "server.js"
+    named.write_text("", encoding="utf-8")
+    argv = ("./start.sh", "server.js")
+    assert startcommanddialog._file_refusal(tmp_path, argv) is None
+
+    named.chmod(0o666)
+
+    assert startcommanddialog._file_refusal(tmp_path, argv) is not None
