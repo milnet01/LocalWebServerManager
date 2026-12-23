@@ -761,6 +761,9 @@ def test_node_is_bound_to_the_file_whose_ending_it_adds(project: Path) -> None:
     [
         ("bun app.ts", "bunfig.toml"),
         ("bun app.ts", ".env.local"),
+        ("bun app.ts", ".env.development.local"),
+        ("bun app.ts", ".env.production.local"),
+        ("bun app.ts", ".env.test.local"),
         ("bun run dev", ".env"),
         ("yarn run dev", ".env.yarn"),
         ("yarn run dev", ".pnp.cjs"),

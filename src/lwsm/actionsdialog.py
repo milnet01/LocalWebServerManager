@@ -65,6 +65,8 @@ from lwsm.controls import (
 from lwsm.message import isolated as _isolated
 from lwsm.message import left_to_right as _left_to_right
 from lwsm.message import shown as _shown
+from lwsm.message import why
+from lwsm.registry import split_command
 
 # More than `shlex.join` makes of the longest command allowed, each character
 # of which it may write as five.
@@ -550,12 +552,12 @@ class ActionForm(QDialog):
             fields["with_port"] = self.with_port_box.isChecked()
         else:
             try:
-                fields["argv"] = shlex.split(self.command_edit.text())
+                fields["argv"] = split_command(self.command_edit.text())
             except ValueError as exc:
                 raise _Refused(
                     QCoreApplication.translate(
                         "ActionsDialog", "The command cannot be read: %1"
-                    ).replace("%1", _isolated(str(exc)))
+                    ).replace("%1", _isolated(_shown(why(exc))))
                 ) from None
         return fields
 

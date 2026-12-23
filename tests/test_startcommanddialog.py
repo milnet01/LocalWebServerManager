@@ -347,8 +347,16 @@ def test_why_a_command_cannot_be_read_is_translated(qtbot) -> None:
         dialog.try_accept()
 
     assert dialog.error_label.text() == (
-        "The command cannot be used: IT CANNOT BE READ (No closing quotation)."
+        "The command cannot be used: "
+        "IT CANNOT BE READ (A QUOTATION MARK IS NOT CLOSED)."
     )
+
+
+def test_a_very_long_command_is_not_cut(qtbot) -> None:
+    """LWSM-1672. Qt cut it at 32767 characters, and OK saved what was left."""
+    command = "./start.sh " + "x" * 40_000
+
+    assert _dialog(qtbot, command).command_edit.text() == command
 
 
 def test_why_a_file_is_refused_is_translated(

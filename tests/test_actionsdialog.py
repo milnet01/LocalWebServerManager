@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core_translator import marked
+from core_translator import in_capitals, marked
 from lwsm import actionsdialog
 from lwsm.actions import MAX_ACTIONS, Broken, OpenFile, OpenUrl, RunCommand, parse
 from lwsm.actionsdialog import ActionForm, ActionsDialog
@@ -592,3 +592,25 @@ def test_why_an_entry_is_refused_is_drawn_translated(qtbot, monkeypatch) -> None
 
     assert form.error_label.text() == "Not saved: «label is over 9 characters»"
     assert refused == [form.label_edit]
+
+
+@pytest.mark.parametrize(
+    ("typed", "reason"),
+    [
+        ('run "oops', "A QUOTATION MARK IS NOT CLOSED"),
+        ("run \\", "IT ENDS IN A BACKSLASH"),
+    ],
+)
+def test_why_a_command_cannot_be_read_is_translated(
+    qtbot, typed: str, reason: str
+) -> None:
+    """LWSM-1672. The library's English stood inside the translated sentence."""
+    form = ActionForm(PROJECT, None)
+    qtbot.addWidget(form)
+    form.kind_box.setCurrentIndex(2)
+    form.command_edit.setText(typed)
+
+    with in_capitals():
+        form.try_accept()
+
+    assert form.error_label.text() == f"The command cannot be read: {reason}"

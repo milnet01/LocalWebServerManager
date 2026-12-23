@@ -1304,6 +1304,9 @@ class Supervisor:
                 display_text(managed.name),
                 exc_info=True,
             )
+            # Unwatched, it could start containers after a Stop has ended them.
+            if not run.leave:
+                self._stop_unwatched(managed, managed.name)
         finally:
             with self._actions_lock:
                 self._ups.pop(given, None)
@@ -1444,12 +1447,7 @@ class Supervisor:
         except Exception:
             log.warning("watching %s failed", display_text(run.label), exc_info=True)
             # Unwatched, it would outlive its limit and the app's close.
-            try:
-                self._stop_action_group(managed, KILL_TIMEOUT_SECONDS)
-            except Exception:
-                log.warning(
-                    "stopping %s failed", display_text(run.label), exc_info=True
-                )
+            self._stop_unwatched(managed, run.label)
         finally:
             _close_quietly(managed.log_fd)
             with self._actions_lock:
@@ -1458,6 +1456,13 @@ class Supervisor:
             run.on_done(ActionOutcome(exit_code, timed_out=timed_out, closed=closed))
         except Exception:
             log.warning("reporting %s failed", display_text(run.label), exc_info=True)
+
+    def _stop_unwatched(self, managed: ManagedProcess, what: str) -> None:
+        """Stop the group of a command whose watcher failed."""
+        try:
+            self._stop_action_group(managed, KILL_TIMEOUT_SECONDS)
+        except Exception:
+            log.warning("stopping %s failed", display_text(what), exc_info=True)
 
     def _stop_action_group(self, managed: ManagedProcess, grace: float) -> list[int]:
         """SIGTERM the command's group, wait `grace`, SIGKILL what is left. Returns

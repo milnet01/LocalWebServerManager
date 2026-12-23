@@ -5603,6 +5603,36 @@ def test_a_stop_ends_compose_up_as_a_group(
     supervisor.stop_compose_up(composed)
 
 
+@pytest.mark.integration
+def test_compose_up_is_ended_though_watching_it_failed(
+    supervisor: Supervisor, composed: Path, monkeypatch
+) -> None:
+    """LWSM-1672. Left at work, it could start again what the Stop then ends."""
+    confirmed(supervisor, composed)
+    done = _Done()
+    real, calls = supervisor._stop_action_group, []
+
+    def fails_once(managed, grace) -> list[int]:
+        calls.append(grace)
+        if len(calls) == 1:
+            raise RuntimeError("no answer")
+        return real(managed, grace)
+
+    monkeypatch.setattr(supervisor, "_stop_action_group", fails_once)
+    supervisor.compose_up(composed, "demo", UP, None, done)
+    child = supervisor._ups[composed.resolve()].popen
+    (pid,) = _pids(composed)
+
+    supervisor.stop_compose_up(composed)
+
+    try:
+        assert done.event.wait(30)
+        assert wait_until(lambda: _gone(pid)), "it was left at work, unwatched"
+    finally:
+        (composed / "finish").touch()
+        child.wait(30)
+
+
 def test_the_question_knows_a_changed_project_from_a_new_one(
     supervisor: Supervisor, project: Path, composed: Path
 ) -> None:

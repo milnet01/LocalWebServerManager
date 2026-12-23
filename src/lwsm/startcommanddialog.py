@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from lwsm import compose, registry, trust
+from lwsm.actionsdialog import MAX_COMMAND_TEXT
 from lwsm.configfile import display_text
 from lwsm.controls import (
     FormScroller,
@@ -89,7 +90,10 @@ class StartCommandDialog(QDialog):
         self.detected_edit.setAccessibleName(
             QCoreApplication.translate("StartCommandDialog", "Detected command")
         )
-        self.command_edit = QLineEdit(current or "", self)
+        self.command_edit = QLineEdit(self)
+        # Before the text: Qt's own limit cuts a longer command, unseen.
+        self.command_edit.setMaxLength(MAX_COMMAND_TEXT)
+        self.command_edit.setText(current or "")
         self.command_edit.setAccessibleName(
             QCoreApplication.translate("StartCommandDialog", "Your command")
         )

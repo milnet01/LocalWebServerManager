@@ -423,6 +423,28 @@ def override_from_text(text: str) -> int | None:
 _NPM_OWN_SCRIPTS = frozenset({"start", "stop", "restart", "test"})
 
 
+# What `shlex` says of a line it cannot split, in words that can be translated.
+_SPLIT_REASONS = {
+    "No closing quotation": Message(
+        QT_TRANSLATE_NOOP("Core", "a quotation mark is not closed")
+    ),
+    "No escaped character": Message(
+        QT_TRANSLATE_NOOP("Core", "it ends in a backslash")
+    ),
+}
+
+
+def split_command(text: str) -> list[str]:
+    """`text` split as a POSIX shell splits a line; ValueError with the reason."""
+    try:
+        return shlex.split(text)
+    except ValueError as exc:
+        reason = _SPLIT_REASONS.get(str(exc))
+        if reason is None:
+            raise
+        raise ValueError(reason) from None
+
+
 def parse_start_command(text: str) -> tuple[str, ...]:
     """A start command as the argv it runs; ValueError with the reason if refused.
 
@@ -436,10 +458,10 @@ def parse_start_command(text: str) -> tuple[str, ...]:
     and start scripts, which the gate never showed. `npm run` is refused there.
     """
     try:
-        argv = tuple(shlex.split(text))
+        argv = tuple(split_command(text))
     except ValueError as exc:
         raise ValueError(
-            Message(QT_TRANSLATE_NOOP("Core", "it cannot be read (%1)"), exc)
+            Message(QT_TRANSLATE_NOOP("Core", "it cannot be read (%1)"), why(exc))
         ) from None
     if not argv:
         raise ValueError(Message(QT_TRANSLATE_NOOP("Core", "it is empty")))
