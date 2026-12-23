@@ -1099,8 +1099,13 @@ def _accept_hop_contained(
 # 2026-08-20 against the real population: `\bimport\b` matches inside
 # `console.log("./not-an-import")`, because `-` is a word boundary — so any
 # line carrying the word in a string, beside a relative-looking path, hopped.
+#
+# The last form is the end of an import wrapped over several lines, where the
+# path is and the keyword is not (LWSM-1694). Only imported names may stand
+# before its brace, so a string or a comment holding the same text is not one.
 _JS_IMPORT_LINE = re.compile(
     r"(?:^|[;{}])\s*(?:import|export)\b|\b(?:require|import)\s*\("
+    r"|^[\w$\s,]*\}\s*from\s*['\"]"
 )
 _JS_RELATIVE = re.compile(r"""['"](\.{1,2}/[^'"]*)['"]""")
 _PY_IMPORT_LINE = re.compile(

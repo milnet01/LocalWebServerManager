@@ -82,6 +82,9 @@ signaling per
 - **A changed Flask app asks for your yes again.** (LWSM-1692)
   A start command such as `./venv/bin/flask run` finds its `app.py` by itself, and your yes did not cover that file. The same goes for an app kept in a folder, as `./venv/bin/gunicorn app:app` may be. Projects started this way ask once more.
 
+- **A project keeps its port when an import in its start file spans several lines.** (LWSM-1694)
+  A Rescan used to lose the port of a JavaScript project written that way, so its state read "unknown" and Open was off.
+
 - **The focus ring round a row stays in view.** (LWSM-1672)
   The message and buttons under the row used to cover part of it. Dismiss and What's new now sit at the top of a long notice.
 

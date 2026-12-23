@@ -827,6 +827,10 @@ a presence test hops on any line carrying the word beside a relative-looking
 quoted path. Found 2026-08-20 by reading every hit the matcher produced over the
 author's real projects rather than by a fixture.
 
+An import wrapped over several lines is followed by the line that closes it, as
+in `} from "./x.mjs"`. Only imported names may stand before that brace, so the
+same text inside a string or a comment is not an import (LWSM-1694).
+
 An extension-less specifier is **not** resolved against `.js`/`.mjs`. That is the
 same honest limit this section already takes on two hops, below.
 

@@ -3083,6 +3083,62 @@ def test_the_word_import_inside_a_string_is_not_an_import(
     }
 
 
+def test_an_import_wrapped_over_lines_is_followed_like_a_one_line_one(
+    tmp_path: Path,
+) -> None:
+    """LWSM-1694. A formatter wraps a long import, so the relative path sits on
+    the line that closes the braces and names no keyword: the next Rescan lost
+    the project's port.
+    """
+    root = tmp_path / "root"
+    root.mkdir()
+    spellings = {
+        "one-line": 'import { host, port } from "./lib/port.mjs";\n',
+        "wrapped": 'import {\n  host,\n  port,\n} from "./lib/port.mjs";\n',
+        "last-name": "import {\n  host,\n  port as p } from './lib/port.mjs';\n",
+        "exported": 'export {\n  port,\n} from "./lib/port.mjs"; // kept\n',
+    }
+    for name, text in spellings.items():
+        make_project(
+            root,
+            name,
+            {"serve.mjs": text, "lib/port.mjs": "export const DEFAULT_PORT = 4321;\n"},
+        )
+
+    found = by_name(scan_root(root))
+
+    assert {
+        name: found[name].port and found[name].port.port for name in spellings
+    } == dict.fromkeys(spellings, 4321)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "console.log(\"wrap it: } from './decoy.mjs'\");",
+        '// } from "./decoy.mjs"',
+        '/* import {a\n * } from "./decoy.mjs"\n */',
+        'const range = {} + from + "./decoy.mjs";',
+    ],
+    ids=["string", "line comment", "block comment", "a name called from"],
+)
+def test_the_end_of_a_wrapped_import_in_a_string_or_comment_is_not_one(
+    tmp_path: Path, opened_paths: list[Path], line: str
+) -> None:
+    """LWSM-1694. The closing line counts only where nothing but imported names
+    stands before its brace. Dies on dropping that anchor."""
+    root = tmp_path / "root"
+    root.mkdir()
+    make_project(
+        root,
+        "decoy",
+        {"serve.mjs": line + "\n", "decoy.mjs": "const PORT = 7777\n"},
+    )
+
+    assert by_name(scan_root(root))["decoy"].port is None
+    assert "decoy.mjs" not in {path.name for path in opened_paths}
+
+
 def test_a_parent_relative_python_import_is_not_rewritten_to_the_root(
     tmp_path: Path, opened_paths: list[Path]
 ) -> None:
