@@ -21,6 +21,47 @@ signaling per
 
 ## [Unreleased]
 
+### Changed
+
+- **A project you untick on the first run stays out of the list.** (LWSM-1673)
+  It is hidden, and a Rescan no longer brings it back. **Show hidden projects** in the View menu shows it again.
+
+- **Restart asks before it stops anything.** (LWSM-1668)
+  Where the start command is new, changed or refused, the server keeps running until you have answered.
+
+- **Long questions scroll, and their buttons stay in view.** (LWSM-1669)
+  This covers Stop all, starting last session's servers, and a server that was not started here. The prompts for a port, a socket and a health page wrap at large text sizes.
+
+- **A failed Open or menu entry says so at the project's row.** (LWSM-1669)
+  It used to show only in the banner.
+
+### Fixed
+
+- **Starting and stopping.** (LWSM-1668)
+  A project with no port starts when you log in, if you ticked it. Compose stops still waiting when you quit are carried out. Opening the app just after Quit works at once. A failed reading of Docker shows Docker's own error. Open on the app's own server on another port no longer warns of a stranger.
+
+- **A network folder that stops answering no longer holds up the app.** (LWSM-1671)
+  Other projects are still checked and shown, and a start in that folder is refused with the reason.
+
+- **The output panel keeps a found line in place.** (LWSM-1669)
+  New output no longer pushes it away, and Find, Jump and Copy still say what they did after the output has ended.
+
+- **The window keeps the size you chose.** (LWSM-1669)
+  A size cut to fit a small screen is no longer saved as yours, and on KDE Plasma the whole window is kept on the screen.
+
+- **Preferences saves only what you changed.** (LWSM-1670)
+  An import or a hand edit made meanwhile is kept.
+
+- **The Start command window refuses what a start would refuse.** (LWSM-1670)
+
+### Security
+
+- **A yes covers only what you were shown.** (LWSM-1670)
+  The question before a start shows every line of a settings file, and a file of more than 5,000 lines is refused.
+
+- **An update can only replace this app's own file.** (LWSM-1670)
+  A copy started from inside another AppImage no longer takes that one's file for its own.
+
 ## [0.9.0] - 2026-12-23
 
 **Theme:** Ready to translate

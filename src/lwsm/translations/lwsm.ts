@@ -247,6 +247,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>its folder did not answer in time</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>refusing to open %1: not an http(s) URL</source>
         <translation type="unfinished"></translation>
     </message>
@@ -832,10 +836,6 @@
     </message>
     <message>
         <source>%1: unrecognised keys could not be kept (%2)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>%1: added %2 is not a string</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1709,6 +1709,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>%1 is too long to show you before you say yes. Make it shorter, or put the command in a file called start.sh and use ./start.sh</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>`%1` can mean two different files, because this program may ignore a link before `..`. Write the path without `..`</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1762,12 +1766,6 @@
         <source>(this file is used; what it holds is not shown)</source>
         <translation type="unfinished"></translation>
     </message>
-    <message numerus="yes">
-        <source>(this file is used; %1 more line(s) not shown)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
 </context>
 <context>
     <name>FirstRunDialog</name>
@@ -1784,11 +1782,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Services could not be checked, so no project is ticked. Tick each project you want. Nothing is saved until you press Save.</source>
+        <source>Services could not be checked, so no project is ticked. Tick each project you want in the list. The others are hidden: tick Show hidden projects in the View menu to see them. Nothing is saved until you press Save.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Untick any project you do not want. Nothing is saved until you press Save.</source>
+        <source>Untick any project you do not want in the list. It is then hidden: tick Show hidden projects in the View menu to see it. Nothing is saved until you press Save.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2849,15 +2847,15 @@ Start them again?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>%1 was not restarted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>%1 was not started</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>(not a service)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>This server was not started here</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2876,9 +2874,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2897,10 +2893,18 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This server was not started here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Listed %1 of %2 projects</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>Stop a server started elsewhere</source>
@@ -3000,6 +3004,10 @@ Continue?</source>
     </message>
     <message>
         <source>%1 will start when you log in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This server was not started here. Continue?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3177,12 +3185,6 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>Nothing saved. Press Rescan, or restart, to choose again.</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>Saved %1 of %2 projects</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
     </message>
     <message>
         <source>%1 — saved, but may not survive a crash: %2</source>
