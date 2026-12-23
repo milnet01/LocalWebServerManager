@@ -18501,37 +18501,43 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Priority: 2.
   Lanes: core.
 
-- 📋 [LWSM-1695] **The rest of the checks that a stopped network folder can hold up.**
+- ✅ [LWSM-1695] **The rest of the checks that a stopped network folder can hold up.**
   LWSM-1671 bounded the project folder only. Still unbounded: the files a
   custom command names (Run and Save), a launcher that is a link onto a
   share, a systemd unit's folder during a scan, and the first run's folder
   check. Shown with slow stand-ins, not with a real dead share.
+  Shipped (2026-12-24, 63f371c, 159971b, 7dbb604). A look at a command's files
+  has ten seconds, and no answer is a refusal. Stand-ins only; no real dead share.
   **Layman:** A network drive that is off cannot freeze the window through a custom command, a linked start file or a scan.
   Kind: fix.
   Source: review-code-2026-12-23.
   Priority: 2.
   Lanes: core, ui.
 
-- 📋 [LWSM-1696] **Saved lists and settings keep what the user had in four rare cases.**
+- ✅ [LWSM-1696] **Saved lists and settings keep what the user had in four rare cases.**
   Each confirmed by probe:
   - Save theme can replace a project list that failed to load;
   - the first run replaces hand-written scan folders that are absent just then;
   - OK in Preferences alters an error word that holds a no-break space;
   - the address for translation mistakes cannot be copied by keyboard;
   - the export refusal for `notes` advises what the app cannot do.
+  Shipped (2026-12-24, five fixes and the twelve languages). Tests seen red then
+  green. The Copy address button was not looked at on a real screen.
   **Layman:** Saving a theme cannot replace a damaged project list, and folders you typed by hand stay.
   Kind: fix.
   Source: review-code-2026-12-23.
   Priority: 2.
   Lanes: ui, persistence.
 
-- 📋 [LWSM-1697] **The output panel shows a fast progress line and keeps the place you found.**
+- ✅ [LWSM-1697] **The output panel shows a fast progress line and keeps the place you found.**
   Confirmed by probe:
   - a line redrawn faster than twice a second stays hidden until it pauses;
   - a last line that gets shorter, or a resized panel, makes a paused panel
     follow again, or pauses one that was following;
   - low, read and probed: closing the panel can hold the window for 2 seconds
     where Docker is slow to end.
+  Shipped (2026-12-24, 8e44f42, e2e8559, b279f80). Tests seen red then green; no
+  real Docker and no real desktop with a magnifier.
   **Layman:** A download's progress shows while it runs, and new output does not pull you away from a line you found.
   Kind: fix.
   Source: review-code-2026-12-23.
