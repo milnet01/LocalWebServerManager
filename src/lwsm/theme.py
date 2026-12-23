@@ -573,13 +573,30 @@ def imported_themes(files: Mapping[str, ThemeFile]) -> dict[str, Theme]:
     return {theme_id: imported_theme(file) for theme_id, file in files.items()}
 
 
+# What Unicode says to draw as nothing outside category Cf (its
+# Default_Ignorable_Code_Point): joiners, vowel marks and fillers of some scripts,
+# and the variation selectors. Python does not carry that property.
+_DRAWN_AS_NOTHING = frozenset(
+    (
+        *(0x34F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x3164, 0xFFA0),
+        *range(0x180B, 0x1810),
+        *range(0xFE00, 0xFE10),
+        *range(0xE0100, 0xE01F0),
+    )
+)
+
+
 def is_builtin_name(name: str) -> bool:
     """Whether `name` looks like a built-in theme's label: in any letter case, and
-    past characters that draw nothing, such as a zero-width space (category Cf).
+    past characters that draw nothing, such as a zero-width space.
 
     Compared, never removed from the name, since some scripts need them.
     """
-    seen = "".join(c for c in name if unicodedata.category(c) != "Cf")
+    seen = "".join(
+        c
+        for c in name
+        if unicodedata.category(c) != "Cf" and ord(c) not in _DRAWN_AS_NOTHING
+    )
     return seen.casefold() in {theme.label.casefold() for theme in THEMES.values()}
 
 

@@ -340,6 +340,27 @@ def filled_store(folder: Path) -> ThemeStore:
     return store
 
 
+def test_a_file_the_bin_refuses_cannot_forge_a_log_line(monkeypatch, caplog) -> None:
+    """LWSM-1672 (13.2). Its name comes from the folder, and may hold a newline."""
+
+    class FullBin:
+        def __init__(self, _name: str) -> None: ...
+
+        def moveToTrash(self) -> bool:
+            return False
+
+        def errorString(self) -> str:
+            return "no room"
+
+    monkeypatch.setattr(themefile, "QFile", FullBin)
+
+    with pytest.raises(ConfigFileError):
+        themefile._move_to_bin(Path("/themes/a\nforged line.json"))
+
+    assert "no room" in caplog.text
+    assert "\nforged line" not in caplog.text
+
+
 def test_a_saved_theme_is_there_at_the_next_start(tmp_path: Path) -> None:
     folder = tmp_path / "config" / "themes"
     store = ThemeStore(folder)

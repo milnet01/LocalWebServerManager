@@ -2741,6 +2741,22 @@ def _flag_duplicate_ports(
 # item to it and made this spec-first work (`CLAUDE.md` § Review cadence).
 
 
+def is_the_project_list(path: Path, load: LoadResult | RegistryError | None) -> bool:
+    """Whether `path` is the project list `load` came from, or its backup.
+
+    A file the user saves must be neither. Over the list it would skip
+    `save_projects`' backup and gate and drop `unknown`; over the `.bak` it would
+    replace the one copy a damaged list is restored from (review-code 2026-11-04
+    L02-L2).
+    """
+    if not isinstance(load, LoadResult) or load.path is None:
+        return False
+    return _resolve_or_lexical(path)[0] in {
+        _resolve_or_lexical(load.path)[0],
+        _resolve_or_lexical(backup_path(load.path))[0],
+    }
+
+
 def export_profile(
     path: Path,
     records: Sequence[ProjectRecord],
@@ -2788,25 +2804,17 @@ def export_profile(
                 quoted_error(load),
             )
         )
-    if isinstance(load, LoadResult) and load.path is not None:
-        # Over the registry this would skip `save_projects`' backup and gate
-        # and drop `unknown`; over the `.bak` it would replace the one copy a
-        # damaged registry is restored from (review-code 2026-11-04 L02-L2).
-        target = _resolve_or_lexical(path)[0]
-        if target in {
-            _resolve_or_lexical(load.path)[0],
-            _resolve_or_lexical(backup_path(load.path))[0],
-        }:
-            raise RegistryError(
-                Message(
-                    QT_TRANSLATE_NOOP(
-                        "Core",
-                        "%1: not exporting over the project list or its backup; "
-                        "choose another file",
-                    ),
-                    quoted(str(path)),
-                )
+    if is_the_project_list(path, load):
+        raise RegistryError(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "%1: not exporting over the project list or its backup; "
+                    "choose another file",
+                ),
+                quoted(str(path)),
             )
+        )
     # Only fields an import would apply: `NEVER_IMPORTED_FIELDS` and `unknown`
     # never are, on either branch, so a refusal of one erases nothing anywhere
     # and the reason below would be false (review-code 2026-10-08 L03-M2).

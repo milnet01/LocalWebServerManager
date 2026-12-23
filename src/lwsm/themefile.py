@@ -657,7 +657,9 @@ def _move_to_bin(path: Path) -> None:
     """Put `path` in the desktop's bin, or raise `ConfigFileError`."""
     moving = QFile(str(path))
     if not moving.moveToTrash():
-        log.warning("%s was not moved to the bin: %s", path.name, moving.errorString())
+        log.warning(
+            "%s was not moved to the bin: %s", quoted(path.name), moving.errorString()
+        )
         raise ConfigFileError(
             Message(
                 QT_TRANSLATE_NOOP(

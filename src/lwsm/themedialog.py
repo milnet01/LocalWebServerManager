@@ -13,7 +13,8 @@ dialog cannot be themed apart from the app here (`docs/claude/traps.md`), so
 `MainWindow._in_readable_theme` paints the whole app first.
 
 Every string goes through the one context "QuestionDialog", repeated as a literal
-because `pyside6-lupdate` skips a call whose context is not one.
+because `pyside6-lupdate` skips a call whose context is not one. A `Message`'s is
+"Core".
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from PySide6.QtCore import (
+    QT_TRANSLATE_NOOP,
     QCoreApplication,
     QLocale,
     QRect,
@@ -45,6 +47,7 @@ from lwsm.configfile import display_text
 from lwsm.contrast import Shortfall
 from lwsm.controls import SCREEN_SHARE, Application, WrappedLabel
 from lwsm.mainwindow import MIN_TARGET_PX, _filled
+from lwsm.message import Message
 from lwsm.projectrow import state_word
 from lwsm.theme import TOKEN_BY_STATE
 from lwsm.themefile import Replaced, ThemeFile
@@ -273,10 +276,12 @@ def guide_not_opened(address: str) -> Question:
     )
 
 
-def builtin_name_reason(name: str) -> str:
-    return _filled(
-        QCoreApplication.translate(
-            "QuestionDialog",
+def builtin_name_reason(name: str) -> Message:
+    """A `Message`: it is logged in English, and an import that brings a language
+    too draws it in that one."""
+    return Message(
+        QT_TRANSLATE_NOOP(
+            "Core",
             "“%1” is the name of a theme that comes with the app. Give yours "
             "another name.",
         ),

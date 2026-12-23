@@ -39,7 +39,7 @@ from PySide6.QtGui import QPalette, QShowEvent
 from PySide6.QtWidgets import QApplication, QDialog, QWidgetItem
 
 from banner import message_of
-from core_translator import marked, unmarked
+from core_translator import in_capitals, marked, unmarked
 from fake_docker import FakeDocker, container
 from lwsm import (
     __version__,
@@ -3644,6 +3644,95 @@ def test_a_question_under_a_built_in_theme_repaints_nothing(
 
     parchment = THEMES["parchment"]
     assert seams.drawn == [(parchment.window, parchment.style_sheet())] * 2
+
+
+@pytest.mark.parametrize("before", ["own", "parchment"])
+def test_a_theme_that_comes_during_a_question_waits_for_the_answer(
+    qtbot, built, tmp_path, before: str
+) -> None:
+    """LWSM-1630 INV-9 (LWSM-1672, 15.3). A profile import that finished while a
+    question was up repainted it, in a theme nobody may be able to read."""
+    seams = ThemeSeams(tmp_path / "themes", to_open=str(tmp_path / "in.json"))
+    active, comes = theme_of(harbour()), theme_of(fog("Mist"))
+    for theme in (active, comes):
+        seams.store.save(theme)
+    write_json(tmp_path / "in.json", fog())
+    window = own_theme_window(qtbot, built, seams)
+    window.set_theme(active.theme_id if before == "own" else before)
+    readable = MIDNIGHT if before == "own" else THEMES[before]
+    during: list[bool] = []
+
+    def ask(_question) -> bool:
+        window.set_theme(comes.theme_id)
+        during.append(looks_like(window, readable))
+        return False
+
+    window._ask_theme = ask
+    window._import_theme_action.trigger()
+
+    assert during == [True]
+    assert window.theme_id() == comes.theme_id
+    assert looks_like(window, imported_theme(comes))
+
+
+def test_a_desktop_that_turns_dark_during_a_question_is_followed_after_it(
+    qtbot, built, tmp_path
+) -> None:
+    """The stored choice is the same one, so it cannot say that it changed."""
+    write_json(tmp_path / "in.json", fog())
+    seams = ThemeSeams(tmp_path / "themes", to_open=str(tmp_path / "in.json"))
+    dark = [False]
+    window = own_theme_window(qtbot, built, seams, theme_id=FOLLOW_SYSTEM, dark=False)
+    window._read_dark = lambda: dark[0]
+    light = window._theme
+    during: list[bool] = []
+
+    def ask(_question) -> bool:
+        dark[0] = True
+        window.set_theme(FOLLOW_SYSTEM, save=False)
+        during.append(looks_like(window, light))
+        return False
+
+    window._ask_theme = ask
+    window._import_theme_action.trigger()
+
+    assert during == [True]
+    assert looks_like(window, MIDNIGHT)
+
+
+def test_a_theme_is_not_saved_over_the_project_list(qtbot, built, tmp_path) -> None:
+    """LWSM-1672 (15.4). Export profile refuses it, and this did not."""
+    projects = tmp_path / "projects.json"
+    projects.write_text("the list", encoding="utf-8")
+    seams = ThemeSeams(tmp_path / "themes", to_save=str(projects))
+    window = own_theme_window(
+        qtbot, built, seams, load=LoadResult([], [], 0, path=projects)
+    )
+
+    window._save_theme_action.trigger()
+
+    assert "the project list or its backup" in seams.failure()
+    assert projects.read_text(encoding="utf-8") == "the list"
+
+
+def test_a_refused_theme_name_is_english_in_the_log_and_translated_on_screen(
+    qtbot, built, tmp_path, caplog
+) -> None:
+    """LWSM-1672 (24.1, 24.3)."""
+    file = write_json(tmp_path / "in.json", harbour(name="midNIGHT"))
+    seams = ThemeSeams(tmp_path / "themes", to_open=str(file))
+    window = own_theme_window(qtbot, built, seams)
+    caplog.set_level(logging.INFO, logger="lwsm.mainwindow")
+
+    with in_capitals():
+        window._import_theme_action.trigger()
+        with pytest.raises(ConfigFileError) as refused:
+            window.add_theme(theme_of(harbour(name="midNIGHT")))
+
+    assert "IS THE NAME OF A THEME" in seams.questions[0].lines[0]
+    assert "is the name of a theme" in caplog.text
+    # In whatever language it is by the time it is drawn.
+    assert "is the name of a theme" in drawn(why(refused.value))
 
 
 def removal(window: MainWindow, shown: str):

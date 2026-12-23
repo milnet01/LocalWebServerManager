@@ -334,7 +334,8 @@ the built-in themes. **Follow system** never picks an imported theme.
 1. Choose a file (`choose_theme_to_open`, an injected seam like
    `choose_profile_to_open`).
 2. `read_theme`. A name equal, casefolded and without the characters nobody
-   sees (Unicode category Cf), to a built-in theme's label
+   sees (Unicode category Cf and the others it says to draw as nothing), to a built-in
+   theme's label
    (`theme.is_builtin_name(name) -> bool`) is one more reason to refuse:
    *"“Midnight” is the name of a theme that comes with the app. Give yours another
    name."* On a refusal, show § 4.9's dialog listing the reasons, with only
@@ -373,7 +374,8 @@ the file chooser included, to the last answer inside `_in_readable_theme()`, a c
 manager. It paints the whole app in Midnight and on leaving, by any route, paints the theme
 `self._theme_id` names. The painting is the first half of `set_theme`, moved to
 `_paint_theme(theme)`: the application palette, the window's style sheet and every row. With
-a built-in theme active it does nothing.
+a built-in theme active it paints nothing. A theme chosen while it is entered, by a profile
+import that finishes or by the desktop, is painted on leaving, never under the question.
 
 **A failure of one of these actions is shown in the same dialog**, painted the same way,
 with only **Close**: a theme not kept, not removed or not written, a guide no browser opened,
@@ -419,8 +421,8 @@ start, `set_theme(DEFAULT_THEME)` follows.
 included, with `write_theme(..., sweep_stale=False)`: the theme chosen, not the Midnight that
 § 4.9 paints behind the Save dialog. A built-in theme is named "My Midnight" and so on,
 because § 4.8 refuses a built-in name. The Save dialog suggests `lwsm-theme.json` in
-Documents, and adds `.json` to a bare name, as *Export profile* does. The chooser is the
-seam `choose_theme_to_save`.
+Documents, and adds `.json` to a bare name, as *Export profile* does. Like it, it refuses to
+write over the project list or its backup. The chooser is the seam `choose_theme_to_save`.
 
 ### 4.13 The profile
 

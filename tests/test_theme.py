@@ -1101,10 +1101,15 @@ def test_a_built_in_theme_saves_as_a_file_that_imports(theme: Theme) -> None:
     assert file.colours == theme.colours()
 
 
-@pytest.mark.parametrize("unseen", [0x200B, 0x200D, 0x2060, 0xFEFF, 0xAD])
+@pytest.mark.parametrize(
+    "unseen",
+    # The second line's are drawn as nothing too, but are not in category Cf.
+    [0x200B, 0x200D, 0x2060, 0xFEFF, 0xAD]
+    + [0x34F, 0x115F, 0x17B4, 0x180B, 0x3164, 0xFE0F, 0xFFA0, 0xE0100],
+)
 def test_a_built_in_name_is_known_through_letters_nobody_sees(unseen: int) -> None:
-    """LWSM-1640 (13.1). An imported "Mid", zero-width space, "night" looked
-    like the real one."""
+    """LWSM-1640 (13.1), LWSM-1672 (13.1). An imported "Mid", zero-width space,
+    "night" looked like the real one."""
     assert is_builtin_name(f"Mid{chr(unseen)}night")
     assert not is_builtin_name(f"Mid{chr(unseen)}day")
 

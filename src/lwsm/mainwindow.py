@@ -980,6 +980,8 @@ class MainWindow(QMainWindow):
         # light/dark half of follow-system would be unverifiable, which is the
         # same shape as `QIcon.fromTheme` returning null under offscreen.
         self._read_dark = _desktop_is_dark if read_dark is None else read_dark
+        # While `_in_readable_theme` holds the painting back.
+        self._asking_in_readable_theme = False
         # Read on the first follow-system resolution and kept — see
         # `_resolved_theme_id` for why it is not re-read.
         self._high_contrast: bool | None = None
@@ -2083,6 +2085,9 @@ class MainWindow(QMainWindow):
         for row in self._rows.values():
             row.apply_theme(theme)
 
+    def _chosen_theme(self) -> Theme:
+        return theme_for_id(self._resolved_theme_id(self._theme_id), self._own_themes)
+
     def set_theme(self, theme_id: str, *, save: bool = True) -> bool:
         """Swap the palette on the live window, then remember the choice.
 
@@ -2092,9 +2097,9 @@ class MainWindow(QMainWindow):
         """
         self._theme_id = theme_id = _known_theme_id(theme_id, self._own_themes)
         self._unusable_theme_id = None
-        self._paint_theme(
-            theme_for_id(self._resolved_theme_id(theme_id), self._own_themes)
-        )
+        # Not under a question, which would then be drawn in it (LWSM-1630 INV-9).
+        if not self._asking_in_readable_theme:
+            self._paint_theme(self._chosen_theme())
         action = self._theme_actions.get(theme_id)
         if action is not None:
             # The menu is not always what asked: a theme restored from
@@ -2129,18 +2134,22 @@ class MainWindow(QMainWindow):
         that is not. It paints the whole app because a dialog cannot be themed
         alone here (`docs/claude/traps.md`). Entered again inside itself it
         does nothing, so the first one out does not undo the outer one.
+
+        A theme chosen meanwhile, by a profile import that finishes or by the
+        desktop turning dark, is drawn on the way out.
         """
-        readable = THEMES[DEFAULT_THEME]
-        if self._theme_id not in self._own_themes or self._theme is readable:
+        if self._asking_in_readable_theme:
             yield
             return
-        self._paint_theme(readable)
+        self._asking_in_readable_theme = True
+        if self._theme_id in self._own_themes:
+            self._paint_theme(THEMES[DEFAULT_THEME])
         try:
             yield
         finally:
-            self._paint_theme(
-                theme_for_id(self._resolved_theme_id(self._theme_id), self._own_themes)
-            )
+            self._asking_in_readable_theme = False
+            if self._chosen_theme() != self._theme:
+                self._paint_theme(self._chosen_theme())
 
     def _ask_dialog(self, question: Question) -> bool:
         """The real dialog. Injected past in every test."""
@@ -2358,6 +2367,18 @@ class MainWindow(QMainWindow):
             return
         # As `_export_profile`: Import lists `*.json` only.
         chosen = _json_name(chosen)
+        if registry.is_the_project_list(Path(chosen), self._load):
+            log.warning(
+                "the theme file was not saved: it would replace the project list"
+            )
+            reason = Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "%1 is the project list or its backup. Choose another file."
+                ),
+                quoted(chosen),
+            )
+            self._show_theme_failure(not_saved(_shown(reason)))
+            return
         try:
             write_theme(Path(chosen), theme, sweep_stale=False)
         except ConfigFileNotDurable as exc:
