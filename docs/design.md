@@ -376,8 +376,8 @@ separator, and treating it as one lost the port on `cd /app ; exec
 node serve.mjs --port 8080`.
 
 No match leaves the port empty and the
-row flagged *port unknown*; the user supplies one and Start is
-refused until they do. Guessing would be worse than asking.
+row flagged *port unknown*, for the user to supply one. Start
+still works. Guessing would be worse than asking.
 
 1. `PORT=N`, `PORT=${PORT:-N}`, `--port N`, `--port=N`, or
    `localhost:N` / `127.0.0.1:N` anywhere in the file. The
@@ -459,8 +459,8 @@ comparison the `confirmed_port` measure was making.
 
 The two lower entries are advisory (ADR-0005), so a project with
 no override and no confirmation reads as *detected*; one with
-nothing at all is *unknown*, and Start is refused until the user
-supplies a port. **A successful launch on an overridden port
+nothing at all is *unknown* until the user supplies a port, and
+can still be started. **A successful launch on an overridden port
 updates `confirmed_port` to what was actually bound** — the
 override says what to ask for, the confirmation records what
 happened, and they answer different questions. Clearing or changing
@@ -515,8 +515,8 @@ descending order of how much they actually buy:
 
    **Confidence, honestly labelled.** Each project shows one of
    *confirmed* (observed running on this port), *detected* (a rule
-   matched, and which), or *unknown* (nothing matched — the user
-   supplies it and Start is refused until they do).
+   matched, and which), or *unknown* (nothing matched, so the user
+   may supply it).
 
 3. **Disagreement is reported, never silently resolved.** When
    two sources give different ports, the higher-confidence one

@@ -1728,9 +1728,8 @@ is the property the derivation exists for.
   candidates found beneath it are still each resolved and checked, so a
   symlinked root cannot smuggle a symlinked candidate past rejection 2.
 - **A project has a launcher and no readable port source.** `port is None`,
-  confidence *unknown*. `design.md` requires Start to be refused until the user
-  supplies one; refusing is LWSM-1007's and P05's, and this item's obligation
-  is only to not invent a value.
+  confidence *unknown*. The user may supply one, and Start works without it.
+  This item's obligation is only to not invent a value.
 - **Two candidates resolve to the same directory** (two scan roots overlap, or
   one root is inside another). The second is skipped with a reason. ADR-0005
   makes the absolute path the identity, so two records sharing one is
