@@ -245,9 +245,16 @@ def _verify_and_install(
         log.warning("update %s refused: %s", version, exc)
         relay.done.emit(INSTALL_UNVERIFIED, "", None)
         return
+    except Exception:
+        # Not verified, whatever it was; and not reported, the dialog would wait
+        # for ever with Cancel shown.
+        log.exception("update %s could not be verified", version)
+        relay.done.emit(INSTALL_UNVERIFIED, "", None)
+        return
     try:
         target = update.install(data, appimage)
     except update.UpdateInstallError as exc:
+        log.warning("update %s not written: %s", version, exc)
         relay.done.emit(INSTALL_UNWRITABLE, str(exc.folder), None)
         return
     except OSError as exc:
@@ -364,4 +371,5 @@ class UpdateInstaller(QObject):
         self._ended = True
         self._active = None
         self._signature = None
+        log.warning("the update was not installed: %s %s", kind, detail)
         self.failed.emit(kind, detail)

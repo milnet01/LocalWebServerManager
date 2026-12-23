@@ -324,3 +324,57 @@ def test_a_cancelled_download_installs_nothing(
 
     assert failures == [(update_fetch.INSTALL_INCOMPLETE, update_fetch.CANCELLED)]
     assert target.read_bytes() == b"old app"
+
+
+@pytest.mark.gui
+def test_a_check_of_the_signature_that_breaks_never_installs_and_is_told(
+    qtbot, monkeypatch, signing_key, target: Path, caplog
+) -> None:
+    """LWSM-1640 (review 12.5). Only a refusal was reported, so the dialog waited for
+    ever on anything else.
+
+    Dies on letting the exception end the worker."""
+    monkeypatch.setattr(Download, "start", lambda self: None)
+
+    def broken(*_args) -> None:
+        raise MemoryError("no room")
+
+    monkeypatch.setattr(update, "verify", broken)
+    installer = UpdateInstaller(_release(), str(target))
+    failures: list[tuple[str, str]] = []
+    installer.failed.connect(lambda kind, detail: failures.append((kind, detail)))
+    installer.on_signature(b"x" * 64)
+    installer.on_appimage(b"new app bytes")
+
+    qtbot.waitUntil(lambda: bool(failures), timeout=5000)
+    assert failures == [(update_fetch.INSTALL_UNVERIFIED, "")]
+    assert target.read_bytes() == b"old app"
+    assert "update 0.6.0 could not be verified" in caplog.text
+
+
+@pytest.mark.gui
+def test_an_update_that_is_not_installed_is_in_the_app_log(
+    qtbot, monkeypatch, signing_key, target: Path, caplog
+) -> None:
+    """LWSM-1640 (review 12.3): a folder that cannot be written, and a download."""
+    monkeypatch.setattr(Download, "start", lambda self: None)
+
+    def refuse(_data, _appimage) -> Path:
+        raise update.UpdateInstallError(target.parent)
+
+    monkeypatch.setattr(update, "install", refuse)
+    data = b"new app bytes"
+    installer = UpdateInstaller(_release(), str(target))
+    failures: list[str] = []
+    installer.failed.connect(lambda kind, _detail: failures.append(kind))
+    installer.on_signature(signing_key.sign(update.signed_message(data, "0.6.0")))
+    installer.on_appimage(data)
+    qtbot.waitUntil(lambda: bool(failures), timeout=5000)
+    assert f"update 0.6.0 not written: cannot write to {target.parent}" in caplog.text
+
+    caplog.clear()
+    cut = UpdateInstaller(_release(), str(target))
+    cut.start()
+    cut.cancel()
+    assert "the update was not installed: " in caplog.text
+    assert update_fetch.CANCELLED in caplog.text

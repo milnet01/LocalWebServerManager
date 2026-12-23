@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import base64
+import logging
 import os
 import select
 import stat
@@ -390,7 +391,8 @@ def test_the_update_never_names_a_privilege_tool() -> None:
 # INV-9
 
 
-def test_relaunch_starts_the_waiter_in_its_own_scope(monkeypatch) -> None:
+def test_relaunch_starts_the_waiter_in_its_own_scope(monkeypatch, caplog) -> None:
+    caplog.set_level(logging.INFO, logger="lwsm")
     prefix = ("/usr/bin/systemd-run", "--user", "--scope", "--")
     monkeypatch.setattr(supervisor, "scope_prefix", lambda env: prefix)
     seen: list[tuple[list[str], dict]] = []
@@ -416,6 +418,10 @@ def test_relaunch_starts_the_waiter_in_its_own_scope(monkeypatch) -> None:
         str(os.getpid()),
         "/home/u/app.AppImage",
     ]
+    # LWSM-1640 (review 12.4).
+    assert "/home/u/app.AppImage will start once this copy has ended, in a " in (
+        caplog.text
+    )
     assert kwargs["start_new_session"] is True
     assert kwargs["env"] == dict(os.environ)
     for stream in ("stdin", "stderr"):

@@ -370,11 +370,12 @@ def relaunch(target: Path) -> Relaunch:
     # this module for `parse_version`.
     from lwsm import supervisor
 
+    scope = supervisor.scope_prefix(os.environ)
     heard, said = os.pipe()
     try:
         subprocess.Popen(  # noqa: S603 — a fixed argv; no shell parses the target
             [
-                *supervisor.scope_prefix(os.environ),
+                *scope,
                 "/bin/sh",
                 "-c",
                 WAITER,
@@ -393,4 +394,9 @@ def relaunch(target: Path) -> Relaunch:
         raise
     finally:
         os.close(said)
+    log.info(
+        "%s will start once this copy has ended, in %s",
+        target,
+        "a scope of its own" if scope else "this app's own unit",
+    )
     return Relaunch(heard)
