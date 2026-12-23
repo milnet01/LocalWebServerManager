@@ -7611,6 +7611,34 @@ def test_a_late_kwin_yes_does_not_place_a_window_never_shown(
     assert (calls[0].x, calls[0].y) == (100, 200)
 
 
+def test_a_late_kwin_yes_does_not_place_a_maximised_window(
+    qtbot, built, monkeypatch
+) -> None:
+    """LWSM-1640 (18.5). Placing a maximised window un-maximises it, and only
+    the state remembered from the last run was asked about."""
+    monkeypatch.setattr(mainwindow, "KWIN_RETRY_MS", 300)
+    asked = unasked_kwin(monkeypatch, later=True)
+    calls: list[object] = []
+    window = geometry_window(
+        qtbot,
+        built,
+        two_rows(),
+        position=(100, 200),
+        place=lambda target, **_kw: calls.append(target) or target,
+    )
+    qtbot.wait(20)  # the first placement tick has run, and skipped: unasked
+    window.setWindowState(Qt.WindowState.WindowMaximized)
+    qtbot.wait(20)
+    assert window.isMaximized()
+    # A Wayland program is not told it moved, so the retry cannot go by that.
+    window._moved_since_placement_tick = False
+
+    qtbot.waitUntil(lambda: len(asked) == 2, timeout=3000)
+    qtbot.wait(20)
+
+    assert calls == []
+
+
 def test_centre_asks_an_unasked_kwin_before_it_moves_anything(
     qtbot, built, monkeypatch
 ) -> None:

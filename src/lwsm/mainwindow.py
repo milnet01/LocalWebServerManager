@@ -2003,6 +2003,8 @@ class MainWindow(QMainWindow):
             and self._geometry_restored
             and not self._moved_since_placement_tick
             and not used
+            # Placing it would un-maximise it (`_restore_position`).
+            and not self.isMaximized()
         ):
             self._restore_position()
 
