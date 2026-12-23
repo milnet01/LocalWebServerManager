@@ -1634,6 +1634,13 @@ def _encoded(
         # would refuse it (known-issue-056, LWSM-1322).
         text = json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
         data = text.encode("utf-8")
+        if len(data) > MAX_FILE_BYTES:
+            # As `settings.save`: indenting can grow a file that loaded many
+            # times over, and then every save was refused. Compact, it fits.
+            text = json.dumps(
+                payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+            )
+            data = (text + "\n").encode("utf-8")
     except (TypeError, ValueError, UnicodeEncodeError) as exc:
         raise RegistryError(
             Message(
@@ -1825,7 +1832,8 @@ def _copy_private(source: Path, target: Path) -> None:
     """Copy `source` to a NEW `target` created with mode 0600 (LWSM-1599)."""
     fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
-        with source.open("rb") as src, os.fdopen(fd, "wb") as dst:
+        # The descriptor first, or a source that cannot be opened would leak it.
+        with os.fdopen(fd, "wb") as dst, source.open("rb") as src:
             shutil.copyfileobj(src, dst)
     except BaseException:
         target.unlink(missing_ok=True)

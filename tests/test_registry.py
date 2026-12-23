@@ -5253,3 +5253,36 @@ def test_a_save_refused_for_a_symlink_is_translated(tmp_path: Path, qapp) -> Non
         assert shown(why(caught.value)) == (
             f"'{path}': IS A SYMLINK; REFUSING TO REPLACE IT"
         )
+
+
+def test_a_file_that_only_indenting_makes_too_large_is_still_saved(
+    tmp_path: Path,
+) -> None:
+    """LWSM-1640 (review 02.5). One unknown key nested deep, in a file of a few KB,
+    grew past the size limit when indented, and every later save was refused."""
+    path = tmp_path / "projects.json"
+    nested = "[" * 900 + "]" * 900
+    path.write_text(
+        '{"schema_version": 1, "projects": [], "theirs": ' + nested + "}",
+        encoding="utf-8",
+    )
+    loaded = load_projects(path)
+
+    save_projects(path, loaded.records, load=loaded)
+
+    assert path.stat().st_size < 10_000
+    assert load_projects(path).unknown == loaded.unknown
+
+
+def test_a_copy_whose_source_cannot_be_opened_leaves_no_descriptor(
+    tmp_path: Path,
+) -> None:
+    """LWSM-1640 (review 02.6)."""
+    from lwsm.registry import _copy_private
+
+    before = set(os.listdir("/proc/self/fd"))
+    with pytest.raises(FileNotFoundError):
+        _copy_private(tmp_path / "gone", tmp_path / "copy")
+
+    assert set(os.listdir("/proc/self/fd")) == before
+    assert not (tmp_path / "copy").exists()
