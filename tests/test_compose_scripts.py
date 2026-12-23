@@ -33,13 +33,17 @@ from lwsm.trust import launcher_fingerprint
 pytestmark = pytest.mark.gui
 
 # What Docker's root process does here: a program of nobody's group that listens on
-# the port and is told to end only through docker. Its number is in `pid` while it
-# is up.
+# the port and is told to end only through docker. Its number is in `numbers` before
+# it takes the port, and in `pid` while docker calls it up: `gap` seconds after it
+# has the port, and until `gap` seconds after it let go.
 CONTAINER = """
 import os, socket, sys, time
 from pathlib import Path
-server = socket.create_server(("127.0.0.1", int(sys.argv[1])))
 here = Path(__file__).parent
+with open(here / "numbers", "a") as numbers:
+    print(os.getpid(), file=numbers)
+server = socket.create_server(("127.0.0.1", int(sys.argv[1])))
+time.sleep(float((here / "gap").read_text()))
 (here / "new").write_text(str(os.getpid()))
 (here / "new").rename(here / "pid")
 while True:
@@ -58,10 +62,23 @@ with open(here / "asked", "a") as asked:
     print(json.dumps(words), file=asked)
 pid = here / "pid"
 
+def alive(number):
+    try:
+        stat = Path(f"/proc/{number}/stat").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+    return stat.rpartition(")")[2].split()[0] not in "ZX"
+
 def end(*_):
     time.sleep(float((here / "seconds").read_text()))
     if pid.exists():
-        os.kill(int(pid.read_text()), signal.SIGKILL)
+        number = int(pid.read_text())
+        os.kill(number, signal.SIGKILL)
+        # A signalled process may hold its port a while longer on a busy machine,
+        # and docker calls no container ended that still has its port (LWSM-1661).
+        while alive(number):
+            time.sleep(0.01)
+        time.sleep(float((here / "gap").read_text()))
         pid.unlink()
 
 if words[0] == "ps":
@@ -97,6 +114,7 @@ class StandIn:
         (folder / "container.py").write_text(CONTAINER, encoding="utf-8")
         (folder / "port").write_text(str(port), encoding="utf-8")
         (folder / "seconds").write_text(str(seconds), encoding="utf-8")
+        (folder / "gap").write_text("0", encoding="utf-8")
         program = folder / "docker"
         program.write_text(f"#!{sys.executable}\n{DOCKER}", encoding="utf-8")
         program.chmod(0o700)
@@ -106,6 +124,14 @@ class StandIn:
         with contextlib.suppress(FileNotFoundError):
             return int((self.folder / "pid").read_text(encoding="utf-8"))
         return None
+
+    @property
+    def numbers(self) -> set[int]:
+        """The process number of every container there has been."""
+        with contextlib.suppress(FileNotFoundError):
+            text = (self.folder / "numbers").read_text(encoding="utf-8")
+            return {int(number) for number in text.split()}
+        return set()
 
     @property
     def asked(self) -> list[list[str]]:
@@ -121,8 +147,8 @@ class StandIn:
 
 
 class RootHeldProbe(PortProbe):
-    """The real port table, but the stand-in's container has no owner in it, as
-    Docker's root process has none for this user."""
+    """The real port table, but the stand-in's containers have no owner in it, as
+    Docker's root process has none for this user, up or not."""
 
     def __init__(self, docker: StandIn) -> None:
         super().__init__()
@@ -130,8 +156,9 @@ class RootHeldProbe(PortProbe):
 
     def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
         found = super().snapshot(sockets)
-        hidden = self._docker.container
-        named = {port: pid for port, pid in found.holders.items() if pid != hidden}
+        # Read after the table: a container is in `numbers` before it has the port.
+        hidden = self._docker.numbers
+        named = {port: pid for port, pid in found.holders.items() if pid not in hidden}
         return replace(found, holders=named)
 
 
@@ -232,6 +259,28 @@ def test_a_script_that_runs_compose_is_followed_and_stopped(site, script: str) -
     assert ProjectStatus.FAILED not in seen
     assert ProjectStatus.PORT_BLOCKED not in seen
     assert one.verbs() <= {"compose", "ps", "stop"}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("script", ["docker compose up", "docker compose up -d"])
+def test_docker_a_while_behind_the_port_is_no_blocked_port(site, script: str) -> None:
+    """LWSM-1661: Docker calls a container up some time after its port is taken, and
+    ended some time after it is free. The row says neither `failed` nor `port
+    blocked` meanwhile."""
+    one = site(script)
+    (one.docker.folder / "gap").write_text("0.7", encoding="utf-8")
+    seen: list[ProjectStatus] = []
+    one.controller.projects_changed.connect(
+        lambda: seen.append(one.controller.rows()[0].status)
+    )
+    one.start()
+    one.controller.stop_project(one.folder)
+    one.reads(ProjectStatus.STOPPED)
+
+    assert one.docker.container is None, "a container was left up"
+    assert one.said == []
+    assert {ProjectStatus.STARTING, ProjectStatus.STOPPING} <= set(seen)
+    assert not {ProjectStatus.FAILED, ProjectStatus.PORT_BLOCKED} & set(seen)
 
 
 @pytest.mark.integration
