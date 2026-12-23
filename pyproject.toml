@@ -28,6 +28,9 @@ dependencies = [
     # this process group hold", and the descendant walk the foreign-stop path
     # needs (ADR-0004). The alternative was parsing `ss -tlnp`, rejected as
     # fragile in docs/discovery.md § Tech stack.
+    # On a bump, re-check (D6): `_send_signal` still raises for a reused PID
+    # (foreign.py, ADR-0003), and what `net_connections` reports for a TCP
+    # socket several processes hold (one of them, at 7.2.2).
     "psutil==7.2.2",
     # Checks the Ed25519 signature on a downloaded update (LWSM-1548). A
     # hand-written verifier was rejected: a subtle mistake there accepts a fake
