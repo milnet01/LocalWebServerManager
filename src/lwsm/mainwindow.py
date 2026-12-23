@@ -2629,10 +2629,8 @@ class MainWindow(QMainWindow):
             # As `_export_profile`: a menu slot drops what escapes it.
             log.exception("the profile could not be imported: an internal error")
             self._refuse_import(
-                Worded(
-                    lambda: QCoreApplication.translate(
-                        "ProjectRow", "an internal error, recorded in the log"
-                    )
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "an internal error, recorded in the log")
                 )
             )
             return
@@ -2650,9 +2648,9 @@ class MainWindow(QMainWindow):
             or self._import_signals is None
         ):
             self._refuse_import(
-                Worded(
-                    lambda: QCoreApplication.translate(
-                        "ProjectRow",
+                Message(
+                    QT_TRANSLATE_NOOP(
+                        "Core",
                         "a rescan began while the question was open; nothing was "
                         "imported",
                     )
@@ -2768,8 +2766,8 @@ class MainWindow(QMainWindow):
         )
         text = QCoreApplication.translate(
             "ProjectRow",
-            "This profile also holds preferences: theme, text size, refresh "
-            "interval, log size, error words, shortcuts and update checks. "
+            "This profile also holds preferences: theme, text size, language, "
+            "refresh interval, log size, error words, shortcuts and update checks. "
             "Use them instead of yours?",
         )
         theme = extras.theme
@@ -2798,6 +2796,7 @@ class MainWindow(QMainWindow):
         return _answered(box) == QMessageBox.StandardButton.Yes
 
     def _refuse_import(self, detail: str) -> None:
+        """`detail` is a `Message` or plain English, never `Worded`: it is logged."""
         log.warning("the profile could not be imported: %s", detail)
         self.set_status_message(
             lambda: QCoreApplication.translate(
@@ -4921,7 +4920,9 @@ class MainWindow(QMainWindow):
             self.set_status_message(
                 lambda: QCoreApplication.translate(
                     "ProjectRow", "A socket path starts with / and is at most %1 bytes"
-                ).replace("%1", _isolated(str(registry.MAX_SOCKET_PATH_BYTES)))
+                ).replace(
+                    "%1", _isolated(QLocale().toString(registry.MAX_SOCKET_PATH_BYTES))
+                )
             )
             return
         records = [

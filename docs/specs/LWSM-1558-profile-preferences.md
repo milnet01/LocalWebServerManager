@@ -190,9 +190,9 @@ import refuses.
 2. `profile.read_extras(loaded.unknown)`; any reason refuses the whole import
    the same way, before anything is written or asked.
 3. If `preferences` is present, ask (`QMessageBox`, Yes and No, Escape is
-   No): *"This profile also holds preferences: theme, text size, refresh
-   interval, log size, error words, shortcuts and update checks. Use them
-   instead of yours?"* The answer is held for step 5. When the profile brings a
+   No): *"This profile also holds preferences: theme, text size, language,
+   refresh interval, log size, error words, shortcuts and update checks. Use
+   them instead of yours?"* The answer is held for step 5. When the profile brings a
    theme of its own, the same question is asked in `QuestionDialog`, which names
    the theme and warns about it (LWSM-1630 § 4.13).
 4. The project merge, unchanged (`ImportTask`, `merge_imported`). The same

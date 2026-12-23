@@ -540,6 +540,19 @@ def test_a_held_enter_does_nothing_on_the_windows_buttons(
     assert dialog.edited_entries() == (FAR, RUN, PAGE)
 
 
+def test_the_kind_box_says_what_it_asks(qtbot) -> None:
+    """LWSM-1672 (19.5). A combo box gives its entry as its name
+    (`docs/claude/traps.md`), so its question has to be the description. Read as a
+    screen reader does."""
+    form = ActionForm(PROJECT, RUN)
+    _shown(qtbot, form)
+
+    heard = QAccessible.queryAccessibleInterface(form.kind_box)
+
+    assert heard.text(QAccessible.Text.Name) == "Run a command"
+    assert heard.text(QAccessible.Text.Description) == "What it does"
+
+
 def test_a_held_enter_does_not_answer_the_form_it_opened(qtbot, monkeypatch) -> None:
     chosen: list[object] = []
 

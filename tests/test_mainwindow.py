@@ -4061,6 +4061,8 @@ def profile_question_for(window: MainWindow, seams: ThemeSeams, theme) -> list[s
     assert window._confirm_profile_preferences_dialog(extras) is True
     question = seams.questions[-1]
     assert "This profile also holds preferences" in question.heading
+    # One of PORTABLE_KEYS, and it was left out (LWSM-1672, 15.1).
+    assert "language" in question.heading
     return [question.heading, *question.lines]
 
 
@@ -12208,6 +12210,23 @@ def test_a_refused_file_opens_nothing_and_says_why(qtbot, built, tmp_path) -> No
     assert "outside the project" in row_error(window, project)
 
 
+def test_the_longest_socket_path_is_said_in_the_languages_digits(qtbot, built) -> None:
+    """LWSM-1672 (24.4). Every other number in the window was."""
+    from PySide6.QtCore import QLocale
+
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+    window._ask_socket_path = lambda name, current: "not a path"
+    before = QLocale()
+    QLocale.setDefault(QLocale(QLocale.Language.Arabic, QLocale.Country.Egypt))
+    try:
+        window.change_socket_path(rows_of(window)[0]._view.path)
+        digits = QLocale().toString(registry.MAX_SOCKET_PATH_BYTES)
+        assert f"at most {digits} bytes" in message_of(window)
+    finally:
+        QLocale.setDefault(before)
+    assert digits != "107", "precondition"
+
+
 def test_a_page_entry_opens_on_the_project_s_port(qtbot, built) -> None:
     """INV-3 of LWSM-1029, on screen: the port is the row's Open port."""
     rec = dataclasses.replace(
@@ -12946,6 +12965,42 @@ def test_a_merge_begun_during_the_question_says_the_import_did_not_run(
     assert merges == []
     assert applied == []
     assert "Profile not loaded" in message, message
+
+
+@pytest.mark.parametrize("why_not", ["a rescan began", "a bug"])
+def test_why_an_import_did_not_run_is_english_in_the_log(
+    qtbot, built, tmp_path, caplog, why_not: str
+) -> None:
+    """LWSM-1672 (24.2). The log took the words the window shows."""
+
+    def ask(_extras) -> bool:
+        if why_not == "a bug":
+            raise TypeError("a bug")
+        window._rescan_in_flight = True
+        return True
+
+    source = write_profile_with(
+        tmp_path, [{"path": "/srv/a", "name": "a"}], preferences=PROFILE_PREFERENCES
+    )
+    window, _ = profile_window(
+        qtbot,
+        built,
+        two_rows(),
+        tmp_path,
+        to_open=str(source),
+        confirm_profile_preferences=ask,
+        apply_profile_extras=lambda *_: "",
+    )
+
+    try:
+        with marked(None, "Core", "ProjectRow"):
+            window._import_action.trigger()
+            assert message_of(window).count("«") == 2, message_of(window)
+    finally:
+        window._rescan_in_flight = False
+
+    assert "the profile could not be imported: " in caplog.text
+    assert "«" not in caplog.text
 
 
 @pytest.mark.parametrize("broken", ["reader", "question"])

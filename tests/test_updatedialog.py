@@ -9,9 +9,18 @@ import base64
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QObject, QPoint, QSize, Qt, QUrl, Signal
+from PySide6.QtCore import (
+    QEvent,
+    QLocale,
+    QObject,
+    QPoint,
+    QSize,
+    Qt,
+    QUrl,
+    Signal,
+)
 from PySide6.QtGui import QDesktopServices, QImage, QTextDocument
-from PySide6.QtWidgets import QAbstractButton, QPushButton, QWidget
+from PySide6.QtWidgets import QAbstractButton, QApplication, QPushButton, QWidget
 
 from lwsm import update_fetch, updatedialog
 from lwsm.update import Release
@@ -226,6 +235,20 @@ def test_a_failure_is_said_and_the_buttons_return(
     assert spoken == [dialog._message.text()]
     assert dialog._update.isVisible()
     assert not dialog._cancel.isVisible()
+
+
+def test_the_progress_is_counted_in_the_new_languages_digits(dialog, made) -> None:
+    """LWSM-1672. A control keeps the number format it was made with."""
+    dialog._update.click()
+    made[0].progress.emit(50, 100)
+    before = QLocale()
+    assert dialog._progress.text() == before.toString(50) + "%", "precondition"
+    QLocale.setDefault(QLocale(QLocale.Language.Arabic, QLocale.Country.Egypt))
+    try:
+        QApplication.sendEvent(dialog, QEvent(QEvent.Type.LanguageChange))
+        assert QLocale().toString(50) in dialog._progress.text()
+    finally:
+        QLocale.setDefault(before)
 
 
 def test_cancel_stops_the_download(dialog: UpdateDialog, qtbot, made) -> None:

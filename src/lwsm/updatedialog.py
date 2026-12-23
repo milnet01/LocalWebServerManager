@@ -21,7 +21,16 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QSize, Qt, QUrl, Signal
+from PySide6.QtCore import (
+    QCoreApplication,
+    QEvent,
+    QLocale,
+    QObject,
+    QSize,
+    Qt,
+    QUrl,
+    Signal,
+)
 from PySide6.QtGui import QGuiApplication, QImage, QTextDocument
 from PySide6.QtWidgets import (
     QDialog,
@@ -187,6 +196,8 @@ class UpdateDialog(QDialog):
         self._notes.setAccessibleName(
             QCoreApplication.translate("UpdateDialog", "What's new")
         )
+        # A control keeps the number format it was made with.
+        self._progress.setLocale(QLocale())
         self._progress.setAccessibleName(
             QCoreApplication.translate("UpdateDialog", "Download progress")
         )

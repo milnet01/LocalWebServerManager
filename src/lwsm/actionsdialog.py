@@ -347,6 +347,8 @@ class ActionForm(QDialog):
             WheelProofComboBox(self),
             QCoreApplication.translate("ActionsDialog", "&What it does"),
         )
+        # The description too: a combo box announces its current entry as its name.
+        self.kind_box.setAccessibleDescription(self.kind_box.accessibleName())
 
         self.file_edit = _named(
             QLineEdit(self), QCoreApplication.translate("ActionsDialog", "&File")
