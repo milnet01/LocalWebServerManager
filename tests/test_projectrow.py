@@ -3111,6 +3111,45 @@ def test_a_port_conflict_offers_change_port_beside_the_warning(
     assert row._port_button is None
 
 
+def test_change_port_goes_with_the_warning_it_answers(qtbot, built, tmp_path) -> None:
+    """LWSM-1672 (14.4). A second failure left it under a message about something
+    else, and an empty one left it alone."""
+    window, controller = browser_window(qtbot, built, tmp_path, [record("a", 3000)])
+    row = row_named(window, "a")
+
+    for next_failure in ("a has no launcher recorded", ""):
+        controller.action_failed.emit(row._view.path, "a: port 3000 is in use")
+        controller.port_taken.emit(row._view.path)
+        assert row._port_button is not None, "precondition"
+
+        controller.action_failed.emit(row._view.path, next_failure)
+
+        assert row._port_button is None, next_failure
+
+
+@pytest.mark.parametrize("scale", [1, 2])
+def test_nothing_under_the_cells_covers_the_focus_ring(qtbot, scale: int) -> None:
+    """LWSM-1672 (14.3). The failure and the buttons under it started at the
+    row's edge, over the ring, which grows with the text."""
+    row = ProjectRow(starting_view(None), Theme.default())
+    qtbot.addWidget(row)
+    font = row.font()
+    font.setPointSizeF(font.pointSizeF() * scale)
+    row.setFont(font)
+    row.update_from(dataclasses.replace(row._view, status=ProjectStatus.FAILED))
+    row.show_error("It would not start. " * 40)
+    row.offer_port_change()
+    row.resize(row.minimumSizeHint().width(), row.sizeHint().height())
+    row.show()
+    QApplication.processEvents()
+
+    ring = row.focus_ring_width()
+    for under in (row._error, row._port_button, row.output_button):
+        assert under is not None
+        assert under.x() >= ring, under
+        assert under.geometry().right() < row.width() - ring, under
+
+
 def test_a_failure_that_is_not_a_taken_port_offers_no_port_change(
     qtbot, built, tmp_path
 ) -> None:

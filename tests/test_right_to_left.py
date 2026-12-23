@@ -17,7 +17,7 @@ from unittest.mock import Mock
 
 import pytest
 from PySide6.QtCore import QEvent, QLocale, QPoint, Qt
-from PySide6.QtGui import QGuiApplication, QTextLayout, QTextOption
+from PySide6.QtGui import QClipboard, QGuiApplication, QTextLayout, QTextOption
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
@@ -214,6 +214,24 @@ def test_what_is_copied_holds_no_marks(
     board.setText(filled("%1 אינו קובץ", PATH), where)
     copied = f"{PATH} אינו קובץ" if ours else filled("%1 אינו קובץ", PATH)
     assert board.text(where) == copied
+
+
+def test_another_programs_clipboard_is_never_read(monkeypatch) -> None:
+    """LWSM-1672 (14.5). Reading it waits for that program, on every copy."""
+    read = []
+    board = SimpleNamespace(
+        ownsClipboard=lambda: False,
+        ownsSelection=lambda: False,
+        text=lambda mode: read.append(mode) or "",
+    )
+    monkeypatch.setattr(
+        controls, "QGuiApplication", SimpleNamespace(clipboard=lambda: board)
+    )
+
+    for mode in (QClipboard.Mode.Clipboard, QClipboard.Mode.Selection):
+        controls._unmark_clipboard(mode)
+
+    assert read == []
 
 
 def test_the_app_watches_its_clipboard(qapp, right_to_left, monkeypatch) -> None:

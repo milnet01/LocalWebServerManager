@@ -985,12 +985,15 @@ class ProjectRow(QFrame):
         # the same breath as it asks for the message to be here at all —
         # "vertical rhythm stays generous, horizontal sprawl does not".
         #
-        # The outer layout keeps the widget's default margins so `_glyph_x` is
-        # unchanged; the inner one carries the glyph column and no margins of
-        # its own, or the two would add up.
+        # The outer layout keeps the widget's default margins above and below.
+        # Those at the sides are the two inner layouts', set in
+        # `_apply_text_metrics`: the cells leave room for the glyph as well.
         outer = QVBoxLayout(self)
         layout = QHBoxLayout()
         outer.addLayout(layout)
+        # The failure message and the buttons under the cells.
+        self._under_cells = QVBoxLayout()
+        outer.addLayout(self._under_cells)
 
         # The glyph is PAINTED, not labelled (LWSM-1071). It was a QLabel with
         # setAccessibleName(""), which does not hide anything: QAccessibleDisplay
@@ -1226,6 +1229,14 @@ class ProjectRow(QFrame):
             self._base_margins.right() + self._glyph_width - glyph_left,
             self._base_margins.bottom() - spare,
         )
+        # Clear of the focus ring, which is painted on the row and so under them.
+        ring = self.focus_ring_width()
+        self._under_cells.setContentsMargins(
+            max(self._base_margins.left(), ring),
+            0,
+            max(self._base_margins.right(), ring),
+            0,
+        )
         # The side the row is read from. Left to itself a label takes the direction
         # of its own first letter, so an English name in a Hebrew window, or the
         # other way round, was drawn at the far end of its column (LWSM-1551).
@@ -1289,6 +1300,9 @@ class ProjectRow(QFrame):
         """
         self._error_said = message
         message = _shown(message)
+        # It answers the warning before this one. `offer_port_change` brings it
+        # back where this is another about the port.
+        self._drop_port_button()
         if not message:
             # An empty label would sit in the accessibility tree unnamed
             # (LWSM-1071); no message means no label.
@@ -1300,7 +1314,7 @@ class ProjectRow(QFrame):
             # project's own name and a launcher's own error string.
             self._error.setTextFormat(Qt.TextFormat.PlainText)
             self._error.setFont(self.font())
-            self._outer_layout.addWidget(self._error)
+            self._under_cells.addWidget(self._error)
         self._error.setText(message)
         self._error.show()
         if say:
@@ -1313,15 +1327,18 @@ class ProjectRow(QFrame):
     def clear_error(self) -> None:
         """Destroy the label rather than blanking it — see `__init__` on why an
         empty one may not be left in the accessibility tree."""
+        self._drop_port_button()
+        self._drop_error_label()
+
+    def _drop_port_button(self) -> None:
         if self._port_button is not None:
             self._remove_button(self._port_button)
             self._port_button = None
-        self._drop_error_label()
 
     def _drop_error_label(self) -> None:
         if self._error is None:
             return
-        self._outer_layout.removeWidget(self._error)
+        self._under_cells.removeWidget(self._error)
         self._error.deleteLater()
         self._error = None
 
@@ -1364,7 +1381,7 @@ class ProjectRow(QFrame):
         """
         button = QPushButton(self)
         button.clicked.connect(action.trigger)
-        self._outer_layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignLeft)
+        self._under_cells.addWidget(button, alignment=Qt.AlignmentFlag.AlignLeft)
         # Qt appends a new widget to the END of the window's focus chain: past
         # every later row, the log panel and the notice strip (LWSM-1579). Tab
         # must reach it straight after this row's other stops (`§ O8`): the end
@@ -1397,7 +1414,7 @@ class ProjectRow(QFrame):
         """
         if self.window().focusWidget() is button:
             self.setFocus(Qt.FocusReason.OtherFocusReason)
-        self._outer_layout.removeWidget(button)
+        self._under_cells.removeWidget(button)
         button.deleteLater()
 
     def _label_output_button(self) -> None:

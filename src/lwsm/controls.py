@@ -89,11 +89,14 @@ def hold_target_floor(*targets: QWidget) -> None:
 
 def _unmark_clipboard(mode: QClipboard.Mode) -> None:
     clipboard = QGuiApplication.clipboard()
+    # Another program's text is left as it is, and never read: that waits for the
+    # program to hand it over.
+    if not _is_ours(clipboard, mode):
+        return
     copied = clipboard.text(mode)
     plain = unmarked(copied)
-    # Another program's text is left as it is. Setting it calls this again, when
-    # there is nothing left to take out.
-    if plain != copied and _is_ours(clipboard, mode):
+    # Setting it calls this again, when there is nothing left to take out.
+    if plain != copied:
         clipboard.setText(plain, mode)
 
 
