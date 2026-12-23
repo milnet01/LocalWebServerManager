@@ -18301,7 +18301,7 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Source: in-session-2026-11-05.
   Lanes: ui.
 
-- 📋 [LWSM-1668] **Start, stop and restart faults from the review before 0.9.0.**
+- ✅ [LWSM-1668] **Start, stop and restart faults from the review before 0.9.0.**
   Medium rows, review of 2026-12-23: 08.1/21.2 (Restart stops before it
   checks the start), 08.2 (a project with no port never starts at log-in
   and nothing says so), 06.1/21.3 (unit_for_pid misses a sub-cgroup that
@@ -18310,40 +18310,47 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   at quit), 10.1/09.4 (a failed Docker reading reported as "did not stay
   up"), 01.1 (opening the app just after Quit can do nothing), 17.1 (Open
   on the app's own server on another port warns of a stranger).
+  2026-12-23: every row fixed. design.md and LWSM-1006 no longer say a project
+  with no port cannot be started.
   **Layman:** Restart checks that the server can start again before it stops it, and similar small faults in starting and stopping.
   Kind: review-fix.
   Source: review-code-2026-12-23.
   Lanes: core.
 
-- 📋 [LWSM-1669] **Window and keyboard faults from the review before 0.9.0.**
+- ✅ [LWSM-1669] **Window and keyboard faults from the review before 0.9.0.**
   Medium rows, review of 2026-12-23: 11.1 (notices in the output panel
   hidden after its follower ends), 11.2 (new output pushes a found line
   away), 16.2, 17.2 and 17.3 (message boxes that neither scroll nor wrap
   at 200 % text), 17.4 (a row's own failure shown only in the banner),
   18.2 and 18.3 (a size cut to fit is saved; a tall frame on Wayland).
   18.1 (log-out with the tray in use) was not reproduced: try a real one.
+  2026-12-23: every row fixed; 14.2 was already fixed by LWSM-1665. 18.1 was
+  not reproduced and is left. 18.3 was proven on a private KWin without panels.
   **Layman:** Long questions scroll at large text sizes, and search results in the output are always shown.
   Kind: accessibility.
   Source: review-code-2026-12-23.
   Lanes: ui.
 
-- 📋 [LWSM-1670] **Saved-settings faults from the review before 0.9.0.**
+- ✅ [LWSM-1670] **Saved-settings faults from the review before 0.9.0.**
   Medium rows, review of 2026-12-23: 23.1/15.2 and 23.2 (Preferences OK
   writes every value, over an import or a hand edit), 19.1/22.2 (the Start
   command window accepts what Start refuses: share one check with
   check_launcher), 02.1 (an unwritable "added" value blocks every save),
   05.1 (the start question cuts a long settings file short), 12.1 (the
   updater trusts an inherited APPIMAGE).
+  2026-12-23: every row fixed. Check at the next AppImage build: started
+  normally, Preferences still offers the update switch (it now needs APPDIR).
   **Layman:** Pressing OK in Preferences saves only what you changed.
   Kind: review-fix.
   Source: review-code-2026-12-23.
   Lanes: core, ui.
 
-- 📋 [LWSM-1671] **A network folder that stops answering can hold up the whole app.**
+- ✅ [LWSM-1671] **A network folder that stops answering can hold up the whole app.**
   Rows 03.1, 09.1 and 21.5 (medium), 06.3 and 10.4 (low), review of
   2026-12-23. Use boundedpath.resolve in rotate_log_at, log_path_for and
   the start path, and cap the scan's waiting per project. Prove it with a
   stubbed slow resolve.
+  2026-12-23: every row fixed, proven with a stubbed dead mount.
   **Layman:** One dead network drive no longer stops the app from showing your other projects.
   Kind: review-fix.
   Source: review-code-2026-12-23.
@@ -18359,15 +18366,22 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   2026-12-23, from the review of LWSM-1664 to 1667 (unprobed): a timed-out start
   still queued behind a slow dependency may read `inactive`, which the row would
   report as "did not stay up". `systemctl show -p ActiveState,Job` tells them apart.
+  2026-12-23, left over from LWSM-1668 to 1671: opening a project file and the
+  Start command window still resolve paths with no time limit; the offer to
+  start what ran last time skips projects with no port; and on a private KWin
+  the remembered window position was not applied at start-up (check it in the
+  real app first, the probe may be at fault).
   **Layman:** Many small faults, none of them urgent.
   Kind: review-fix.
   Source: review-code-2026-12-23.
 
-- 🚧 [LWSM-1673] **Decide whether a project unticked on first run stays out of the list.**
+- ✅ [LWSM-1673] **Decide whether a project unticked on first run stays out of the list.**
   Review row 23.3. Recommended: store it as hidden, so it stays away and
   can be shown again. Waiting-on: user
   2026-12-23: the user decided yes: a project unticked on first run stays
   hidden, and can be shown again like any hidden project.
+  2026-12-23: built. An unticked project is stored hidden, after the
+  others.
   **Layman:** Today a project you untick on first run comes back at the next Rescan.
   Kind: ux.
   Source: review-code-2026-12-23.
