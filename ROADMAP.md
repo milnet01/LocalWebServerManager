@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1661 -->
+<!-- ants-roadmap-id-high-water: LWSM=1662 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18120,6 +18120,14 @@ on it.
   Kind: test.
   Source: LWSM-1551 build, 2026-12-23.
   Lanes: tests.
+
+- ✅ [LWSM-1662] **The longest browser name in a row loses its last letter.**
+  Qt draws the text two pixels inside the box it reports, and a letter can
+  lean one more past its own width.
+  **Layman:** With no other browser installed, "Auto" was drawn as "Autc"; the box is now wide enough.
+  Kind: fix.
+  Source: LWSM-1552 pictures, 2026-12-23.
+  Lanes: interface.
 
 ## 1.0.0 — In your language
 

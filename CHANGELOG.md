@@ -45,6 +45,9 @@ signaling per
 
 ### Fixed
 
+- **The last letter of a browser name in the list is no longer cut off.** (LWSM-1662)
+  On a computer with only one browser, "Auto" could read as "Autc".
+
 - **Stop ends the whole of a server you started yourself in a terminal.** (LWSM-1655)
   A server made of several processes could start itself again while the app said it had stopped. The app now stops its main process, and says so if the port is still in use afterwards.
 
