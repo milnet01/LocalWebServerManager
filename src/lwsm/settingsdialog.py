@@ -33,6 +33,7 @@ nothing to click, which is a hang rather than a failure.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -205,6 +206,7 @@ class SettingsDialog(QDialog):
         # As the log output they are looked for in.
         self._markers.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self._markers.setPlainText("\n".join(error_markers))
+        self._markers_shown = self._markers.document().toRawText()
         # Both floors hold: the lines the box is for, and the target floor the
         # loop below puts under every other control.
         self._markers.setMinimumHeight(
@@ -530,10 +532,15 @@ class SettingsDialog(QDialog):
     def error_markers(self) -> tuple[str, ...]:
         """The markers as typed, trimmed, without blanks or repeats (LWSM-1036), or
         as given where the box was not edited: the file may hold one with spaces."""
-        text = self._markers.toPlainText()
-        if text == "\n".join(self._markers_given):
+        # Not `toPlainText`, which turns a no-break space into a plain one
+        # (LWSM-1696).
+        text = self._markers.document().toRawText()
+        if text == self._markers_shown:
             return self._markers_given
-        return clean_error_markers(text.split("\n"))
+        # The raw text keeps both kinds of line end.
+        return clean_error_markers(
+            re.split("[\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}]", text)
+        )
 
     def language(self) -> str | None:
         """The language chosen, None to follow the system (LWSM-1554)."""

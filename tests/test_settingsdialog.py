@@ -826,3 +826,28 @@ def test_leaving_counts_a_changed_language_as_a_change(qtbot) -> None:
     assert [a != b for a, b in zip(before, dialog._chosen(), strict=True)].count(
         True
     ) == 1
+
+
+# A no-break space, as French puts before a colon.
+_KEPT = "Erreur\N{NO-BREAK SPACE}:"
+
+
+def test_an_untouched_marker_comes_back_exactly(qtbot) -> None:
+    """LWSM-1696. Ok gave back a plain space, so the lines stopped being marked.
+
+    Dies on reading the box with `toPlainText`."""
+    given = (_KEPT, "two\N{LINE SEPARATOR}parts", " spaced ")
+
+    assert build(qtbot, markers=given).error_markers() == given
+
+
+def test_a_no_break_space_survives_an_edit(qtbot) -> None:
+    """Kept in the line it was in, and typed into a new one. A soft line break
+    still ends a line."""
+    dialog = build(qtbot, markers=(_KEPT,))
+    cursor = dialog._markers.textCursor()
+    cursor.movePosition(cursor.MoveOperation.End)
+
+    cursor.insertText("\nfail\N{NO-BREAK SPACE}here\N{LINE SEPARATOR}last")
+
+    assert dialog.error_markers() == (_KEPT, "fail\N{NO-BREAK SPACE}here", "last")
