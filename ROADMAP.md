@@ -18248,7 +18248,7 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Source: user-decision-2026-08-24.
   Lanes: release, docs.
 
-- 🚧 [LWSM-1552] **Translate the app into the most widely used languages, right-to-left ones included.**
+- ✅ [LWSM-1552] **Translate the app into the most widely used languages, right-to-left ones included.**
   User request 2026-11-14. Proposed set, for the user to confirm:
   Spanish, French, German, Portuguese (Brazil), Italian, Russian,
   Simplified Chinese, Japanese, Korean, Hindi, Arabic and Hebrew. The
@@ -18272,6 +18272,10 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   2026-12-23: merged to main, brought up to date with the fixes since 0.9.0, and
   Preferences says the translations are a machine's and where to report a
   mistake. Left: an AppImage built with them, started once in one of them.
+  2026-12-23: a trial AppImage built with the translations was started mounted on a
+  private display. It opened in German, listed all twelve languages, offered the
+  update switch, and changed to English and to Arabic (mirrored) without a restart.
+  No native speaker has read the translations.
   **Layman:** The app speaks your language, including languages written right to left.
   Kind: feature.
   Source: user-request-2026-11-14.
