@@ -120,8 +120,9 @@ ordinary shape of a system-installed one.
 
 **A command is accepted only where the file that decides what it runs is
 known** (LWSM-1636): `yarn dev` beside a file called `dev` is refused, and never
-bound to that file. The accepted shapes, and what a yes leaves out, are in
-[LWSM-1023](../specs/LWSM-1023-more-server-kinds.md) § 4.6.
+bound to that file. A program written with a path is bound to the project files
+its command names too (LWSM-1664). The accepted shapes, and what a yes leaves
+out, are in [LWSM-1023](../specs/LWSM-1023-more-server-kinds.md) § 4.6.
 
 The confirmation is not security theatre only if it shows what will
 actually run: the project's folder, the resolved path and argv, never a

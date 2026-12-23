@@ -228,10 +228,43 @@ def deciding_files(project: Path, argv: tuple[str, ...]) -> tuple[str, ...]:
 
 def settings_files(argv: tuple[str, ...]) -> tuple[str, ...]:
     """The files of a fixed name that change how a script runner runs a script or,
-    for `bun` and the programs of `_RUNS_BY_ENDING`, a file."""
-    if argv[0] in _SCRIPT_RUNNERS:
-        return _FIXED_FILES[argv[0]][1:]
-    return _FIXED_FILES.get(argv[0], ()) if argv[0] in _RUNS_BY_ENDING else ()
+    for `bun` and the programs of `_RUNS_BY_ENDING`, a file.
+
+    A script runner written with a path includes `package.json`: `is_script_run`
+    does not know that form, so nothing else reads its scripts (LWSM-1664)."""
+    program = Path(argv[0]).name
+    if program in _SCRIPT_RUNNERS:
+        return _FIXED_FILES[program][0 if "/" in argv[0] else 1 :]
+    return _FIXED_FILES.get(program, ()) if program in _RUNS_BY_ENDING else ()
+
+
+def named_files(project: Path, argv: tuple[str, ...]) -> tuple[str, ...]:
+    """The project's own files that a program written with a path is given and may
+    run: `./node_modules/.bin/tsx server.ts` runs `server.ts` (LWSM-1664).
+
+    `()` for a program found on the `PATH`: `launcher_path` names its file and
+    refuses the forms it cannot read. What is no source code counts only for a
+    program known to run its words, because a database or a log changes on every
+    run and would ask each time.
+    """
+    if "/" not in argv[0]:
+        return ()
+    root = project.resolve()
+    program = Path(argv[0]).name
+    found: list[str] = []
+    for word in argv[1:]:
+        name = as_node_finds(project, program, word)
+        if not (
+            name.endswith(_SOURCE_ENDINGS) or _runs_its_word(project, program, name)
+        ):
+            continue
+        path = root / name
+        if os.path.isfile(path) and (
+            Path(os.path.normpath(path)).is_relative_to(root)
+            or path.resolve().is_relative_to(root)
+        ):
+            found.append(name)
+    return tuple(found)
 
 
 def is_there(path: Path) -> bool:
@@ -480,6 +513,8 @@ _INTERPRETER = re.compile(
 # have. A list of these and not of the others, for the same reason. `("",)` is any
 # name: these take no command of their own.
 _JS_ENDINGS = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx")
+# Files that are programs whatever runs them (`named_files`).
+_SOURCE_ENDINGS = (*_JS_ENDINGS, ".py", ".rb", ".php", ".pl", ".lua", ".sh")
 _RUNS_BY_ENDING: dict[str, tuple[str, ...]] = {
     # `dotnet` ignores the case of its ending.
     "dotnet": (".dll",),
@@ -1118,6 +1153,11 @@ def launcher_confirmation(
         # the script, whose bytes have no length to end them.
         settings = _settings(project, argv)
         digest.update(_settings_material(settings))
+        # Nothing for a command that names none, so an earlier yes to it holds.
+        for name in named_files(project, argv):
+            named = _resolved_bytes(project / name)
+            # `check_launcher` refuses one it cannot read.
+            digest.update(framed(b"named " + os.fsencode(name), named or b""))
         digest.update(b"\0content\0")
         digest.update(content)
         return digest.hexdigest(), _settings_shown(settings)

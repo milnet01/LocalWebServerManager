@@ -9,6 +9,7 @@ The rest of the gate is tested through the supervisor, in
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shlex
 import subprocess
@@ -1143,3 +1144,84 @@ def test_the_apps_own_lines_in_the_question_are_translated(qapp, project: Path) 
         assert shown(npm[1][1]) == forged
         assert shown(npm[-1][1]) == "<(this file is used; 7 more line(s) not shown)>"
         assert shown(dict(bun)[".env"]) == f"<{forged}>"
+
+
+# --- LWSM-1664: a program written with a path ---------------------------------
+
+
+def _asked(supervisor: Supervisor, project: Path, argv: tuple[str, ...]) -> None:
+    """The gate asks about `argv`; say yes, and it asks no more."""
+    with pytest.raises(LauncherUntrusted) as asked:
+        supervisor.check_launcher(project, argv)
+    supervisor.trust.confirm(project, asked.value.fingerprint)
+    supervisor.check_launcher(project, argv)
+
+
+def _tool(project: Path, name: str) -> str:
+    """An executable of the project's own, and how a command names it."""
+    path = project / "node_modules" / ".bin" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/bin/sh\n", encoding="utf-8")
+    path.chmod(0o755)
+    return f"./node_modules/.bin/{name}"
+
+
+@pytest.mark.parametrize(
+    ("tool", "rest", "changed"),
+    [
+        ("tsx", ("server.ts",), "server.ts"),
+        ("tsx", ("watch", "server.ts"), "server.ts"),
+        ("node", ("server",), "server.js"),
+        ("python", ("serve", "8000"), "serve"),
+        # Not a program the gate knows, and the file is source code.
+        ("ts-node-dev", ("server.ts",), "server.ts"),
+        ("start.sh", ("sub/app.py",), "sub/app.py"),
+        # What the bare name of the program is bound to as well.
+        ("nodemon", ("server.js",), "nodemon.json"),
+        ("npm", ("run", "dev"), "package.json"),
+    ],
+)
+def test_a_program_written_with_a_path_binds_the_files_its_command_names(
+    project: Path,
+    supervisor: Supervisor,
+    tool: str,
+    rest: tuple[str, ...],
+    changed: str,
+) -> None:
+    """One yes to `tsx server.ts` covered every later `server.ts`."""
+    argv = (_tool(project, tool), *rest)
+    for name in {"server.ts", "server.js", changed}:
+        (project / name).parent.mkdir(exist_ok=True)
+        (project / name).write_text("{}", encoding="utf-8")
+    _asked(supervisor, project, argv)
+
+    (project / changed).write_text('{"new": 1}', encoding="utf-8")
+    _asked(supervisor, project, argv)
+
+    (project / changed).chmod(0o666)
+    with pytest.raises(LauncherRefused, match="writable"):
+        supervisor.check_launcher(project, argv)
+
+
+def test_a_file_the_server_only_writes_to_does_not_ask_again(
+    project: Path, supervisor: Supervisor
+) -> None:
+    """A database or a log named in the command changes on every run."""
+    argv = (_tool(project, "start.sh"), "--db", "app.sqlite", "/etc/hostname")
+    (project / "app.sqlite").write_bytes(b"1")
+    _asked(supervisor, project, argv)
+
+    (project / "app.sqlite").write_bytes(b"2")
+
+    supervisor.check_launcher(project, argv)
+
+
+def test_a_yes_to_a_command_that_names_no_other_file_still_holds(
+    project: Path,
+) -> None:
+    """The fingerprint an earlier version stored for it."""
+    (project / "start.sh").write_text("echo\n", encoding="utf-8")
+    argv = ("./start.sh", "--port", "80")
+    digest = hashlib.sha256(b"./start.sh\0--port\x0080\0\0content\0echo\n")
+
+    assert launcher_fingerprint(project, argv) == digest.hexdigest()

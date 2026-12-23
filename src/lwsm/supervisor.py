@@ -65,6 +65,7 @@ from lwsm.trust import (
     is_there,
     launcher_confirmation,
     launcher_path,
+    named_files,
     no_script_reason,
     refuse_two_readings,
     settings_files,
@@ -1034,8 +1035,10 @@ class Supervisor:
             self._checked_compose_command(resolved_project, argv)
             return None
         # What a script runner reads beside the script changes what runs
-        # (LWSM-1363), also for `bun app.ts`, whose file is the launcher.
-        for name in settings_files(argv):
+        # (LWSM-1363), also for `bun app.ts`, whose file is the launcher,
+        # and so does a file that a program written with a path is given
+        # (LWSM-1664).
+        for name in (*settings_files(argv), *named_files(resolved_project, argv)):
             path = resolved_project / name
             if (
                 is_there(path)
