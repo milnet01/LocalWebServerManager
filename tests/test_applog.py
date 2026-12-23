@@ -347,6 +347,24 @@ def test_reopens_the_log_after_it_is_deleted_underneath_us(tmp_path: Path):
     assert len(_our_handlers()) == 1, "the stale handler was left attached"
 
 
+@pytest.mark.parametrize("how", ["deleted", "replaced"])
+def test_a_log_deleted_while_the_app_runs_is_begun_again(tmp_path: Path, how: str):
+    """LWSM-1672. The check above ran only at start-up, so an app left in the tray
+    wrote the rest of its log to a file with no name."""
+    log_path = applog.configure_logging(state_dir=tmp_path)
+    applog.get_logger().info("before")
+    os.unlink(log_path)
+    if how == "replaced":
+        log_path.write_text("another file\n")
+
+    applog.get_logger().info("after")
+    applog.get_logger().info("and on")
+
+    text = log_path.read_text()
+    assert "after" in text and "and on" in text
+    assert ("another file" in text) is (how == "replaced")
+
+
 def test_default_level_is_info_and_info_is_written(tmp_path: Path):
     applog.configure_logging(state_dir=tmp_path)
     applog.get_logger().info("a spawn happened")

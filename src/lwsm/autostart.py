@@ -18,6 +18,7 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP
 from lwsm.applog import get_logger
 from lwsm.configfile import (
     ConfigFileError,
+    is_writable_text,
     quoted,
     read_bounded,
     write_atomically,
@@ -54,7 +55,8 @@ def default_entry_path(desktop_file_name: str) -> Path:
 
 
 def _keys(path: Path) -> dict[str, str] | None:
-    """The entry's `key=value` lines (last one wins), or `None` if unreadable.
+    """The `key=value` lines of its `[Desktop Entry]` group (last one wins), or
+    `None` if unreadable. Another group's `Exec` starts nothing at login.
 
     Through `read_bounded`: this runs before the window exists, and a FIFO at
     the path would hold the app's start for ever.
@@ -64,9 +66,13 @@ def _keys(path: Path) -> dict[str, str] | None:
     except OSError:
         return None
     found: dict[str, str] = {}
+    in_entry = False
     for line in text.splitlines():
-        key, _, value = line.partition("=")
-        found[key.strip()] = value.strip()
+        if line.startswith("["):
+            in_entry = line.strip() == "[Desktop Entry]"
+        elif in_entry:
+            key, _, value = line.partition("=")
+            found[key.strip()] = value.strip()
     return found
 
 
@@ -103,8 +109,19 @@ def exec_argument(launcher: str) -> str:
     when reading: inside the double quotes `"`, `` ` ``, `$` and `\\` are
     backslash-escaped, and then the whole value is a string, whose own escape
     doubles every backslash again. `%` is a field code, so a literal one is
-    `%%`. A control character has no representation and is refused.
+    `%%`. A control character has no representation and is refused, and so is a
+    path that is not UTF-8, which the file is.
     """
+    if not is_writable_text(launcher):
+        raise ConfigFileError(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "the app's path is not valid UTF-8, "
+                    "which a login entry cannot name",
+                )
+            )
+        )
     if any(ord(c) < 0x20 or ord(c) == 0x7F for c in launcher):
         raise ConfigFileError(
             Message(

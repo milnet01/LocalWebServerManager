@@ -385,6 +385,9 @@ def build_window(
 
         languages = (ENGLISH,) if translations is None else translations.available()
         opened_with = window.scan_roots()
+        # Read from the desktop's own file each time, so a switch-off made in the
+        # desktop's autostart settings shows here.
+        login_shown = None if login_entry is None else autostart.is_enabled(login_entry)
         # Seeded from what is running, not from a re-read of the file. A save
         # refused by one bad field leaves the applied values only in memory,
         # and a re-read offered the file's (or the defaults) instead: pressing
@@ -406,11 +409,7 @@ def build_window(
             error_markers=window.error_markers(),
             # Offered to an AppImage only (LWSM-1548).
             update_check=update_check if appimage is not None else None,
-            # Read from the desktop's own file each time, so a switch-off made
-            # in the desktop's autostart settings shows here.
-            start_at_login=(
-                None if login_entry is None else autostart.is_enabled(login_entry)
-            ),
+            start_at_login=login_shown,
             language=language,
             languages=languages,
             parent=window,
@@ -460,7 +459,13 @@ def build_window(
         message = apply_preferences(
             values,
             roots if changed else None,
-            also=(lambda: change_login_entry(chosen_login),),
+            # Nothing for a switch left as it was: the desktop may have changed
+            # the entry meanwhile.
+            also=(
+                ()
+                if chosen_login == login_shown
+                else (lambda: change_login_entry(chosen_login),)
+            ),
         )
         if message:
             window.set_status_message(message)

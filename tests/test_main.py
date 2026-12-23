@@ -3499,6 +3499,39 @@ def test_preferences_writes_and_removes_the_login_entry_for_an_appimage(
 
 
 @pytest.mark.gui
+def test_preferences_leave_a_login_entry_the_desktop_removed_meanwhile(
+    qtbot, monkeypatch, tmp_path
+) -> None:
+    """LWSM-1672. The switch was compared with the file as it was at OK, so one
+    nobody touched put back an entry removed while Preferences was open."""
+    from lwsm import autostart
+    from lwsm.settingsdialog import SettingsDialog
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    appimage = tmp_path / "LocalWebServerManager.AppImage"
+    appimage.write_bytes(b"x")
+    entry_path = autostart.default_entry_path(entry.DESKTOP_FILE_NAME)
+    autostart.enable(entry_path, str(appimage), "LWSM", "icon")
+
+    def removed_meanwhile(dialog: SettingsDialog):
+        assert dialog.start_at_login()
+        entry_path.unlink()
+        return dialog.DialogCode.Accepted
+
+    monkeypatch.setattr(SettingsDialog, "exec", removed_meanwhile)
+    window, controller = build_window(
+        tmp_path / "projects.json", appimage=str(appimage)
+    )
+    qtbot.addWidget(window)
+    try:
+        window._settings_action.trigger()
+    finally:
+        controller.stop()
+
+    assert not entry_path.exists()
+
+
+@pytest.mark.gui
 def test_a_checkout_is_not_offered_the_login_switch(
     qtbot, monkeypatch, tmp_path
 ) -> None:

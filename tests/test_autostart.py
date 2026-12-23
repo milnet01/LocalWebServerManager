@@ -78,6 +78,27 @@ def test_a_control_character_in_the_path_is_refused() -> None:
         autostart.exec_argument("/a/new\nline")
 
 
+def test_a_path_that_is_not_utf8_is_refused(tmp_path: Path) -> None:
+    """LWSM-1672. The file is written as UTF-8, so it raised `UnicodeEncodeError`,
+    which nothing caught: with the switch on, the app no longer opened."""
+    with pytest.raises(ConfigFileError, match="not valid UTF-8"):
+        autostart.enable(
+            tmp_path / "a.desktop", os.fsdecode(b"/x/\xff.AppImage"), "LWSM", NAME
+        )
+
+
+def test_only_the_desktop_entry_group_is_read(tmp_path: Path) -> None:
+    """LWSM-1672. An action added by hand has an `Exec` of its own."""
+    path = tmp_path / f"{NAME}.desktop"
+    autostart.enable(path, "/x/LWSM.AppImage", "LWSM", NAME)
+    text = path.read_text("utf-8") + "[Desktop Action new]\nExec=/other\nHidden=true\n"
+    path.write_text(text, "utf-8")
+
+    assert autostart.is_enabled(path)
+    assert not autostart.refresh(path, "/x/LWSM.AppImage", "LWSM", NAME)
+    assert path.read_text("utf-8") == text
+
+
 def test_enable_then_disable_round_trips(tmp_path: Path) -> None:
     path = tmp_path / "autostart" / f"{NAME}.desktop"
     assert not autostart.is_enabled(path)

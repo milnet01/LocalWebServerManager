@@ -3,6 +3,7 @@ server logs (ADR-0003). Contract: `docs/design.md § Observability`."""
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import errno
 import io
@@ -107,6 +108,18 @@ class _NoFollowRotatingFileHandler(RotatingFileHandler):
     and it is dropped again once the check passes, because a regular file must
     write blocking or a record can be short-written.
     """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        """Write `record`, to a new file where the open one has been deleted or
+        replaced since: the app may run for weeks in the tray."""
+        if self.stream is not None and not _handler_stream_is_current(
+            self, Path(self.baseFilename)
+        ):
+            # The next write opens the file afresh.
+            with contextlib.suppress(OSError):
+                self.stream.close()
+            self.stream = None
+        super().emit(record)
 
     def _open(self) -> io.TextIOWrapper:
         fd = open_private_regular(
