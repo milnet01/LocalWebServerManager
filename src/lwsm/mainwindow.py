@@ -6648,9 +6648,10 @@ class MainWindow(QMainWindow):
         """Whether the window is maximised, or as good as certainly tiled.
 
         Qt says when a window is maximised and never that it is tiled. So it is
-        told by its size: the full height or width of the screen, or half of
-        both. The title bar is not in a Wayland window's own size, so a height
-        may be short by one.
+        told by its size: the full height of the screen, or its full or half
+        width at half the height. The full width alone is not enough: a large
+        text fills a small screen with it (LWSM-1663). The title bar is not in a
+        Wayland window's own size, so a height may be short by one.
         """
         if self.isMaximized() or self.isFullScreen():
             return True
@@ -6663,12 +6664,11 @@ class MainWindow(QMainWindow):
         def is_all(side: int, whole: int) -> bool:
             return whole - title_bar <= side <= whole
 
-        return (
-            is_all(users.width(), room.width())
-            or is_all(users.height(), room.height())
-            or (
-                is_all(users.width(), room.width() // 2)
-                and is_all(users.height(), room.height() // 2)
+        return is_all(users.height(), room.height()) or (
+            is_all(users.height(), room.height() // 2)
+            and (
+                is_all(users.width(), room.width())
+                or is_all(users.width(), room.width() // 2)
             )
         )
 

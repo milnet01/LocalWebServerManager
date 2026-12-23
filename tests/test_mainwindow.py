@@ -13347,6 +13347,25 @@ def test_the_log_panel_takes_nothing_from_a_size_the_user_gave_it(
     assert window.size() == QSize(1000, chosen.height())
 
 
+def test_a_window_as_wide_as_a_small_screen_still_grows_for_the_log(
+    qtbot, built, monkeypatch
+) -> None:
+    """Its width alone was taken for tiling, and the log panel was crushed."""
+    from PySide6.QtGui import QScreen
+
+    room = QRect(0, 0, 1000, 900)
+    monkeypatch.setattr(QScreen, "availableGeometry", lambda _screen: room)
+    window = geometry_window(qtbot, built, [record("a", 5005)], size=(990, 300))
+    path = with_log(monkeypatch, window)
+    before = window.height()
+
+    window.show_output(path)
+    assert before < window.height() <= room.height()
+
+    window._log_panel.close_panel()
+    assert window.height() == before
+
+
 def test_a_window_tiled_with_its_log_open_gives_the_room_back_later(
     qtbot, built, monkeypatch
 ) -> None:
