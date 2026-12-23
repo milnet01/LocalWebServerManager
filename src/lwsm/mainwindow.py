@@ -706,7 +706,9 @@ def _notice_row(parent: QWidget) -> tuple[QWidget, QLabel, QPushButton, QHBoxLay
     layout.addWidget(text, 1)
     button = QPushButton(row)
     button.setMinimumSize(MIN_TARGET_PX, MIN_TARGET_PX)
-    layout.addWidget(button)
+    # At the top: halfway down a long message it could be scrolled out of view
+    # with the focus on it.
+    layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignTop)
     row.hide()
     return row, text, button, layout
 
@@ -3417,6 +3419,9 @@ class MainWindow(QMainWindow):
             skipped = None if manual else self._update_skipped
             offered = update.offer(releases, updates.installed, skipped)
         if offered is None:
+            # One offered before may have been withdrawn since.
+            self._update_offer = None
+            self._show_update_offer()
             if manual:
                 self.set_status_message(
                     lambda: QCoreApplication.translate(
@@ -5261,7 +5266,9 @@ class MainWindow(QMainWindow):
                     fingerprint = project_actions.command_fingerprint(path, action.argv)
                 except (LauncherRefused, OSError):
                     continue  # its click is refused and says why
-                problem = self._controller.confirm_command(path, fingerprint)
+                # The first that was not saved is said, whatever the later ones do.
+                failure = self._controller.confirm_command(path, fingerprint)
+                problem = problem or failure
         self._report_unsaved_yes(path, problem)
 
     def _edit_actions_dialog(

@@ -350,6 +350,26 @@ def test_a_notice_going_keeps_focus_in_the_strip(
     assert window.focusWidget() is expected, window.focusWidget()
 
 
+def test_the_focused_dismiss_stays_in_view_beside_a_long_message(
+    qtbot, built, release_key
+) -> None:
+    """LWSM-1672 (16.7). It stood halfway down the text, below what is shown."""
+    window = _noticed_window(qtbot, built)
+    with qtbot.waitActive(window):
+        window.activateWindow()
+    window.set_status_message("Saved")
+    window._banner_dismiss.setFocus()
+
+    window.set_status_message("\n".join(["a long message"] * 12))
+    # The layout takes more than one round of events.
+    bar = window._notice_scroll.verticalScrollBar()
+    qtbot.waitUntil(lambda: bar.maximum() > 0, timeout=3000)
+
+    button = window._banner_dismiss
+    assert button.hasFocus()
+    assert button.visibleRegion().boundingRect() == button.rect()
+
+
 def test_the_offer_going_keeps_focus_in_the_strip(qtbot, built, release_key) -> None:
     """The offer's row hides on Skip or install while What's new is still the
     window's focus widget (L01-H1's second path); focus moves to the message's
@@ -11026,6 +11046,19 @@ def _offer(window: MainWindow, version, *, manual: bool = False) -> None:
     window.on_update_releases([_update_release(version)], manual)
 
 
+def test_an_offer_goes_when_a_later_check_finds_none(qtbot, built, release_key) -> None:
+    """LWSM-1672 (16.6). A release can be withdrawn. The strip then said that no
+    update was ready beside a notice that offered one."""
+    window = _update_window(qtbot, built)
+    _offer(window, (0, 6, 0))
+    assert not window._update_banner.isHidden(), "precondition"
+
+    window.on_update_releases([], True)
+
+    assert window._banner_text.text() == "No update is ready to install."
+    assert window._update_banner.isHidden()
+
+
 def test_an_offer_shows_the_update_banner_beside_the_message(
     qtbot, built, release_key
 ) -> None:
@@ -12227,6 +12260,31 @@ def test_saving_the_window_writes_the_actions_and_confirms_new_commands(
     assert trust.commands == [
         (rec.path, actions_module.command_fingerprint(rec.path, new.argv))
     ]
+
+
+def test_one_unsaved_yes_of_several_commands_is_said(qtbot, built, monkeypatch) -> None:
+    """LWSM-1672 (17.5). The next command's yes, which was saved, hid it."""
+    from lwsm import actions as actions_module
+
+    rec = record("a", None)
+    controller = build_controller(built, [rec], FakeProbe(), managed=[])
+    new = tuple(
+        actions_module.RunCommand(label, ("python3", f"{label}.py"))
+        for label in ("first", "second")
+    )
+    window = MainWindow(
+        controller, Theme.default(), [], edit_actions=lambda path, name, current: new
+    )
+    qtbot.addWidget(window)
+    problems = ["the disk is full", None]
+    monkeypatch.setattr(
+        controller, "confirm_command", lambda path, fingerprint: problems.pop(0)
+    )
+
+    window.edit_custom_actions(rec.path)
+
+    assert problems == []
+    assert "the disk is full" in window._rows[rec.path]._error.text()
 
 
 def test_saving_confirms_no_command_the_user_did_not_change(qtbot, built) -> None:
