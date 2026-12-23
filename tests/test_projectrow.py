@@ -1894,6 +1894,42 @@ def test_every_browser_name_under_the_cap_is_drawn_whole(
         )
 
 
+@pytest.mark.parametrize("size", [9, 14, 18])
+@pytest.mark.parametrize("name", ["Auto", "Falkon", "Firefox", "Vivaldi"])
+def test_the_longest_browser_name_is_drawn_to_its_last_pixel(
+    qtbot, qapp, built, tmp_path, name, size
+) -> None:
+    """The letters themselves, against a box with room to spare: the widths
+    agreed while "Auto", the only entry, was drawn as "Autc"."""
+    font = qapp.font()
+    font.setPointSize(size)
+    qapp.setFont(font)
+    only = Browser("only.desktop", name, ("/bin/only", "%u"))
+    window, _ = rescan_window(
+        qtbot,
+        built,
+        [with_browser("a", 3000, None if name == "Auto" else "only.desktop")],
+        tmp_path,
+        FakeScanResult(projects=()),
+        browsers_available=() if name == "Auto" else (only,),
+    )
+    shown(qtbot, window)
+    box = row_named(window, "a").browser_box
+    assert box.currentText() == name
+
+    def letters() -> list[int]:
+        qapp.processEvents()
+        image = box.grab().toImage()
+        # Past the box's own edge, and short of the arrow.
+        across = range(4, box.fontMetrics().horizontalAdvance(name) + 7)
+        down = range(5, image.height() - 5)
+        return [image.pixel(x, y) for x in across for y in down]
+
+    drawn = letters()
+    box.setFixedWidth(box.width() + 80)
+    assert drawn == letters()
+
+
 def test_a_browser_name_just_past_the_cap_carries_its_tooltip(
     qtbot, built, tmp_path
 ) -> None:

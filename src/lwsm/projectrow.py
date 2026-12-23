@@ -12,6 +12,7 @@ one translation context, "ProjectRow" (LWSM-1304, noted there).
 from __future__ import annotations
 
 import re
+from math import ceil
 
 from PySide6.QtCore import (
     QCoreApplication,
@@ -32,6 +33,7 @@ from PySide6.QtGui import (
     QAccessibleAnnouncementEvent,
     QAction,
     QFontMetrics,
+    QFontMetricsF,
     QKeyEvent,
     QKeySequence,
     QMouseEvent,
@@ -93,6 +95,10 @@ from lwsm.usage import Usage
 # reaches it.
 BROWSER_COLUMN_CHARS = 10
 
+# Qt draws a picker's text two pixels inside the edit field it reports
+# (measured, LWSM-1662).
+COMBO_TEXT_INSET_PX = 2
+
 # The name column is capped at the WIDTH of this many "x" characters and
 # elided past it (LWSM-1174, needed by LWSM-1187). A width, not a character
 # count, so a wide script fits fewer characters (LWSM-1343). Uncapped, a long
@@ -137,6 +143,13 @@ def _default_browser_label() -> str:
     "Auto" (L06-L1, user 2026-10-10). The tooltip carries the full words.
     """
     return QCoreApplication.translate("ProjectRow", "Auto")
+
+
+def _drawn_width(metrics: QFontMetrics, text: str) -> int:
+    """How wide `text` is as drawn: whole pixels, and a last letter can lean past
+    its own width."""
+    exact = QFontMetricsF(metrics)
+    return ceil(max(exact.horizontalAdvance(text), exact.boundingRect(text).right()))
 
 
 def _plain_tooltip(text: str) -> str:
@@ -1153,7 +1166,7 @@ class ProjectRow(QFrame):
         # The default entry's label counts: it is on every row, and it was the
         # one left out (L06-L1).
         widest = max(
-            metrics.horizontalAdvance(text)
+            _drawn_width(metrics, text)
             for text in (
                 _default_browser_label(),
                 *(b.name for b in self._browsers),
@@ -1333,7 +1346,8 @@ class ProjectRow(QFrame):
         return QRect(self._error.mapToGlobal(QPoint(0, 0)), self._error.size())
 
     def _browser_text_room(self) -> int:
-        """The width the browser picker draws its text in: its edit field.
+        """The width the browser picker draws its text in: its edit field, less
+        what Qt leaves clear inside it.
 
         The one measure both the column's width and the tooltip's "is it cut?"
         read, so they cannot disagree about what fits (L06-L1).
@@ -1349,6 +1363,7 @@ class ProjectRow(QFrame):
                 self.browser_box,
             )
             .width()
+            - COMBO_TEXT_INSET_PX
         )
 
     def _apply_browser_tooltip(self) -> None:
@@ -1370,7 +1385,7 @@ class ProjectRow(QFrame):
         """
         text = self.browser_box.currentText()
         fits = (
-            self.browser_box.fontMetrics().horizontalAdvance(text)
+            _drawn_width(self.browser_box.fontMetrics(), text)
             <= self._browser_text_room()
         )
         if self.browser_box.currentIndex() == 0:
