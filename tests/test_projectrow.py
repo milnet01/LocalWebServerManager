@@ -21,7 +21,7 @@ from PySide6.QtCore import (
     QPoint,
     Qt,
 )
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
 from core_translator import marked
 from lwsm import controller as controller_module
@@ -3527,6 +3527,57 @@ def test_the_wheel_over_a_browser_box_scrolls_the_list_and_changes_nothing(
 
     assert box.currentIndex() == 0
     assert saves == []
+
+
+def test_the_wheel_over_a_browser_box_leaves_the_keyboard_where_it_is(
+    qtbot, built, tmp_path, turn_wheel
+) -> None:
+    """The next arrow key changed the browser of a project nobody chose
+    (LWSM-1665)."""
+    window, _ = browser_window(
+        qtbot, built, tmp_path, [record(f"p{n}", 3000 + n) for n in range(3)], []
+    )
+    with qtbot.waitExposed(window):
+        window.show()
+    first, second, _third = window._ordered_rows()
+    first.setFocus()
+
+    turn_wheel(second.browser_box)
+
+    assert window.focusWidget() is first
+
+
+def test_a_button_switched_off_in_a_window_behind_another_gives_its_row_the_focus(
+    qtbot, built, tmp_path
+) -> None:
+    """`hasFocus()` is false there, so Qt chose the next control, and Space then
+    acted on that one when the user came back (LWSM-1665)."""
+    window, _ = browser_window(qtbot, built, tmp_path, [record("a", 3000)], [])
+    with qtbot.waitExposed(window):
+        window.show()
+    (row,) = window._ordered_rows()
+    row.update_from(
+        dataclasses.replace(
+            row._view, status=ProjectStatus.RUNNING, managed=True, supervised=True
+        )
+    )
+    row.stop_button.setFocus()
+    assert window.focusWidget() is row.stop_button, "the fixture"
+    other = QWidget()
+    qtbot.addWidget(other)
+    with qtbot.waitExposed(other):
+        other.show()
+    other.activateWindow()
+    qtbot.waitUntil(lambda: not window.isActiveWindow(), timeout=2000)
+
+    row.update_from(
+        dataclasses.replace(
+            row._view, status=ProjectStatus.STOPPED, managed=False, supervised=False
+        )
+    )
+
+    assert not row.stop_button.isEnabled()
+    assert window.focusWidget() is row
 
 
 def _described(widget) -> str:

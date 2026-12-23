@@ -465,7 +465,14 @@ class WheelProofComboBox(QComboBox):
     scrolling the list a box sits in changed whichever setting passed under the
     pointer. Ignored, the wheel goes to that list. While its own choices are
     open they take the wheel themselves, so they still scroll.
+
+    `StrongFocus`, because Qt's own policy for it gives it the keyboard on a turn
+    of the wheel before `wheelEvent` can say no (LWSM-1665).
     """
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def wheelEvent(self, event: QWheelEvent) -> None:
         event.ignore()
@@ -473,6 +480,10 @@ class WheelProofComboBox(QComboBox):
 
 class WheelProofSpinBox(QSpinBox):
     """`WheelProofComboBox`'s rule for a number."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def wheelEvent(self, event: QWheelEvent) -> None:
         event.ignore()

@@ -1391,7 +1391,7 @@ class ProjectRow(QFrame):
         Qt would move focus wherever it likes, so it goes to the row, as
         `_apply_button_state` does for a button it disables (LWSM-1518).
         """
-        if button.hasFocus():
+        if self.window().focusWidget() is button:
             self.setFocus(Qt.FocusReason.OtherFocusReason)
         self._outer_layout.removeWidget(button)
         button.deleteLater()
@@ -1921,9 +1921,12 @@ class ProjectRow(QFrame):
         # disabled and does not bring it back, so a keyboard user who pressed
         # Start lost their place in the list. The row is focusable and is the
         # project they were acting on (known-issue-050, LWSM-1323;
-        # `design-accessibility.md`: the app never steals focus).
+        # `design-accessibility.md`: the app never steals focus). The window's
+        # own `focusWidget()`: `hasFocus()` is false while another window is in
+        # front, and Qt moves focus then too (LWSM-1665).
+        focused = self.window().focusWidget()
         if any(
-            button.hasFocus() and not ok
+            button is focused and not ok
             for button, ok in (
                 (self.start_button, start_ok),
                 (self.stop_button, can_stop),
