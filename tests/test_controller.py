@@ -3223,12 +3223,15 @@ def test_a_port_retaken_after_a_service_stop_does_not_stay_stopping(
     routes: the holder's unit, and a confirmed foreign tree (LWSM-1301)."""
     from lwsm.foreign import Member, Tree, TreeOutcome
 
-    monkeypatch.setattr(
-        controller_module, "stop_tree", lambda tree: TreeOutcome(terminated=(1290,))
-    )
     drive = RecordingDrive()
     adopted(monkeypatch, drive, "ants-stats.service")
     probe = HoldingProbe({4321: 1290})
+
+    def stop_tree(tree):
+        probe.holders = {}
+        return TreeOutcome(terminated=(1290,))
+
+    monkeypatch.setattr(controller_module, "stop_tree", stop_tree)
     controller = supervised(
         controllers, [startable("a", 4321)], probe, FakeSupervisor()
     )
@@ -4707,7 +4710,14 @@ def test_forgetting_trust_passes_on_a_withdrawal_that_was_not_saved(
     ("done", "signal", "text"),
     [
         ("clean", "action_done", None),
-        ("left", "action_failed", "were still running afterwards"),
+        ("left", "action_failed", "10000 were still running afterwards"),
+        # LWSM-1655: the set ended, and its master, outside it, kept the port.
+        (
+            "held",
+            "action_failed",
+            "could not stop a: port 4321 is still in use, so part of the server "
+            "may still be running",
+        ),
     ],
 )
 def test_a_confirmed_foreign_set_is_stopped_on_a_worker_and_reported(
@@ -4718,19 +4728,22 @@ def test_a_confirmed_foreign_set_is_stopped_on_a_worker_and_reported(
     from lwsm.foreign import Member, Tree, TreeOutcome
 
     outcome = (
-        TreeOutcome(terminated=(9999,))
-        if done == "clean"
-        else TreeOutcome(terminated=(9999,), left=(10000,))
+        TreeOutcome(terminated=(9999,), left=(10000,))
+        if done == "left"
+        else TreeOutcome(terminated=(9999,))
     )
     stopped: list = []
-    monkeypatch.setattr(
-        controller_module, "stop_tree", lambda tree: stopped.append(tree) or outcome
-    )
+    probe = HoldingProbe({4321: 9999})
+
+    def stop_tree(tree):
+        stopped.append(tree)
+        if done == "clean":
+            probe.holders = {}
+        return outcome
+
+    monkeypatch.setattr(controller_module, "stop_tree", stop_tree)
     controller = supervised(
-        controllers,
-        [startable("a", 4321)],
-        HoldingProbe({4321: 9999}),
-        FakeSupervisor(),
+        controllers, [startable("a", 4321)], probe, FakeSupervisor()
     )
     with qtbot.waitSignal(controller.projects_changed, timeout=2000):
         controller.poll_once()
@@ -4743,7 +4756,70 @@ def test_a_confirmed_foreign_set_is_stopped_on_a_worker_and_reported(
 
     assert stopped == [tree]
     if text is not None:
-        assert text in caught.args[1] and "10000" in caught.args[1]
+        assert text in caught.args[1]
+
+
+SOCKET = "/run/a.sock"
+
+
+@pytest.mark.parametrize(
+    ("record", "declared", "after", "expected"),
+    [
+        (startable("a", 4321), False, PortSnapshot(frozenset()), None),
+        (startable("a", 4321), False, PortSnapshot(frozenset({4321})), "port 4321"),
+        # On an address localhost does not reach: another server's.
+        (
+            startable("a", 4321),
+            False,
+            PortSnapshot(frozenset({4321}), local=frozenset()),
+            None,
+        ),
+        (
+            replace(startable("a", 4321), port_override=5999),
+            True,
+            PortSnapshot(frozenset({4321})),
+            "port 4321",
+        ),
+        (
+            replace(startable("a", 4321), port_override=5999),
+            False,
+            PortSnapshot(frozenset({4321})),
+            None,
+        ),
+        (
+            replace(startable("a"), socket_path=SOCKET),
+            False,
+            PortSnapshot(frozenset(), sockets=frozenset({SOCKET})),
+            SOCKET,
+        ),
+        (
+            replace(startable("a"), socket_path=SOCKET),
+            False,
+            PortSnapshot(frozenset({5005})),
+            None,
+        ),
+    ],
+)
+def test_what_a_finished_foreign_stop_left_held_is_the_servers_own(
+    record, declared, after, expected
+) -> None:
+    """LWSM-1655. A table nobody can read is not evidence of it either."""
+
+    class Probe:
+        def snapshot(self, sockets=()):
+            assert tuple(sockets) == (
+                () if record.socket_path is None else (record.socket_path,)
+            )
+            return after
+
+    class Unreadable:
+        def snapshot(self, sockets=()):
+            raise ProbeError("no table")
+
+    said = controller_module._still_held(Probe(), record, declared)
+    tail = " is still in use, so part of the server may still be running"
+    assert said == (None if expected is None else expected + tail)
+    assert controller_module._still_held(Unreadable(), record, declared) is None
 
 
 # --- LWSM-1011: one case per row of ADR-0004's table (testing-overrides § T7) ---

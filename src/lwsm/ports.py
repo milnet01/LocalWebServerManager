@@ -7,6 +7,7 @@ Core module — of Qt, only `message.py`'s marker
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import os
 import stat
@@ -297,7 +298,8 @@ def _tcp_snapshot(connections: Iterable[Any]) -> PortSnapshot:
     local: set[int] = set()
     # Every pid seen holding a port on an address `localhost` reaches.
     # A set rather than one pid, because "two processes" and "one
-    # process on two sockets" have to be told apart below.
+    # process on two sockets" have to be told apart below. psutil names one
+    # process for each socket, so `_first_holder` looks for its master.
     claimants: dict[int, set[int]] = {}
     # Ports `localhost` reaches where some listener has no pid: psutil
     # names no socket of another account's. That listener is a second
@@ -316,13 +318,13 @@ def _tcp_snapshot(connections: Iterable[Any]) -> PortSnapshot:
             continue
         local.add(port)
         if conn.pid is not None:
-            claimants.setdefault(port, set()).add(conn.pid)
+            claimants.setdefault(port, set()).add(_first_holder(conn.pid, conn.fd))
         else:
             unnamed.add(port)
     # A port normally carries two listening sockets, IPv4 and IPv6,
     # belonging to one process -- one pid, no ambiguity. Two DIFFERENT
-    # pids are the one server a pre-fork server is, which `_master_of`
-    # names by its root. Otherwise they are possible on two loopback
+    # pids are one server where each has a socket of its own on the port and
+    # `_master_of` names their root. Otherwise they are possible on two loopback
     # addresses, and nothing here can say which one `localhost` reaches.
     # Taking the first made the answer depend on psutil's undocumented
     # return order (LWSM-1232); no answer is ADR-0004's safe direction,
@@ -449,6 +451,39 @@ def _processes_holding(inodes: set[int]) -> dict[int, set[int]]:
     return holding
 
 
+def _first_holder(pid: int, descriptor: int) -> int:
+    """The topmost process above `pid` that holds the same socket, or `pid`.
+
+    A pre-fork server, such as gunicorn or `uvicorn --workers`, shares one socket,
+    and psutil names one process for it: the last it read, normally a worker. A
+    worker stopped alone is started again by its master (LWSM-1655). Only a process
+    of the same group that has the socket open counts, so the shell or terminal the
+    server was started from never does. `pid` stands where that cannot be read."""
+    first = pid
+    try:
+        name = os.readlink(f"/proc/{pid}/fd/{descriptor}")
+        group = os.getpgid(pid)
+        above = psutil.Process(pid).ppid()
+        while above > 0 and os.getpgid(above) == group:
+            if _has_open(above, name):
+                first = above
+            above = psutil.Process(above).ppid()
+    except (OSError, psutil.Error):
+        pass
+    return first
+
+
+def _has_open(pid: int, name: str) -> bool:
+    """Whether one of the process's descriptors is `name`, as `/proc` spells it."""
+    folder = f"/proc/{pid}/fd"
+    for descriptor in os.listdir(folder):
+        # One may be closed between the two reads.
+        with contextlib.suppress(FileNotFoundError):
+            if os.readlink(f"{folder}/{descriptor}") == name:
+                return True
+    return False
+
+
 def _one_server(pids: set[int]) -> int | None:
     """The one process a set of holders stands for, or None if none does.
 
@@ -464,12 +499,11 @@ def _one_server(pids: set[int]) -> int | None:
 def _master_of(pids: set[int]) -> int | None:
     """The one process the others descend from, when they are one server.
 
-    A pre-fork server — gunicorn or uvicorn workers, a node cluster — holds one
-    socket from several processes, and psutil lists each (review-code
-    2026-10-01 L3-M3). They are one server when they share a process group and
-    exactly one of them has no parent among the rest. Anything else stays
-    `None`, LWSM-1232's safe direction: two unrelated listeners on two loopback
-    addresses are not told apart here.
+    Several processes hold one unix socket, or each a socket of its own on one TCP
+    port (review-code 2026-10-01 L3-M3). They are one server when they share a
+    process group and exactly one of them has no parent among the rest. Anything
+    else stays `None`, LWSM-1232's safe direction: two unrelated listeners on two
+    loopback addresses are not told apart here.
     """
     try:
         groups = {os.getpgid(pid) for pid in pids}

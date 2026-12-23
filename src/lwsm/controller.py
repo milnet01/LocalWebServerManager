@@ -1596,10 +1596,14 @@ class _TreeStopTask(QRunnable):
         tree: Tree,
         signals: _ServiceSignals,
         action: int | None = None,
+        *,
+        still_held: Callable[[], str | None] = lambda: None,
     ) -> None:
         super().__init__()
         self._path = path
         self._tree = tree
+        # What is still held once the set has ended, as a sentence, or None.
+        self._still_held = still_held
         self._signals = signals
         self._action = action
 
@@ -1618,10 +1622,50 @@ class _TreeStopTask(QRunnable):
         )
         try:
             outcome = _tree_outcome(stop_tree(self._tree))
+            held = self._still_held() if outcome.ok else None
+            if held is not None:
+                outcome = replace(outcome, ok=False, reason=held)
         except BaseException as exc:
             log.warning("a foreign stop raised", exc_info=True)
             outcome = UnitOutcome(ok=False, verb="stop", unit="", reason=why(exc))
         self._signals.done.emit(self._path, outcome, self._action)
+
+
+def _still_held(
+    probe: SupportsSnapshot, record: ProjectRecord, declared: bool
+) -> str | None:
+    """What a finished stop of `record`'s server left held, or None (LWSM-1655).
+
+    A process of the server that is outside the set shown to the user, such as a
+    master that starts its workers again, keeps the port. `declared`: the server was
+    on the project's declared port, not its effective one. Runs on a worker."""
+    path = record.socket_path
+    try:
+        snapshot = probe.snapshot(() if path is None else (path,))
+    except ProbeError as exc:
+        # The polls say so. Not that the server is still there.
+        log.warning("the port could not be checked after a stop: %s", exc)
+        return None
+    if path is not None:
+        if not snapshot.socket_bound(path):
+            return None
+        return Message(
+            QT_TRANSLATE_NOOP(
+                "Core",
+                "%1 is still in use, so part of the server may still be running",
+            ),
+            display_text(path),
+        )
+    port = record.port if declared else record.effective_port
+    if port is None or not snapshot.answers_localhost(port):
+        return None
+    return Message(
+        QT_TRANSLATE_NOOP(
+            "Core",
+            "port %1 is still in use, so part of the server may still be running",
+        ),
+        port,
+    )
 
 
 def _tree_outcome(done: TreeOutcome) -> UnitOutcome:
@@ -2866,7 +2910,8 @@ class ProjectController(QObject):
         the yes. This re-checks only that the port's holder is still the one
         shown, then stops exactly that set on a worker.
         """
-        if self._record(path) is None:
+        record = self._record(path)
+        if record is None:
             self.action_failed.emit(
                 path,
                 Message(
@@ -2877,10 +2922,18 @@ class ProjectController(QObject):
             return
         if self.holder_changed(path, disclosed_holder):
             return
+        declared = (
+            self._snapshot is not None
+            and _declared_holder(record, self._snapshot) is not None
+        )
         self._set_overlay(path, ProjectStatus.STOPPING)
         self._tree_pool.start(
             _TreeStopTask(
-                path, tree, self._service_signals, self._latest_action.get(path)
+                path,
+                tree,
+                self._service_signals,
+                self._latest_action.get(path),
+                still_held=partial(_still_held, self._probe, record, declared),
             )
         )
 

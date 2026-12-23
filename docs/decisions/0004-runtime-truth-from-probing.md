@@ -254,6 +254,13 @@ Consequences of the rule:
   through the retained `Process` objects, per ADR-0003, so a PID
   recycled meanwhile raises instead of killing a stranger.
 
+  Several processes may share one socket, as a pre-fork server's
+  workers and their master do, and `psutil` names one of them. The
+  holder is then the topmost process above it that has the same
+  socket open and is in the same process group (LWSM-1655). Where the
+  port or socket is still held once the set has ended, the stop is
+  reported as failed.
+
   **The set is re-enumerated after the user confirms, not before.**
   A modal dialog waits an unbounded time; processes die, PIDs get
   reused, and children spawned during the wait are missed. If the

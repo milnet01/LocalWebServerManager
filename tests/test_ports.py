@@ -7,6 +7,7 @@ Ports come from binding 0 and asking the socket, never a literal
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import signal
@@ -21,8 +22,8 @@ import psutil
 import pytest
 
 from core_translator import core_translated
+from lwsm import foreign, sockdiag
 from lwsm import ports as ports_module
-from lwsm import sockdiag
 from lwsm.message import shown, why
 from lwsm.ports import PortProbe, PortSnapshot, ProbeError, free_port
 
@@ -85,6 +86,7 @@ class FakeConn:
     """One row of what `psutil.net_connections` returns."""
 
     def __init__(self, status, laddr, pid=None) -> None:
+        self.fd = -1
         self.status = status
         self.laddr = laddr
         self.pid = pid
@@ -433,11 +435,10 @@ def test_a_holder_is_not_reported_for_a_port_nobody_holds() -> None:
 def test_a_pre_fork_server_is_held_by_its_master(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """review-code 2026-10-01 L3-M3: psutil lists one entry per process holding
-    the socket, so a pre-fork server (gunicorn workers, node cluster) shows
-    several pids on one port, and `len(pids) == 1` made its holder None — the
-    row read as not managed. Several pids in ONE process group, one of them
-    the parent of the rest, are one server: its master holds the port.
+    """review-code 2026-10-01 L3-M3: where each process of a server has a socket of
+    its own on the port, psutil lists several pids, and `len(pids) == 1` made its
+    holder None — the row read as not managed. Several pids in ONE process group,
+    one of them the parent of the rest, are one server: its master holds the port.
     """
     master = subprocess.Popen(["sh", "-c", "sleep 30 & wait"], start_new_session=True)
     try:
@@ -492,6 +493,130 @@ def test_a_listener_that_left_the_group_is_not_attributed_to_its_parent(
         child.kill()
         os.killpg(parent.pid, signal.SIGKILL)
         parent.wait()
+
+
+# A master that starts a worker again whenever one ends, as gunicorn does. `between`
+# puts a process that let go of the socket between them; `apart` gives each worker
+# a group of its own.
+PRE_FORK = """
+import os, socket, sys
+between, apart = "between" in sys.argv, "apart" in sys.argv
+listener = socket.create_server(("127.0.0.1", 0))
+def work():
+    import signal
+    signal.pause()
+def start():
+    if os.fork():
+        return
+    if apart:
+        os.setsid()
+    if between:
+        child = os.fork()
+        if child:
+            listener.close()
+            os.waitpid(child, 0)
+            os._exit(0)
+    print(os.getpid(), flush=True)
+    work()
+print(listener.getsockname()[1], flush=True)
+start(); start()
+while True:
+    os.wait()
+    start()
+"""
+
+
+@pytest.fixture
+def pre_fork(tmp_path: Path) -> Iterator:
+    """Starts `PRE_FORK`: its master, its port and the two workers' pids."""
+    started: list[tuple[subprocess.Popen, list[psutil.Process]]] = []
+
+    def start(*how: str) -> tuple[subprocess.Popen, int, set[int]]:
+        master = subprocess.Popen(
+            [sys.executable, "-c", PRE_FORK, *how],
+            cwd=tmp_path,
+            stdout=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
+        started.append((master, []))
+        port, *workers = (int(master.stdout.readline()) for _ in range(3))
+        return master, port, set(workers)
+
+    yield start
+    for master, _ in started:
+        # The master first, or it starts another.
+        below = (
+            psutil.Process(master.pid).children(recursive=True)
+            if (master.poll() is None)
+            else []
+        )
+        master.kill()
+        master.wait()
+        for one in below:
+            with contextlib.suppress(psutil.NoSuchProcess):
+                one.kill()
+        master.stdout.close()
+
+
+@pytest.mark.parametrize("how", [(), ("between",)], ids=["directly", "between"])
+def test_a_shared_socket_is_held_by_the_master_not_the_worker_psutil_names(
+    pre_fork, how
+) -> None:
+    """LWSM-1655: psutil names one process for a socket several share, the last it
+    read. Stopping that worker succeeded, and its master started another.
+
+    Dies on taking psutil's process, and on stopping at the first that let go."""
+    master, port, workers = pre_fork(*how)
+    named = {
+        one.pid
+        for one in psutil.net_connections(kind="tcp")
+        if one.laddr and one.laddr.port == port
+    }
+    if not named <= workers:
+        pytest.skip("pids wrapped round, so psutil read the master last")
+
+    holder = PortProbe().snapshot().holder(port)
+    assert holder == master.pid
+    assert foreign.stop_tree(foreign.enumerate_tree(holder), grace=5.0).ok
+
+    assert not PortProbe().snapshot().is_bound(port)
+
+
+def test_a_worker_in_a_group_of_its_own_is_not_traded_for_its_parent(
+    pre_fork,
+) -> None:
+    """The group is what tells a server's master from whatever started it, so the
+    process psutil names stands: a named holder is not lost either."""
+    _master, port, workers = pre_fork("apart")
+
+    assert PortProbe().snapshot().holder(port) in workers
+
+
+def test_a_parent_that_does_not_hold_the_socket_is_not_the_holder(
+    tmp_path: Path,
+) -> None:
+    """A server and the shell that started it, in one group, as in a terminal's
+    script. Dies on climbing by the group alone."""
+    serve = (
+        "import socket, signal; s = socket.create_server(('127.0.0.1', 0)); "
+        "print(s.getsockname()[1], flush=True); signal.pause()"
+    )
+    shell = subprocess.Popen(
+        ["/bin/sh", "-c", '"$0" -c "$1" & wait', sys.executable, serve],
+        cwd=tmp_path,
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        port = int(shell.stdout.readline())
+        (server,) = psutil.Process(shell.pid).children()
+        assert PortProbe().snapshot().holder(port) == server.pid
+    finally:
+        os.killpg(shell.pid, signal.SIGKILL)
+        shell.wait()
+        shell.stdout.close()
 
 
 # --- LWSM-1037: suggesting a free port ------------------------------------------

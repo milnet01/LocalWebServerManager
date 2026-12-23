@@ -162,7 +162,9 @@ Added at P02 (LWSM-1005), contract in
 - **`src/lwsm/ports.py`** — core. `PortProbe`,
   `PortSnapshot`, `ProbeError`, and the `SupportsSnapshot`
   Protocol the controller accepts so test fakes are the contract.
-  One `psutil.net_connections` call per snapshot. `free_port` picks a
+  One `psutil.net_connections` call per snapshot. It names one process for a
+  socket several share, so `_first_holder` looks above it for the master
+  (LWSM-1655). `free_port` picks a
   port to suggest from a snapshot (LWSM-1037). **`snapshot(sockets)` also
   says who listens on those unix sockets** (LWSM-1020), matched by the file
   at the path and never by name. A path for which `socket_unread` is true is
