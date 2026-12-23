@@ -14,7 +14,7 @@ from collections.abc import Collection, Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import QPlainTextEdit
 
 from core_translator import marked
@@ -126,7 +126,7 @@ def test_the_output_is_shown_as_plain_text_and_never_rendered(
     panel = window._log_panel
     qtbot.waitUntil(lambda: hostile in panel.view.toPlainText(), timeout=3000)
 
-    assert type(panel.view) is QPlainTextEdit
+    assert isinstance(panel.view, QPlainTextEdit)
     assert panel.view.isReadOnly()
     assert panel.view.document().toPlainText() == hostile
 
@@ -1212,3 +1212,149 @@ def test_ctrl_end_follows_again_from_a_line_found_at_the_bottom(
 
     bar = panel.view.verticalScrollBar()
     assert bar.value() == bar.maximum()
+
+
+# --- LWSM-1697: Qt moving the view is not the reader moving it --------------
+
+
+def laid_out_panel(qtbot, tmp_path):
+    """A panel by itself, whose size and text size a test can set. Its last lines
+    wrap onto more rows the narrower it is or the larger the text."""
+    from lwsm.logpanel import LogPanel
+
+    panel = LogPanel()
+    qtbot.addWidget(panel)
+    panel.resize(700, 500)
+    panel.open_for("web", LogSource(file=tmp_path / "web.log"))
+    with qtbot.waitExposed(panel):
+        panel.show()
+    panel.append_lines(
+        [f"line {n} {'word ' * (n % 40)}" for n in range(100)]
+        + ["ERROR it broke", "last " + "word " * 300]
+    )
+    settle(panel)
+    return panel
+
+
+def settle(panel) -> None:
+    """Draw the view until its lines are laid out: Qt does that as it draws."""
+    for _ in range(5):
+        QCoreApplication.processEvents()
+        panel.view.viewport().repaint()
+
+
+def change(panel, what: str) -> None:
+    if what == "a shorter last line":
+        panel.replace_last_line("done")
+    elif what.endswith("text"):
+        font = panel.font()
+        font.setPointSizeF(font.pointSizeF() * (0.6 if what == "smaller text" else 2))
+        panel.setFont(font)
+    else:
+        panel.resize(
+            *{"taller": (700, 900), "wider": (1200, 500), "narrower": (430, 500)}[what]
+        )
+    settle(panel)
+
+
+@pytest.mark.parametrize("found", [True, False], ids=["found", "scrolled up"])
+@pytest.mark.parametrize(
+    "what", ["a shorter last line", "taller", "wider", "smaller text"]
+)
+def test_a_paused_view_put_at_the_bottom_stays_paused(
+    qtbot, tmp_path, what: str, found: bool
+) -> None:
+    """Less below the view took it to the bottom, which counted as the reader
+    going back there, and the next output then moved the view on."""
+    panel = laid_out_panel(qtbot, tmp_path)
+    bar = panel.view.verticalScrollBar()
+    if found:
+        panel.jump_button.click()
+    else:
+        bar.setValue(bar.maximum() - 3)
+    settle(panel)
+    assert "Paused" in panel.status.text()
+
+    change(panel, what)
+    assert bar.value() == bar.maximum(), "not at the bottom, so this proves nothing"
+    assert "Paused" in panel.status.text()
+    before = bar.value()
+    panel.append_lines(NOISE)
+    settle(panel)
+
+    assert bar.value() == before, "new output moved the view"
+    if found:
+        assert panel.view.textCursor().selectedText() == "ERROR it broke"
+        assert panel.view.viewport().rect().contains(panel.view.cursorRect().center())
+        assert "Last error: ERROR it broke Paused" in panel.status.text()
+
+
+def test_a_found_last_line_that_is_replaced_stays_paused(qtbot, tmp_path) -> None:
+    """Its selection goes with its text, which read as the reader letting go."""
+    panel = laid_out_panel(qtbot, tmp_path)
+    panel.append_lines(["ERROR 50%"])
+    panel.jump_button.click()
+    settle(panel)
+
+    panel.replace_last_line("ERROR 51%")
+    settle(panel)
+
+    assert "Paused" in panel.status.text()
+
+
+@pytest.mark.parametrize("what", ["narrower", "larger text", "taller", "smaller text"])
+def test_a_followed_view_stays_at_the_end_when_laid_out_again(
+    qtbot, tmp_path, what: str
+) -> None:
+    """The last lines went below the view while it said it was following, or it
+    said it was paused though nobody had scrolled."""
+    panel = laid_out_panel(qtbot, tmp_path)
+    bar = panel.view.verticalScrollBar()
+    assert bar.value() == bar.maximum()
+    before = bar.maximum()
+
+    change(panel, what)
+
+    assert bar.maximum() != before, "nothing moved, so this proves nothing"
+    assert bar.value() == bar.maximum()
+    assert panel.status.text() == "Following new output."
+
+
+def test_a_scroll_still_pauses_and_ctrl_end_resumes_where_nothing_scrolls(
+    qtbot, tmp_path
+) -> None:
+    """Paused, and then so tall that all of it is in view: the status line's own
+    way back has to work there."""
+    panel = laid_out_panel(qtbot, tmp_path)
+    bar = panel.view.verticalScrollBar()
+    bar.triggerAction(bar.SliderAction.SliderSingleStepSub)
+    settle(panel)
+    assert "Paused" in panel.status.text()
+    assert bar.value() < bar.maximum()
+    change(panel, "taller")
+    assert bar.value() == bar.maximum() and "Paused" in panel.status.text()
+
+    qtbot.keyClick(panel.view, Qt.Key.Key_End, Qt.KeyboardModifier.ControlModifier)
+    assert panel.status.text() == "Following new output."
+    panel.append_lines(NOISE)
+    settle(panel)
+
+    assert bar.value() == bar.maximum()
+
+
+def test_a_reader_who_scrolls_to_the_end_follows_from_there(qtbot, tmp_path) -> None:
+    """Going there lays out lines that take more rows than was thought, so the
+    end moves on from under the reader. They went to the end all the same."""
+    panel = laid_out_panel(qtbot, tmp_path)
+    bar = panel.view.verticalScrollBar()
+    bar.setValue(3)
+    change(panel, "narrower")
+    assert "Paused" in panel.status.text()
+    end = bar.maximum()
+
+    bar.setValue(end)
+    settle(panel)
+
+    assert bar.maximum() > end, "the end did not move, so this proves nothing"
+    assert bar.value() == bar.maximum()
+    assert panel.status.text() == "Following new output."

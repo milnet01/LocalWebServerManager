@@ -920,9 +920,12 @@ Added for LWSM-1015, the live log panel. **No spec** — build-first, per
   the last output of one that has gone (`follows`, LWSM-1637). It moves only
   while the holder is known, or a start through the unit is under way: after a
   failed port reading `log_source` guesses.
-  **Follows unless scrolled up**, judged by the scroll bar before each
-  append, or unless a found line is selected: one near the end leaves the bar
-  at the bottom (LWSM-1669). **Escape is filtered on the view**, because the window's own Escape
+  **Follows unless scrolled up**, or unless a found line is selected: one near
+  the end leaves the bar at the bottom (LWSM-1669). A scroll counts only when
+  the reader made it. Qt also moves the bar when it lays the text out, on a
+  resize and again while drawing, which `_OutputView.laying_out` marks, and
+  `_moving_view` marks the panel's own moves; a followed view then goes on to
+  the new end (LWSM-1697). **Escape is filtered on the view**, because the window's own Escape
   clears the filter box. `MainWindow.show_output` opens it under the list,
   grows the window to fit once per opening, moves focus into the output, and
   re-places the panel in the tab order after the last row: rows join Qt's

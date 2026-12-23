@@ -19,6 +19,8 @@ a server's output is untrusted.
 **It follows new output unless the user has scrolled up**, and says which in
 words (`§ O8` clause 3): scrolling back to read is never interrupted, and
 reaching the bottom again — by scrolling, or Ctrl+End — resumes following.
+Only the reader changes that: a new size, a new text size or a last line that
+changes length moves the view too, and is told apart (LWSM-1697).
 
 **It finds the error for the user** (LWSM-1036): *Jump to last error* selects
 the last line `ErrorMatcher` (core) calls an error, scrolls to it, moves focus
@@ -46,6 +48,7 @@ from PySide6.QtGui import (
     QAccessibleAnnouncementEvent,
     QGuiApplication,
     QKeyEvent,
+    QKeySequence,
     QTextBlock,
     QTextCursor,
     QTextDocument,
@@ -92,11 +95,6 @@ MIN_VISIBLE_LINES = 6
 # the 600 px a magnifier user reads through (LWSM-1557).
 FIND_BOX_CHARS = 24
 
-# Within this many pixels of the bottom still counts as "at the bottom", so a
-# wrapped final line a pixel short of the maximum does not read as scrolled up.
-_BOTTOM_SLACK = 2
-
-
 # The most of a notice the status line shows. The notice quotes a line of the
 # server's output, up to 4096 characters with no break to wrap at, which
 # widened the whole panel (LWSM-1601). The full text is still announced.
@@ -111,6 +109,37 @@ def _named(template: str, name: str) -> str:
 def _announce(widget: QWidget, text: str) -> None:
     """Say `text` to a screen reader now, whatever has focus. A seam for tests."""
     QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(widget, text))
+
+
+class _OutputView(QPlainTextEdit):
+    """The output's text, which knows when Qt moves it and the reader did not.
+
+    Qt lays a line out only once it is near the view, so a new width or font
+    changes the scroll bar when the view is resized and again as it is drawn.
+    """
+
+    laid_out = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        # Before Qt's own constructor, which may already send events here.
+        self.laying_out = False
+        super().__init__(parent)
+
+    def viewportEvent(self, event: QEvent) -> bool:
+        if event.type() not in (QEvent.Type.Resize, QEvent.Type.Paint):
+            return super().viewportEvent(event)
+        # One can arrive inside another.
+        outer, self.laying_out = self.laying_out, True
+        handled = super().viewportEvent(event)
+        self.laying_out = outer
+        self.laid_out.emit()
+        return handled
+
+    def changeEvent(self, event: QEvent) -> None:
+        outer, self.laying_out = self.laying_out, True
+        super().changeEvent(event)
+        self.laying_out = outer
+        self.laid_out.emit()
 
 
 class LogPanel(QFrame):
@@ -132,6 +161,8 @@ class LogPanel(QFrame):
         self._following = True
         # Whether the app is moving the view, and not the reader.
         self._moving_view = False
+        # The scroll bar's end before the reader's next move (`_on_scrolled`).
+        self._end = 0
         self._matcher = ErrorMatcher()
         # With errors only on, whether the output's last line is one of those
         # shown, and so is the view's last line too.
@@ -222,7 +253,7 @@ class LogPanel(QFrame):
         )
         layout.addWidget(self.status)
 
-        self.view = QPlainTextEdit(self)
+        self.view = _OutputView(self)
         self.view.setReadOnly(True)
         # Selectable by keyboard as well as mouse, so a line can be copied
         # without a pointer. Read-only already rules out editing it.
@@ -239,6 +270,10 @@ class LogPanel(QFrame):
         self.view.setMaximumBlockCount(MAX_LINES)
         self.view.verticalScrollBar().valueChanged.connect(self._on_scrolled)
         self.view.selectionChanged.connect(self._on_selection_changed)
+        # Queued: a view cannot be scrolled while it is being drawn.
+        self.view.laid_out.connect(
+            self._stay_at_the_end, Qt.ConnectionType.QueuedConnection
+        )
         self.view.installEventFilter(self)
         layout.addWidget(self.view, 1)
         self._apply_text_metrics()
@@ -350,15 +385,17 @@ class LogPanel(QFrame):
         before = 0 if document.isEmpty() else document.blockCount()
         # Qt goes to the new end from a view at the bottom, where a found line
         # can have paused it: that is not the reader going back to follow.
-        self._moving_view = not following
+        self._moving_view = True
         self.view.appendPlainText("\n".join(lines))
         if following:
-            bar.setValue(bar.maximum())
+            self._moving_view = False
+            self._stay_at_the_end()
             return
         trimmed = before + len(lines) - document.blockCount()
         top = document.findBlockByNumber(top_number - trimmed)
         bar.setValue(top.firstLineNumber() + into_top if top.isValid() else 0)
         self._moving_view = False
+        self._end = bar.maximum()
 
     def replace_last_line(self, line: str) -> None:
         """The last line was a fragment shown when the output went quiet, and
@@ -374,6 +411,15 @@ class LogPanel(QFrame):
                 self.append_lines([line])
                 return
             self._last_line_shown = self._matcher.matches(line)
+        # A shorter line can put a paused view at the bottom, and a found line
+        # that is the one replaced is let go of. Neither is the reader's doing.
+        self._moving_view = True
+        self._put_in_last_place(line)
+        self._moving_view = False
+        # Wrapped onto more rows, the line ends below what is in view.
+        self._stay_at_the_end()
+
+    def _put_in_last_place(self, line: str) -> None:
         cursor = QTextCursor(self.view.document().lastBlock())
         cursor.movePosition(
             QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor
@@ -384,10 +430,17 @@ class LogPanel(QFrame):
             cursor.deletePreviousChar()
             return
         cursor.insertText(line)
+
+    def _stay_at_the_end(self) -> None:
+        """Go on to the end where new output is followed: the end has moved."""
+        bar = self.view.verticalScrollBar()
+        self._end = bar.maximum()
         if self._following:
-            # Wrapped onto more rows, the line ends below what is in view.
-            bar = self.view.verticalScrollBar()
+            # Scrolling lays out more lines, so the end can move on meanwhile.
+            # Drawing the view then brings this back (`_OutputView.laid_out`).
+            self._moving_view = True
             bar.setValue(bar.maximum())
+            self._moving_view = False
 
     def jump_to_last_error(self) -> None:
         """Select the last error line, show it, focus it and say it.
@@ -566,15 +619,21 @@ class LogPanel(QFrame):
     # -- status ----------------------------------------------------------
 
     def _on_scrolled(self, value: int) -> None:
-        if self._moving_view:
+        if self._moving_view or self.view.laying_out:
             return
-        bar = self.view.verticalScrollBar()
-        following = value >= bar.maximum() - _BOTTOM_SLACK
+        # The bar counts lines, so one line up is already a reader going back.
+        # And a scroll to the end lays lines out, which can move the end on
+        # before this hears of it: the reader still went there.
+        end = min(self._end, self.view.verticalScrollBar().maximum())
+        following = value >= end
         if following != self._following:
-            self._following = following
-            if following:
-                self._notice = ""
-            self._show_status()
+            self._set_following(following)
+
+    def _set_following(self, following: bool) -> None:
+        self._following = following
+        if following:
+            self._notice = ""
+        self._show_status()
 
     def _on_selection_changed(self) -> None:
         """A found line let go of at the bottom, as Ctrl+End does there: nothing
@@ -788,5 +847,16 @@ class LogPanel(QFrame):
             if event.key() == Qt.Key.Key_F3:
                 backward = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
                 self._find(backward=backward)
+                return True
+            if watched is self.view and event.matches(
+                QKeySequence.StandardKey.MoveToEndOfDocument
+            ):
+                # Not left to `_on_scrolled`: a paused view can be at the end
+                # already, where the key scrolls nothing.
+                self._moving_view = True
+                self.view.moveCursor(QTextCursor.MoveOperation.End)
+                self._moving_view = False
+                self._set_following(True)
+                self._stay_at_the_end()
                 return True
         return super().eventFilter(watched, event)

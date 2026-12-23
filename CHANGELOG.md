@@ -52,7 +52,7 @@ signaling per
 ### Fixed
 
 - **The output panel.** (LWSM-1697)
-  A download's progress line shows while it runs, not only when it pauses.
+  A download's progress line shows while it runs, not only when it pauses. After a change of window or text size, or a last line that gets shorter, a paused panel stays paused, so new output does not pull you away from a line you found. A panel that was following keeps following. Scrolling up by a single line now pauses it.
 
 - **Saved lists and settings keep what you had.** (LWSM-1696)
   **Save theme** no longer replaces a project list that could not be read. On the first run, folders you typed into `scan-roots` stay, and the one you pick is added. **OK** in Preferences no longer turns a no-break space in an error word into a plain one. Under the note about translation mistakes, **Copy address** copies where to report one, by keyboard too. An export refused over a project's notes no longer tells you to set them again, which the app cannot do.
