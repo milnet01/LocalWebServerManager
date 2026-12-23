@@ -16834,6 +16834,12 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   2026-12-23: the live check is still open. On the author's machine no project
   has "Start when I log in" ticked and the app has no log-in entry, so no
   log-in has tried it yet.
+  Waiting-on: user (does a ticked project start after a real log-in?,
+  2026-12-23). A restart at 21:40 that day proved nothing: no project was
+  ticked. Recommendation: do it on the released 0.9.0 now, ticking both the
+  project's "Start when I log in" and Preferences' "Start when I log in,
+  waiting in the tray". From 1.0.0 the first tick offers the second
+  (LWSM-1676).
   Lanes: ui, core, tests.
 
 - ✅ [LWSM-1042] **P09: crash-loop guard.**
@@ -18429,7 +18435,7 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Kind: ux.
   Source: LWSM-1672-build-2026-12-23.
 
-- 📋 [LWSM-1676] **Ticking "Start when I log in" on a project promises a start that needs a second switch.**
+- ✅ [LWSM-1676] **Ticking "Start when I log in" on a project promises a start that needs a second switch.**
   A project's "Start when I log in" is acted on only by a --hidden (login)
   launch, and only the Preferences switch "Start when I log in, waiting in
   the tray" (LWSM-1585) creates the login entry that makes one. With that
@@ -18439,6 +18445,10 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   checking why no login has tried LWSM-1027; not reproduced live.
   Open: turn the app's own switch on with the project's tick, or ask first,
   or only say so.
+  Shipped (2026-12-23, 664cdff). Ticking asks "Start this app when you log in?"
+  where the app's own login entry is off: Yes writes it and saves the tick,
+  No leaves both off. A checkout says "if this app does". Tests seen red then
+  green. Not yet seen live by the user.
   **Layman:** Ticking a site to start at log-in says it will start, but nothing happens unless a second box in Preferences is also ticked.
   Kind: fix.
   Source: found-during-LWSM-1027-check-2026-12-23.
