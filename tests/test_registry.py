@@ -5340,3 +5340,28 @@ def test_the_project_list_and_its_backup_are_known_by_their_path(tmp_path) -> No
     assert registry.is_the_project_list(registry.backup_path(listed), listed)
     assert not registry.is_the_project_list(tmp_path / "theme.json", listed)
     assert not registry.is_the_project_list(listed, None)
+
+
+@pytest.mark.parametrize(
+    "fields", [{"notes"}, {"added", "notes"}], ids=["notes", "both"]
+)
+def test_a_refused_field_with_no_editor_is_not_to_be_set_again(
+    tmp_path: Path, fields: set[str]
+) -> None:
+    """LWSM-1696. Nothing in the app sets `notes`, so the advice could not be
+    followed. It still blocks: an import would write the empty value over a good
+    one (LWSM-1215)."""
+    records = [every_field_record()]
+    refused = registry.LoadResult(
+        records=records,
+        reasons=["refused"],
+        rows_refused=0,
+        user_fields_refused=frozenset(fields),
+    )
+
+    with pytest.raises(RegistryError) as caught:
+        registry.export_profile(tmp_path / "saved.json", records, load=refused)
+
+    assert "would erase a good one" in str(caught.value)
+    assert "Set it again" not in str(caught.value)
+    assert not (tmp_path / "saved.json").exists()

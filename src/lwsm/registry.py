@@ -2867,8 +2867,9 @@ def export_profile(
         # the next scan re-derives it, which is what
         # `test_a_dropped_field_does_not_block_an_export` pins.
         refused = ", ".join(sorted(erasing))
-        # The user has no way to set `added`; the next save drops its refusal.
-        if erasing == {"added"}:
+        # "Set it again" only where there is something to set it with: the app
+        # sets neither of these (LWSM-1696).
+        if erasing <= {"added", "notes"}:
             raise RegistryError(
                 Message(
                     QT_TRANSLATE_NOOP(
