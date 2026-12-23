@@ -1726,9 +1726,12 @@ def _match_systemd(
                 )
             )
             continue
-        if not any(
-            bound_inside(props[field], candidate)
-            for field in ("FragmentPath", "WorkingDirectory")
+        # Within a time limit: the folder a unit names can be on a dead mount. A
+        # timeout is not an answer, so it goes on to `scan`.
+        places = (props["FragmentPath"], props["WorkingDirectory"])
+        if not boundedpath.ask(
+            f"{listed} for {candidate}",
+            lambda places=places: any(bound_inside(at, candidate) for at in places),
         ):
             # A real unit belonging to someone else, carrying this project's
             # name — the `mkdir <scan root>/project-a` case the step exists for,

@@ -5046,6 +5046,39 @@ def test_a_rescan_keeps_the_launcher_of_a_script_it_could_not_judge(
     assert merged.counts[registry.MISSING] == 0
 
 
+def test_a_unit_that_works_on_a_dead_mount_does_not_hold_the_scan(
+    dead_mount, tmp_path: Path
+) -> None:
+    """LWSM-1695. No answer is not "somebody else's unit": the merge would replace
+    the stored launcher. The other projects still come back.
+
+    Dies on a look at the unit's folder with no limit, and on taking no answer
+    for no."""
+    project = make_project(tmp_path, "shop", {"serve.py": "PORT = 8123\n"})
+    make_project(tmp_path, "other", {"serve.py": "PORT = 8124\n"})
+    units = FakeUnits(
+        units={
+            "shop.service": {
+                "LoadState": "loaded",
+                "FragmentPath": "/etc/systemd/user/shop.service",
+                "WorkingDirectory": f"{dead_mount.path}/shop",
+            }
+        }
+    )
+    stored = registry.ProjectRecord(
+        path=project, name="shop", kind=LauncherKind.SYSTEMD, unit="shop.service"
+    )
+
+    result = scan_root(tmp_path, units)
+
+    assert dead_mount.held == [], "the scan's thread asked the dead mount"
+    assert set(by_name(result)) == {"other"}
+    assert result.unlistable_roots == (project,)
+    merged = registry.merge([stored], result, (tmp_path,), lambda: "now")
+    assert stored in merged.records
+    assert merged.counts[registry.MISSING] == 0
+
+
 def test_a_linked_folder_without_the_file_is_not_reported(tmp_path: Path) -> None:
     project = make_project(tmp_path / "root", "tool", {"serve.py": "PORT = 8123\n"})
     (tmp_path / "bin").mkdir()

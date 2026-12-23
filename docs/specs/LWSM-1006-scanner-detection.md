@@ -1756,7 +1756,8 @@ is the property the derivation exists for.
   in § 4.5's hops, the project's other hops are refused unasked, so that one
   project cannot use up the scan's time. Where rule 12 needs the answer to know
   whether a script serves the app, the project is left out and its folder goes
-  in `unlistable_roots`, so the merge keeps the stored launcher.
+  in `unlistable_roots`, so the merge keeps the stored launcher. The same goes
+  for the folder that a systemd unit named as the project works in (LWSM-1695).
 - **A file decodes to mojibake.** `errors="replace"` means the rules run over
   replacement characters and simply match nothing. No exception, no reason —
   a binary `app.py` is not an error, it is a non-match.
