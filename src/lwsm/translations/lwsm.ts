@@ -114,9 +114,11 @@
 </context>
 <context>
     <name>Core</name>
-    <message>
+    <message numerus="yes">
         <source>more than %1 actions; only the first are used</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>not valid JSON</source>
@@ -130,9 +132,11 @@
         <source>kind %1 is not one of %2</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>argv must be a list of 1 to %1 strings</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>an argv element</source>
@@ -142,17 +146,21 @@
         <source>label is missing or not text</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>label must be 1 to %1 characters</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>label holds a control or format character</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>%1 must be text of 1 to %2 characters</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1 holds a NUL character</source>
@@ -258,9 +266,11 @@
         <source>Docker did not answer in a form this app can read</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>Docker did not answer within %1 seconds</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>Docker did not answer: it is not installed</source>
@@ -302,29 +312,37 @@
         <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>Docker Compose cannot read %1&apos;s files. To see why, run docker compose config in its folder.</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>%1 is still stopping: Docker had not finished after %2 seconds</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>not a regular file</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>too large: %1 bytes, limit %2</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>too large: over %1 bytes</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1 is not a JSON value</source>
@@ -342,9 +360,11 @@
         <source>%1: is not a regular file; refusing to replace it</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>%1: too large to write: %2 bytes, limit %3; not written</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: cannot be created (%2)</source>
@@ -419,12 +439,24 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>process(es) %1 could not be signalled</source>
+        <source>%1 is still in use, so part of the server may still be running</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>process(es) %1 were still running afterwards</source>
+        <source>port %1 is still in use, so part of the server may still be running</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>process(es) %1 could not be signalled</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>process(es) %1 were still running afterwards</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>Port status cannot be read right now.</source>
@@ -622,9 +654,11 @@
         <source>The theme file “%1” is not used: %2</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>There are %1 theme files, and the app reads only %2. Remove some under Settings &gt; Theme &gt; Remove a theme, then start the app again.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>there is no folder to keep it in</source>
@@ -646,9 +680,11 @@
         <source>could not read the socket table: %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>not exporting %1 scan folders; a profile holds at most %2</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: %2 is not an object</source>
@@ -662,12 +698,19 @@
         <source>%1: %2 is not a list of strings</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>%1: holds %2 folders, more than %3</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: %2 is not an absolute path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>the %1 unit</source>
+        <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -702,9 +745,11 @@
         <source>%1: health_path %2 is not a page starting with / and holding only URL path characters</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>%1: socket_path %2 is not a path starting with / of at most %3 bytes with no control characters</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: kind %2 is not a string</source>
@@ -745,10 +790,12 @@
         <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from rule &apos;x&apos; is not a known rule&quot;.</extracomment>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>source %1 is not text of 1-%2 characters</source>
         <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from source &apos;&apos; is not text of 1-120 characters&quot;.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>names port %1, not the stored port</source>
@@ -764,9 +811,11 @@
         <source>%1: port_conflicts is not an array</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>%1: port_conflicts holds more than %2 entries</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: port_conflicts is set without port_from</source>
@@ -833,9 +882,11 @@
         <source>%1: &apos;projects&apos; is %2, not a list</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <source>and %1 more problems in this file, not shown</source>
-        <translation type="unfinished"></translation>
+    <message numerus="yes">
+        <source>and %1 more problem(s) in this file, not shown</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>unrecognised top-level keys could not be kept (%1)</source>
@@ -895,17 +946,21 @@
         <source>%1: path %2 is already registered</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>%1 records, over the %2 limit</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: cannot be serialised (%2: %3)</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>%1: would be %2 bytes, over the %3 limit; not written</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: not writing over a registry that could not be loaded (%2)</source>
@@ -953,6 +1008,12 @@
         <source>the restored list was written, but its safety on disk could not be confirmed</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>and %1 more merge note(s), not shown</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
     <message>
         <source>%1: there are no projects to export</source>
         <translation type="unfinished"></translation>
@@ -980,16 +1041,14 @@
         </translation>
     </message>
     <message>
-        <source>and %1 more files and hidden folders, not shown</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>not an absolute path</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>%1: a line over %2 characters was cut short</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>hop target %1 contains a NUL byte</source>
@@ -1007,9 +1066,11 @@
         <source>hop target %1 is under an excluded directory</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>hop target %1 is more than %2 deep</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>hop target %1 is the launcher itself</source>
@@ -1023,13 +1084,23 @@
         <source>hop target %1 cannot be examined (%2)</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <source>%1: %2 more import hops refused</source>
-        <translation type="unfinished"></translation>
+    <message numerus="yes">
+        <source>and %1 more file(s) and hidden folder(s), not shown</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
-    <message>
+    <message numerus="yes">
+        <source>%1: %2 more import hop(s) refused</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%1: stopped following imports after %2 files</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>systemctl produced no usable JSON (%1)</source>
@@ -1087,17 +1158,21 @@
         <source>%1: package.json&apos;s %2 is not an object</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>%1: package.json&apos;s %2 script is over %3 characters and was cut short</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: %2 is not a regular file</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>%1: holds more than %2 entries; the rest were not examined</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: cannot be listed (%2)</source>
@@ -1107,17 +1182,21 @@
         <source>%1: bin/rails is not executable</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>%1: holds %2 project files; set a Start command</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: the project file&apos;s name cannot be used</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>%1: only %2 of its %3 Go files were read</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: its Go files are too long to read in full</source>
@@ -1155,9 +1234,11 @@
         <source>%1: port sources disagree; using %2 from %3, also %4</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <source>and %1 more problems, not shown</source>
-        <translation type="unfinished"></translation>
+    <message numerus="yes">
+        <source>and %1 more problem(s), not shown</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: is a symlink, refused</source>
@@ -1207,9 +1288,11 @@
         <source>systemctl is not installed</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>systemctl %1 did not finish within %2 seconds</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>systemctl %1 failed</source>
@@ -1263,9 +1346,11 @@
         <source>error_markers has an entry that cannot be written as UTF-8</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>error_markers has more than %1 entries</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>error_markers has an empty entry, which would match every line</source>
@@ -1275,9 +1360,11 @@
         <source>error_markers has an entry with a control character</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>error_markers has an entry longer than %1 characters</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: %2 is not a whole number of pixels</source>
@@ -1477,13 +1564,17 @@
         <source>This theme was made for a newer version of this app.</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <source>And %1 more problems.</source>
-        <translation type="unfinished"></translation>
+    <message numerus="yes">
+        <source>And %1 more problem(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
-    <message>
-        <source>And %1 more were ignored.</source>
-        <translation type="unfinished"></translation>
+    <message numerus="yes">
+        <source>And %1 more ignored.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>“%1” is given twice.</source>
@@ -1529,9 +1620,11 @@
         <source>“name” must be text in quote marks.</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>“name” is longer than %1 characters.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>“name” must hold at least one letter or digit.</source>
@@ -1558,20 +1651,30 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>It was not read: the app reads only %1 theme files.</source>
+        <source>The folder of your own themes, %1, could not be read, so they are not in the list: %2</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>It was not read: the app reads only %1 theme files.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>Its name was changed by hand, or it was copied here; use Import a theme.</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>The app keeps at most %1 theme files, and there are %2. Remove one first, under Settings &gt; Theme &gt; Remove a theme.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>The app keeps at most %1 theme files, and there are %2. Remove %3 first, under Settings &gt; Theme &gt; Remove a theme.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: is not a file in the folder</source>
@@ -1610,7 +1713,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks&apos; own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
+        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks&apos; own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1625,9 +1728,11 @@
         <source>%1 is not a regular file</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
+    <message numerus="yes">
         <source>%1 is larger than %2 bytes, so it cannot be fingerprinted whole and a change past the cap would not re-arm the trust gate</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>%1 is group- or other-writable: another account could change what it says after you confirm it. To fix this, run: %2</source>
@@ -1657,9 +1762,11 @@
         <source>(this file is used; what it holds is not shown)</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <source>(this file is used; %1 more lines not shown)</source>
-        <translation type="unfinished"></translation>
+    <message numerus="yes">
+        <source>(this file is used; %1 more line(s) not shown)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -1947,6 +2054,18 @@
     </message>
     <message>
         <source>starting (%1s)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>slow — %1s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1s of about %2s</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2941,6 +3060,10 @@ Continue?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>%1 will not run its new command when you log in until you press Start and say yes to it</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Nothing on this desktop could open %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3465,11 +3588,15 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Run in the project&apos;s folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework&apos;s own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
+        <source>Run in the project&apos;s folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework&apos;s own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>This project runs as the service %1, which starts it. The command is used when the app starts the project itself.</source>
+        <source>The service %1 starts this project. If you give a command here, the app runs your command instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The app can only run a command that names a file in the project&apos;s folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework&apos;s own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3478,10 +3605,6 @@ The app asks when a command is new or has changed, and when one of the project&a
     </message>
     <message>
         <source>The command cannot be used: %1.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>The app can only run a command that names a file in the project&apos;s folder, such as ./serve.sh or python3 app.py, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework&apos;s own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
