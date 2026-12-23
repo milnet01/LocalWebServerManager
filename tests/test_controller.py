@@ -11651,6 +11651,42 @@ def test_a_login_launch_names_a_project_whose_port_a_stranger_has(
 
 
 @pytest.mark.parametrize(
+    ("holder", "started"),
+    [(1290, True), (None, True), (STRANGER, False)],
+    ids=["the user's service manager", "nobody named", "a stranger"],
+)
+def test_a_login_launch_starts_a_service_its_socket_unit_listens_for(
+    qtbot, controllers, monkeypatch, holder, started
+) -> None:
+    """LWSM-1693. The service manager holds the port of a service that its own
+    `.socket` unit starts. It was taken for a stranger, and the project named as
+    not started; a Start by hand worked.
+
+    Dies on trying no blocked project, and on trying every one."""
+    drive = RecordingDrive()
+    adopted(monkeypatch, drive, None)
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, project: False)
+    monkeypatch.setattr(controller_module, "is_user_manager", lambda pid: pid == 1290)
+    monkeypatch.setattr(controller_module, "unit_state", lambda unit: "active")
+    supervisor = FakeSupervisor(refusal=PortAlreadyBound(5005, holder))
+    ticked = replace(at_login("a"), argv=(), unit=A_UNIT)
+    probe = FakeProbe(5005)
+    controller = supervised(controllers, [ticked], probe, supervisor)
+    missed: list[object] = []
+    controller.login_start_missed.connect(missed.append)
+    messages = told(controller)
+    controller.request_login_starts()
+
+    drain(qtbot, controller, probe, 2)
+    if started:
+        qtbot.waitUntil(lambda: bool(drive.calls), timeout=5000)
+
+    assert drive.calls == ([("start", A_UNIT)] if started else [])
+    assert missed == ([] if started else [("a",)])
+    assert messages == []
+
+
+@pytest.mark.parametrize(
     "say",
     [
         _service_done("start", "Job canceled"),

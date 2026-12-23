@@ -99,6 +99,9 @@ signaling per
 
 - **A Restart that was refused is no longer offered again at the next launch.** (LWSM-1693)
 
+- **A ticked project whose service waits on a systemd socket is started when you log in.** (LWSM-1693)
+  The app took systemd's own hold on the port for another program, and said that the project was not started.
+
 - **The focus ring round a row stays in view.** (LWSM-1672)
   The message and buttons under the row used to cover part of it. Dismiss and What's new now sit at the top of a long notice.
 

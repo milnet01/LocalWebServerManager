@@ -986,6 +986,7 @@ Added for LWSM-1548, the AppImage's self-update, contract in
   window is shown once `TRAY_WAIT_MS` passes without one. It also calls
   `ProjectController.request_login_starts`: the first poll starts, unattended,
   each `start_at_login` project it reads stopped, or that has no port to read,
+  or whose unit's port no named stranger holds (`_systemd_decides`),
   and leaves those out of the restore question (LWSM-1027). An unattended start refuses an unconfirmed
   launcher on its row instead of asking; ADR-0003's question is asked when the
   box is ticked (`MainWindow.set_project_start_at_login`, through

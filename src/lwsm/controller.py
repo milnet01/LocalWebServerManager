@@ -3106,8 +3106,9 @@ class ProjectController(QObject):
         Called for a login launch only (LWSM-1027). Only what the first poll
         reads `stopped` is started: one already answering on its port, ours or
         not, needs no start. A project with no port never reads `stopped`, so it is
-        started unless this app holds its server. Each start is unattended, so
-        nothing is asked.
+        started unless this app holds its server. A service whose `.socket` unit
+        listens for it reads `port blocked`, and is started too. Each start is
+        unattended, so nothing is asked.
         """
         self._login_pending = True
 
@@ -3135,9 +3136,14 @@ class ProjectController(QObject):
             and (
                 statuses.get(record.path) is ProjectStatus.STOPPED
                 or (record.endpoint is None and record.path not in ours)
+                or (
+                    statuses.get(record.path) is ProjectStatus.PORT_BLOCKED
+                    and self._systemd_decides(record)
+                )
             )
             and record.path not in self._login_held
         ]
+        tried_paths = {record.path for record in tried}
         missed = [
             record.name
             for record in tried
@@ -3149,10 +3155,17 @@ class ProjectController(QObject):
             for record in self._records
             if record.start_at_login
             and statuses.get(record.path) is ProjectStatus.PORT_BLOCKED
+            and record.path not in tried_paths
             and record.path not in self._login_held
         ]
         self._say_login_missed(missed)
         return tuple(record.path for record in tried)
+
+    def _systemd_decides(self, record: ProjectRecord) -> bool:
+        """Whether a start of `record` goes to systemd, with no stranger named on
+        its port or socket (`_unit_conflict`)."""
+        unit = self._start_unit(record)
+        return unit is not None and self._unit_conflict(record, unit) is None
 
     def _start_held_logins(self, statuses: dict[Path, ProjectStatus]) -> None:
         """Start each held login start its state is now known for, and give up on
