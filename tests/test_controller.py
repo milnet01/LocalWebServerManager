@@ -3559,6 +3559,47 @@ def test_a_quit_in_a_service_restart_leaves_nothing_to_offer(
     assert supervisor.left == []
 
 
+@pytest.mark.parametrize("verb", ["start", "restart"])
+@pytest.mark.parametrize("queued", [True, False], ids=["queued", "begun"])
+def test_a_quit_names_a_restart_whose_service_verb_never_began(
+    qtbot, controllers, monkeypatch, verb: str, queued: bool
+) -> None:
+    """INV-9 of LWSM-1428 (LWSM-1657). A verb still queued at the quit is not sent.
+    The `start` is the second half of a Restart of our own child, whose project a
+    service has since taken over."""
+    monkeypatch.setattr(controller_module, "STOP_WAIT_MS", 50)
+    drive = HeldDrive(True, True)
+    adopted(monkeypatch, drive, A_UNIT if verb == "restart" else None)
+    supervisor = RecordingSupervisor()
+    other = replace(startable("b", 5006), argv=(), unit="b.service")
+    probe = HoldingProbe({5005: 1290} if verb == "restart" else {})
+    controller = supervised(controllers, [startable(), other], probe, supervisor)
+    if verb == "restart":
+        one_poll(qtbot, controller)
+    else:
+        controller.start_project(PROJECT_A)
+        controller._adopted_units[PROJECT_A] = A_UNIT
+    controller._service_pool.setMaxThreadCount(1)
+    try:
+        if queued:
+            controller.start_project(other.path)
+            qtbot.waitUntil(lambda: len(drive.calls) == 1, timeout=5000)
+        controller.restart_project(PROJECT_A)
+        if verb == "start":
+            supervisor.futures[0].set_result(StopOutcome(exit_code=0))
+            qtbot.waitUntil(lambda: not controller._restarting, timeout=5000)
+        if not queued:
+            qtbot.waitUntil(lambda: drive.calls == [(verb, A_UNIT)], timeout=5000)
+        controller.stop()
+        controller.freeze_started_record()
+    finally:
+        drive.release.set()
+        assert controller_module.wait_for_abandoned_pools(5000) == 0
+
+    assert ((verb, A_UNIT) in drive.calls) is not queued
+    assert supervisor.left == ([(PROJECT_A, "a", 5005)] if queued else [])
+
+
 def _restarted_unit_that_reports(qtbot, controllers, monkeypatch, state):
     """A service restart systemd accepted, after which the unit reports `state`.
 
@@ -8780,6 +8821,60 @@ def test_a_quit_in_a_docker_restart_names_the_project(
     world.controller.freeze_started_record()
 
     assert left == ([(world.folder, "site", 8080)] if press == "restart" else [])
+
+
+@pytest.mark.parametrize(
+    ("press", "checks", "offered"),
+    [
+        ("restart", "held", True),
+        ("restart", "passed", False),
+        ("restart", "failed", False),
+        ("restart, then stop", "held", False),
+        ("start", "held", False),
+    ],
+)
+def test_a_quit_at_the_checks_of_a_docker_restart_names_the_project(
+    compose_world, monkeypatch, press: str, checks: str, offered: bool
+) -> None:
+    """INV-9 of LWSM-1428 (LWSM-1657). The stop had ended, and `up` never came."""
+    monkeypatch.setattr(controller_module, "STOP_WAIT_MS", 50)
+    release, asked = threading.Event(), threading.Event()
+
+    def start_checks(*args, **kwargs) -> None:
+        asked.set()
+        if checks == "failed":
+            raise controller_module.compose.DockerError("Docker is not running")
+        assert checks == "passed" or release.wait(30)
+
+    monkeypatch.setattr(controller_module.compose, "start_checks", start_checks)
+    world = compose_world()
+    left: list[object] = []
+    world.supervisor.freeze_started_record = lambda restarting=(): left.extend(
+        restarting
+    )
+    try:
+        if press != "start":
+            world.has(WEB, held={8080})
+            world.settle()
+            world.controller.restart_project(world.folder)
+        else:
+            world.controller.start_project(world.folder)
+        world.wait(asked.is_set)
+        if checks == "failed":
+            world.wait(lambda: bool(world.said))
+        if checks == "passed":
+            world.wait(lambda: world.folder in world.supervisor.ups)
+            assert world.controller._compose_pool.waitForDone(5000)
+        if press == "restart, then stop":
+            world.controller.stop_project(world.folder)
+        world.controller.stop()
+        world.controller.freeze_started_record()
+    finally:
+        release.set()
+        assert controller_module.wait_for_abandoned_pools(5000) == 0
+
+    assert left == ([(world.folder, "site", 8080)] if offered else [])
+    assert bool(world.supervisor.ups) is (checks == "passed")
 
 
 def test_a_script_s_row_reads_stopping_until_docker_is_done(compose_world) -> None:

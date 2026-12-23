@@ -171,11 +171,15 @@ Step 1 of § 4.3 always refuses it, so a relaunch cannot adopt the server
 this copy is still stopping (LWSM-1508).
 
 It covers a server of the supervisor's own and a Compose project, whose server
-Docker holds and which has no other entry. A service's restart needs none:
-`systemctl restart` does both halves without this app. The exception is a
-service that the user's own start command replaces (LWSM-1641): there the app
-owes the start half, so the entry is written. A Restart that ended
-before the quit, whichever way, leaves the record as it was, and a plain Stop
+Docker holds and which has no other entry. A service's restart needs none once
+its verb was sent: `systemctl restart` does both halves without this app. The
+exception is a service that the user's own start command replaces (LWSM-1641):
+there the app owes the start half, so the entry is written.
+
+A start half that a worker has not truly begun counts as cut off too
+(LWSM-1657): a Compose project still at its Docker checks, and a `systemctl`
+start or restart still waiting for its turn, neither of which a quit lets begin.
+The worker says when it has begun. A Restart that ended before the quit, whichever way, leaves the record as it was, and a plain Stop
 still removes the entry.
 
 The offer is answered by the first poll, so a relaunch that polls before the
@@ -236,13 +240,16 @@ nothing.
   *Breaks when:* adoption compares the wall-clock `create_time` where
   `since_boot` is stored, or ignores `boot_id`.
 
-- **INV-9** — A Restart that a quit cut off before its start half leaves an
-  entry that is never adopted and is offered once (LWSM-1642). No other stop
+- **INV-9** — A Restart that a quit cut off before its start half had begun
+  leaves an entry that is never adopted and is offered once (LWSM-1642,
+  LWSM-1657). No other stop
   leaves one.
   *Test:* `tests/test_supervisor.py::test_a_quit_in_a_restart_leaves_the_project_to_be_offered`,
   `tests/test_controller.py::test_a_quit_names_only_the_restarts_it_cut_off`,
   `::test_a_quit_in_a_docker_restart_names_the_project`,
   `::test_a_quit_in_a_service_restart_leaves_nothing_to_offer`,
+  `::test_a_quit_at_the_checks_of_a_docker_restart_names_the_project`,
+  `::test_a_quit_names_a_restart_whose_service_verb_never_began`,
   `tests/test_compose_scripts.py::test_a_script_whose_restart_a_quit_cut_off_is_offered_next_time`.
   *Breaks when:* the next launch says nothing of the stopped project, adopts the
   server the last copy was stopping, or offers a project the user stopped.

@@ -1379,6 +1379,7 @@ class _ServiceTask(QRunnable):
         action: int | None = None,
         quitting: threading.Event | None = None,
         conflict: Exception | None = None,
+        begun: threading.Event | None = None,
     ) -> None:
         super().__init__()
         self._path = path
@@ -1392,6 +1393,8 @@ class _ServiceTask(QRunnable):
         self._quitting = quitting
         # The stranger the pre-flight named on the project's port or socket.
         self._conflict = conflict
+        # Set once its turn has come and no quit came first.
+        self._begun = begun
         self._turns = _unit_turns(unit)
         self._asked = self._turns.ask(verb)
         self._bound = False
@@ -1533,6 +1536,8 @@ class _ServiceTask(QRunnable):
                 ):
                     log.info("quit before systemctl %s %s", self._verb, self._unit)
                     return
+                if self._begun is not None:
+                    self._begun.set()
                 outcome = self._drive(over_a_start=bool(over_a_start))
         except BaseException as exc:
             log.warning("systemctl %s %s raised", self._verb, self._unit, exc_info=True)
@@ -1747,11 +1752,12 @@ def _compose_start(
     lock: threading.Lock,
     still_wanted: Callable[[], bool],
     on_done: Callable[[ComposeOutcome], None],
+    begun: threading.Event,
 ) -> None:
     """LWSM-1628 §§ 4.7 and 4.8: the checks, then `up`. Runs on a worker.
 
     `still_wanted` is False once a Stop or the app's close took over, which the
-    checks may take long enough to meet."""
+    checks may take long enough to meet. `begun` is set once `up` runs."""
     port = _chosen_port(record)
     with lock:
         if not still_wanted():
@@ -1762,6 +1768,7 @@ def _compose_start(
         )
         if still_wanted():
             supervisor.compose_up(record.path, record.name, argv, port, on_done)
+            begun.set()
 
 
 def _compose_stop(
@@ -1988,6 +1995,10 @@ class ProjectController(QObject):
         )
         # Paths whose stop is the first half of a restart.
         self._restarting: set[Path] = set()
+        # The start each path's worker last got from `start_project`, set once it
+        # has truly begun; and those that are a restart's, until the next action.
+        self._last_start: dict[Path, threading.Event] = {}
+        self._restart_starts: dict[Path, threading.Event] = {}
         # Projects with a custom command running: one at a time each
         # (LWSM-1029 § 3). Queued for `_action_signals`' reason.
         self._action_running: set[Path] = set()
@@ -2983,8 +2994,21 @@ class ProjectController(QObject):
             # snapshot can tell it from the new one.
             self._evidence_from[path] = _NO_SNAPSHOT_YET
             self._run_service_verb(path, "restart", unit, adopted=True)
+            self._restart_starts[path] = self._last_start[path]
             return
         self.start_project(path)
+
+    def _start_half(self, path: Path) -> bool:
+        """The start of a Restart whose stop has ended. True when one began, as
+        `start_project` says it. A worker may still have checks to do, or another
+        verb to wait for, and a quit may come first (LWSM-1657)."""
+        self._last_start.pop(path, None)
+        if not self.start_project(path):
+            return False
+        on_a_worker = self._last_start.get(path)
+        if on_a_worker is not None:
+            self._restart_starts[path] = on_a_worker
+        return True
 
     def offer_restore(self, paths: Iterable[Path]) -> None:
         """Offer, after the first poll, to start what the last session left running.
@@ -3527,6 +3551,9 @@ class ProjectController(QObject):
         driven (review-code 2026-10-01 L3-M4)."""
         record = self._record(path)
         port = None if record is None else record.effective_port
+        begun = None if verb == "stop" else threading.Event()
+        if begun is not None:
+            self._last_start[path] = begun
         pool = self._unit_stop_pool if verb == "stop" else self._service_pool
         pool.start(
             _ServiceTask(
@@ -3539,6 +3566,7 @@ class ProjectController(QObject):
                 action=self._latest_action.get(path),
                 quitting=self._quitting,
                 conflict=conflict,
+                begun=begun,
             )
         )
 
@@ -3620,7 +3648,7 @@ class ProjectController(QObject):
                         ),
                     )
                 elif restarting:
-                    if self.start_project(path):
+                    if self._start_half(path):
                         return
                 else:
                     self.action_done.emit(path, outcome.verb)
@@ -3720,7 +3748,7 @@ class ProjectController(QObject):
                 self._clear_overlay(path)
         # Straight into the start, which re-runs the pre-flight check. A refused
         # one leaves a stop like any other.
-        if pending_restart and self.start_project(path):
+        if pending_restart and self._start_half(path):
             return
         # Not cleared at once: the process is gone, but the port is what the row
         # reports, and only a poll can say it has been released.
@@ -3749,6 +3777,7 @@ class ProjectController(QObject):
         self._latest_action[path] = self._actions_begun
         self._evidence_from[path] = self._snapshots_sent + 1
         self._over_from.pop(path, None)
+        self._restart_starts.pop(path, None)
         # The unit an earlier start is watched by reads `inactive` until systemd
         # gets to this one.
         self._watched_units.pop(path, None)
@@ -4108,9 +4137,13 @@ class ProjectController(QObject):
         """Stop the supervisor writing `started.json`, if there is one (LWSM-1447).
 
         Optional on the supervisor, as `close` is, so test doubles need not grow
-        it. A Restart still in its stop half never gets its start half now, so the
-        record keeps its project for the next launch to offer (LWSM-1642).
+        it. A Restart still in its stop half never gets its start half now, nor does
+        one whose start had not truly begun, so the record keeps its project for the
+        next launch to offer (LWSM-1642, LWSM-1657).
         """
+        cut_off = self._restarting | {
+            path for path, begun in self._restart_starts.items() if not begun.is_set()
+        }
         if self._supervisor is not None:
             freeze = getattr(self._supervisor, "freeze_started_record", None)
             if freeze is not None:
@@ -4122,7 +4155,7 @@ class ProjectController(QObject):
                             record.effective_port,
                         )
                         for record in self._records
-                        if record.path in self._restarting
+                        if record.path in cut_off
                     ]
                 )
 
@@ -4671,6 +4704,7 @@ class ProjectController(QObject):
         # it last would destroy a QObject on its own thread.
         signals = self._compose_signals
         latest = self._compose_actions
+        begun = self._last_start[path] = threading.Event()
         self._compose_pool.start(
             _ComposeTask(
                 partial(
@@ -4686,6 +4720,7 @@ class ProjectController(QObject):
                         "a Compose start ended with no live signaller",
                         "a Compose start ended without reporting",
                     ),
+                    begun,
                 ),
                 lambda why: signals.checked.emit(path, number, why),
             )
@@ -4725,6 +4760,7 @@ class ProjectController(QObject):
             if why is not None and record is not None:
                 self._compose_login_missed.append(record.name)
         if why is not None and self._compose_actions.get(path) == number:
+            self._restart_starts.pop(path, None)
             self._clear_overlay(path)
             if isinstance(why, LauncherUntrusted) and record is not None:
                 self._ask_about_launcher(record, why, unattended=at_login)
@@ -4770,7 +4806,7 @@ class ProjectController(QObject):
             if why is not None:
                 self._clear_overlay(path)
                 self._say_docker_problem(path, why, warning)
-            elif not (restarting and self.start_project(path)):
+            elif not (restarting and self._start_half(path)):
                 self._command_is_over(path, ProjectStatus.STOPPING)
         finally:
             self._ask_docker()
