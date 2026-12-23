@@ -23,6 +23,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtWidgets import QApplication
 
+from core_translator import marked
 from lwsm import controller as controller_module
 from lwsm import (
     mainwindow,
@@ -3352,3 +3353,19 @@ def test_holding_enter_acts_once(qtbot) -> None:
     assert stops == []
     press(repeat=False)
     assert stops == [True]
+
+
+def test_a_unit_a_port_came_from_is_named_in_the_users_language() -> None:
+    """LWSM-1650: it is stored in English."""
+    row = provenance_row(conflicts=True, overridden=False, source="the a.service unit")
+    (conflict,) = row.port_conflicts
+    row = dataclasses.replace(
+        row,
+        port_conflicts=(dataclasses.replace(conflict, source="the b.service unit"),),
+    )
+    with marked():
+        detail = projectrow.port_detail(row)
+    assert detail == (
+        "From «the a.service unit» (a PORT setting in an env file). "
+        "«the b.service unit» says 4000."
+    )

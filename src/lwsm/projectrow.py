@@ -77,6 +77,7 @@ from lwsm.outline import focus_ring_width
 from lwsm.registry import (
     USUAL_START_RANGE,
     PortRule,
+    said_source,
 )
 from lwsm.theme import (
     Theme,
@@ -515,7 +516,7 @@ def port_detail(row: RowView) -> str:
             QCoreApplication.translate("ProjectRow", "Seen running on this port.")
         )
     if found is not None:
-        source = display_text(found.source)
+        source = _shown(said_source(found.source))
         words = rule_words(found.rule)
         if row.port_overridden or row.port_confirmed:
             template = QCoreApplication.translate(
@@ -529,7 +530,7 @@ def port_detail(row: RowView) -> str:
             sentences.append(
                 _filled(
                     QCoreApplication.translate("ProjectRow", "%1 says %2."),
-                    display_text(conflict.source),
+                    _shown(said_source(conflict.source)),
                     str(conflict.port),
                 )
             )

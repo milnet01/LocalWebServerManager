@@ -94,6 +94,7 @@ from lwsm.actionsdialog import ActionsDialog
 from lwsm.configfile import (
     ConfigFileError,
     ConfigFileNotDurable,
+    display_message,
     display_text,
     quoted,
 )
@@ -4448,7 +4449,7 @@ class MainWindow(QMainWindow):
                             "not be saved (%2)",
                         )
                         .replace("%1", name)
-                        .replace("%2", display_text(_shown(problem))),
+                        .replace("%2", _shown(display_message(problem))),
                     )
                     return
         records = [
@@ -4740,7 +4741,7 @@ class MainWindow(QMainWindow):
                         "ProjectRow", "%1: nothing was opened — %2"
                     ),
                     self._name_at(path),
-                    display_text(_shown(why(refusal))),
+                    _shown(display_message(why(refusal))),
                 )
             )
             return
@@ -4797,7 +4798,7 @@ class MainWindow(QMainWindow):
                 "could not be saved (%2)",
             ),
             self._name_at(path),
-            display_text(_shown(problem)),
+            _shown(display_message(problem)),
         )
 
     def _confirm_command_dialog(self, path: Path, argv: tuple[str, ...]) -> bool:
