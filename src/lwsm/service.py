@@ -804,22 +804,37 @@ UP_STATES = frozenset({"active", "reloading"})
 
 
 def unit_state(unit: str, *, run: object = None) -> str | None:
-    """A unit's `ActiveState` from `systemctl --user is-active`, or `None`.
+    """A unit's `ActiveState` from `systemctl --user show`, or `None`. One not up
+    whose start is still queued, behind a slow dependency say, is `activating`.
 
     The service-side counterpart of `Supervisor.exited()` (L6-M3): a verb's
     exit code says only that systemd accepted it, so a unit that crashes right
     after `start` is visible here and nowhere else. A query, not a verb, so it
     is not in `VERBS` and cannot change anything.
 
-    `None` means unreadable, which is not evidence of anything. `is-active`
-    exits non-zero for every state but `active`, so stdout is read regardless.
+    `None` means unreadable, which is not evidence of anything.
     """
     if not _drivable(unit):
         return None
     try:
         completed = _run_systemctl(
-            ["systemctl", "--user", "is-active", "--", unit], run
+            [
+                "systemctl",
+                "--user",
+                "show",
+                "--property=ActiveState,Job",
+                "--",
+                unit,
+            ],
+            run,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
-    return (getattr(completed, "stdout", "") or "").strip() or None
+    lines = (getattr(completed, "stdout", "") or "").splitlines()
+    said = dict(line.split("=", 1) for line in lines if "=" in line)
+    state = said.get("ActiveState") or None
+    if state in ENDED_STATES and said.get("Job"):
+        # systemd names the job it still has to run for the unit (seen with
+        # systemd 262, 2026-12-23).
+        return "activating"
+    return state

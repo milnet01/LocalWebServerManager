@@ -232,7 +232,7 @@ instead of `subprocess`:
 | start | `Popen(start_new_session=True)` | `systemctl --user start <unit>` | `docker compose --file <file> … up --detach` |
 | stop | `SIGTERM` → `SIGKILL` to the group | `systemctl --user stop <unit>` | `docker stop <the project's own containers>` |
 | restart | stop then start | `systemctl --user restart <unit>` | stop then start |
-| liveness | our child's PID | the socket table; `is-active` only detects a start that ended | `docker ps`, by the folder in Compose's labels |
+| liveness | our child's PID | the socket table; `systemctl --user show` only detects a start that ended | `docker ps`, by the folder in Compose's labels |
 | logs | our per-project log file | `journalctl --user -u <unit> -f` | the log file while the start runs or after it failed, else `docker compose logs` |
 
 **A Compose-managed project** (LWSM-1628) is one whose command is

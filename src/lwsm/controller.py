@@ -1404,7 +1404,7 @@ class _ServiceTask(QRunnable):
         self._quitting = quitting
         # The stranger the pre-flight named on the project's port or socket.
         self._conflict = conflict
-        # Set once its turn has come and no quit came first.
+        # Set as its verb is sent, so only where no quit came first.
         self._begun = begun
         self._turns = _unit_turns(unit)
         self._asked = self._turns.ask(verb)
@@ -1473,7 +1473,19 @@ class _ServiceTask(QRunnable):
                 ),
                 rejected=True,
             )
+        elif starting and self._quit_came():
+            # Asked again here: a relaunched copy may have swept the drop-in away,
+            # and the server would come up without its port.
+            outcome = UnitOutcome(
+                ok=False,
+                verb=self._verb,
+                unit=self._unit,
+                reason="the app was quit first",
+                rejected=True,
+            )
         else:
+            if self._begun is not None:
+                self._begun.set()
             outcome = drive_unit(self._verb, self._unit)
         if over_a_start:
             # Again, for a start sent just after the first; a unit already
@@ -1501,6 +1513,9 @@ class _ServiceTask(QRunnable):
         if (outcome.ok and not starting) or (outcome.rejected and starting):
             openlink.discard(self._path)
         return outcome
+
+    def _quit_came(self) -> bool:
+        return self._quitting is not None and self._quitting.is_set()
 
     def _binding_refusal(self, project: Path) -> UnitOutcome | None:
         """ADR-0003's binding rule for an adopted unit, or None when it holds."""
@@ -1542,13 +1557,9 @@ class _ServiceTask(QRunnable):
             with turn as over_a_start:
                 # A Stop still queued at the quit is carried out; a start that has
                 # not begun is not wanted any more.
-                if not stopping and (
-                    self._quitting is not None and self._quitting.is_set()
-                ):
+                if not stopping and self._quit_came():
                     log.info("quit before systemctl %s %s", self._verb, self._unit)
                     return
-                if self._begun is not None:
-                    self._begun.set()
                 outcome = self._drive(over_a_start=bool(over_a_start))
         except BaseException as exc:
             log.warning("systemctl %s %s raised", self._verb, self._unit, exc_info=True)
@@ -1568,7 +1579,7 @@ class _ServiceTask(QRunnable):
 
 
 class _UnitStateTask(QRunnable):
-    """One `systemctl --user is-active`, off the GUI thread (L6-M3).
+    """One `unit_state`, off the GUI thread (L6-M3).
 
     Wrapped whole for `_ServiceTask`'s reason; an unreadable state is `None`,
     which the slot treats as no evidence.
@@ -2322,10 +2333,13 @@ class ProjectController(QObject):
         """The row's figure, only while it reads a running state (LWSM-1556).
 
         `status` is `_status_of`'s, so a `starting` or `stopping` overlay shows
-        none, and a `port blocked` row, whose holder is not its server, none.
+        none, and a `port blocked` row, whose holder is not its server, none. Nor
+        does a `running (wrong port)` row where a stranger has the port it asked for.
         """
         holder = self._holders.get(path)
         if holder is None or status not in RUNNING_STATES:
+            return None
+        if status is ProjectStatus.RUNNING_WRONG_PORT and path not in self._managed:
             return None
         return self._usage.get(holder)
 
@@ -2715,7 +2729,7 @@ class ProjectController(QObject):
                     QT_TRANSLATE_NOOP(
                         "Core", "cannot start %1: nothing to start it with"
                     ),
-                    display_text(path.name),
+                    self._name_of(path),
                 ),
             )
             return False
@@ -2895,7 +2909,7 @@ class ProjectController(QObject):
                     QT_TRANSLATE_NOOP(
                         "Core", "cannot stop %1: nothing is supervising it"
                     ),
-                    display_text(path.name),
+                    self._name_of(path),
                 ),
             )
             return
@@ -3103,11 +3117,20 @@ class ProjectController(QObject):
             )
             and record.path not in self._login_held
         ]
-        self._say_login_missed(
+        missed = [
             record.name
             for record in tried
             if not self.start_project(record.path, unattended=True)
-        )
+        ]
+        # A stranger has the port, so its start would only be refused.
+        missed += [
+            record.name
+            for record in self._records
+            if record.start_at_login
+            and statuses.get(record.path) is ProjectStatus.PORT_BLOCKED
+            and record.path not in self._login_held
+        ]
+        self._say_login_missed(missed)
         return tuple(record.path for record in tried)
 
     def _start_held_logins(self, statuses: dict[Path, ProjectStatus]) -> None:
@@ -3159,7 +3182,7 @@ class ProjectController(QObject):
         if record is None or self._supervisor is None:
             return Message(
                 QT_TRANSLATE_NOOP("Core", "cannot start %1: nothing to start it with"),
-                display_text(path.name),
+                self._name_of(path),
             )
         claimed = self._claim_refusal(record)
         if claimed is not None:
@@ -3275,7 +3298,7 @@ class ProjectController(QObject):
                 path,
                 Message(
                     QT_TRANSLATE_NOOP("Core", "cannot run a command for %1"),
-                    display_text(path.name),
+                    self._name_of(path),
                 ),
             )
             return False
@@ -3452,7 +3475,7 @@ class ProjectController(QObject):
         if disclosed is None:
             return False
         record = self._record(path)
-        name = display_text(path.name)
+        name = self._name_of(path)
         on_socket = _on_socket(record)
         pid, started = disclosed
         if self._holders.get(path) == pid and (
@@ -3559,6 +3582,16 @@ class ProjectController(QObject):
         half and needs the enumeration-and-confirm ADR-0004 describes.
         """
         unit = self._holder_unit(path)
+        if unit is None and path in self._managed | self._reaped | self._reaped_since:
+            # Our own child, gone since the last poll.
+            self.action_failed.emit(
+                path,
+                Message(
+                    QT_TRANSLATE_NOOP("Core", "%1 had already stopped"),
+                    display_text(record.name),
+                ),
+            )
+            return
         if unit is None:
             self.action_failed.emit(
                 path,
@@ -3688,23 +3721,40 @@ class ProjectController(QObject):
                 else:
                     self.action_failed.emit(
                         path,
-                        _verb_failed(outcome.verb, path.name, _cleaned(outcome.reason)),
+                        _verb_failed(
+                            outcome.verb,
+                            self._name_of(path),
+                            _cleaned(outcome.reason),
+                        ),
                     )
             elif isinstance(outcome, UnitOutcome):
                 # Exclusive with the failure above: one click must not put a
                 # success and a failure on screen together, since the user would
                 # believe whichever arrived last.
                 if outcome.listening:
+                    name = self._name_of(path)
+                    sockets = display_text(", ".join(outcome.listening))
                     self.action_failed.emit(
                         path,
                         Message(
                             QT_TRANSLATE_NOOP(
                                 "Core",
+                                "%1 has stopped, but its start command was not run: "
+                                "%2 still listens for its service, so the next "
+                                "connection starts the service again",
+                            ),
+                            name,
+                            sockets,
+                        )
+                        if restarting
+                        else Message(
+                            QT_TRANSLATE_NOOP(
+                                "Core",
                                 "%1 has stopped, but %2 still listens for it, so "
                                 "the next connection starts it again",
                             ),
-                            display_text(path.name),
-                            display_text(", ".join(outcome.listening)),
+                            name,
+                            sockets,
                         ),
                     )
                 elif restarting:
@@ -3789,7 +3839,8 @@ class ProjectController(QObject):
         if isinstance(outcome, BaseException):
             self._clear_overlay(path)
             self.action_failed.emit(
-                path, _verb_failed("stop", path.name, _cleaned(why(outcome)))
+                path,
+                _verb_failed("stop", self._name_of(path), _cleaned(why(outcome))),
             )
             return
         if isinstance(outcome, StopOutcome):
@@ -3820,6 +3871,11 @@ class ProjectController(QObject):
 
     def _record(self, path: Path) -> ProjectRecord | None:
         return next((record for record in self._records if record.path == path), None)
+
+    def _name_of(self, path: Path) -> str:
+        """The project's name as its row shows it; its folder's where none is listed."""
+        record = self._record(path)
+        return display_text(path.name if record is None else record.name)
 
     def _set_overlay(
         self,
@@ -4405,7 +4461,7 @@ class ProjectController(QObject):
         self._clear_overlay(path)
         # The server has stopped, so its Open link is spent (LWSM-1619).
         openlink.discard(path)
-        name = display_text(path.name)
+        name = self._name_of(path)
         self.action_failed.emit(
             path,
             Message(
@@ -4901,7 +4957,7 @@ class ProjectController(QObject):
         said = _cleaned(said, clean_display_text)
         if not isinstance(problem, compose.DockerError):
             # That one is a whole sentence; any other names no project.
-            said = _about(path.name, said)
+            said = _about(self._name_of(path), said)
         if warning is not None:
             said = Message(
                 QT_TRANSLATE_NOOP("Core", "%1. %2"),
@@ -4957,7 +5013,7 @@ class ProjectController(QObject):
                 path,
                 Message(
                     QT_TRANSLATE_NOOP("Core", "%1 did not stay up: its log says why"),
-                    display_text(path.name),
+                    self._name_of(path),
                 ),
             )
 
@@ -5267,6 +5323,9 @@ class ProjectController(QObject):
         # it cannot see this change and the buttons would keep the enablement
         # the last good poll gave them.
         self._snapshot = None
+        # A start is timed by the poll that sees it up. The first one after the
+        # outage would count the outage too.
+        self._timed_starts.clear()
         for path, since in list(self._over_from.items()):
             if self._snapshots_sent >= since:
                 # Its command was over before the outage, and no poll can say so

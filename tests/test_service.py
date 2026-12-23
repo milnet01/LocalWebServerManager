@@ -388,13 +388,29 @@ def test_systemctl_stderr_that_is_not_utf8_is_a_reason_not_an_exception() -> Non
 # --- reading a unit's state (L6-M3) -------------------------------------------
 
 
-def test_a_failed_unit_reports_its_state_despite_the_nonzero_exit() -> None:
-    """`is-active` exits 3 for every state but `active`, so stdout is the
-    answer — reading the exit code would make `failed` look unreadable."""
-    run = FakeRun(returncode=3, stdout="failed\n")
+@pytest.mark.parametrize(
+    ("active", "job", "state"),
+    [
+        ("failed", "", "failed"),
+        ("inactive", "", "inactive"),
+        ("inactive", "43110", "activating"),
+        ("active", "43110", "active"),
+    ],
+)
+def test_a_unit_whose_start_is_still_queued_has_not_ended(active, job, state) -> None:
+    """LWSM-1672. A start queued behind a slow dependency reads `inactive` (seen with
+    systemd 262, 2026-12-23), so the row said that its service did not stay up."""
+    run = FakeRun(stdout=f"ActiveState={active}\nJob={job}\n")
 
-    assert unit_state("ants-stats.service", run=run) == "failed"
-    assert run.argv == ["systemctl", "--user", "is-active", "--", "ants-stats.service"]
+    assert unit_state("ants-stats.service", run=run) == state
+    assert run.argv == [
+        "systemctl",
+        "--user",
+        "show",
+        "--property=ActiveState,Job",
+        "--",
+        "ants-stats.service",
+    ]
 
 
 def test_an_unreadable_state_is_none_never_a_guess() -> None:
@@ -1157,13 +1173,13 @@ def test_a_stop_names_the_socket_units_that_start_the_service_again() -> None:
     its `.socket` unit listens on, and the next connection starts it again."""
     said = {
         "stop": "",
-        "show": "a.socket idle.socket a.timer\n",
-        "a.socket": "active\n",
-        "idle.socket": "inactive\n",
+        "a.service": "a.socket idle.socket a.timer\n",
+        "a.socket": "ActiveState=active\nJob=\n",
+        "idle.socket": "ActiveState=inactive\nJob=\n",
     }
 
     def run(argv, **_kwargs):
-        asked = argv[-1] if argv[2] == "is-active" else argv[2]
+        asked = argv[-1] if argv[2] == "show" else argv[2]
         return subprocess.CompletedProcess(argv, 0, said[asked], "")
 
     assert drive_unit("stop", "a.service", run=run).listening == ("a.socket",)

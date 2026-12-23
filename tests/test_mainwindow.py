@@ -8781,6 +8781,24 @@ def test_a_browser_the_cut_short_scan_never_reached_is_not_called_uninstalled(
     assert "cut short" in message, message
 
 
+@pytest.mark.parametrize("complete", [True, False])
+def test_a_browser_list_cut_short_is_said_when_the_window_opens(
+    qtbot, built, tmp_path, complete: bool
+) -> None:
+    """LWSM-1672. A missing browser had no reason until Open needed that one."""
+    window, _ = rescan_window(
+        qtbot,
+        built,
+        [record("a", 3000)],
+        tmp_path,
+        FakeScanResult(projects=()),
+        browsers_available=BROWSERS,
+        browsers_complete=complete,
+    )
+
+    assert ("some may be missing" in message_of(window)) is not complete
+
+
 # --- LWSM-1261: the trust dialog must show what will actually run -------------
 
 
@@ -9218,6 +9236,29 @@ def test_a_completed_verb_reaches_the_status_bar(qtbot, built) -> None:
     assert "restart" in message.lower(), (
         f"the status bar does not say what happened: {message!r}"
     )
+
+
+@pytest.mark.parametrize(
+    "say",
+    [
+        lambda window, path: window._report_done(path, "stop"),
+        lambda window, path: window.set_status_message(
+            window._cannot_stop_text(path, "no")
+        ),
+    ],
+    ids=["done", "cannot stop"],
+)
+def test_a_message_calls_a_project_what_its_row_does(qtbot, built, say) -> None:
+    """LWSM-1672. They named the folder, which a renamed project does not show."""
+    renamed = dataclasses.replace(record("a", 5005), name="My shop")
+    controller = ProjectController([renamed], FakeProbe(5005), ManagingSupervisor([]))
+    built.append(controller)
+    window = MainWindow(controller, Theme.default(), [])
+    qtbot.addWidget(window)
+
+    say(window, renamed.path)
+
+    assert "My shop" in message_of(window)
 
 
 @pytest.mark.parametrize("verb", ["start", "stop", "restart"])

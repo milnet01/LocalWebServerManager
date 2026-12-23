@@ -4073,7 +4073,15 @@ class _QuietSignals:
     done = _Quiet()
 
 
-def run_unit_task(monkeypatch, verb: str, drive, *, drop_in_ok: bool = True):
+def run_unit_task(
+    monkeypatch,
+    verb: str,
+    drive,
+    *,
+    drop_in_ok: bool = True,
+    on_drop_in=lambda: None,
+    **more: object,
+):
     """Run one `_ServiceTask` for /srv/a on this thread, with systemd faked.
 
     Returns the `open_url_file` each `set_drop_in` was handed.
@@ -4084,6 +4092,7 @@ def run_unit_task(monkeypatch, verb: str, drive, *, drop_in_ok: bool = True):
 
     def set_drop_in(unit, port, open_url_file=None):
         handed.append(open_url_file)
+        on_drop_in()
         return UnitOutcome(
             ok=drop_in_ok, verb="start", unit=unit, reason="" if drop_in_ok else "no"
         )
@@ -4096,7 +4105,7 @@ def run_unit_task(monkeypatch, verb: str, drive, *, drop_in_ok: bool = True):
     )
     monkeypatch.setattr(controller_module, "drive_unit", drive)
     controller_module._ServiceTask(
-        Path("/srv/a"), verb, "a.service", _QuietSignals(), 4321
+        Path("/srv/a"), verb, "a.service", _QuietSignals(), 4321, **more
     ).run()
     return handed
 
@@ -11049,6 +11058,12 @@ def _service_done(verb: str, reason: str = "", **more: object):
     )
 
 
+def _restart_met_by_a_socket(controller) -> None:
+    """LWSM-1672: the user's own command was to replace the service."""
+    controller._restarting.add(Path("/srv/a"))
+    _service_done("stop", listening=("a.socket",))(controller)
+
+
 def _unit_ended(state: str):
     def say(controller) -> None:
         path = Path("/srv/a")
@@ -11134,6 +11149,12 @@ def _unit_ended(state: str):
             _service_done("stop", listening=("a.socket", "b.socket")),
             "«a has stopped, but a.socket, b.socket still listens for it, so the "
             "next connection starts it again»",
+        ),
+        (
+            _restart_met_by_a_socket,
+            "«a has stopped, but its start command was not run: a.socket still "
+            "listens for its service, so the next connection starts the service "
+            "again»",
         ),
         (
             lambda c: c._apply_stop_outcome(
@@ -11406,3 +11427,129 @@ def test_what_a_worker_raises_keeps_its_translation(monkeypatch) -> None:
         assert [shown(why(exc)) for exc in failed] == [
             f"«the port probe failed: RuntimeError: {drawn}»"
         ]
+
+
+# --- LWSM-1672: the low findings of a cold review -----------------------------
+
+
+def test_a_login_launch_names_a_project_whose_port_a_stranger_has(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """Its start never came and nothing said so, unlike one that Docker had held."""
+    monkeypatch.setattr(controller_module, "looks_like", lambda pid, project: False)
+    monkeypatch.setattr(controller_module, "unit_for_pid", lambda pid: None)
+    supervisor = FakeSupervisor()
+    probe = FakeProbe(5005)
+    controller = supervised(
+        controllers, [at_login("a"), startable("b")], probe, supervisor
+    )
+    missed: list[object] = []
+    controller.login_start_missed.connect(missed.append)
+    controller.request_login_starts()
+
+    drain(qtbot, controller, probe, 2)
+
+    assert controller.rows()[0].status is ProjectStatus.PORT_BLOCKED
+    assert supervisor.started == []
+    assert missed == [("a",)]
+
+
+@pytest.mark.parametrize(
+    "say",
+    [
+        _service_done("start", "Job canceled"),
+        _service_done("stop", listening=("a.socket",)),
+        _unit_ended("failed"),
+        lambda c: c._apply_stop_outcome(PROJECT_A, RuntimeError("no thread")),
+        lambda c: c.holder_changed(PROJECT_A, ANOTHER_HOLDER),
+        lambda c: c._say_docker_problem(PROJECT_A, RuntimeError("no answer")),
+    ],
+    ids=["failed", "listening", "ended", "stop raised", "holder", "docker"],
+)
+def test_a_failure_calls_a_project_what_its_row_does(
+    controllers, monkeypatch, say
+) -> None:
+    """They named the folder, which a project the user renamed does not show."""
+    monkeypatch.setattr(controller_module, "unit_for_pid", lambda pid: None)
+    renamed = replace(startable(), name="My shop")
+    controller = supervised(controllers, [renamed], FakeProbe(), FakeSupervisor())
+    messages = told(controller)
+
+    say(controller)
+
+    (message,) = messages
+    assert "My shop" in message
+
+
+@pytest.mark.parametrize("holder", [STRANGER, OURS])
+def test_a_wrong_port_row_shows_no_stranger_s_usage(controllers, holder: int) -> None:
+    supervisor = FakeSupervisor()
+    supervisor._running[PROJECT_A] = object()
+    supervisor.child_pids[PROJECT_A] = OURS
+    # The port was set by the user, so 5999 is not learned in its place.
+    chosen = replace(startable(), port_override=5005)
+    controller = supervised(controllers, [chosen], FakeProbe(), supervisor)
+    held = {5005: holder, 5999: OURS}
+    controller._on_snapshot(PortSnapshot(frozenset(held), held))
+    figure = Usage(cpu_percent=3.0, rss_bytes=1)
+    controller._usage = {STRANGER: figure, OURS: figure}
+
+    (row,) = controller.rows()
+    ours = holder == OURS
+    assert (row.status is ProjectStatus.RUNNING_WRONG_PORT) is not ours
+    assert row.usage == (figure if ours else None)
+
+
+def test_an_outage_of_the_port_table_is_not_learned_as_start_time(
+    controllers,
+) -> None:
+    now = [1000.0]
+    supervisor = FakeSupervisor()
+    supervisor.child_pids[PROJECT_A] = HOLDER_PID
+    controller = clocked(controllers, [startable()], FakeProbe(), supervisor, now)
+    controller.start_project(PROJECT_A)
+
+    controller._on_probe_error(ProbeError("no table"))
+    now[0] += 600
+    controller._on_snapshot(PortSnapshot(frozenset({5005}), {5005: HOLDER_PID}))
+
+    assert controller.rows()[0].status is ProjectStatus.RUNNING
+    assert controller.records()[0].usual_start_seconds is None
+
+
+def test_a_stop_of_our_own_server_just_gone_does_not_disown_it(
+    controllers, monkeypatch
+) -> None:
+    """The click came between its end and the poll that shows it, and the pid that
+    held its port names no unit any more."""
+    monkeypatch.setattr(controller_module, "unit_for_pid", lambda pid: None)
+    supervisor = FakeSupervisor()
+    supervisor._running[PROJECT_A] = object()
+    supervisor.child_pids[PROJECT_A] = OURS
+    controller = supervised(controllers, [startable()], FakeProbe(), supervisor)
+    controller._on_snapshot(PortSnapshot(frozenset({5005}), {5005: OURS}))
+    del supervisor._running[PROJECT_A]
+    messages = told(controller)
+
+    controller.stop_project(PROJECT_A)
+
+    assert messages == ["a had already stopped"]
+
+
+@pytest.mark.parametrize("verb", ["start", "restart"])
+def test_a_quit_while_a_drop_in_is_written_sends_no_start(monkeypatch, verb) -> None:
+    """A copy opened after the quit sweeps the drop-in away, and the server would
+    then come up without its port. The restart did not begin, so it is offered."""
+    drive = RecordingDrive()
+    quitting, begun = threading.Event(), threading.Event()
+    run_unit_task(
+        monkeypatch,
+        verb,
+        drive,
+        quitting=quitting,
+        begun=begun,
+        on_drop_in=quitting.set,
+    )
+
+    assert drive.calls == []
+    assert not begun.is_set()

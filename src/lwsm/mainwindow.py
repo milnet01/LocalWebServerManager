@@ -1330,6 +1330,17 @@ class MainWindow(QMainWindow):
         # The notices go in the strip, whose height is fixed and already
         # counted in the opening height (LWSM-1579), so their place here is
         # free.
+        if not found.complete:
+            notices = [
+                *notices,
+                Worded(
+                    lambda: QCoreApplication.translate(
+                        "ProjectRow",
+                        "The search for browsers was cut short, so some may be "
+                        "missing from the browser lists",
+                    )
+                ),
+            ]
         if notices:
             self.set_status_message(lambda: self._notice_summary(notices))
         self.set_text_scale(text_scale, remember=False)
@@ -3293,7 +3304,7 @@ class MainWindow(QMainWindow):
                 lambda: QCoreApplication.translate("ProjectRow", "%1: action finished")
             )
         self.set_status_message(
-            lambda: _shown(template).replace("%1", _isolated(display_text(path.name)))
+            lambda: _shown(template).replace("%1", _isolated(self._name_at(path)))
         )
 
     def _report_failure(self, path: Path, message: str) -> None:
@@ -4301,9 +4312,7 @@ class MainWindow(QMainWindow):
         self._report_failure(
             path,
             Worded(
-                lambda: _shown(refusal).replace(
-                    "%1", _isolated(display_text(path.name))
-                )
+                lambda: _shown(refusal).replace("%1", _isolated(self._name_at(path)))
             ),
         )
         return True
@@ -4379,12 +4388,11 @@ class MainWindow(QMainWindow):
                 return True
             changes += 1
 
-    @staticmethod
-    def _cannot_stop_text(path: Path, reason: str) -> str:
+    def _cannot_stop_text(self, path: Path, reason: str) -> str:
         return Worded(
             lambda: _filled(
                 QCoreApplication.translate("ProjectRow", "cannot stop %1: %2"),
-                display_text(path.name),
+                self._name_at(path),
                 _shown(reason),
             )
         )
@@ -4442,7 +4450,7 @@ class MainWindow(QMainWindow):
                         else QCoreApplication.translate(
                             "ProjectRow", "%1 has no port to open"
                         )
-                    ).replace("%1", _isolated(display_text(path.name)))
+                    ).replace("%1", _isolated(self._name_at(path)))
                 ),
             )
             return
@@ -4489,7 +4497,7 @@ class MainWindow(QMainWindow):
                         "ProjectRow",
                         "%1 changed before its page could open — nothing was "
                         "opened; try again",
-                    ).replace("%1", _isolated(display_text(path.name)))
+                    ).replace("%1", _isolated(self._name_at(path)))
                 ),
             )
             return
@@ -4534,7 +4542,7 @@ class MainWindow(QMainWindow):
                             "ProjectRow",
                             "%1 changed while you were deciding — nothing was "
                             "opened; try again",
-                        ).replace("%1", _isolated(display_text(path.name)))
+                        ).replace("%1", _isolated(self._name_at(path)))
                     ),
                 )
                 return False, None
@@ -4610,7 +4618,7 @@ class MainWindow(QMainWindow):
                 Worded(
                     lambda: QCoreApplication.translate(
                         "ProjectRow", "Could not open a browser for %1"
-                    ).replace("%1", _isolated(display_text(path.name)))
+                    ).replace("%1", _isolated(self._name_at(path)))
                 ),
             )
 
