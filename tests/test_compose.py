@@ -493,6 +493,46 @@ def test_a_stop_that_takes_too_long_is_still_stopping(project: Path) -> None:
         compose.stop(docker, project, "Site")
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        '  web:\n    image: !override postgres:16\n    ports:\n      - "9999:9998"\n',
+        '  web:\n    image: !reset null\n    ports:\n      - "9999:9998"\n',
+        "  web:\n    ports:\n      - target: 80\n        <<: *p\n",
+        "  web:\n    ports:\n      - published: 8080\n        <<: *p\n"
+        "        target: 80\n",
+    ],
+    ids=["tagged image", "reset image", "merge after", "merge between"],
+)
+def test_a_tag_or_a_merge_the_reader_cannot_follow_is_unclear(text: str) -> None:
+    """LWSM-1640 (review 10.3, 10.4): a tagged database read as a web service, and
+    the folder with a merged port was left out with no reason."""
+    found = services(text)
+
+    assert not found.found
+    assert found.unclear
+
+
+def test_docker_s_reading_of_the_files_is_in_the_app_log(project: Path, caplog) -> None:
+    """LWSM-1640 (review 10.2)."""
+    caplog.set_level(logging.INFO, logger="lwsm")
+    start(FakeDocker(), project)
+
+    assert "docker compose config for Site" in caplog.text
+
+
+@pytest.mark.integration
+def test_a_command_that_closes_its_output_and_stays_names_the_whole_limit() -> None:
+    """LWSM-1640 (review 10.5): the user was told what was left of the limit, as in
+    "did not answer within 0.0312 seconds"."""
+    with pytest.raises(subprocess.TimeoutExpired) as late:
+        run_python(
+            "import os, time; os.close(1); os.close(2); time.sleep(60)", timeout=0.75
+        )
+
+    assert late.value.timeout == 0.75
+
+
 def test_the_log_command_takes_no_option_for_a_name() -> None:
     assert compose.log_command("site", 9) == (
         *("docker", "compose", "--project-name", "site", "logs"),

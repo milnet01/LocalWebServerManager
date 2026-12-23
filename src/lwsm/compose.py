@@ -410,8 +410,9 @@ def _read_property(service: _Service, body: str) -> _PortList | None:
         service.unclear = True
         service.ports_unclear |= key == "extends"
     elif key == "image":
-        # An alias stands for a value the reader does not look up.
-        service.unclear = service.unclear or value.startswith("*")
+        # An alias stands for a value the reader does not look up, and what a tag
+        # makes of one it does not know.
+        service.unclear = service.unclear or value.startswith(("*", "!"))
         service.image = _unquoted(_without_anchor(value))
     elif key == "profiles":
         service.has_profiles = True
@@ -452,6 +453,10 @@ class _PortList:
         else:
             key, value = _key_value(body)
         if key is None:
+            return
+        if key == "<<":
+            # What it merges in may be the port.
+            self._service.unclear = self._service.ports_unclear = True
             return
         self._long[key] = _unquoted(_without_variables(value))
         self._settle()
@@ -625,7 +630,11 @@ def capture(
     ) as process:
         try:
             out, err = _read_both(process, argv, timeout, deadline)
-            code = process.wait(max(0.0, deadline - time.monotonic()))
+            try:
+                code = process.wait(max(0.0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                # It names what was left of the limit, and the user is told that.
+                raise subprocess.TimeoutExpired(argv, timeout) from None
         except BaseException:
             with contextlib.suppress(OSError):
                 os.killpg(process.pid, signal.SIGKILL)
@@ -1048,8 +1057,11 @@ def _project_name(run: Run, project: Path, name: str, port: int | None) -> str:
     A failure is told without Compose's own words, which can quote `.env`.
     """
     try:
+        files = _with_files(_files_or_raise(project))
+        # Never its answer, which can hold `.env`'s values.
+        log.info("docker compose config for %s", name)
         done = run(
-            (*_with_files(_files_or_raise(project)), "config", "--format", "json"),
+            (*files, "config", "--format", "json"),
             timeout=COMPOSE_CONFIG_TIMEOUT,
             cwd=project,
             port=port,
