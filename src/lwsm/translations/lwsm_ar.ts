@@ -2884,6 +2884,18 @@ Start them again?</source>
 هل تريد تشغيلها مجددًا؟</translation>
     </message>
     <message>
+        <source>Start this app when you log in?</source>
+        <translation>هل تريد بدء هذا التطبيق عند تسجيل الدخول؟</translation>
+    </message>
+    <message>
+        <source>%1 can start when you log in only if this app starts too, and that is turned off.
+
+Start this app each time you log in, waiting in the tray?</source>
+        <translation>لا يمكن أن يبدأ %1 عند تسجيل الدخول إلا إذا بدأ هذا التطبيق أيضًا، وهذا الخيار متوقف.
+
+هل تريد بدء هذا التطبيق في كل مرة تسجّل فيها الدخول، لينتظر في صينية النظام؟</translation>
+    </message>
+    <message>
         <source>%1 was not started: there is no launcher to show you</source>
         <translation>لم يُشغَّل %1: لا يوجد ملف تشغيل لعرضه عليك</translation>
     </message>
@@ -3062,6 +3074,10 @@ Started:
     <message>
         <source>%1 will not start when you log in</source>
         <translation>لن يُشغَّل %1 عند تسجيل دخولك</translation>
+    </message>
+    <message>
+        <source>%1 will start when you log in, if this app does</source>
+        <translation>سيبدأ %1 عند تسجيل الدخول إذا بدأ هذا التطبيق أيضًا</translation>
     </message>
     <message>
         <source>%1 will start when you log in</source>

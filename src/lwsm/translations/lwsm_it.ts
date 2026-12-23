@@ -2660,6 +2660,18 @@ Start them again?</source>
 Avviarli di nuovo?</translation>
     </message>
     <message>
+        <source>Start this app when you log in?</source>
+        <translation>Avviare questa app quando accedi?</translation>
+    </message>
+    <message>
+        <source>%1 can start when you log in only if this app starts too, and that is turned off.
+
+Start this app each time you log in, waiting in the tray?</source>
+        <translation>%1 può avviarsi quando accedi solo se si avvia anche questa app, e questa opzione è disattivata.
+
+Avviare questa app ogni volta che accedi, in attesa nel vassoio?</translation>
+    </message>
+    <message>
         <source>%1 was not started: there is no launcher to show you</source>
         <translation>%1 non è stato avviato: non c&apos;è un file di avvio da mostrarti</translation>
     </message>
@@ -2838,6 +2850,10 @@ Avviato:
     <message>
         <source>%1 will not start when you log in</source>
         <translation>%1 non si avvierà quando accedi</translation>
+    </message>
+    <message>
+        <source>%1 will start when you log in, if this app does</source>
+        <translation>%1 si avvierà quando accedi, se si avvia anche questa app</translation>
     </message>
     <message>
         <source>%1 will start when you log in</source>

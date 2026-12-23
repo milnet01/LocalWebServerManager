@@ -2604,6 +2604,18 @@ Start them again?</source>
 もう一度起動しますか?</translation>
     </message>
     <message>
+        <source>Start this app when you log in?</source>
+        <translation>ログイン時にこのアプリを起動しますか?</translation>
+    </message>
+    <message>
+        <source>%1 can start when you log in only if this app starts too, and that is turned off.
+
+Start this app each time you log in, waiting in the tray?</source>
+        <translation>%1 をログイン時に起動するには、このアプリも起動する必要がありますが、その設定はオフになっています。
+
+ログインするたびにこのアプリを起動し、トレイで待機させますか?</translation>
+    </message>
+    <message>
         <source>%1 was not started: there is no launcher to show you</source>
         <translation>%1 を起動しませんでした: 確認する起動ファイルがありません</translation>
     </message>
@@ -2782,6 +2794,10 @@ Started:
     <message>
         <source>%1 will not start when you log in</source>
         <translation>%1 はログイン時に起動しません</translation>
+    </message>
+    <message>
+        <source>%1 will start when you log in, if this app does</source>
+        <translation>このアプリがログイン時に起動すれば、%1 も起動します</translation>
     </message>
     <message>
         <source>%1 will start when you log in</source>

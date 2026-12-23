@@ -2660,6 +2660,18 @@ Start them again?</source>
 Les redémarrer&#xa0;?</translation>
     </message>
     <message>
+        <source>Start this app when you log in?</source>
+        <translation>Démarrer cette application à l’ouverture de session ?</translation>
+    </message>
+    <message>
+        <source>%1 can start when you log in only if this app starts too, and that is turned off.
+
+Start this app each time you log in, waiting in the tray?</source>
+        <translation>%1 ne peut démarrer à l’ouverture de session que si cette application démarre aussi, et c’est désactivé.
+
+Démarrer cette application à chaque ouverture de session, en attente dans la boîte à miniatures ?</translation>
+    </message>
+    <message>
         <source>%1 was not started: there is no launcher to show you</source>
         <translation>%1 n’a pas été démarré&#xa0;: il n’y a pas de lanceur à vous montrer</translation>
     </message>
@@ -2838,6 +2850,10 @@ Démarré&#xa0;:
     <message>
         <source>%1 will not start when you log in</source>
         <translation>%1 ne démarrera pas à l’ouverture de session</translation>
+    </message>
+    <message>
+        <source>%1 will start when you log in, if this app does</source>
+        <translation>%1 démarrera à l’ouverture de session, si cette application démarre aussi</translation>
     </message>
     <message>
         <source>%1 will start when you log in</source>

@@ -370,6 +370,17 @@ def project_url(port: int, *, https: bool = False) -> QUrl:
 
 
 @dataclass(frozen=True)
+class LoginSwitch:
+    """The app's own start at login, which every ticked project needs
+    (LWSM-1676). `None` in its place means a copy that cannot offer it, such
+    as a checkout (LWSM-1585)."""
+
+    is_on: Callable[[], bool]
+    # Raises `ConfigFileError` or `OSError`.
+    turn_on: Callable[[], None]
+
+
+@dataclass(frozen=True)
 class UpdateContext:
     """What the window needs to offer a running AppImage an update (LWSM-1548).
 
@@ -806,6 +817,7 @@ class MainWindow(QMainWindow):
         choose_theme_to_open: Callable[[], str | None] | None = None,
         choose_theme_to_save: Callable[[], str | None] | None = None,
         ask_theme: Callable[[Question], bool] | None = None,
+        login_switch: LoginSwitch | None = None,
     ) -> None:
         super().__init__(parent)
         self._controller = controller
@@ -919,6 +931,9 @@ class MainWindow(QMainWindow):
         self._ask_restore = (
             ask_restore if ask_restore is not None else self._ask_restore_dialog
         )
+        self._login_switch = login_switch
+        # A test puts its own answer here, for `confirm`'s reason.
+        self._ask_login_start: Callable[[str], bool] = self._ask_login_start_dialog
         self._confirm_stop_all = (
             confirm_stop_all
             if confirm_stop_all is not None
@@ -4000,6 +4015,29 @@ class MainWindow(QMainWindow):
             accept_is_default=True,
         )
 
+    def _ask_login_start_dialog(self, name: str) -> bool:
+        title = QCoreApplication.translate(
+            "ProjectRow", "Start this app when you log in?"
+        )
+        text = _filled(
+            QCoreApplication.translate(
+                "ProjectRow",
+                "%1 can start when you log in only if this app starts too, and "
+                "that is turned off.\n\nStart this app each time you log in, "
+                "waiting in the tray?",
+            ),
+            name,
+        )
+        return self._ask_long_question(
+            title,
+            title,
+            text,
+            accept=QCoreApplication.translate("ProjectRow", "&Yes"),
+            reject=QCoreApplication.translate("ProjectRow", "&No"),
+            # The tick already asked for this, and Preferences undoes it.
+            accept_is_default=True,
+        )
+
     def _trust_question(self, project: Path, refusal: object) -> _TrustQuestion | None:
         """What ADR-0003's confirmation shows for `refusal`, and the fingerprint
         a yes binds to.
@@ -4700,7 +4738,9 @@ class MainWindow(QMainWindow):
 
         Turning it on asks ADR-0003's question first, if the launcher still
         needs it, so a login start never has to: nobody is there to answer
-        it. A no, or a launcher that could never start, leaves it off.
+        it. Then it offers to turn on the app's own login start, where that is
+        off (LWSM-1676). A no to either, a launcher that could never start, or
+        an answer that could not be saved leaves it off.
         """
         name = self._name_at(path)
         if on:
@@ -4717,11 +4757,7 @@ class MainWindow(QMainWindow):
                 shown, fingerprint = question
                 if not self._confirm(path, *shown):
                     self._untick_login(path)
-                    self.set_status_message(
-                        lambda: QCoreApplication.translate(
-                            "ProjectRow", "%1 will not start when you log in"
-                        ).replace("%1", _isolated(name))
-                    )
+                    self._say_login_off(name)
                     return
                 problem = self._controller.confirm_trust(path, fingerprint)
                 if problem is not None:
@@ -4730,6 +4766,11 @@ class MainWindow(QMainWindow):
                     self._untick_login(path)
                     self._report_failure(path, self._login_yes_unsaved(path, problem))
                     return
+            if not self._app_starts_at_login_too(path):
+                self._untick_login(path)
+                return
+        # Whether this copy can see to it that the app starts at login.
+        depends = on and self._login_switch is None
         records = [
             replace(record, start_at_login=on) if record.path == path else record
             for record in self._controller.records()
@@ -4737,6 +4778,10 @@ class MainWindow(QMainWindow):
         message = Worded(
             lambda: (
                 QCoreApplication.translate(
+                    "ProjectRow", "%1 will start when you log in, if this app does"
+                )
+                if depends
+                else QCoreApplication.translate(
                     "ProjectRow", "%1 will start when you log in"
                 )
                 if on
@@ -4746,6 +4791,27 @@ class MainWindow(QMainWindow):
             ).replace("%1", _isolated(name))
         )
         self.set_status_message(self._write_records(records, message, "start at login"))
+
+    def _app_starts_at_login_too(self, path: Path) -> bool:
+        """Offer to turn on the app's own login start, where it is off: nothing
+        else starts a ticked project (LWSM-1676). False where the user said no
+        or it could not be turned on, which this says."""
+        switch = self._login_switch
+        if switch is None or switch.is_on():
+            return True
+        name = self._name_at(path)
+        if not self._ask_login_start(name):
+            self._say_login_off(name)
+            return False
+        try:
+            switch.turn_on()
+        except ConfigFileNotDurable as exc:
+            log.warning("the login entry was saved but not made durable: %s", exc)
+        except (ConfigFileError, OSError) as exc:
+            log.warning("the login entry could not be saved: %s", exc)
+            self._report_failure(path, self._login_yes_unsaved(path, why(exc)))
+            return False
+        return True
 
     def _login_yes_unsaved(self, path: Path, problem: str) -> str:
         name = self._name_at(path)
@@ -4759,6 +4825,13 @@ class MainWindow(QMainWindow):
                 name,
                 _shown(display_message(problem)),
             )
+        )
+
+    def _say_login_off(self, name: str) -> None:
+        self.set_status_message(
+            lambda: QCoreApplication.translate(
+                "ProjectRow", "%1 will not start when you log in"
+            ).replace("%1", _isolated(name))
         )
 
     def _untick_login(self, path: Path) -> None:

@@ -2660,6 +2660,18 @@ Start them again?</source>
 ¿Iniciarlos de nuevo?</translation>
     </message>
     <message>
+        <source>Start this app when you log in?</source>
+        <translation>¿Iniciar esta aplicación al abrir la sesión?</translation>
+    </message>
+    <message>
+        <source>%1 can start when you log in only if this app starts too, and that is turned off.
+
+Start this app each time you log in, waiting in the tray?</source>
+        <translation>%1 solo puede iniciarse al abrir la sesión si esta aplicación también se inicia, y eso está desactivado.
+
+¿Iniciar esta aplicación cada vez que abra la sesión, en espera en la bandeja?</translation>
+    </message>
+    <message>
         <source>%1 was not started: there is no launcher to show you</source>
         <translation>%1 no se inició: no hay ningún lanzador que mostrar</translation>
     </message>
@@ -2838,6 +2850,10 @@ Inicio:
     <message>
         <source>%1 will not start when you log in</source>
         <translation>%1 no se iniciará al abrir la sesión</translation>
+    </message>
+    <message>
+        <source>%1 will start when you log in, if this app does</source>
+        <translation>%1 se iniciará al abrir la sesión, si esta aplicación también se inicia</translation>
     </message>
     <message>
         <source>%1 will start when you log in</source>

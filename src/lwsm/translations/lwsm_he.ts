@@ -2660,6 +2660,18 @@ Start them again?</source>
 להפעיל אותם שוב?</translation>
     </message>
     <message>
+        <source>Start this app when you log in?</source>
+        <translation>להפעיל את היישום הזה בעת הכניסה למערכת?</translation>
+    </message>
+    <message>
+        <source>%1 can start when you log in only if this app starts too, and that is turned off.
+
+Start this app each time you log in, waiting in the tray?</source>
+        <translation>%1 יכול לפעול בעת הכניסה למערכת רק אם גם היישום הזה מופעל, והאפשרות הזו כבויה.
+
+להפעיל את היישום הזה בכל כניסה למערכת, כשהוא ממתין במגש המערכת?</translation>
+    </message>
+    <message>
         <source>%1 was not started: there is no launcher to show you</source>
         <translation>%1 לא הופעל: אין מפעיל להציג לך</translation>
     </message>
@@ -2838,6 +2850,10 @@ Started:
     <message>
         <source>%1 will not start when you log in</source>
         <translation>%1 לא יופעל עם הכניסה שלך למערכת</translation>
+    </message>
+    <message>
+        <source>%1 will start when you log in, if this app does</source>
+        <translation>%1 יופעל בעת הכניסה למערכת, אם גם היישום הזה יופעל</translation>
     </message>
     <message>
         <source>%1 will start when you log in</source>

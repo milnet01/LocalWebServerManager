@@ -2660,6 +2660,18 @@ Start them again?</source>
 इन्हें फिर शुरू करें?</translation>
     </message>
     <message>
+        <source>Start this app when you log in?</source>
+        <translation>लॉग इन करने पर यह ऐप शुरू करें?</translation>
+    </message>
+    <message>
+        <source>%1 can start when you log in only if this app starts too, and that is turned off.
+
+Start this app each time you log in, waiting in the tray?</source>
+        <translation>लॉग इन करने पर %1 तभी शुरू हो सकता है जब यह ऐप भी शुरू हो, और वह विकल्प बंद है।
+
+हर बार लॉग इन करने पर यह ऐप शुरू करें और ट्रे में इंतज़ार करने दें?</translation>
+    </message>
+    <message>
         <source>%1 was not started: there is no launcher to show you</source>
         <translation>%1 शुरू नहीं किया गया: आपको दिखाने के लिए कोई लॉन्चर नहीं है</translation>
     </message>
@@ -2838,6 +2850,10 @@ Started:
     <message>
         <source>%1 will not start when you log in</source>
         <translation>%1 आपके लॉग इन करने पर शुरू नहीं होगा</translation>
+    </message>
+    <message>
+        <source>%1 will start when you log in, if this app does</source>
+        <translation>लॉग इन करने पर %1 शुरू होगा, अगर यह ऐप भी शुरू हो</translation>
     </message>
     <message>
         <source>%1 will start when you log in</source>

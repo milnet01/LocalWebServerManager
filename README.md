@@ -136,11 +136,13 @@ and each project's log is in
   Tick it and the app starts with your desktop session, its window
   hidden in the tray.
 - **Start a project when you log in.** Right-click a project and
-  tick **Start when I log in**. When the app starts at login, it
-  starts each ticked project that is not already running. If its
-  start script still needs your OK, you are asked when you tick
-  the box, never at login. A script that changes later is skipped
-  at login, and a tray note names the projects that did not start.
+  tick **Start when I log in**. The app has to start at login too;
+  if that is off, the downloaded app offers to turn it on. When it
+  starts at login, it starts each ticked project that is not already
+  running. If its start script still needs your OK, you are asked when
+  you tick the box, never at login. A script that changes later is
+  skipped at login, and a tray note names the projects that did not
+  start.
 - **A note when a server stops on its own.** If a server the app
   started stops without you pressing Stop, a tray notification
   names it, and the window's banner says it too.

@@ -2604,6 +2604,18 @@ Start them again?</source>
 要再次启动它们吗？</translation>
     </message>
     <message>
+        <source>Start this app when you log in?</source>
+        <translation>登录时启动此应用吗？</translation>
+    </message>
+    <message>
+        <source>%1 can start when you log in only if this app starts too, and that is turned off.
+
+Start this app each time you log in, waiting in the tray?</source>
+        <translation>只有此应用也在登录时启动，%1 才能在登录时启动，而该选项目前已关闭。
+
+要在每次登录时启动此应用，并让它在托盘中等待吗？</translation>
+    </message>
+    <message>
         <source>%1 was not started: there is no launcher to show you</source>
         <translation>%1 未启动：没有可供您查看的启动器</translation>
     </message>
@@ -2782,6 +2794,10 @@ Started:
     <message>
         <source>%1 will not start when you log in</source>
         <translation>登录时不会启动 %1</translation>
+    </message>
+    <message>
+        <source>%1 will start when you log in, if this app does</source>
+        <translation>如果此应用在登录时启动，%1 也会启动</translation>
     </message>
     <message>
         <source>%1 will start when you log in</source>

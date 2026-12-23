@@ -2884,6 +2884,16 @@ Start them again?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Start this app when you log in?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 can start when you log in only if this app starts too, and that is turned off.
+
+Start this app each time you log in, waiting in the tray?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>%1 was not started: there is no launcher to show you</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2939,6 +2949,10 @@ Started:
     </message>
     <message>
         <source>This server was not started here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 will start when you log in, if this app does</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">

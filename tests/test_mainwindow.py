@@ -77,6 +77,7 @@ from lwsm.controller import (
 )
 from lwsm.mainwindow import (
     MIN_TARGET_PX,
+    LoginSwitch,
     MainWindow,
     login_missed_text,
     stopped_text,
@@ -10628,6 +10629,8 @@ def login_window(qtbot, built, tmp_path, monkeypatch, check, answer=True, unsave
         return answer
 
     monkeypatch.setattr(window, "_confirm", confirm)
+    # The app itself starts at login, so nothing is asked about that.
+    window._login_switch = LoginSwitch(is_on=lambda: True, turn_on=lambda: None)
     return window, controller, saves, asked, trusted
 
 
@@ -10651,6 +10654,71 @@ def test_ticking_a_confirmed_project_saves_it_without_asking(
 
     row_named(window, "b").login_action.trigger()
     assert ticked(saves)[-1] == [False, False]
+
+
+@pytest.mark.parametrize(
+    ("answer", "problem", "saved", "said"),
+    [
+        (True, None, [[False, True]], "b will start when you log in"),
+        (
+            True,
+            ConfigFileNotDurable("no fsync"),
+            [[False, True]],
+            "b will start when you log in",
+        ),
+        (False, None, [], "b will not start when you log in"),
+        (True, ConfigFileError("disk is full"), [], None),
+    ],
+    ids=["yes", "yes-not-durable", "no", "yes-but-not-written"],
+)
+def test_ticking_offers_to_start_the_app_at_login_too(
+    qtbot, built, tmp_path, monkeypatch, answer, problem, saved, said
+) -> None:
+    """LWSM-1676. Only the app's own login start runs a ticked project, so with
+    that off the tick said "will start" and nothing did."""
+    window, _controller, saves, _asked, _trusted = login_window(
+        qtbot, built, tmp_path, monkeypatch, check=None
+    )
+    turned_on: list[bool] = []
+    offered: list[str] = []
+
+    def turn_on() -> None:
+        turned_on.append(True)
+        if problem is not None:
+            raise problem
+
+    def ask(name: str) -> bool:
+        offered.append(name)
+        return answer
+
+    window._login_switch = LoginSwitch(is_on=lambda: False, turn_on=turn_on)
+    window._ask_login_start = ask
+
+    row_named(window, "b").login_action.trigger()
+
+    assert offered == ["b"]
+    assert turned_on == ([True] if answer else [])
+    assert ticked(saves) == saved
+    assert row_named(window, "b").login_action.isChecked() is bool(saved)
+    if said is None:
+        assert "disk is full" in row_error(window, Path("/srv/b"))
+    else:
+        assert message_of(window) == said
+
+
+def test_a_copy_with_no_login_switch_says_the_start_depends_on_the_app(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1676. Run from a checkout, the app cannot start itself at login."""
+    window, _controller, saves, _asked, _trusted = login_window(
+        qtbot, built, tmp_path, monkeypatch, check=None
+    )
+    window._login_switch = None
+
+    row_named(window, "b").login_action.trigger()
+
+    assert ticked(saves) == [[False, True]]
+    assert message_of(window) == "b will start when you log in, if this app does"
 
 
 def test_ticking_asks_about_an_unconfirmed_launcher_and_a_yes_trusts_it(
@@ -14438,6 +14506,9 @@ LONG_QUESTIONS = {
     "restore": lambda window: window._ask_restore_dialog(
         [f"project-{n}" for n in range(30)], True
     ),
+    "login start": lambda window: window._ask_login_start_dialog(
+        "a-long-project-name " * 5
+    ),
     "foreign server": lambda window: window._disclose_dialog(
         Path("/srv/a"),
         types.SimpleNamespace(pid=7, exe="/usr/bin/node", cmdline="node " * 100),
@@ -14481,7 +14552,12 @@ def test_every_question_with_a_long_text_fits_a_small_screen(
 
 @pytest.mark.parametrize(
     ("name", "answer"),
-    [("stop all", False), ("restore", True), ("foreign server", False)],
+    [
+        ("stop all", False),
+        ("restore", True),
+        ("login start", True),
+        ("foreign server", False),
+    ],
 )
 def test_enter_in_a_long_question_gives_its_safe_answer(
     qtbot, built, monkeypatch, name, answer

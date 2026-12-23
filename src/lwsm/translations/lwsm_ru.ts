@@ -2716,6 +2716,18 @@ Start them again?</source>
 Запустить их снова?</translation>
     </message>
     <message>
+        <source>Start this app when you log in?</source>
+        <translation>Запускать это приложение при входе в систему?</translation>
+    </message>
+    <message>
+        <source>%1 can start when you log in only if this app starts too, and that is turned off.
+
+Start this app each time you log in, waiting in the tray?</source>
+        <translation>%1 может запускаться при входе в систему, только если запускается и это приложение, а это отключено.
+
+Запускать это приложение при каждом входе в систему, чтобы оно ждало в лотке?</translation>
+    </message>
+    <message>
         <source>%1 was not started: there is no launcher to show you</source>
         <translation>%1 не запущен: нет файла запуска, который можно вам показать</translation>
     </message>
@@ -2894,6 +2906,10 @@ Started:
     <message>
         <source>%1 will not start when you log in</source>
         <translation>%1 не будет запускаться при входе в систему</translation>
+    </message>
+    <message>
+        <source>%1 will start when you log in, if this app does</source>
+        <translation>%1 запустится при входе в систему, если запустится это приложение</translation>
     </message>
     <message>
         <source>%1 will start when you log in</source>

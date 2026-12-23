@@ -86,7 +86,13 @@ def build_window(
     from lwsm.configfile import ConfigFileError, ConfigFileNotDurable, quoted
     from lwsm.controller import ProjectController
     from lwsm.language import ENGLISH
-    from lwsm.mainwindow import MainWindow, UpdateContext, _filled, _list_join
+    from lwsm.mainwindow import (
+        LoginSwitch,
+        MainWindow,
+        UpdateContext,
+        _filled,
+        _list_join,
+    )
     from lwsm.mergetask import RescanContext
     from lwsm.message import Message, Worded, joined, together, why
     from lwsm.message import isolated as _isolated
@@ -814,6 +820,9 @@ def build_window(
         else:
             autostart.disable(login_entry)
 
+    def starts_at_login() -> bool:
+        return login_entry is not None and autostart.is_enabled(login_entry)
+
     probe = PortProbe()
     # Confirmations persist (LWSM-1046), so ADR-0003's gate asks once per
     # launcher rather than once a session. With no home directory there is no
@@ -881,6 +890,13 @@ def build_window(
         error_markers=stored.error_markers,
         tray_notice_shown=stored.tray_notice_shown,
         save_tray_notice_shown=lambda shown: save_field(tray_notice_shown=shown),
+        login_switch=(
+            None
+            if login_entry is None
+            else LoginSwitch(
+                is_on=starts_at_login, turn_on=lambda: change_login_entry(True)
+            )
+        ),
         updates=(
             None
             if appimage is None

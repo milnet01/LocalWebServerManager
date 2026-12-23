@@ -51,6 +51,9 @@ signaling per
 
 ### Fixed
 
+- **Ticking a project's Start when I log in now does what it says.** (LWSM-1676)
+  Nothing started unless the app's own **Start when I log in, waiting in the tray** was also ticked in Preferences. The app now offers to turn that on. If you say no, the project is left unticked.
+
 - **Starting and stopping.** (LWSM-1668)
   A project with no port starts when you log in, if you ticked it. Compose stops still waiting when you quit are carried out. Opening the app just after Quit works at once. A failed reading of Docker shows Docker's own error. Open on the app's own server on another port no longer warns of a stranger.
 

@@ -2660,6 +2660,18 @@ Start them again?</source>
 Wieder starten?</translation>
     </message>
     <message>
+        <source>Start this app when you log in?</source>
+        <translation>Diese App beim Anmelden starten?</translation>
+    </message>
+    <message>
+        <source>%1 can start when you log in only if this app starts too, and that is turned off.
+
+Start this app each time you log in, waiting in the tray?</source>
+        <translation>%1 kann nur beim Anmelden starten, wenn auch diese App startet, und das ist ausgeschaltet.
+
+Diese App bei jedem Anmelden starten und im Systemabschnitt warten lassen?</translation>
+    </message>
+    <message>
         <source>%1 was not started: there is no launcher to show you</source>
         <translation>%1 wurde nicht gestartet: Es gibt keinen Starter, der sich anzeigen lässt</translation>
     </message>
@@ -2838,6 +2850,10 @@ Gestartet:
     <message>
         <source>%1 will not start when you log in</source>
         <translation>%1 startet nicht beim Anmelden</translation>
+    </message>
+    <message>
+        <source>%1 will start when you log in, if this app does</source>
+        <translation>%1 startet beim Anmelden, wenn auch diese App startet</translation>
     </message>
     <message>
         <source>%1 will start when you log in</source>

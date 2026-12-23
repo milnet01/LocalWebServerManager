@@ -2604,6 +2604,18 @@ Start them again?</source>
 다시 시작할까요?</translation>
     </message>
     <message>
+        <source>Start this app when you log in?</source>
+        <translation>로그인할 때 이 앱을 시작할까요?</translation>
+    </message>
+    <message>
+        <source>%1 can start when you log in only if this app starts too, and that is turned off.
+
+Start this app each time you log in, waiting in the tray?</source>
+        <translation>%1 항목은 이 앱도 함께 시작될 때만 로그인 시 시작할 수 있는데, 그 설정이 꺼져 있습니다.
+
+로그인할 때마다 이 앱을 시작하고 트레이에서 대기하게 할까요?</translation>
+    </message>
+    <message>
         <source>%1 was not started: there is no launcher to show you</source>
         <translation>%1: 보여 줄 시작 파일이 없어 시작하지 않았습니다</translation>
     </message>
@@ -2782,6 +2794,10 @@ Started:
     <message>
         <source>%1 will not start when you log in</source>
         <translation>%1: 로그인할 때 시작하지 않습니다</translation>
+    </message>
+    <message>
+        <source>%1 will start when you log in, if this app does</source>
+        <translation>로그인할 때 이 앱이 시작되면 %1 항목도 시작됩니다</translation>
     </message>
     <message>
         <source>%1 will start when you log in</source>

@@ -3499,6 +3499,36 @@ def test_preferences_writes_and_removes_the_login_entry_for_an_appimage(
 
 
 @pytest.mark.gui
+def test_the_window_can_read_and_turn_on_the_login_entry(
+    qtbot, monkeypatch, tmp_path
+) -> None:
+    """LWSM-1676: what ticking a project uses. A checkout has no switch."""
+    from lwsm import autostart
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    appimage = tmp_path / "LocalWebServerManager.AppImage"
+    appimage.write_bytes(b"x")
+    entry_path = autostart.default_entry_path(entry.DESKTOP_FILE_NAME)
+
+    window, controller = build_window(
+        tmp_path / "projects.json", appimage=str(appimage)
+    )
+    qtbot.addWidget(window)
+    checkout, checkout_controller = build_window(tmp_path / "other.json")
+    qtbot.addWidget(checkout)
+    try:
+        switch = window._login_switch
+        assert switch is not None and not switch.is_on()
+        switch.turn_on()
+        assert switch.is_on()
+        assert autostart.is_enabled(entry_path)
+        assert checkout._login_switch is None
+    finally:
+        controller.stop()
+        checkout_controller.stop()
+
+
+@pytest.mark.gui
 def test_preferences_leave_a_login_entry_the_desktop_removed_meanwhile(
     qtbot, monkeypatch, tmp_path
 ) -> None:
