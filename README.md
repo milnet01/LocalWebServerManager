@@ -16,7 +16,7 @@ one file, nothing to install first. The steps are under
 
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Current version: **0.8.0**. It works today, and it is still early:
+Current version: **0.9.0**. It works today, and it is still early:
 until 1.0, a new release may change how something works.
 <!-- scripts/check-version-drift.sh matches the version line above, and
 cut-release rewrites it: never edit it by hand. -->
