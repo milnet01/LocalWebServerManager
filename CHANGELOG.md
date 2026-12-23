@@ -61,7 +61,7 @@ signaling per
   Other projects are still checked and shown, and a start in that folder is refused with the reason.
 
 - **A network drive that is off no longer freezes the window until it is back.** (LWSM-1695)
-  This covers a custom command that names a folder on it, and a start file that is a link to it. Such a command or start is refused after about ten seconds, with the reason. A Rescan leaves a project alone where its systemd service works on such a drive, and still finds the others.
+  This covers a custom command that names a folder on it, and a start file that is a link to it. Such a command or start is refused after about ten seconds, with the reason. A Rescan leaves a project alone where its systemd service works on such a drive, and still finds the others. The first run no longer waits for a folder on it either.
 
 - **The output panel keeps a found line in place.** (LWSM-1669)
   New output no longer pushes it away, and Find, Jump and Copy still say what they did after the output has ended.

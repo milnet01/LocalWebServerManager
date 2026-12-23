@@ -3248,6 +3248,31 @@ def test_a_first_run_with_no_folder_chosen_scans_nothing(
 
 
 @pytest.mark.gui
+def test_a_first_run_on_a_dead_mount_does_not_hang_or_ask(
+    qtbot, tmp_path, monkeypatch, dead_mount
+) -> None:
+    """LWSM-1695. The folder named in the scan-roots file may be there: no answer is
+    not a reason to ask for another.
+
+    Dies on a look with no limit, and on taking no answer for no."""
+    window, controller = first_run_window(qtbot, tmp_path, monkeypatch)
+    window.set_scan_roots((Path(dead_mount.path) / "work",))
+    asked: list = []
+    scans: list = []
+    # The scan would wait for the mount, on its worker: the window gives up on it.
+    monkeypatch.setattr(window, "start_rescan", scans.append)
+    try:
+        entry.start_first_run(window, choose_directory=lambda w: asked.append(w))
+
+        assert dead_mount.held == [], "the window's thread asked the dead mount"
+        assert asked == []
+        assert scans == [""]
+    finally:
+        controller.stop()
+        window.shutdown()
+
+
+@pytest.mark.gui
 def test_a_saved_list_starts_no_first_run(qtbot, tmp_path, monkeypatch) -> None:
     (tmp_path / "projects.json").write_text('{"schema_version": 1, "projects": []}\n')
     window, controller = first_run_window(qtbot, tmp_path, monkeypatch)

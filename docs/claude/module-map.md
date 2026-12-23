@@ -848,7 +848,7 @@ Added later, both core:
   `service.unit_belongs_to`, `profile.folders_on_disk`, `supervisor` and
   `openlink` for the project's folder, `compose.read_own`, and `scanner` for a
   path a project's own files name (LWSM-1638) and the folder its systemd unit
-  names. The rescan and import worker
+  names, and `__main__` for the first run's folders. The rescan and import worker
   has its own give-up, `mainwindow.MERGE_GIVE_UP_MS`.
 - **`src/lwsm/foreign.py`** — ADR-0004's foreign stop, for a server in no
   systemd unit (LWSM-1301): the holder and its descendants, identified by

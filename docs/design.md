@@ -247,6 +247,7 @@ default pointing at its author's directory tree both fails for
 everyone else and publishes where that author keeps their work
 (LWSM-1045). If `~/projects` does not exist, the first-run flow asks
 for a folder instead of scanning nothing and reporting an empty list.
+A folder that gives no answer in time counts as there (LWSM-1695).
 
 **Where it looks.** Each scan root's **immediate
 subdirectories** are candidate projects, **excluding this

@@ -1088,10 +1088,15 @@ def start_first_run(
 
 
 def _is_dir(root: Path) -> bool:
+    from lwsm import boundedpath
+
     # `Path.is_dir` re-raises EACCES and ENAMETOOLONG on 3.13; an unusable
-    # folder is simply not one to scan.
+    # folder is simply not one to scan. No answer in time, from a dead mount, is
+    # no reason to ask for another folder: the window gives up on the scan and says so.
     try:
-        return root.is_dir()
+        return boundedpath.ask(str(root), root.is_dir)
+    except TimeoutError:
+        return True
     except OSError:
         return False
 
