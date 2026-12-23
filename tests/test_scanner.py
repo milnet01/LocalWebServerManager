@@ -791,6 +791,10 @@ def test_a_systemd_project_takes_its_port_from_the_unit(corpus_tree: Path) -> No
     assert project.port is not None
     assert project.port.port == 4321
     assert project.port.source == "the project-a.service unit"
+    # LWSM-1650: what is stored is enough to say it in another language.
+    with in_capitals():
+        said = shown(registry.said_source(project.port.source))
+    assert said == "THE project-a.service UNIT"
 
 
 @pytest.mark.parametrize(

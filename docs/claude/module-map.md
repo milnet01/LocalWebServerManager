@@ -75,7 +75,9 @@ Added at P02 (LWSM-1005), contract in
   and since LWSM-1007 also `LauncherKind`, `LoadResult`,
   `RegistryMissing`, `DETECTED_FIELDS`, `USER_FIELDS` and
   `save_projects()`; since LWSM-1385 `PortRule` and `PortFinding`,
-  which records now store as `port_from` and `port_conflicts`. Two detected
+  which records now store as `port_from` and `port_conflicts`. A unit's port
+  has its source worded by `unit_source` and stored in English; `said_source`
+  reads that back for a translation (LWSM-1650). Two detected
   fields are observations rather than scan results, so `_detected_half_applied`
   sets them by rule: `confirmed_port` (LWSM-1038), kept while `port` is, and
   `usual_start_seconds` (LWSM-1403), kept while `argv` and `unit` are. Returns a **`LoadResult`**, not a tuple: the file
@@ -234,7 +236,9 @@ Added at P02 (LWSM-1005), contract in
   `projects_changed`. `tests/conftest.py` swaps in a sampler that finds
   nothing, since the fakes name invented PIDs.
 - **`src/lwsm/configfile.py`** — core. `ConfigFileError`,
-  `MAX_FILE_BYTES`, `MAX_REASON_CHARS`, `quoted()`, `read_bounded()`,
+  `MAX_FILE_BYTES`, `MAX_REASON_CHARS`, `quoted()`, `display_message()`
+  (`display_text` on what a `Message` was filled with, so the app's own words
+  are never cut), `read_bounded()`,
   `prepare_config_dir()`, `refuse_existing_target()`,
   `write_atomically()` (whose `sweep_stale=False` skips the stale-temporary
   sweep, for a folder the user chose), and **`load_json_object()`**: the one JSON

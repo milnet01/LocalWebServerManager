@@ -2927,9 +2927,43 @@ def adopted(
     )
 
 
+def test_a_reason_is_said_whole_and_its_outside_part_is_not() -> None:
+    """LWSM-1650. The bound is on what comes from outside: the whole sentence was
+    cut, and a cut sentence was shown in English."""
+    reason = Message(
+        "the server runs inside %1, whose unit file, folder "
+        "and command all lie outside this project, so it was left alone",
+        "evil\n\u202e" + "x" * 500,
+    )
+
+    cleaned = controller_module._cleaned(reason)
+
+    assert cleaned.endswith("this project, so it was left alone")
+    assert "x" * MAX_DISPLAY_NAME_CHARS not in cleaned
+    assert "evil\ufffd\ufffdx" in cleaned
+    with marked():
+        assert shown(cleaned) == f"«{cleaned}»"
+    assert len(controller_module._cleaned("x" * 500)) == MAX_DISPLAY_NAME_CHARS
+
+
+def test_a_refusal_keeps_its_longer_bound_and_its_translation() -> None:
+    refusal = LauncherRefused(Message("%1 is not a regular file", "x\n" * 2000))
+
+    said = controller_module._reason(refusal)
+
+    assert "\n" not in said
+    assert said.endswith("... is not a regular file")
+    assert MAX_DISPLAY_NAME_CHARS < len(said) < 1100
+    with marked():
+        assert shown(said) == f"«{said}»"
+
+
 @pytest.mark.parametrize(
     ("belongs", "reason"),
-    [(False, "lie outside"), (None, "could not read")],
+    [
+        (False, "all lie outside this project, so it was left alone"),
+        (None, "could not read"),
+    ],
 )
 def test_an_adopted_unit_outside_the_project_is_not_driven(
     qtbot, controllers, monkeypatch, belongs, reason

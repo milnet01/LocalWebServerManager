@@ -33,7 +33,7 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP
 
 from lwsm import boundedpath
 from lwsm.applog import get_logger
-from lwsm.configfile import display_text
+from lwsm.configfile import display_message, display_text
 from lwsm.message import Message, why
 
 log = get_logger(__name__)
@@ -907,10 +907,7 @@ def _asked(run: Run, argv: tuple[str, ...], timeout: float) -> Completed:
 def _cleaned(exc: Exception) -> str:
     """What `exc` says, by `display_text`: of a `Message` each value, so that it can
     still be translated."""
-    said = why(exc)
-    if isinstance(said, Message):
-        return said.mapped(display_text)
-    return display_text(said)
+    return display_message(why(exc))
 
 
 def _no_answer(exc: Exception) -> DockerError:

@@ -63,7 +63,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from lwsm.configfile import display_text
+from lwsm.configfile import display_message
 from lwsm.logbuffer import (
     BAD_UNIT,
     COMPOSE_ENDED,
@@ -522,7 +522,7 @@ class LogPanel(QFrame):
             self._show_status()
 
     def _on_failed(self, reason: str, detail: str) -> None:
-        detail = display_text(_shown(detail))
+        detail = _shown(display_message(detail))
         if reason == NO_JOURNAL:
             self._failure = QCoreApplication.translate(
                 "LogPanel",

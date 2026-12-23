@@ -122,6 +122,11 @@ INV-5: both keys are optional, and a file without them loads as before. An
 older build keeps them through `ProjectRecord.unknown` (LWSM-1218) and writes
 them back untouched.
 
+`source` is a file's or a framework's name, or for a port read from a systemd
+unit the English words `the <name>.service unit`. `registry.unit_source` writes
+those words and `registry.said_source` recognises them, so a translation can
+reword them without the file changing.
+
 | Key | Type | Default when absent | Refused when |
 |---|---|---|---|
 | `port_from` | object `{port, rule, source}` or `null` | `null` | not an object; a key missing or extra; `port` not an int in `DECLARED_PORT_RANGE`; `rule` not a lower-cased `PortRule` name; `source` not a non-empty string of at most `MAX_DISPLAY_NAME_CHARS` characters that `is_writable_text` accepts; **or `port` differs from the record's `port`** |

@@ -571,6 +571,24 @@ def test_a_hostile_value_in_every_key_reaches_no_reason_raw(tmp_path: Path) -> N
         assert "z" * 200 not in reason, reason
 
 
+@pytest.mark.parametrize(
+    "source",
+    [".env", "django", "the unit", "the start.sh unit", "the a.service unit.py"],
+)
+def test_a_source_the_app_did_not_word_is_shown_as_it_is(source) -> None:
+    with in_capitals():
+        assert shown(registry.said_source(source)) == source
+
+
+def test_a_hand_edited_source_is_cleaned_before_it_is_shown() -> None:
+    with in_capitals():
+        unit = shown(registry.said_source("the a\u202eb.service unit"))
+        other = shown(registry.said_source("x\n" + "y" * 500))
+    assert unit == "THE a\ufffdb.service UNIT"
+    assert other.startswith("x\ufffdy")
+    assert len(other) == configfile.MAX_DISPLAY_NAME_CHARS
+
+
 def test_the_shipped_bounds_are_pinned() -> None:
     """Every clip assertion is relative to the constant, so none pins its value.
 

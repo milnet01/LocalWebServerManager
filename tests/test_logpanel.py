@@ -748,6 +748,19 @@ def test_a_failure_detail_from_outside_is_cleaned_before_it_is_shown(
     panel.close_panel()
 
 
+def test_a_long_reason_is_shown_whole(qtbot) -> None:
+    """LWSM-1650: the bound is on what the sentence was filled with."""
+    from lwsm.logpanel import LogPanel
+
+    panel = LogPanel()
+    qtbot.addWidget(panel)
+    panel.open_for("web", LogSource())
+    panel._on_failed("compose-failed", Message("%1 has " + "no " * 60 + "end", "web"))
+
+    assert "no no end" in panel.status.text()
+    panel.close_panel()
+
+
 def test_opening_a_bad_unit_shows_why_instead_of_nothing(qtbot) -> None:
     """LWSM-1534: a hand-edited unit name raised inside `open_for`'s slot; the
     panel never showed."""

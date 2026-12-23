@@ -163,6 +163,15 @@ def display_text(text: str) -> str:
     return cleaned[: MAX_DISPLAY_NAME_CHARS - 1] + "\u2026"
 
 
+def display_message(text: str, clean: Callable[[str], str] = display_text) -> str:
+    """`clean(text)`; of a `Message`, `clean` of each value it was filled with.
+
+    The bound is for text from outside the app. Put on the whole sentence, it cut
+    the app's own words, and a cut sentence cannot be translated (LWSM-1650).
+    """
+    return text.mapped(clean) if isinstance(text, Message) else clean(text)
+
+
 def quoted(value: object) -> str:
     """Escape and clip a hand-edited value before it reaches a log or the UI.
 

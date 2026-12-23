@@ -40,6 +40,7 @@ from lwsm.configfile import (
     ConfigFileNotDurable,
     JsonFileRefused,
     canonical_json,
+    display_text,
     encode_each,
     is_writable_text,
     load_json_object,
@@ -181,6 +182,30 @@ class PortFinding:
     port: int
     rule: PortRule
     source: str
+
+
+def unit_source(unit: str) -> Message:
+    """The `PortFinding.source` of a port read from a systemd unit.
+
+    `projects.json` holds its English and `said_source` reads that back, so
+    another wording would leave the ports already saved in English.
+    """
+    return Message(
+        #: Where a port number was read, as in "From the site.service unit".
+        QT_TRANSLATE_NOOP("Core", "the %1 unit"),
+        unit,
+    )
+
+
+_UNIT_SOURCE = re.compile(r"the (\S+\.service) unit")
+
+
+def said_source(source: str) -> str:
+    """A stored `PortFinding.source`, cleaned to show; `shown()` translates it
+    where the app worded it. Any other source is a file's or a framework's name."""
+    cleaned = display_text(source)
+    unit = _UNIT_SOURCE.fullmatch(cleaned)
+    return cleaned if unit is None else unit_source(unit[1])
 
 
 # How many conflicting sources one record may store. `scanner._settle_port`

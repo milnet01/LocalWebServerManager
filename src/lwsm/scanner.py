@@ -39,7 +39,13 @@ import lwsm
 from lwsm import boundedpath, compose
 from lwsm.configfile import MAX_DISPLAY_NAME_CHARS, BoundedReasons, display_text
 from lwsm.message import Message
-from lwsm.registry import DECLARED_PORT_RANGE, LauncherKind, PortFinding, PortRule
+from lwsm.registry import (
+    DECLARED_PORT_RANGE,
+    LauncherKind,
+    PortFinding,
+    PortRule,
+    unit_source,
+)
 from lwsm.trust import hugo_config, launcher_path, php_server, plain_words
 
 # Re-exported deliberately. `LauncherKind` moved to `registry.py` with LWSM-1007
@@ -1696,7 +1702,7 @@ def _systemd_port(props: dict[str, str], unit: str) -> PortFinding | None:
     line: unsplit, `REFRESH=24 STATS_PORT=4321` yields None, and a port that is
     not the first variable is invisible.
     """
-    source = f"the {unit} unit"
+    source = unit_source(unit)
     environment = props["Environment"]
     if environment:
         found = _scan_source(source, environment.split(), deadline=None, strip=False)

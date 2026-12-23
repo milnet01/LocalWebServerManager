@@ -36,6 +36,7 @@ from PySide6.QtCore import (
 from lwsm import actions, boundedpath, browsers, compose, health, openlink
 from lwsm.composewatch import ComposeWatch, Endpoint
 from lwsm.configfile import clean_display_text, display_text
+from lwsm.configfile import display_message as _cleaned
 from lwsm.foreign import (
     HolderIdentity,
     Tree,
@@ -584,22 +585,9 @@ def _holder_phrase(holder: int | None) -> str:
     return Message(QT_TRANSLATE_NOOP("Core", "%1 (PID %2)"), display_text(exe), holder)
 
 
-# The most of a refusal a row shows. Longer than a name's bound, because it ends
-# by saying what to do.
+# The most a row shows of a refusal, or of each thing a translatable one names.
+# Longer than a name's bound, because it ends by saying what to do.
 MAX_REFUSAL_CHARS = 1000
-
-
-def _cleaned(text: str, clean: Callable[[str], str] = display_text) -> str:
-    """`clean(text)`, still a `Message` where `clean` cut nothing off.
-
-    One that was cut is plain English: a cut sentence has no template.
-    """
-    plain = clean(text)
-    if isinstance(text, Message):
-        whole = text.mapped(clean_display_text)
-        if whole == plain:
-            return whole
-    return plain
 
 
 def _clean_refusal(text: str) -> str:

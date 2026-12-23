@@ -18,6 +18,7 @@ from banner import message_of
 from lwsm import language
 from lwsm.__main__ import _speak, build_window
 from lwsm.actionsdialog import ActionForm, ActionsDialog
+from lwsm.configfile import display_message
 from lwsm.firstrun import FirstRunDialog
 from lwsm.mainwindow import MainWindow
 from lwsm.message import Message, counted, shown
@@ -166,6 +167,35 @@ def test_the_window_opens_translated_whole_and_holds_the_longer_text(
 
     data = (*NOT_OURS, "alpha", "beta", str(tmp_path))
     assert pseudo_translation.unreached(window, data) == []
+    qtbot.waitUntil(lambda: pseudo_translation.cut(window) == [])
+
+
+@pytest.mark.parametrize("percent", [100, 200])
+def test_a_row_holds_a_reason_longer_than_a_name_may_be(
+    qtbot, tmp_path, opened, percent
+) -> None:
+    """LWSM-1650. In the longer language too, and with the longest value."""
+    window = opened("de")
+    window.set_text_scale(percent)
+    window.resize(1600, 1200)
+    path = tmp_path / "alpha"
+    unit = f"app-{'long' * 60}@autostart.service"
+
+    window._report_failure(
+        path,
+        display_message(
+            Message(
+                "the server runs inside %1, whose unit file, folder "
+                "and command all lie outside this project, so it was left alone",
+                unit,
+            )
+        ),
+    )
+
+    error = window._rows[path]._error
+    assert error is not None
+    assert pseudo_translation.without_translated(error.text()) == ""
+    assert len(error.text()) > 200
     qtbot.waitUntil(lambda: pseudo_translation.cut(window) == [])
 
 
