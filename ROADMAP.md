@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1654 -->
+<!-- ants-roadmap-id-high-water: LWSM=1656 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18042,6 +18042,25 @@ on it.
   Kind: fix.
   Source: claude-config session report, 2026-12-22.
   Lanes: placement.
+
+- 📋 [LWSM-1655] **Stop can report success on a multi-process server started by hand and stop nothing.**
+  For a socket several processes share (gunicorn, `uvicorn --workers`), the
+  lookup names one of them, normally a worker, not the master. Stopping the
+  worker succeeds and the master starts another. Measured with a stand-in
+  master and two workers: the stop answered ok and the port was still held.
+  Servers the app started and systemd units are not affected, by reading.
+  **Layman:** If you started a server yourself in a terminal and it runs as several processes, pressing Stop may say it worked while the server keeps running.
+  Kind: fix.
+  Source: review-code-2026-12-22, checked 2026-12-23.
+  Lanes: controller, ports.
+
+- 📋 [LWSM-1656] **The update notes window draws local pictures, against its own rule.**
+  LWSM-1548 INV-13 forbids it, and the invariant's test does not check what
+  is drawn.
+  **Layman:** The window showing what changed in a new version should never load pictures; it can load ones already on your computer.
+  Kind: security.
+  Source: review-code-2026-12-22, checked 2026-12-23.
+  Lanes: updatedialog.
 
 ## 1.0.0 — In your language
 
