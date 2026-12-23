@@ -354,6 +354,10 @@ class LogPanel(QFrame):
             cursor.deletePreviousChar()
             return
         cursor.insertText(line)
+        if self._following:
+            # Wrapped onto more rows, the line ends below what is in view.
+            bar = self.view.verticalScrollBar()
+            bar.setValue(bar.maximum())
 
     def jump_to_last_error(self) -> None:
         """Select the last error line, show it, focus it and say it.

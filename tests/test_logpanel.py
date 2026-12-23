@@ -1135,3 +1135,22 @@ def test_a_failure_detail_that_is_a_sentence_is_drawn_translated(qtbot) -> None:
     detail = f"«x{chr(0xFFFD)} is not a name»"
     assert f"Docker's output cannot be read: {detail}" in panel.status.text()
     panel.close_panel()
+
+
+@pytest.mark.parametrize("following", [True, False])
+def test_a_last_line_that_grows_past_the_edge_is_followed(
+    qtbot, windows, tmp_path, following: bool
+) -> None:
+    """LWSM-1640 (11.6). Wrapping onto more rows, it ended below the view while
+    the status line still said it was being followed."""
+    _, panel = open_panel(qtbot, windows, tmp_path)
+    panel.append_lines([f"line {n}" for n in range(200)])
+    bar = panel.view.verticalScrollBar()
+    if not following:
+        bar.setValue(3)
+    before = bar.maximum()
+
+    panel.replace_last_line("word " * 400)
+
+    assert bar.maximum() > before, "the line did not wrap, so this proves nothing"
+    assert bar.value() == (bar.maximum() if following else 3)
