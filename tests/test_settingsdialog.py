@@ -750,7 +750,7 @@ def test_the_languages_are_named_in_themselves_after_the_system_s(qtbot) -> None
         "Follow system",
         "English",
         "Deutsch",
-        "português",
+        "português (Brasil)",
     ]
     assert dialog.language() is None
 

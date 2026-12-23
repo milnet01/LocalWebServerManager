@@ -45,14 +45,14 @@ def available(directory: Path = TRANSLATIONS_DIR) -> tuple[str, ...]:
     return (ENGLISH, *sorted(code for code in codes if LANGUAGE_CODE.match(code)))
 
 
-def own_name(code: str) -> str:
-    """The language's name as its readers write it, so they can find it in a list.
+# Qt names these three by country, or leaves out the one that matters: "American
+# English", "español de España", and plain "português" for Brazil's.
+_OWN_NAMES = {ENGLISH: "English", "es": "español", "pt_BR": "português (Brasil)"}
 
-    English is named here: Qt calls it "American English".
-    """
-    if code == ENGLISH:
-        return "English"
-    return QLocale(code).nativeLanguageName() or code
+
+def own_name(code: str) -> str:
+    """The language's name as its readers write it, so they can find it in a list."""
+    return _OWN_NAMES.get(code) or QLocale(code).nativeLanguageName() or code
 
 
 def reads_right_to_left(code: str) -> bool:

@@ -118,8 +118,8 @@ def test_a_file_that_is_no_language_is_not_offered(tmp_path) -> None:
 
 
 def test_a_language_is_named_as_its_readers_write_it() -> None:
-    names = [language.own_name(code) for code in ("en", "de", "pt_BR")]
-    assert names == ["English", "Deutsch", "português"]
+    names = [language.own_name(code) for code in ("en", "de", "es", "pt_BR")]
+    assert names == ["English", "Deutsch", "español", "português (Brasil)"]
 
 
 def test_windows_are_told_when_only_the_numbers_change(speaking, monkeypatch) -> None:
