@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1656 -->
+<!-- ants-roadmap-id-high-water: LWSM=1658 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18061,6 +18061,25 @@ on it.
   Kind: security.
   Source: review-code-2026-12-22, checked 2026-12-23.
   Lanes: updatedialog.
+
+- 📋 [LWSM-1657] **Closing the app in the start half of a Compose or service Restart leaves the project stopped.**
+  LWSM-1642 covers the stop half. Left: a Compose Restart at its Docker
+  checks, and a service start still queued.
+  **Layman:** If you close the app at one exact moment of a Restart, the project can still stay stopped with no offer to start it again.
+  Kind: fix.
+  Source: LWSM-1642 build, 2026-12-23.
+  Lanes: controller.
+
+- 📋 [LWSM-1658] **Three controller tests fail now and then under load.**
+  test_a_quit_begins_the_queued_unit_stops_and_no_start (once in eight runs
+  alone on main, 2026-12-23),
+  test_a_server_that_ends_after_its_start_is_named_once and
+  test_a_verb_that_ends_after_the_next_click_says_nothing_about_it. In the
+  first, a verb beyond the expected stops was driven after the quit.
+  **Layman:** Three automatic checks sometimes fail for no visible reason; one may be showing a real fault when the app closes.
+  Kind: test.
+  Source: LWSM-1642 build, 2026-12-23.
+  Lanes: controller, tests.
 
 ## 1.0.0 — In your language
 
