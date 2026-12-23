@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from lwsm import compose, registry, trust
+from lwsm import boundedpath, compose, registry, trust
 from lwsm.actionsdialog import MAX_COMMAND_TEXT
 from lwsm.configfile import display_text
 from lwsm.controls import (
@@ -44,12 +44,12 @@ from lwsm.message import shown, why
 def _file_refusal(project: Path, argv: tuple[str, ...]) -> str | None:
     """Why `Supervisor.check_launcher` would refuse the files `argv` runs at
     every Start, or None. Whether the user has confirmed them is Start's own
-    question."""
+    question. `project` is resolved."""
     try:
         if compose.is_compose_up(argv):
             trust.checked_compose_files(project)
         else:
-            trust.checked_launcher(project.resolve(), argv)
+            trust.checked_launcher(project, argv)
     except trust.LauncherRefused as exc:
         return why(exc)
     return None
@@ -188,6 +188,14 @@ class StartCommandDialog(QDialog):
         self._form.make_room_for(self.error_label, self.command_edit)
         announce(self, text)
 
+    def _refuse_command(self, reason: str) -> None:
+        # No full stop: the reason can end in a command to copy.
+        self._refuse(
+            QCoreApplication.translate(
+                "StartCommandDialog", "The command cannot be used: %1"
+            ).replace("%1", _isolated(shown(reason)))
+        )
+
     def try_accept(self) -> None:
         """OK: accept a command every check before a Start accepts, else say why."""
         text = self.command_edit.text().strip()
@@ -208,9 +216,15 @@ class StartCommandDialog(QDialog):
                 ).replace("%1", _isolated(shown(why(exc))))
             )
             return
+        try:
+            # Asked first, so what follows does not wait on a dead mount.
+            project = boundedpath.resolve_folder(self._project)
+        except TimeoutError as exc:
+            self._refuse_command(why(exc))
+            return
         # The shapes `Supervisor.check_launcher` can vouch for; any other is
         # refused at every Start, so it is refused here, where it can be fixed.
-        if trust.launcher_path(self._project, argv) is None and not (
+        if trust.launcher_path(project, argv) is None and not (
             trust.is_script_run(argv)
         ):
             self._refuse(
@@ -230,14 +244,9 @@ class StartCommandDialog(QDialog):
                 )
             )
             return
-        reason = _file_refusal(self._project, argv)
+        reason = _file_refusal(project, argv)
         if reason is not None:
-            # No full stop: the reason can end in a command to copy.
-            self._refuse(
-                QCoreApplication.translate(
-                    "StartCommandDialog", "The command cannot be used: %1"
-                ).replace("%1", _isolated(shown(reason)))
-            )
+            self._refuse_command(reason)
             return
         self._chosen = text
         self.accept()

@@ -403,3 +403,15 @@ def test_ok_refuses_a_file_that_can_be_run_but_not_read(tmp_path: Path) -> None:
 
     assert refusal is not None
     assert "is unreadable" in refusal
+
+
+def test_ok_on_a_dead_mount_is_refused_and_does_not_hang(qtbot, dead_mount) -> None:
+    """LWSM-1672. OK looks at the project's files on the window's own thread."""
+    dialog = _in_folder(qtbot, Path(dead_mount.path) / "site")
+    dialog.command_edit.setText("./start.sh")
+
+    dialog.try_accept()
+
+    assert dialog.chosen() is None
+    assert "its folder did not answer in time" in dialog.error_label.text()
+    assert dead_mount.held == []

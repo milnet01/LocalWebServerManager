@@ -331,6 +331,13 @@ def test_a_file_whose_content_cannot_be_read_is_refused(project: Path) -> None:
         resolve_file(project, _file("hidden"))
 
 
+def test_a_file_on_a_dead_mount_is_refused_and_does_not_hang(dead_mount) -> None:
+    """LWSM-1672. The window's own thread asks, on a click."""
+    with pytest.raises(ActionRefused, match="did not answer in time"):
+        resolve_file(Path(dead_mount.path) / "site", _file("notes.md"))
+    assert dead_mount.held == []
+
+
 # --- the command fingerprint (spec § 4.7) --------------------------------------
 
 

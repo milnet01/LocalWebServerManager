@@ -27,6 +27,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QMimeDatabase, QUrl
 
+from lwsm import boundedpath
 from lwsm.configfile import canonical_json, quoted
 from lwsm.message import Message, counted, why
 from lwsm.trust import (
@@ -328,8 +329,24 @@ def resolve_file(project: Path, action: OpenFile) -> Path:
     """The existing path inside the project to open; raises `ActionRefused`.
 
     The path returned is resolved, so the window opens what was checked: a
-    symlink swapped after this reaches no file the check did not see.
+    symlink swapped after this reaches no file the check did not see. A path on a
+    dead network share is refused too: the window's own thread waits for this.
     """
+    try:
+        return boundedpath.ask(
+            f"{project}: {action.path}", lambda: _checked_target(project, action)
+        )
+    except TimeoutError:
+        raise ActionRefused(
+            Message(
+                QT_TRANSLATE_NOOP("Core", "%1 did not answer in time"),
+                quoted(action.path),
+            )
+        ) from None
+
+
+def _checked_target(project: Path, action: OpenFile) -> Path:
+    """`resolve_file`'s checks, with no time limit."""
     root = Path(project).resolve()
     written = Path(action.path)
     joined = written if written.is_absolute() else root / written
