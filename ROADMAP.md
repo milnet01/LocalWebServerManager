@@ -18354,6 +18354,9 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   design.md (04.3). Also retire the false-positive entry about the service
   drop-in race: _unit_lock is gone.
   Refactoring look: split registry.load_projects first.
+  2026-12-23, from the review of LWSM-1664 to 1667 (unprobed): a timed-out start
+  still queued behind a slow dependency may read `inactive`, which the row would
+  report as "did not stay up". `systemctl show -p ActiveState,Job` tells them apart.
   **Layman:** Many small faults, none of them urgent.
   Kind: review-fix.
   Source: review-code-2026-12-23.
