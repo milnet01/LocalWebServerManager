@@ -17874,7 +17874,7 @@ on it.
   Kind: review-fix.
   Source: review-code-2026-12-22.
 
-- 📋 [LWSM-1641] **Three small rules about start commands, decided 2026-12-22.**
+- 🚧 [LWSM-1641] **Three small rules about start commands, decided 2026-12-22.**
   Decided on the coordinator's recommendation, the user having deferred
   small design points on 2026-12-22; tell them before building.
   1. A user's own start command wins over a systemd unit a later Rescan
@@ -17890,7 +17890,7 @@ on it.
   Kind: enhancement.
   Source: review-code-2026-12-22.
 
-- 📋 [LWSM-1642] **Closing the app within seconds of a Restart leaves that server stopped.**
+- 🚧 [LWSM-1642] **Closing the app within seconds of a Restart leaves that server stopped.**
   The quit finishes the stop half of the Restart and the start half never
   happens (`_on_stopped` in `src/lwsm/controller.py` returns once the
   controller is stopped). Nothing says so, and the next launch makes no
@@ -17915,7 +17915,7 @@ on it.
   Kind: accessibility.
   Source: LWSM-1637 fix, 2026-12-22.
 
-- 📋 [LWSM-1644] **Split the main window file into smaller ones.**
+- 🚧 [LWSM-1644] **Split the main window file into smaller ones.**
   `src/lwsm/mainwindow.py` is by far the largest module and holds two
   subjects: one project's row (`ProjectRow` and its helpers) and the window
   itself. Move the row to its own module first, then look at the window's
@@ -17940,7 +17940,7 @@ on it.
   Source: 0.8.0 release pre-flight, 2026-12-22.
   Lanes: ci.
 
-- 📋 [LWSM-1647] **The README's pictures and the script that takes them are out of date.**
+- 🚧 [LWSM-1647] **The README's pictures and the script that takes them are out of date.**
   docs/screenshots/ dates from 2026-09-25: no Stop all, no notifications
   area, no CPU and memory figures. scripts/take-screenshots.sh cannot take
   true ones as it stands: its sample servers run outside their projects'
@@ -17988,7 +17988,7 @@ on it.
   Source: trailer recording, 2026-12-22.
   Lanes: portlookup.
 
-- 📋 [LWSM-1650] **Two kinds of message still show in English after LWSM-1478.**
+- 🚧 [LWSM-1650] **Two kinds of message still show in English after LWSM-1478.**
   - A reason past the 120-character limit is cut, and a cut sentence falls
     back to plain English. "the server runs inside ..., so it was left
     alone" is nearly always cut, in English too. The limit is for text from
@@ -18000,7 +18000,7 @@ on it.
   Source: LWSM-1478 build, 2026-12-22.
   Lanes: controller, scanner.
 
-- 📋 [LWSM-1651] **About 35 core sentences still have no plural forms for a translator.**
+- 🚧 [LWSM-1651] **About 35 core sentences still have no plural forms for a translator.**
   LWSM-1554 added `message.counted` and used it for the clearest sentences.
   The rest are mostly "limit of N bytes/characters/entries", "within N
   seconds" and "and N more problems".
@@ -18018,7 +18018,7 @@ on it.
   Source: LWSM-1554 build, 2026-12-22.
   Lanes: mainwindow, logpanel.
 
-- 📋 [LWSM-1653] **Preferences and Start command cut off text at 200% on a narrow screen.**
+- 🚧 [LWSM-1653] **Preferences and Start command cut off text at 200% on a narrow screen.**
   Seen by the LWSM-1554 helper on an 800-pixel-wide test screen, in English.
   A longer language is cut more. Both fit when given the size they ask for.
   **Layman:** With very large text on a small screen, two windows cut off some of their words.
@@ -18048,7 +18048,7 @@ on it.
 The app translated into the most widely used languages, right-to-left ones
 included, and the written definition of what 1.0.0 means (LWSM-1188).
 
-- 📋 [LWSM-1188] **Define what 1.0.0 means, and hold the line on it.**
+- ✅ [LWSM-1188] **Define what 1.0.0 means, and hold the line on it.**
   Nothing in this repository defined 1.0.0 before this bullet. Checked
   2026-08-24 across every markdown file: the only match is a generic example
   inside `roadmap-format.md`. LWSM-1152 defines 0.1.0 and stops there, so
@@ -18100,6 +18100,9 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   written definition.
   2026-11-15: the user confirmed the split over 0.7.0, 0.8.0, 0.9.0 and
   1.0.0 as the roadmap's version sections hold it.
+  2026-12-23: the written definition is docs/standards/versioning-overrides.md
+  § 2, rewritten to the scope the user set on 2026-11-14 and confirmed on
+  2026-11-15. It states what a new item must meet to join 1.0.0.
   **Layman:** Write down what "finished enough to call it version 1" means, so it is a target rather than a feeling.
   Kind: release.
   Source: user-decision-2026-08-24.

@@ -58,30 +58,24 @@ cases cheap; it does not bound the promise.
 The global standard requires a `0.x` project to state its exit condition
 where someone else can check it.
 
-**`1.0.0` is the five success criteria in
-[`docs/discovery.md`](../discovery.md) delivered end to end, plus `FP01`, the
-security fold-in, plus `P10`'s packaged download.** Agreed with the user on
-2026-08-24; `ROADMAP.md`'s LWSM-1188 holds the reasoning.
+**`1.0.0` is all of these, delivered end to end:**
 
-The membership rule is fixed — those five criteria, `FP01`, and `P10`'s
-packaged download — so an item filed against one of them tomorrow is in scope
-without renegotiation. The criteria are carried by the phases the roadmap
-labels `criterion 1` … `criterion 5`.
+- the five success criteria in [`docs/discovery.md`](../discovery.md);
+- the security fold-in (`FP01`) and the packaged download;
+- everything in the roadmap's version sections from 0.7.0 to 0.9.0;
+- the app in the twelve languages LWSM-1552 names, right-to-left ones
+  included, with the window laid out correctly in each.
 
-**`P10` is a phase, not a deliverable**, and only the packaged download is in
-scope: its release-process and update-delivery items are not. **Where an item
-is claimed by both lists, delivery of a criterion wins** — an `FP09` finding
-that falsifies a criterion blocks `1.0`, one that does not is out with the
-rest of its fold-in.
+Agreed with the user on 2026-08-24, widened by them on 2026-11-14 and
+confirmed on 2026-11-15. LWSM-1188 in `ROADMAP.md` holds the reasoning.
 
-**`Findings filed in passing` gates nothing**, whatever it holds. That section
-exists so an item found in passing is not mistaken for unclosed phase work
-(user, 2026-08-31), and it is the only part of the roadmap that neither list
-above reaches.
+**A new item joins only if one of the lines above is false without it.** A
+fault that breaks a criterion, a security hole, or wrong text in one of the
+languages joins. A new feature does not, however nearly done it is: it goes
+in the roadmap's "After 1.0.0" section unless the user says otherwise.
 
-**Out of `1.0`:** `P09`'s shell work, `DS01`'s debt, and every fold-in
-except `FP01` — `FP09` included. All of it has value; none of it is needed
-to use the app for what it is for.
+**The line is met when** the roadmap's sections up to and including 1.0.0
+hold no open item that passes that test.
 
 ## 3. Which number moves
 
