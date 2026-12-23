@@ -1160,8 +1160,16 @@ class Supervisor:
                 log.info("launching servers in their own systemd scopes")
         if scope:
             _raise_if_unrunnable(argv[0], project, env)
-        popen = subprocess.Popen(  # noqa: S603 - the trust gate above is the check
-            [*scope, *argv],
+        return self._start_session(project, (*scope, *argv), env, fd)
+
+    @staticmethod
+    def _start_session(
+        project: Path, argv: tuple[str, ...], env: dict[str, str], fd: int
+    ) -> tuple[subprocess.Popen[bytes], psutil.Process]:
+        """Run `argv` in the project as the leader of its own session, its
+        output in `fd`. The caller's trust gate is the check on `argv`."""
+        popen = subprocess.Popen(  # noqa: S603 - the caller's trust gate is the check
+            argv,
             cwd=str(project),
             env=env,
             # A file, not a pipe (ADR-0003): a child holding a pipe dies of
@@ -1201,6 +1209,40 @@ class Supervisor:
             raise
         return popen, handle
 
+    def _start_logged(
+        self,
+        project: Path,
+        name: str,
+        what: str,
+        port: int | None,
+        launch: Callable[[int], tuple[subprocess.Popen[bytes], psutil.Process]],
+    ) -> tuple[ManagedProcess, subprocess.Popen[bytes]]:
+        """Start a command that is not the project's server, its output in the
+        project's log between marker lines naming `what`.
+
+        `launch` is given the log's descriptor. Where it fails, the log says why
+        and is closed. The second value is the first's `popen`, never None.
+        """
+        log_path = self.log_path_for(project, name)
+        fd = self._open_log(log_path)
+        try:
+            _write_marker(fd, what, "started")
+            popen, handle = launch(fd)
+        except BaseException as exc:
+            _write_marker(fd, what, f"failed to start ({exc})")
+            _close_quietly(fd)
+            raise
+        managed = ManagedProcess(
+            project=project,
+            name=name,
+            popen=popen,
+            handle=handle,
+            log_path=log_path,
+            log_fd=fd,
+            port=port,
+        )
+        return managed, popen
+
     # -- Docker Compose (LWSM-1628) ----------------------------------------
 
     def compose_up(
@@ -1235,28 +1277,14 @@ class Supervisor:
                     )
                 )
         command = self._checked_compose_command(resolved, argv)
-        log_path = self.log_path_for(resolved, name)
-        fd = self._open_log(log_path)
-        try:
-            _write_marker(fd, "docker compose up", "started")
-            popen, handle = self._launch(resolved, command, docker_env(port), fd)
-        except BaseException as exc:
-            _write_marker(fd, "docker compose up", f"failed to start ({exc})")
-            _close_quietly(fd)
-            raise
-        run = ComposeUp(
-            managed=ManagedProcess(
-                project=resolved,
-                name=name,
-                popen=popen,
-                handle=handle,
-                log_path=log_path,
-                log_fd=fd,
-                port=port,
-            ),
-            popen=popen,
-            on_done=on_done,
+        managed, popen = self._start_logged(
+            resolved,
+            name,
+            "docker compose up",
+            port,
+            lambda fd: self._launch(resolved, command, docker_env(port), fd),
         )
+        run = ComposeUp(managed=managed, popen=popen, on_done=on_done)
         run.watcher = threading.Thread(
             target=self._watch_compose_up,
             args=(given, run),
@@ -1375,43 +1403,17 @@ class Supervisor:
                         name,
                     )
                 )
-            log_path = self.log_path_for(resolved, name)
-            fd = self._open_log(log_path)
-            try:
-                _write_marker(fd, label, "started")
-                popen = subprocess.Popen(  # noqa: S603 - the caller's trust gate is the check
-                    argv,
-                    cwd=str(resolved),
-                    env=build_child_env(port, browser=browser),
-                    stdout=fd,
-                    stderr=subprocess.STDOUT,
-                    stdin=subprocess.DEVNULL,
-                    start_new_session=True,
-                    close_fds=True,
-                )
-            except BaseException as exc:
-                _write_marker(fd, label, f"failed to start ({exc})")
-                _close_quietly(fd)
-                raise
-            try:
-                handle = psutil.Process(popen.pid)
-            except BaseException:
-                # As in `_spawn`: a child with no handle could never be stopped.
-                with contextlib.suppress(OSError):
-                    os.killpg(popen.pid, signal.SIGKILL)
-                popen.wait()
-                _close_quietly(fd)
-                raise
-            run = ActionRun(
-                managed=ManagedProcess(
-                    project=resolved,
-                    name=name,
-                    popen=popen,
-                    handle=handle,
-                    log_path=log_path,
-                    log_fd=fd,
-                    port=port,
+            managed, popen = self._start_logged(
+                resolved,
+                name,
+                label,
+                port,
+                lambda fd: self._start_session(
+                    resolved, argv, build_child_env(port, browser=browser), fd
                 ),
+            )
+            run = ActionRun(
+                managed=managed,
                 popen=popen,
                 label=label,
                 timeout=timeout,

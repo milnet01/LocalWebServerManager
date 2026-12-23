@@ -4742,6 +4742,75 @@ def test_a_command_that_fails_to_start_raises_and_leaves_no_run(
     assert not supervisor.action_running(project)
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize("how", ["a command", "docker compose up"])
+def test_a_command_whose_process_cannot_be_read_is_ended_and_the_log_says_so(
+    supervisor: Supervisor, composed: Path, monkeypatch, how: str
+) -> None:
+    """LWSM-1644: both starts take the same steps. Nothing could stop such a
+    child, so it is killed, with a limit on the wait; its log says it failed,
+    is closed, and nothing is left counted as running."""
+    confirmed(supervisor, composed)
+    spawned: list[subprocess.Popen] = []
+    waits: list[float | None] = []
+    logs: list[int] = []
+    real_open = supervisor._open_log
+
+    class Recorded(subprocess.Popen):
+        def __init__(self, *args, **kwargs) -> None:
+            super().__init__(*args, **kwargs)
+            spawned.append(self)
+
+        def wait(self, timeout=None):
+            waits.append(timeout)
+            return super().wait(timeout)
+
+    def no_handle(pid):
+        raise psutil.AccessDenied(pid)
+
+    def recording_open(path: Path) -> int:
+        logs.append(real_open(path))
+        return logs[-1]
+
+    monkeypatch.setattr(supervisor, "_open_log", recording_open)
+    monkeypatch.setattr(supervisor, "_scope", ())
+    monkeypatch.setattr(supervisor_module, "scope_prefix", lambda _env: ())
+    monkeypatch.setattr(subprocess, "Popen", Recorded)
+    monkeypatch.setattr(psutil, "Process", no_handle)
+    try:
+        with pytest.raises(psutil.AccessDenied):
+            if how == "a command":
+                supervisor.run_action(
+                    composed,
+                    "demo",
+                    how,
+                    ("sleep", "30"),
+                    None,
+                    timeout=30,
+                    on_done=_Done(),
+                )
+            else:
+                supervisor.compose_up(composed, "demo", UP, None, _Done())
+        monkeypatch.undo()
+
+        (child,) = spawned
+        assert child.returncode is not None, "the child was left running"
+        assert waits == [supervisor_module.KILL_TIMEOUT_SECONDS]
+        said = supervisor.log_path_for(composed, "demo").read_text(encoding="utf-8")
+        assert f"--- {how}: started ---" in said
+        assert f"--- {how}: failed to start (" in said
+        with pytest.raises(OSError):
+            os.fstat(logs[0])
+        assert not supervisor.action_running(composed)
+        assert not supervisor.compose_up_running(composed)
+    finally:
+        monkeypatch.undo()
+        for child in spawned:
+            if child.poll() is None:
+                os.killpg(child.pid, signal.SIGKILL)
+                child.wait()
+
+
 _STUBBORN = """
 import os, pathlib, signal, subprocess, sys, time
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
