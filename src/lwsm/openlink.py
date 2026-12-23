@@ -199,7 +199,7 @@ def _acceptable(link: str, port: int) -> bool:
         url.isValid()
         and url.scheme() in ("http", "https")
         and url.host() in LOOPBACK_HOSTS
-        and url.port() == port
+        and url.port(443 if url.scheme() == "https" else 80) == port
         and not url.userName()
         and not url.password()
     )

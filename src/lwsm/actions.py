@@ -406,15 +406,23 @@ def _is_desktop_entry(path: Path) -> bool:
     if QMimeDatabase().mimeTypeForFile(str(path)).inherits("application/x-desktop"):
         return True
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-    try:
-        head = os.read(fd, 4096)
-    finally:
-        os.close(fd)
-    for line in head.splitlines():
+    with os.fdopen(fd, "rb") as file:
+        # None from a pipe with nothing in it.
+        head = file.read(_DESKTOP_HEAD_BYTES) or b""
+    cut = len(head) == _DESKTOP_HEAD_BYTES
+    lines = head.splitlines()
+    for number, line in enumerate(lines, 1):
         text = line.strip()
         if text and not text.startswith(b"#"):
-            return text == b"[Desktop Entry]"
-    return False
+            if cut and number == len(lines):
+                return _DESKTOP_HEADER.startswith(text)
+            return text == _DESKTOP_HEADER
+    # Comments as far as this looks: what follows them could be the header.
+    return cut
+
+
+_DESKTOP_HEADER = b"[Desktop Entry]"
+_DESKTOP_HEAD_BYTES = 64 * 1024
 
 
 def command_fingerprint(project: Path, argv: tuple[str, ...]) -> str:

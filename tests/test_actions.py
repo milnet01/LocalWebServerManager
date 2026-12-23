@@ -285,6 +285,42 @@ def test_each_unsafe_path_is_refused(
         resolve_file(project, _file(written))
 
 
+@pytest.mark.parametrize(
+    ("content", "refused"),
+    [
+        (b"# a comment\n" * 500 + b"[Desktop Entry]\nExec=true\n", True),
+        (b"\n" * 5000 + b"[Desktop Entry]\nExec=true\n", True),
+        # Comments as far as the check looks, and a header cut off by its end.
+        (b"#\n" * 40_000, True),
+        (b"#" * (64 * 1024 - 9) + b"\n[Desktop Entry]\nExec=true\n", True),
+        (b"# a comment\n" * 500 + b"plain text\n", False),
+        (b"x" * 100_000, False),
+        (b"# only comments\n", False),
+        (b"", False),
+    ],
+    ids=[
+        "after comments",
+        "after blank lines",
+        "all comments",
+        "cut header",
+        "text after comments",
+        "one long line",
+        "short comments",
+        "empty",
+    ],
+)
+def test_a_desktop_entry_is_known_however_far_down_its_header_is(
+    project: Path, content: bytes, refused: bool
+) -> None:
+    """LWSM-1640 (review 07.4): only the first 4,096 bytes were read, once."""
+    (project / "entry").write_bytes(content)
+    if refused:
+        with pytest.raises(ActionRefused, match="desktop entry"):
+            resolve_file(project, _file("entry"))
+    else:
+        assert resolve_file(project, _file("entry")) == project / "entry"
+
+
 def test_a_file_whose_content_cannot_be_read_is_refused(project: Path) -> None:
     """INV-4 of LWSM-1029: the desktop-entry check reads the file's content,
     so one it cannot read is refused, never assumed safe."""

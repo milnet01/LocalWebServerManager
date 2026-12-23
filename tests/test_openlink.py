@@ -130,6 +130,22 @@ def test_every_loopback_form_is_accepted(link) -> None:
     assert openlink.read_link(PROJECT, 8611) == link
 
 
+@pytest.mark.parametrize(
+    ("link", "port", "accepted"),
+    [
+        ("http://localhost/?t=1", 80, True),
+        ("https://localhost/?t=1", 443, True),
+        ("http://localhost:80/?t=1", 80, True),
+        ("https://localhost/?t=1", 80, False),
+        ("http://localhost/?t=1", 443, False),
+    ],
+)
+def test_a_link_naming_no_port_means_its_scheme_s_own(link, port, accepted) -> None:
+    """LWSM-1640 (review 07.7)."""
+    write_link(link)
+    assert openlink.read_link(PROJECT, port) == (link if accepted else None)
+
+
 def test_a_symlink_or_an_oversized_file_is_not_read(tmp_path) -> None:
     path = openlink.prepare(PROJECT)
     target = tmp_path / "elsewhere"
