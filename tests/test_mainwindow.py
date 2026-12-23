@@ -7711,7 +7711,7 @@ def test_a_late_kwin_yes_does_not_move_a_window_the_user_moved(
     """The retry restores the remembered position only for a window nobody has
     moved since the first placement tick. A user who dragged the window in the
     meantime keeps where they put it."""
-    monkeypatch.setattr(mainwindow, "KWIN_RETRY_MS", 300)
+    monkeypatch.setattr(mainwindow, "KWIN_RETRY_MS", 60_000)
     asked = unasked_kwin(monkeypatch, later=True)
     calls: list[object] = []
     window = geometry_window(
@@ -7723,6 +7723,7 @@ def test_a_late_kwin_yes_does_not_move_a_window_the_user_moved(
     )
     qtbot.wait(20)  # the first placement tick has run, and skipped: unasked
     window.move(321, 123)
+    window._retry_kwin()  # by hand: a timer could fire first on a busy machine
 
     qtbot.waitUntil(lambda: len(asked) == 2, timeout=3000)
     qtbot.wait(20)
@@ -7741,7 +7742,7 @@ def test_a_late_kwin_yes_does_not_move_a_window_the_user_has_used(
     restore leaves the window where the compositor put it.
 
     Dies on restoring after the user pressed in the window."""
-    monkeypatch.setattr(mainwindow, "KWIN_RETRY_MS", 300)
+    monkeypatch.setattr(mainwindow, "KWIN_RETRY_MS", 60_000)
     asked = unasked_kwin(monkeypatch, later=True)
     calls: list[object] = []
     window = geometry_window(
@@ -7755,6 +7756,7 @@ def test_a_late_kwin_yes_does_not_move_a_window_the_user_has_used(
     from PySide6.QtTest import QTest
 
     QTest.mouseClick(window.windowHandle(), Qt.MouseButton.LeftButton)
+    window._retry_kwin()  # by hand: a timer could fire first on a busy machine
 
     qtbot.waitUntil(lambda: len(asked) == 2, timeout=3000)
     qtbot.wait(20)
@@ -7834,7 +7836,7 @@ def test_a_late_kwin_yes_does_not_place_a_maximised_window(
 ) -> None:
     """LWSM-1640 (18.5). Placing a maximised window un-maximises it, and only
     the state remembered from the last run was asked about."""
-    monkeypatch.setattr(mainwindow, "KWIN_RETRY_MS", 300)
+    monkeypatch.setattr(mainwindow, "KWIN_RETRY_MS", 60_000)
     asked = unasked_kwin(monkeypatch, later=True)
     calls: list[object] = []
     window = geometry_window(
@@ -7850,6 +7852,7 @@ def test_a_late_kwin_yes_does_not_place_a_maximised_window(
     assert window.isMaximized()
     # A Wayland program is not told it moved, so the retry cannot go by that.
     window._moved_since_placement_tick = False
+    window._retry_kwin()  # by hand: a timer could fire first on a busy machine
 
     qtbot.waitUntil(lambda: len(asked) == 2, timeout=3000)
     qtbot.wait(20)

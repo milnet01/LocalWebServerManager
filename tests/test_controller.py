@@ -3894,10 +3894,13 @@ def test_stop_ends_a_service_start_that_never_settles(
     ]
     assert controller.rows()[0].status is ProjectStatus.STOPPING
     assert not controller.rows()[0].service_start
-    controller.poll_once()
-    qtbot.waitUntil(
-        lambda: controller.rows()[0].status is ProjectStatus.STOPPED, timeout=2000
-    )
+
+    def stopped() -> bool:
+        # Asked again: one poll may come before the stop's outcome is in.
+        controller.poll_once()
+        return controller.rows()[0].status is ProjectStatus.STOPPED
+
+    qtbot.waitUntil(stopped, timeout=5000)
 
 
 def test_the_service_marker_ends_with_the_overlay_it_describes(
