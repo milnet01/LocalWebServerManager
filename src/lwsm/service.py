@@ -114,6 +114,8 @@ class UnitOutcome:
     # Refused because the unit is not this project's (ADR-0003's binding rule),
     # so the caller forgets it rather than offering it again.
     unbound: bool = False
+    # And because systemd no longer knows it, so the project starts without it.
+    missing: bool = False
     # systemd itself answered no (non-zero exit), so nothing is in progress. A
     # timeout or a systemctl that never ran is not a rejection (L05-M3).
     rejected: bool = False
@@ -243,6 +245,17 @@ def unit_belongs_to(
         )
     except (OSError, ValueError):
         return None
+
+
+def unit_is_missing(unit: str, *, properties: object = None) -> bool:
+    """Whether systemd answers that it knows no such unit: one made for a single
+    run, by `systemd-run` or the desktop, goes when it stops. No answer is no."""
+    reader = properties if properties is not None else SystemctlUnits().properties
+    try:
+        props = reader(unit, ("LoadState",), ADOPTION_TIMEOUT_SECONDS)  # type: ignore[operator]
+    except (OSError, ValueError):
+        return False
+    return props.get("LoadState") == "not-found"
 
 
 def _points_inside(props: Mapping[str, str], project: Path) -> bool:

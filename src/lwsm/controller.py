@@ -68,6 +68,7 @@ from lwsm.service import (
     set_drop_in,
     unit_belongs_to,
     unit_for_pid,
+    unit_is_missing,
     unit_state,
 )
 from lwsm.settings import DEFAULT_POLL_INTERVAL_MS
@@ -1522,6 +1523,15 @@ class _ServiceTask(QRunnable):
         belongs = unit_belongs_to(self._unit, project)
         if belongs:
             return None
+        if belongs is False and self._verb == "start" and unit_is_missing(self._unit):
+            return UnitOutcome(
+                ok=False,
+                verb=self._verb,
+                unit=self._unit,
+                reason="systemd no longer knows it",
+                unbound=True,
+                missing=True,
+            )
         reason = (
             Message(
                 QT_TRANSLATE_NOOP(
@@ -3727,7 +3737,10 @@ class ProjectController(QObject):
                     del self._adopted_units[path]
                 self._clear_overlay(path)
                 record = self._record(path)
-                if outcome.conflict is not None and record is not None:
+                if outcome.missing:
+                    # Forgotten above, so this start goes another way.
+                    self.start_project(path)
+                elif outcome.conflict is not None and record is not None:
                     self._say_conflict(record, outcome.conflict)
                 else:
                     self.action_failed.emit(

@@ -31,6 +31,7 @@ from lwsm.service import (
     unit_argv,
     unit_belongs_to,
     unit_for_pid,
+    unit_is_missing,
     unit_state,
 )
 
@@ -895,6 +896,21 @@ def test_an_unreadable_unit_answers_none_rather_than_a_verdict(tmp_path) -> None
         raise OSError("systemctl failed")
 
     assert unit_belongs_to("a.service", tmp_path, properties=broken) is None
+
+
+@pytest.mark.parametrize(
+    ("state", "missing"), [("not-found", True), ("loaded", False), ("", False)]
+)
+def test_only_systemd_s_own_answer_makes_a_unit_missing(state, missing) -> None:
+    props = {"LoadState": state}
+    assert unit_is_missing("a.service", properties=_reader(props)) is missing
+
+
+def test_a_unit_nobody_could_ask_about_is_not_missing() -> None:
+    def broken(unit: str, names: object, timeout: float) -> dict[str, str]:
+        raise OSError("systemctl failed")
+
+    assert unit_is_missing("a.service", properties=broken) is False
 
 
 def _timeout(argv, **kwargs):

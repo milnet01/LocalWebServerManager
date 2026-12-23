@@ -73,6 +73,9 @@ def _holders_are_the_projects_own_service(monkeypatch) -> None:
     monkeypatch.setattr(
         controller_module, "unit_belongs_to", lambda unit, project: True
     )
+    monkeypatch.setattr(
+        controller_module, "unit_is_missing", lambda unit: False, raising=False
+    )
 
 
 class FakeProbe:
@@ -3133,6 +3136,49 @@ def test_an_adopted_unit_outside_the_project_is_not_driven(
     assert Path("/srv/a") not in controller._adopted_units, (
         "a refused unit must not be remembered, or the next Start drives it"
     )
+
+
+@pytest.mark.parametrize("missing", [True, False])
+@pytest.mark.parametrize("bound", [None, "own.service"], ids=["launcher", "unit"])
+def test_a_start_whose_adopted_unit_is_gone_goes_the_project_s_own_way(
+    qtbot, controllers, monkeypatch, bound, missing
+) -> None:
+    """LWSM-1693. A unit `systemd-run` made is gone once stopped. The Start after
+    it was refused with a false reason, and only the second one worked.
+
+    Dies on refusing it, and on starting where the unit exists."""
+    drive = RecordingDrive()
+    adopted(monkeypatch, drive, "run-1.service")
+    probe = HoldingProbe({4321: 1290})
+    supervisor = FakeSupervisor()
+    project = replace(startable("a", 4321), unit=bound)
+    controller = supervised(controllers, [project], probe, supervisor)
+    messages = told(controller)
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+    with qtbot.waitSignal(controller.action_done, timeout=2000):
+        controller.stop_project(PROJECT_A)
+    assert controller._adopted_units == {PROJECT_A: "run-1.service"}
+    probe.holders = {}
+    # What `systemctl show` says of a unit it does not know proves nothing of it.
+    adopted(monkeypatch, drive, None, belongs=False)
+    monkeypatch.setattr(
+        controller_module, "unit_is_missing", lambda unit: missing, raising=False
+    )
+
+    controller.start_project(PROJECT_A)
+    qtbot.waitUntil(lambda: not controller._adopted_units, timeout=5000)
+    qtbot.waitUntil(
+        lambda: len(drive.calls) == (2 if missing and bound else 1), timeout=5000
+    )
+
+    assert drive.calls[1:] == ([("start", bound)] if missing and bound else [])
+    assert len(supervisor.started) == (1 if missing and bound is None else 0)
+    if missing:
+        assert messages == []
+        assert controller._status_of(PROJECT_A) is ProjectStatus.STARTING
+    else:
+        assert "all lie outside this project" in messages[0]
 
 
 def test_an_adopted_unit_whose_check_raised_is_not_the_projects_own(

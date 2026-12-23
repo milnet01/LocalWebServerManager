@@ -94,6 +94,9 @@ signaling per
 - **A slow systemd service without a known port is no longer reported as failed.** (LWSM-1693)
   A project whose port is not known, or whose unix socket cannot be read, now stays on "starting" until systemd says that the service is up or has ended. Stop works meanwhile.
 
+- **Start works the first time after stopping a server that a one-off systemd service ran.** (LWSM-1693)
+  Such a service is gone once it stops. The first Start was refused with a wrong reason; it now runs the project's own start command.
+
 - **The focus ring round a row stays in view.** (LWSM-1672)
   The message and buttons under the row used to cover part of it. Dismiss and What's new now sit at the top of a long notice.
 

@@ -253,7 +253,10 @@ that its own `.socket` unit starts, is a holder nobody can name. Start takes an 
 the detected launcher, but the user's own start command ahead of all three
 (next paragraph). Adoptions last for the session only. Every unit that
 stop or restart drives, and an adopted unit that start drives, is
-first checked by the rule for adopted units below.
+first checked by the rule for adopted units below. Where systemd no
+longer knows the adopted unit, as after a stop of one that
+`systemd-run` made, start forgets it and takes the next in that order
+(LWSM-1693).
 
 **A start command the user chose wins over any unit** (amended 2026-12-23,
 LWSM-1641), whichever came first, a Rescan's binding included: a unit is a
