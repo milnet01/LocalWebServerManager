@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1676 -->
+<!-- ants-roadmap-id-high-water: LWSM=1690 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18647,6 +18647,177 @@ open DS01 debt-sweep items, and the open FP02 review items.
   **Layman:** Projects that run in containers work for people who use Podman instead of Docker.
   Kind: feature.
   Source: LWSM-1628-spec-2026-12-22.
+
+- 📋 [LWSM-1677] **Start a named set of projects together.**
+  PortPilot calls these Scenes; lpm has profiles. A set is a name and a list
+  of projects. No order and no waiting between members: LWSM-1044 declined
+  startup ordering, and that stands. Each start still passes the trust
+  question and the port check on its own.
+  **Layman:** Save a group, such as "shop work", and start or stop all its sites with one click.
+  Kind: feature.
+  Source: peer-review-2026-12-23.
+  Priority: 2.
+  Lanes: ui, core.
+
+- 📋 [LWSM-1678] **Set extra environment values for one project.**
+  DevHarbor, localhost and envibe all have this. It matters more here:
+  supervisor.build_child_env passes an allowlist only, so a variable a
+  project expects from the user's shell never reaches it, and the app offers
+  no way to add one. Settle first: secrets must not land in projects.json in
+  the clear or in an exported profile; PORT, PATH and LWSM_MANAGED stay the
+  app's; a profile import must not bring values in unasked (LWSM-1369's
+  rule). Saved format, so it needs a spec.
+  **Layman:** Give a site a setting it needs, such as DEBUG=1, without editing its files.
+  Kind: feature.
+  Source: peer-review-2026-12-23.
+  Priority: 2.
+  Lanes: ui, core, persistence.
+
+- 📋 [LWSM-1679] **Keep a short history of each project's starts, stops and crashes.**
+  PortPilot records every run with its time, port and exit code. Today a
+  crash shows once in a notification and the banner (LWSM-1555), and is gone
+  after the next start. Keep a capped list per project: started, ended, how
+  it ended, exit code where known. Say "unknown" where the app was closed.
+  Local only; never in an exported profile.
+  **Layman:** See when a site last ran, when it stopped, and whether it crashed or you stopped it.
+  Kind: feature.
+  Source: peer-review-2026-12-23.
+  Priority: 2.
+  Lanes: ui, core, persistence.
+
+- 📋 [LWSM-1680] **List every listening port, with the project that owns it.**
+  PortPilot and localhost both have a Ports view. View > What's using a port?
+  answers for one typed number only. The poll already reads the socket
+  table. Your projects first, the rest after, filterable. Read-only: no Kill
+  button for programs that are not a listed project.
+  **Layman:** One list of everything using a port on your computer, with your own sites first.
+  Kind: feature.
+  Source: peer-review-2026-12-23.
+  Priority: 3.
+  Lanes: ui.
+
+- 📋 [LWSM-1681] **Search the output of every project at once.**
+  DevHarbor has this. The output panel's Find box covers one project. Results
+  name the project and the line; choosing one opens that project's output at
+  that line. Logs are capped in size, so a plain read may be fast enough:
+  measure before adding an index.
+  **Layman:** Type a word once and see which sites printed it, instead of opening each log.
+  Kind: feature.
+  Source: peer-review-2026-12-23.
+  Priority: 3.
+  Lanes: ui, core.
+
+- 📋 [LWSM-1682] **Optionally start a crashed server again by itself.**
+  process-compose, Solo and LocalRun offer it. Off by default, per project.
+  LWSM-1042 was closed because the app never retries on its own, and says any
+  automatic retry must add its guard: stop after 3 failures inside 60
+  seconds and say so. A server the user stopped never comes back, and a
+  start script that changed is not run without asking.
+  **Layman:** Tick a box and a site that crashes comes back on its own, but gives up if it keeps crashing.
+  Kind: feature.
+  Source: peer-review-2026-12-23.
+  Priority: 3.
+  Lanes: core, ui.
+
+- 📋 [LWSM-1683] **Control the app from a terminal: list, start, stop, restart, show output.**
+  localhost, lpm and portless have a command. Ours takes only --version and
+  --hidden. It must share the running app's state rather than spawn a
+  second supervisor, over a socket only this user can open. A start script
+  not yet approved is refused with a message, never approved from the
+  command line. The protocol is a contract: spec first.
+  **Layman:** Type a short command to start or stop a site, for scripts and people who live in a terminal.
+  Kind: feature.
+  Source: peer-review-2026-12-23.
+  Priority: 3.
+  Lanes: core.
+
+- 📋 [LWSM-1684] **Let AI coding assistants see and control the servers through MCP.**
+  The commonest feature among the tools read: PortPilot, DevHarbor, localhost,
+  LocalRun, portless and process-compose each ship an MCP server (the
+  standard way an assistant calls a tool). Off by default, this user only,
+  and never able to approve a start script or change a start command. Build
+  it on the terminal command's protocol, which this item waits for.
+  **Layman:** An AI helper can check that a site is already running instead of starting a second copy.
+  Kind: feature.
+  Source: peer-review-2026-12-23.
+  Priority: 3.
+  Lanes: core.
+
+- 📋 [LWSM-1685] **Allow more than one server in one project folder.**
+  DevHarbor, localhost and lpm list several services per project. The registry
+  holds one record per project path (design.md), so a folder with a front
+  end and an API gets one row. Find out how common this is among real
+  projects and what the scanner sees there, before deciding. It changes the
+  registry's key, so it is costly: spec first, or decline with the reason.
+  **Layman:** A project with a website and a separate data server could show and control both.
+  Kind: investigate.
+  Source: peer-review-2026-12-23.
+  Priority: 3.
+  Lanes: core, persistence, ui.
+
+- 📋 [LWSM-1686] **Show the address and a QR code for opening a site on your phone.**
+  Several small tools do this for local sites (qrdev, dev-qr). Offer it only
+  where the server already listens beyond localhost; otherwise say why the
+  phone cannot reach it. The app never changes what a server listens on and
+  opens no port of its own, so discovery.md's rule against a network-exposed
+  control surface holds.
+  **Layman:** Point your phone at the screen to open the site there, when it is reachable on your home network.
+  Kind: feature.
+  Source: peer-review-2026-12-23.
+  Priority: 4.
+  Lanes: ui.
+
+- 📋 [LWSM-1687] **Add the downloaded app to the application launcher from inside the app.**
+  The README says the AppImage does not add itself to the launcher; the
+  helper script is for a source checkout. Someone who downloads one file has
+  to find it again each time. Offer it once at first run and in
+  Preferences, with a way to undo it. autostart.py already writes a desktop
+  entry naming the AppImage's real path. Leave an entry the user or another
+  tool made alone.
+  **Layman:** One click puts the app in your start menu, instead of hunting for the file you downloaded.
+  Kind: ux.
+  Source: suggestion-2026-12-23.
+  Priority: 2.
+  Lanes: ui, package.
+
+- 📋 [LWSM-1688] **Show how long each server has been running.**
+  discovery.md's agreed features and design.md's MainWindow entry both promise
+  uptime per row, read from the port holder's start time. No file under
+  src/lwsm mentions uptime. Build it, or take the promise out of both
+  documents. It changes constantly, so it must not re-announce to a screen
+  reader (LWSM-1600 and LWSM-1643 settled how).
+  **Layman:** See at a glance that a site has been up for three days.
+  Kind: fix.
+  Source: suggestion-2026-12-23.
+  Priority: 3.
+  Lanes: ui, docs.
+
+- 📋 [LWSM-1689] **Add a Help menu: version, the guide, and Report a problem.**
+  The menus are File, View and Settings. Someone with a fault has no route
+  from the app to the issue form, and no display of the version was found in
+  the menus. Report a problem copies version, desktop and Qt details to the
+  clipboard and opens the issue page; the user sees the text first, and it
+  holds no project names or paths. It also gives readers of the twelve
+  machine translations (LWSM-1552) a way to correct them.
+  **Layman:** Find which version you have and report a bug or a wrong translation without searching the web.
+  Kind: ux.
+  Source: suggestion-2026-12-23.
+  Priority: 3.
+  Lanes: ui.
+
+- 📋 [LWSM-1690] **The port check often runs over its time budget; measure why and quieten its log line.**
+  design.md gives the port snapshot 250 ms for up to 20 projects. On the
+  author's machine, with 11 projects, app.log holds 5263 "over its 250 ms
+  budget" warnings since 2026-10-01, 1126 of them on 2026-12-23; the median
+  of those is 301 ms and the worst 151 s. Those are only the slow ones, and
+  the machine was often busy, so the cause is unknown. Measure a snapshot
+  idle and under load. Separately, log a run of slow checks once with a
+  count, not one line each: they crowd out the lines that matter.
+  **Layman:** The once-a-second check for running sites is sometimes slow, and fills the app's log with the same warning.
+  Kind: investigate.
+  Source: suggestion-2026-12-23.
+  Priority: 3.
+  Lanes: core.
 
 ## 💭 Considered — not scheduled
 
