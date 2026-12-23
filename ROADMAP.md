@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1674 -->
+<!-- ants-roadmap-id-high-water: LWSM=1675 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18266,6 +18266,9 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Qt has no Hindi of its own, so "OK" and "Cancel" stay English there.
   2026-12-23: the user decided: ship all twelve in 1.0.0, marked in the app as
   machine translated and asking for corrections. No human checker is waited for.
+  2026-12-23: numbers inside core sentences are drawn in ASCII digits whatever
+  the language (review row 24.4). Fixing it needs a way to tell a count from a
+  port or a process number, which must stay ASCII.
   **Layman:** The app speaks your language, including languages written right to left.
   Kind: feature.
   Source: user-request-2026-11-14.
@@ -18356,7 +18359,7 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Source: review-code-2026-12-23.
   Lanes: core.
 
-- 📋 [LWSM-1672] **Low findings from the review before 0.9.0.**
+- ✅ [LWSM-1672] **Low findings from the review before 0.9.0.**
   The low rows of the 2026-12-23 review (docs/private/reviews/, gitignored),
   duplicates and refuted ones marked there. Includes two documents that are
   wrong and not the code: LWSM-1007's launcher kinds (02.4/23.6) and
@@ -18371,6 +18374,13 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   start what ran last time skips projects with no port; and on a private KWin
   the remembered window position was not applied at start-up (check it in the
   real app first, the probe may be at fault).
+  2026-12-23: every low row settled. Closed with no code changed: 04.1, 19.2 and
+  19.4 (refuted), 18.1 (not reproduced), 21.8 (no route to it), 23.4 (the export
+  refuses with a clear message), 03.3 (LWSM-1131 § 4.1 is the rule; two comments
+  now say so), 13.1 for "Follow system", which is not a theme. 07.1 in part: one
+  unreadable browser entry still reaches only the log. 24.4 in part: counts
+  inside core sentences keep ASCII digits, noted on LWSM-1552. The false-positive
+  record about the drop-in race is retired. registry.load_projects is not split.
   **Layman:** Many small faults, none of them urgent.
   Kind: review-fix.
   Source: review-code-2026-12-23.
@@ -18400,6 +18410,15 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Kind: chore.
   Source: 0.8.0 release pre-flight, 2026-12-22.
   Lanes: ci.
+
+- 📋 [LWSM-1675] **The offer to start last session's servers leaves out projects with no port.**
+  LWSM-1428 § 4.5 says the next launch offers every refused entry, but the
+  code offers only rows that read `stopped`, and a project with no port reads
+  `unknown`. A restore-offer test expects the skip. Recommended: offer it, in
+  words that do not claim it is stopped. Waiting-on: user
+  **Layman:** After the app reopens, it does not offer to start a project it has no port number for, even if it was running before.
+  Kind: ux.
+  Source: LWSM-1672-build-2026-12-23.
 
 ## After 1.0.0
 
