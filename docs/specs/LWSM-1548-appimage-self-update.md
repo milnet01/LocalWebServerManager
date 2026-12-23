@@ -227,9 +227,10 @@ keeps `app.exec()` running after the main window closes (PySide6 6.12.0,
   `changelog()` under a "Version X.Y.Z" heading, newest first, set with
   `document().setMarkdown(text, MarkdownDialectGitHub | MarkdownNoHTML)`;
   `QTextBrowser.setMarkdown` takes no feature flags. Its
-  `loadResource` returns nothing for every URL, and `openLinks` and
-  `openExternalLinks` are both false, so the notes load no file, fetch nothing
-  and open nothing. A release whose body is blank shows "No notes were
+  `loadResource` returns nothing for every URL, and an empty picture for a
+  picture, because Qt loads one itself when given nothing (LWSM-1656).
+  `openLinks` and `openExternalLinks` are both false, so the notes load no
+  file, fetch nothing and open nothing. A release whose body is blank shows "No notes were
   published for this version." under its heading (LWSM-1553).
 - Missing versions (LWSM-1553): the release list holds GitHub's newest
   releases only (§4.3's `per_page`), so it can stop short of the installed
@@ -519,11 +520,11 @@ cannot verify is never released.
   HTML.
   *Test:* `tests/test_updatedialog.py` — `QDesktopServices.openUrl` patched to
   record; notes holding a link, an `![x](file:///etc/hostname)` image and a
-  `<b>raw</b>` span; the link activated → nothing recorded; `loadResource`
-  never returns data; the document's plain text contains `<b>raw</b>`
-  literally.
-  *Breaks when:* the notes go through a `QLabel` with rich text, or the
-  `MarkdownNoHTML` flag is dropped.
+  `<b>raw</b>` span; the link activated → nothing recorded; the
+  document's plain text contains `<b>raw</b>` literally; and notes holding only
+  a picture, named by a path, a `file:`, `data:` or web address, draw nothing.
+  *Breaks when:* `loadResource` returns `None` for a picture, the notes go
+  through a `QLabel` with rich text, or the `MarkdownNoHTML` flag is dropped.
 
 - **INV-14** — The window is non-modal and every control in it has an
   accessible name; no button is the default.

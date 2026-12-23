@@ -5,16 +5,17 @@
 from __future__ import annotations
 
 import ast
+import base64
 from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QObject, QPoint, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QTextDocument
+from PySide6.QtGui import QDesktopServices, QImage, QTextDocument
 from PySide6.QtWidgets import QAbstractButton, QPushButton, QWidget
 
 from lwsm import update_fetch, updatedialog
 from lwsm.update import Release
-from lwsm.updatedialog import UpdateDialog
+from lwsm.updatedialog import ReleaseNotes, UpdateDialog
 
 pytestmark = pytest.mark.gui
 
@@ -88,11 +89,8 @@ def test_the_notes_load_nothing_open_nothing_and_render_no_html(
     assert "<b>raw</b>" in text
     assert "Version 0.7.0" in text and "Version 0.6.0" in text
     assert text.index("Version 0.7.0") < text.index("Version 0.6.0")
-    for url in ("file:///etc/hostname", "https://example.invalid/page"):
-        assert (
-            notes.loadResource(QTextDocument.ResourceType.ImageResource, QUrl(url))
-            is None
-        )
+    style = QTextDocument.ResourceType.StyleSheetResource
+    assert notes.loadResource(style, QUrl("file:///etc/hostname")) is None
     assert notes.openLinks() is False
     assert notes.openExternalLinks() is False
 
@@ -104,6 +102,37 @@ def test_the_notes_load_nothing_open_nothing_and_render_no_html(
     )
     assert opened == []
     assert notes.source() == QUrl()
+
+
+@pytest.mark.parametrize("where", ["path", "file", "data", "web", "missing"])
+def test_the_notes_draw_no_picture(qtbot, tmp_path, where: str) -> None:
+    """LWSM-1656. Qt loads a picture by itself when `loadResource` gives it
+    nothing, and draws an icon where it finds none, so this looks at what is
+    drawn. The notes hold the picture alone: any drawing at all is it."""
+    picture = tmp_path / "red.png"
+    red = QImage(40, 40, QImage.Format.Format_RGB32)
+    red.fill(0xFFFF0000)
+    assert red.save(str(picture))
+    encoded = base64.b64encode(picture.read_bytes()).decode()
+    address = {
+        "path": str(picture),
+        "file": picture.as_uri(),
+        "data": f"data:image/png;base64,{encoded}",
+        "web": "https://example.invalid/red.png",
+        "missing": str(tmp_path / "none.png"),
+    }[where]
+    notes = ReleaseNotes()
+    qtbot.addWidget(notes)
+    notes.resize(300, 200)
+    notes.show()
+    qtbot.waitExposed(notes)
+    blank = notes.viewport().grab().toImage()
+
+    notes.set_notes(f"![x]({address})")
+
+    html = notes.document().toHtml()
+    assert "<img" in html, "the picture is not in the notes, so this proves nothing"
+    assert notes.viewport().grab().toImage() == blank
 
 
 # LWSM-1553

@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QGuiApplication, QTextDocument
+from PySide6.QtGui import QGuiApplication, QImage, QTextDocument
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -61,7 +61,12 @@ class ReleaseNotes(QTextBrowser):
         self.setOpenExternalLinks(False)
 
     def loadResource(self, type: int, name: QUrl | str) -> object:  # Qt names
-        """Nothing, for every URL: an image in the notes is not loaded."""
+        """Nothing, whatever the URL. For a picture that is an empty one:
+        given None, Qt loads the picture itself, or draws an icon for it."""
+        if type == QTextDocument.ResourceType.ImageResource:
+            empty = QImage(1, 1, QImage.Format.Format_ARGB32)
+            empty.fill(0)  # every channel, so fully transparent
+            return empty
         return None
 
     def set_notes(self, markdown: str) -> None:
