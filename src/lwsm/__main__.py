@@ -80,7 +80,8 @@ def build_window(
     from lwsm.configfile import ConfigFileError, ConfigFileNotDurable, quoted
     from lwsm.controller import ProjectController
     from lwsm.language import ENGLISH
-    from lwsm.mainwindow import MainWindow, RescanContext, UpdateContext, _filled
+    from lwsm.mainwindow import MainWindow, UpdateContext, _filled
+    from lwsm.mergetask import RescanContext
     from lwsm.message import Message, joined, why
     from lwsm.message import shown as _shown
     from lwsm.placement import pair_or_none

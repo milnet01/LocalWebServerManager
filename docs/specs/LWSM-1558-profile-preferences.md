@@ -195,7 +195,7 @@ import refuses.
    instead of yours?"* The answer is held for step 5. When the profile brings a
    theme of its own, the same question is asked in `QuestionDialog`, which names
    the theme and warns about it (LWSM-1630 § 4.13).
-4. The project merge, unchanged (`_ImportTask`, `merge_imported`). The same
+4. The project merge, unchanged (`ImportTask`, `merge_imported`). The same
    worker looks at the scan folders, current and new
    (`profile.folders_on_disk`), and waits `FOLDER_SECONDS` for them: a disk
    that is asleep takes some ten seconds to answer (LWSM-1638).

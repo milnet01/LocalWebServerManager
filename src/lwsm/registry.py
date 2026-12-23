@@ -2109,7 +2109,7 @@ def restore_backup(path: Path) -> LoadResult:
 class ProjectsFile:
     """Where the registry lives and how it is written, for every writer.
 
-    Split out of the window's `RescanContext` (LWSM-1358): Rescan was one of
+    Split out of `mergetask.RescanContext` (LWSM-1358): Rescan was one of
     five writers that saved through it, alongside hiding a project, choosing
     its browser, and profile import and export, so taking Rescan away would
     have silently taken the other four with it. `save` is injected so a test

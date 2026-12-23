@@ -15,7 +15,7 @@ from PySide6.QtCore import (
 
 from lwsm import (
     browsers,
-    mainwindow,
+    mergetask,
     registry,
 )
 from lwsm.browsers import Browser
@@ -205,7 +205,7 @@ def rescan_window(
         tmp_path / "projects.json",
         save=fake_save,
     )
-    context = mainwindow.RescanContext(
+    context = mergetask.RescanContext(
         roots=(tmp_path / "roots",),
         scan=lambda _roots: scan_result,
         now=lambda: "2026-08-14T09:00:00Z",
@@ -365,3 +365,6 @@ def _entries(row: ProjectRow) -> list:
 
 
 SOCKET = "/run/user/1000/some/long/folder/for/a/site/site.sock"
+
+# A name or a reason somebody else's tree can hold.
+HOSTILE = "line one\nRescan: 12 new\n" + "x" * 4000

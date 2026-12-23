@@ -375,6 +375,16 @@ Added at P02 (LWSM-1005), contract in
   formula, shared with the row. `Theme.to_palette` binds `Mid` and
   `Highlight` to the `border` and `accent` tokens, so a theme switch needs
   nothing from this module.
+- **`src/lwsm/mergetask.py`** — core. The work of a rescan and of a profile
+  import, off the window's thread. `RescanContext` holds the scan roots, the
+  scan function and the clock, all injected so `testing-overrides.md § T1`
+  holds; the writer is `registry.ProjectsFile`, which every writer shares
+  (LWSM-1358). `RescanTask` scans and merges; `ImportTask` merges a profile
+  (LWSM-1517), because `merge_imported` resolves every project path, and one on
+  a dead network mount froze the window. Both report through `MergeSignals`.
+- **`src/lwsm/questiontext.py`** — core, no Qt. What keeps a name, a path or
+  a command line someone else chose from forging the layout of a question:
+  `no_layout_forgery`, and `shown_command`, which also clips it.
 - **`src/lwsm/projectrow.py`** — UI layer. **`ProjectRow`**, one project's
   row, and the words it shows (`state_text`, `port_cell_text`, `port_detail`,
   `usage_text` and their neighbours). It imports nothing from `mainwindow`,
@@ -413,15 +423,10 @@ Added at P02 (LWSM-1005), contract in
   for one action on purpose: "Centre on screen" is a verb, and every entry in
   Settings is a choice that then stays chosen.
   Since LWSM-1131 it also
-  owns the **Rescan** seam: `RescanContext` (scan roots, the scan
-  function and the clock, all injected so `testing-overrides.md § T1` holds; the
-  writer is `registry.ProjectsFile`, which every writer shares, LWSM-1358),
-  `summarise_merge`, and a `_RescanTask` on its own `QThreadPool`, whose
-  result is a `MergeResult` carrying the scan's `skipped` and
-  `units_unavailable`, which `_apply_rescan` hands the first-run dialog. An
-  import's `_ImportTask` runs on the same pool (LWSM-1517), because
-  `merge_imported` resolves every project path, and one on a dead network
-  mount froze the window.
+  owns the **Rescan** seam: `summarise_merge` and the `QThreadPool` that
+  `mergetask`'s two tasks run on. A rescan's result is a `MergeResult`
+  carrying the scan's `skipped` and `units_unavailable`, which
+  `_apply_rescan` hands the first-run dialog.
   **The write happens in the slot, never in `merge()`** — the merge
   runs on the pool thread and is handed no `LoadResult`, so the
   window is the only place the records and LWSM-1007's read-only

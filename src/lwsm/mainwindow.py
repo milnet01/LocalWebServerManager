@@ -15,13 +15,12 @@ import os
 import re
 import shlex
 import time
-import unicodedata
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import (
     QT_TRANSLATE_NOOP,
@@ -32,7 +31,6 @@ from PySide6.QtCore import (
     QObject,
     QPoint,
     QRect,
-    QRunnable,
     QSize,
     QSocketNotifier,
     QStandardPaths,
@@ -89,7 +87,6 @@ from lwsm import (
     placement,
     profile,
     registry,
-    scanner,
     update,
 )
 from lwsm import actions as project_actions
@@ -114,12 +111,14 @@ from lwsm.controls import (
 )
 from lwsm.foreign import HolderIdentity, Tree, TreeRefused, enumerate_tree
 from lwsm.logpanel import LogPanel
+from lwsm.mergetask import Imported, ImportTask, MergeSignals, RescanContext, RescanTask
 from lwsm.message import Message, why
 from lwsm.message import filled as _filled
 from lwsm.message import shown as _shown
 from lwsm.outline import install_outline_style
 from lwsm.placement import Rect, centre_in
 from lwsm.projectrow import ProjectRow
+from lwsm.questiontext import name_lines, no_layout_forgery, short_name, shown_command
 from lwsm.registry import (
     LoadResult,
     MergeResult,
@@ -182,13 +181,6 @@ RESCAN_STOP_WAIT_MS = 5000
 # between steps, so a call stuck on a dead network mount never reaches the next
 # check (LWSM-1589).
 MERGE_GIVE_UP_MS = 60_000
-
-# The most of a foreign command line the disclosure box shows, counted as shown.
-# Longer than a display name's bound: its arguments are what the user judges the
-# process by.
-MAX_COMMAND_CHARS = 500
-# The most of a project's name the questions before a start show.
-MAX_NAME_IN_QUESTION = 80
 
 # After this many changes under the foreign-stop dialog, a yes stops the set as
 # shown rather than asking again: a server whose children come and go changes
@@ -319,49 +311,6 @@ def _suggestion_note(current: int | None, suggested: int | None) -> str:
     )
 
 
-# Characters that change how the trust prompt is laid out rather than adding a
-# glyph to it. Chosen by category because the set is not guessable: measured
-# against a real QMessageBox on 2026-09-02, Qt breaks the line on U+2028 (Zl)
-# and U+2029 (Zp) as well as CR and LF, and does NOT break on VT, FF or U+0085
-# NEL — so a fix written from the obvious literals would have added three dead
-# branches and still missed the two live ones. Cf earns its place separately:
-# U+202E renders `start<RLO>abc.sh` pixel-identically to `starths.cba`, which
-# is a forged path in the one dialog whose job is naming what will run. Cs, a
-# lone surrogate, because Qt drops it without a word (measured 2026-10-01), so
-# the prompt would show text that differs from what runs (LWSM-1365).
-_FORGING_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
-
-# Every space separator (category Zs). None adds a line or reorders text, but a
-# run of them lays a prompt out thousands of pixels wide, which pushes what
-# follows off screen.
-_SPACE_SEPARATORS = (
-    "\u0020\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
-    "\u2008\u2009\u200a\u202f\u205f\u3000"
-)
-# Letters and a symbol that draw as nothing, so a run of them widens a prompt
-# as spaces do (LWSM-1608). Not Zs, so named here.
-_BLANK_LOOKING = (
-    "\N{HANGUL CHOSEONG FILLER}\N{HANGUL JUNGSEONG FILLER}\N{HANGUL FILLER}"
-    "\N{HALFWIDTH HANGUL FILLER}\N{BRAILLE PATTERN BLANK}"
-)
-# Longer than any real command line's alignment, short enough to stay as typed.
-_SPACE_RUN = re.compile(f"[{_SPACE_SEPARATORS}{_BLANK_LOOKING}]{{9,}}")
-
-# Kept readable where a reader would recognise the name; everything else in
-# those categories has no conventional spelling and goes out as its code point.
-_NAMED_ESCAPES = {"\r": "\\r", "\n": "\\n", "\t": "\\t"}
-
-
-def _code_point_escape(char: str) -> str:
-    """`\\uXXXX` for the BMP, `\\UXXXXXXXX` above it, so the digits never run on."""
-    code = ord(char)
-    return f"\\u{code:04x}" if code <= 0xFFFF else f"\\U{code:08x}"
-
-
-# An escape `_no_layout_forgery` emits, so a cut can avoid landing inside one.
-_ESCAPE_TOKEN = re.compile(r"\\(?:u[0-9a-f]{4}|U[0-9a-f]{8}|s\{\d+\}|[rnt])")
-
-
 def login_missed_text(names: tuple[str, ...]) -> str:
     """The one sentence naming what a login launch did not start (LWSM-1027);
     the banner and the tray both say it."""
@@ -376,72 +325,6 @@ def stopped_text(names: tuple[str, ...]) -> str:
     return QCoreApplication.translate(
         "ProjectRow", "Stopped on its own: %1. Its log says why."
     ).replace("%1", ", ".join(display_text(name) for name in names))
-
-
-def _short_name(name: str) -> str:
-    """`name` cut in the middle where it is long, so that its end, which may be
-    all that tells two apart, still shows. Cut before it is escaped."""
-    if len(name) <= MAX_NAME_IN_QUESTION:
-        return name
-    half = MAX_NAME_IN_QUESTION // 2
-    return f"{name[:half]}\N{HORIZONTAL ELLIPSIS}{name[-half:]}"
-
-
-def _name_lines(names: list[str]) -> str:
-    """Project names, one per line and indented, each unable to forge a line."""
-    return "\n".join(f"  {_no_layout_forgery(name)}" for name in names)
-
-
-def _no_layout_forgery(value: str) -> str:
-    """A value from someone else's tree, rendered so it cannot forge layout.
-
-    `_confirm_dialog` is one plain-text block whose headings are its only
-    structure, and all three of its fields are names a stranger may have
-    chosen. A line break in one lets it draw a heading of its own, and a
-    direction override lets it draw a different path from the same bytes.
-
-    Named for what it defends rather than for how: it escaped CR and LF alone
-    when it was `_no_line_breaks`, which is exactly the reading that let
-    U+2028 through (LWSM-1196).
-
-    A name holding characters in these categories legitimately — a soft
-    hyphen, an emoji joiner — is shown escaped. That is the same stated loss
-    as the literal backslash-n below: neither can forge the dialog, which is
-    what this is defending.
-
-    A run of nine or more space separators of any kind, or of the letters
-    that draw as nothing, is shown as `\\s{n}`, so it cannot widen the prompt
-    past what follows it.
-    """
-    escaped = "".join(
-        _NAMED_ESCAPES.get(char)
-        or (
-            _code_point_escape(char)
-            if unicodedata.category(char) in _FORGING_CATEGORIES
-            else char
-        )
-        for char in value
-    )
-    return _SPACE_RUN.sub(lambda run: f"\\s{{{len(run.group())}}}", escaped)
-
-
-def _shown_command(cmdline: str) -> str:
-    """A foreign command line as the disclosure shows it: escaped, then clipped.
-
-    Clipped after the escape so the bound counts what is drawn, and the cut is
-    marked with an ellipsis so it reads as cut.
-    """
-    shown = _no_layout_forgery(cmdline)
-    if len(shown) <= MAX_COMMAND_CHARS:
-        return shown
-    cut = MAX_COMMAND_CHARS - 1
-    for token in _ESCAPE_TOKEN.finditer(shown):
-        if token.start() >= cut:
-            break
-        if token.end() > cut:
-            cut = token.start()
-            break
-    return shown[:cut] + "\u2026"
 
 
 def project_url(port: int, *, https: bool = False) -> QUrl:
@@ -470,41 +353,6 @@ def project_url(port: int, *, https: bool = False) -> QUrl:
     url.setPort(port)
     url.setPath("/")
     return url
-
-
-def utc_stamp() -> str:
-    """`added` in the one spelling LWSM-1131 § 4.3 pins.
-
-    Not `datetime.now().isoformat()`: that is **naive**, the loader drops any
-    `added` whose parsed `tzinfo` is `None`, and every record this app created
-    would lose its timestamp on the next load — leaving the duplicate-port
-    tie-break with nothing to compare on exactly the records the app made
-    itself.
-    """
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-@dataclass(frozen=True)
-class RescanContext:
-    """Everything a Rescan needs that the window does not already hold.
-
-    Where the registry is written is NOT here: that is `registry.ProjectsFile`,
-    which every other writer shares (LWSM-1358).
-
-    `roots` is passed in rather than read from a settings file: settings
-    persistence is LWSM-1018, and a window that read the real config could not
-    satisfy `testing-overrides.md § T1`. `scan` and `now` are injected for the same
-    reason — the tests supply fakes rather than walking a real tree.
-    """
-
-    roots: tuple[Path, ...]
-    # Late-bound (LWSM-1280): a default of `scanner.scan` itself is captured
-    # when the class is DEFINED, so a `monkeypatch.setattr(scanner, "scan", ...)`
-    # never reaches it — CLAUDE.md's default-argument trap in a second costume.
-    scan: Callable[[Sequence[Path]], scanner.ScanResult] = field(
-        default=lambda roots, **kwargs: scanner.scan(roots, **kwargs)
-    )
-    now: Callable[[], str] = field(default=lambda: utc_stamp())
 
 
 @dataclass(frozen=True)
@@ -625,132 +473,6 @@ def summarise_import(counts: dict[str, int]) -> str:
     return QCoreApplication.translate("ProjectRow", "Import: %1").replace(
         "%1", _list_join(parts)
     )
-
-
-class _RescanSignals(QObject):
-    done = Signal(object)
-    failed = Signal(str)
-
-
-class _MergeTask(QRunnable):
-    """A merge on a pool thread; the write and the UI happen in the slot.
-
-    Both merges resolve every stored and every incoming project path, and
-    `Path.resolve()` on a project on a hard-mounted share whose server is down
-    blocks in `lstat` for as long as the server stays down. Run inline, that
-    froze the window (LWSM-1517). A rescan also scans first, which is slow by
-    design.
-
-    The signaller belongs to the **window**, not to this task, for the reason
-    `controller._SnapshotTask` records: owning one per task forces
-    `setAutoDelete(False)` and nothing on the Python side can then free it.
-    """
-
-    # Names the merge in the log.
-    what = "merge"
-
-    def __init__(self, signals: _RescanSignals) -> None:
-        super().__init__()
-        self.signals = signals
-
-    def _merge(self) -> MergeResult | _Imported:
-        raise NotImplementedError
-
-    def run(self) -> None:
-        # Two layers, exactly as `_SnapshotTask` has: PySide6 **swallows** an
-        # exception escaping run() — verified against the pinned 6.11.1 — the
-        # process survives at exit 0 and *no signal is emitted*, so the in-flight
-        # flag would stay set and Rescan would never re-enable. The outer layer
-        # covers the case where the signaller itself is already gone.
-        try:
-            try:
-                merged = self._merge()
-            except BaseException as exc:
-                log.exception("the %s failed", self.what)
-                # `quoted`, never an f-string (LWSM-1255). This lands in
-                # `showMessage`, which neither escapes nor clips, and `exc`
-                # interpolates a path or launcher name from somebody else's
-                # tree — so a newline in one forged a second line of output and
-                # a huge name produced a huge status string. `repr` already
-                # names the exception type, so the old prefix was redundant as
-                # well as unsafe. LWSM-1131 INV-10 is the same rule one surface
-                # over, and LWSM-1078, 1102 and 1114 closed this class one call
-                # site at a time; the twin below is fixed with it.
-                self.signals.failed.emit(quoted(exc))
-            else:
-                self.signals.done.emit(merged)
-        except RuntimeError:
-            # The expected case: `shutdown()` abandons a pool whose task then
-            # emits into a destroyed signaller. Nobody is left to report to, and
-            # a warning class that fires on a normal quit is one people read
-            # past — so this one stays below the shipped level.
-            log.debug("%s ended with no live signaller", self.what, exc_info=True)
-        except BaseException:
-            # Anything else is the residual failure both layers exist to
-            # prevent: the in-flight flag stays set and Rescan never re-enables
-            # (LWSM-1131 § 6). `design.md` sets the app log to INFO, so at DEBUG
-            # the one outcome nothing else can catch had no record (LWSM-1251).
-            log.warning("the %s ended without reporting", self.what, exc_info=True)
-
-
-class _RescanTask(_MergeTask):
-    """Scan the roots, then merge what was found into the stored records."""
-
-    what = "rescan"
-
-    def __init__(
-        self,
-        context: RescanContext,
-        stored: list[ProjectRecord],
-        signals: _RescanSignals,
-    ) -> None:
-        super().__init__(signals)
-        self._context = context
-        self._stored = stored
-
-    def _merge(self) -> MergeResult:
-        result = self._context.scan(self._context.roots)
-        # What the scanner looked at and refused. It bounds and quotes these
-        # for an operator, and nothing read them (review-code 2026-10-01
-        # L4-H1). The log only: one stray folder in a scan root is a skip, so a
-        # banner message would fire on every rescan of every populated machine.
-        for reason in result.skipped:
-            log.info("rescan: skipped %s", reason)
-        merged = registry.merge(
-            self._stored, result, self._context.roots, self._context.now
-        )
-        return replace(merged, skipped=tuple(result.skipped))
-
-
-class _Imported(NamedTuple):
-    """What an import's worker hands the window."""
-
-    merged: MergeResult
-    # `profile.folders_on_disk`, of the current folders and the profile's.
-    folders: Mapping[str, tuple[str, bool]]
-
-
-class _ImportTask(_MergeTask):
-    """Fold a loaded profile into the stored records (LWSM-1517), and look at
-    its scan folders, which a sleeping disk can hold up as long."""
-
-    what = "import"
-
-    def __init__(
-        self,
-        stored: list[ProjectRecord],
-        imported: list[ProjectRecord],
-        folders: tuple[Path, ...],
-        signals: _RescanSignals,
-    ) -> None:
-        super().__init__(signals)
-        self._stored = stored
-        self._imported = imported
-        self._folders = folders
-
-    def _merge(self) -> _Imported:
-        merged = registry.merge_imported(self._stored, self._imported)
-        return _Imported(merged, profile.folders_on_disk(self._folders))
 
 
 def _tree_intro(changes: int, *, on_socket: bool) -> str:
@@ -1443,7 +1165,7 @@ class MainWindow(QMainWindow):
         strip.addWidget(self.stop_all_button)
         self._rescan_button: QPushButton | None = None
         self._rescan_pool: QThreadPool | None = None
-        self._rescan_signals: _RescanSignals | None = None
+        self._rescan_signals: MergeSignals | None = None
         if self._rescan is not None:
             # Unlabelled here: `_retranslate_strip` below sets the text, so one
             # place owns it and the two cannot drift (LWSM-1177).
@@ -1466,7 +1188,7 @@ class MainWindow(QMainWindow):
         # window's own worker and nothing else, which is `ProjectController`'s
         # reasoning on its poll. One thread, and `_rescan_in_flight` covers
         # both merges, so one runs at a time.
-        self._import_signals: _RescanSignals | None = None
+        self._import_signals: MergeSignals | None = None
         self._make_merge_worker()
         # Which merge is in flight, for the give-up message.
         self._merge_kind = ""
@@ -2686,7 +2408,7 @@ class MainWindow(QMainWindow):
                 QCoreApplication.translate(
                     "ProjectRow", "%1 already exists.\n\nReplace it?"
                 ),
-                _no_layout_forgery(path),
+                no_layout_forgery(path),
             )
         )
         box.setStandardButtons(
@@ -2846,10 +2568,10 @@ class MainWindow(QMainWindow):
         new = extras.scan_roots
         folders = (*self.scan_roots(), *new) if new else ()
         self._rescan_pool.start(
-            _ImportTask(self._merge_base, loaded.records, folders, self._import_signals)
+            ImportTask(self._merge_base, loaded.records, folders, self._import_signals)
         )
 
-    def _on_import_done(self, imported: _Imported) -> None:
+    def _on_import_done(self, imported: Imported) -> None:
         """Write the merge and show it; always end the merge, as
         `_on_rescan_done` does and for its reasons."""
         if self._stopped or self._from_abandoned_worker():
@@ -3870,7 +3592,7 @@ class MainWindow(QMainWindow):
         # with line breaks of ours, which escaping afterwards would take for
         # forged.
         fields = (
-            _no_layout_forgery(resolved),
+            no_layout_forgery(resolved),
             # Quoted per argument, never `" ".join(argv)` (LWSM-1282). This is
             # the one dialog that must not misrepresent what is about to run,
             # and joining on a space renders `["./s.sh", "a b"]` and
@@ -3878,15 +3600,15 @@ class MainWindow(QMainWindow):
             # `configfile.quoted` does, without its clip: ADR-0003 asks for
             # the exact argv, and a script name from a scanned `package.json`
             # can pass the clip (LWSM-1613).
-            _no_layout_forgery(" ".join(repr(argument) for argument in argv)),
+            no_layout_forgery(" ".join(repr(argument) for argument in argv)),
             "\n".join(
-                f"{_no_layout_forgery(label)}: {_no_layout_forgery(_shown(text))}"
+                f"{no_layout_forgery(label)}: {no_layout_forgery(_shown(text))}"
                 for label, text in npm_shown
             ),
             "" if port is None else str(port),
-            "\n".join(_no_layout_forgery(name) for name in compose_files[1:]),
-            _no_layout_forgery(_short_name(project.name)),
-            _no_layout_forgery(str(project)),
+            "\n".join(no_layout_forgery(name) for name in compose_files[1:]),
+            no_layout_forgery(short_name(project.name)),
+            no_layout_forgery(str(project)),
         )
         # What will run comes first, so that nothing pushes it down.
         template = QCoreApplication.translate(
@@ -3993,7 +3715,7 @@ class MainWindow(QMainWindow):
         box.setWindowTitle(QCoreApplication.translate("ProjectRow", "Stop all?"))
         text = _filled(
             QCoreApplication.translate("ProjectRow", "This stops:\n%1"),
-            _name_lines(names),
+            name_lines(names),
         )
         if left:
             text += _filled(
@@ -4002,7 +3724,7 @@ class MainWindow(QMainWindow):
                     "\n\nThese keep running, because this app does not run "
                     "them itself; use each one's own Stop:\n%1",
                 ),
-                _name_lines(left),
+                name_lines(left),
             )
         box.setText(text)
         box.setStandardButtons(
@@ -4037,7 +3759,7 @@ class MainWindow(QMainWindow):
                     "These were running when the app last closed, and are "
                     "stopped now:\n%1\n\nStart them again?",
                 ),
-                _name_lines(names),
+                name_lines(names),
             )
         )
         box.setStandardButtons(
@@ -4151,7 +3873,7 @@ class MainWindow(QMainWindow):
         which is the same requirement reached from the Stop path.
 
         Every field describes a process this app did not start, so all of them
-        go through `_no_layout_forgery` and the box is `PlainText`, for the
+        go through `no_layout_forgery` and the box is `PlainText`, for the
         reasons `_confirm_dialog` records: a newline in a cmdline would
         otherwise forge a second heading naming a different program.
         """
@@ -4164,7 +3886,7 @@ class MainWindow(QMainWindow):
             # "?" for an unanswered uid as for every other field: a holder
             # owned by another user answers none without privileges (L07-L6).
             "?" if (uid := getattr(holder, "uid", None)) is None else str(uid),
-            _shown_command(getattr(holder, "cmdline", "") or "?"),
+            shown_command(getattr(holder, "cmdline", "") or "?"),
             datetime.fromtimestamp(started).isoformat(" ", "seconds")
             if started
             else "?",
@@ -4191,7 +3913,7 @@ class MainWindow(QMainWindow):
                 "\n\nService:\n%2\n\nProgram:\n%3\n\nRunning as uid:\n%4"
                 "\n\nCommand:\n%5\n\nStarted:\n%6\n\nContinue?",
             )
-        box.setText(_filled(question, *(_no_layout_forgery(field) for field in fields)))
+        box.setText(_filled(question, *(no_layout_forgery(field) for field in fields)))
         box.setStandardButtons(
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
@@ -4208,7 +3930,7 @@ class MainWindow(QMainWindow):
         PID, start time, program and command sit in separate cells, never one
         sentence: a process chooses its own name, and the dialog is the only
         guard on signalling something this app did not create. Each cell still
-        goes through `_no_layout_forgery`. No is the default.
+        goes through `no_layout_forgery`. No is the default.
         """
         dialog = QDialog(self)
         dialog.setWindowTitle(
@@ -4216,7 +3938,7 @@ class MainWindow(QMainWindow):
         )
         intro = _filled(
             _tree_intro(changes, on_socket=self._serves_on_socket(project)),
-            _no_layout_forgery(project.name),
+            no_layout_forgery(project.name),
         )
         label = QLabel(intro, dialog)
         label.setTextFormat(Qt.TextFormat.PlainText)
@@ -4242,10 +3964,10 @@ class MainWindow(QMainWindow):
                 str(member.pid),
                 datetime.fromtimestamp(member.started).isoformat(" ", "seconds"),
                 member.exe or "?",
-                _shown_command(member.cmdline or "?"),
+                shown_command(member.cmdline or "?"),
             )
             for column, text in enumerate(cells):
-                table.setItem(row, column, QTableWidgetItem(_no_layout_forgery(text)))
+                table.setItem(row, column, QTableWidgetItem(no_layout_forgery(text)))
         table.resizeColumnsToContents()
         table.horizontalHeader().setStretchLastSection(True)
         # Sized to show every cell without scrolling: a sideways scroll hides
@@ -5090,9 +4812,9 @@ class MainWindow(QMainWindow):
                 "It cannot know every file that a program reads.",
             ),
             # `shlex.join`: two arguments never read as one (LWSM-1282).
-            _no_layout_forgery(shlex.join(argv)),
-            _no_layout_forgery(_short_name(path.name)),
-            _no_layout_forgery(str(path)),
+            no_layout_forgery(shlex.join(argv)),
+            no_layout_forgery(short_name(path.name)),
+            no_layout_forgery(str(path)),
         )
         return self._ask_before_running(
             QCoreApplication.translate("ProjectRow", "Run this command?"),
@@ -5454,7 +5176,7 @@ class MainWindow(QMainWindow):
         self._merge_base = self._controller.records()
         self._watch_merge("rescan")
         self._rescan_pool.start(
-            _RescanTask(self._rescan, self._merge_base, self._rescan_signals)
+            RescanTask(self._rescan, self._merge_base, self._rescan_signals)
         )
 
     def _make_merge_worker(self) -> None:
@@ -5464,11 +5186,11 @@ class MainWindow(QMainWindow):
         stuck worker does not hold the next Rescan in its queue.
         """
         if self._rescan is not None:
-            self._rescan_signals = _RescanSignals(self)
+            self._rescan_signals = MergeSignals(self)
             self._rescan_signals.done.connect(self._on_rescan_done)
             self._rescan_signals.failed.connect(self._on_rescan_failed)
         if self._projects_file is not None and self._load is not None:
-            self._import_signals = _RescanSignals(self)
+            self._import_signals = MergeSignals(self)
             self._import_signals.done.connect(self._on_import_done)
             self._import_signals.failed.connect(self._on_import_failed)
         if self._rescan_signals is not None or self._import_signals is not None:
@@ -5578,7 +5300,7 @@ class MainWindow(QMainWindow):
         swallows anything escaping it, emitting no signal and telling the user
         nothing. A raw `OSError` out of `save_projects` therefore discarded the
         merge silently AND left Rescan disabled for the rest of the session.
-        `_RescanTask.run`'s guard, one thread along, and `BaseException` for
+        `RescanTask.run`'s guard, one thread along, and `BaseException` for
         its reason: reported here or nowhere.
 
         The `_stopped` guard comes first and is not tidiness: `_apply_rescan`

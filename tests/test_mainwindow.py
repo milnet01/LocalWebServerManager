@@ -42,6 +42,7 @@ from lwsm import (
     __version__,
     configfile,
     mainwindow,
+    mergetask,
     openlink,
     placement,
     projectrow,
@@ -91,6 +92,7 @@ from theme_samples import fog, harbour, recoloured, theme_of, write_json
 from window_fixtures import (
     BROWSERS,
     FIGURE,
+    HOSTILE,
     OUR_PID,
     SOCKET,
     FakeDetected,
@@ -1224,7 +1226,7 @@ def test_what_a_rescan_skipped_reaches_the_app_log(
     scan = FakeScanResult(skipped=("'web': launcher 'start.sh' is group-writable",))
     window, _controller = rescan_window(qtbot, built, [], tmp_path, scan)
 
-    with caplog.at_level(logging.INFO, logger="lwsm.mainwindow"):
+    with caplog.at_level(logging.INFO, logger="lwsm.mergetask"):
         run_rescan(qtbot, window)
 
     assert any(
@@ -1442,7 +1444,7 @@ def test_a_read_only_session_reports_rather_than_writing(
         tmp_path / "projects.json",
         save=refusing_save,
     )
-    context = mainwindow.RescanContext(
+    context = mergetask.RescanContext(
         roots=(tmp_path / "roots",),
         scan=lambda _roots: FakeScanResult(projects=(FakeDetected(project, "web"),)),
         now=lambda: "2026-08-14T09:00:00Z",
@@ -1494,7 +1496,7 @@ def test_a_refused_write_is_retried_by_the_next_rescan(qtbot, built, tmp_path) -
         tmp_path / "projects.json",
         save=refusing_save,
     )
-    context = mainwindow.RescanContext(
+    context = mergetask.RescanContext(
         roots=(tmp_path / "roots",),
         scan=lambda _roots: FakeScanResult(projects=(FakeDetected(project, "web"),)),
         now=lambda: "2026-08-14T09:00:00Z",
@@ -1692,7 +1694,7 @@ def test_a_rescan_that_raises_re_enables_the_button(qtbot, built, tmp_path) -> N
         tmp_path / "projects.json",
         save=lambda *a, **k: None,
     )
-    context = mainwindow.RescanContext(
+    context = mergetask.RescanContext(
         roots=(tmp_path / "roots",),
         scan=exploding_scan,
         now=lambda: "2026-08-14T09:00:00Z",
@@ -1730,7 +1732,7 @@ def test_a_writer_that_escapes_the_slot_still_re_enables_the_button(
         tmp_path / "projects.json",
         save=escaping_save,
     )
-    context = mainwindow.RescanContext(
+    context = mergetask.RescanContext(
         roots=(tmp_path / "roots",),
         scan=lambda _roots: FakeScanResult(
             projects=(FakeDetected(tmp_path / "roots" / "web", "web"),)
@@ -1963,7 +1965,7 @@ def test_a_hide_made_while_a_rescan_is_in_flight_is_not_discarded(
         tmp_path / "projects.json",
         save=fake_save,
     )
-    context = mainwindow.RescanContext(
+    context = mergetask.RescanContext(
         roots=(tmp_path / "roots",),
         scan=blocking_scan,
         now=lambda: "2026-08-14T09:00:00Z",
@@ -4119,7 +4121,7 @@ def blocking_rescan_window(qtbot, built, tmp_path, saves: list, release):
         tmp_path / "projects.json",
         save=fake_save,
     )
-    context = mainwindow.RescanContext(
+    context = mergetask.RescanContext(
         roots=(tmp_path / "roots",),
         scan=held_scan,
         now=lambda: "2026-08-14T09:00:00Z",
@@ -5019,7 +5021,7 @@ def test_every_clickable_target_clears_the_floor_and_grows_with_the_text(
     window, _ = scaled_window(
         qtbot,
         built,
-        rescan=mainwindow.RescanContext(roots=(tmp_path,)),
+        rescan=mergetask.RescanContext(roots=(tmp_path,)),
         projects_file=registry.ProjectsFile(tmp_path / "projects.json"),
     )
     with qtbot.waitExposed(window):
@@ -5793,21 +5795,6 @@ def test_a_long_run_of_spaces_cannot_push_an_npm_script_out_of_the_prompt(
     assert not re.search(r"\s{9}", text), "a run of blanks reached the prompt"
 
 
-def test_every_unicode_space_separator_is_in_the_run_guard() -> None:
-    """The guard names the space separators by hand, because enumerating the
-    category at import costs more than the list is worth; this is the check
-    that the list is the category."""
-    import unicodedata
-
-    from lwsm.mainwindow import _SPACE_SEPARATORS
-
-    expected = {
-        chr(code) for code in range(0x110000) if unicodedata.category(chr(code)) == "Zs"
-    }
-
-    assert set(_SPACE_SEPARATORS) == expected
-
-
 def test_a_short_run_of_spaces_is_shown_as_typed(qtbot, built, monkeypatch) -> None:
     """The guard is for a run that lays the prompt out, not for the double
     space a real command line has."""
@@ -5849,7 +5836,7 @@ def test_a_long_holder_command_line_is_bounded_with_a_visible_ellipsis(
     into the box unclipped, so a hostile holder could push `Continue?` and the
     buttons off screen. The bound is longer than a display name's, because the
     arguments are what the user judges the process by."""
-    from lwsm.mainwindow import MAX_COMMAND_CHARS
+    from lwsm.questiontext import MAX_COMMAND_CHARS
 
     window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
 
@@ -5858,30 +5845,6 @@ def test_a_long_holder_command_line_is_bounded_with_a_visible_ellipsis(
     assert len(shown) == MAX_COMMAND_CHARS
     assert shown.endswith("…")
     assert shown.startswith("node server.js x")
-
-
-def test_an_escaped_code_point_above_the_bmp_keeps_all_its_digits() -> None:
-    """Review-code 2026-11-15 10.1: `\\u{ord:04x}` showed U+E0041 as `\\ue0041`,
-    which reads as `\\ue004` then "1"."""
-    from lwsm.mainwindow import _no_layout_forgery
-
-    assert _no_layout_forgery("a\U000e0041b") == "a\\U000e0041b"
-    assert _no_layout_forgery("a\u202eb") == "a\\u202eb"
-
-
-def test_the_command_cut_never_lands_inside_an_escape() -> None:
-    """10.1: the cut left a dangling `\\ue00` when it fell mid-escape."""
-    from lwsm.mainwindow import MAX_COMMAND_CHARS, _shown_command
-
-    for pad in range(MAX_COMMAND_CHARS - 14, MAX_COMMAND_CHARS):
-        shown = _shown_command("x" * pad + "\U000e0041" * 3 + "\u202e" * 3)
-        assert len(shown) <= MAX_COMMAND_CHARS
-        assert shown.endswith("…")
-        body = shown[:-1]
-        tail = body[body.rfind("\\") :] if "\\" in body else ""
-        assert tail == "" or re.fullmatch(r"\\(?:u[0-9a-f]{4}|U[0-9a-f]{8})", tail), (
-            f"pad {pad}: cut inside an escape: {tail!r}"
-        )
 
 
 def test_a_holder_command_line_of_ordinary_length_is_shown_whole(
@@ -5970,7 +5933,7 @@ def profile_window(
         tmp_path / "projects.json",
         save=fake_save,
     )
-    context = mainwindow.RescanContext(
+    context = mergetask.RescanContext(
         roots=(tmp_path / "roots",),
         scan=lambda _roots: scanner.ScanResult(
             projects=(), timed_out=False, unlistable_roots=()
@@ -6091,9 +6054,7 @@ def test_an_import_that_is_interrupted_is_not_swallowed(
     window._rescan_in_flight = True
 
     with pytest.raises(KeyboardInterrupt):
-        window._on_import_done(
-            mainwindow._Imported(registry.MergeResult([], [], {}), {})
-        )
+        window._on_import_done(mergetask.Imported(registry.MergeResult([], [], {}), {}))
 
     assert window._rescan_in_flight is False
 
@@ -9164,41 +9125,6 @@ def test_enter_in_the_filter_scrolls_the_first_match_into_view(qtbot, built) -> 
 
 # --- LWSM-1255: foreign text reaching the banner --------------------------
 
-HOSTILE = "line one\nRescan: 12 new\n" + "x" * 4000
-
-
-def test_a_rescan_failure_is_escaped_and_clipped_before_it_is_shown(
-    qtbot, built, tmp_path
-) -> None:
-    """`showMessage` neither escapes nor clips, and `exc` interpolates a path or
-    launcher name from somebody else's tree.
-
-    LWSM-1131 INV-10 states the rule for the neighbouring surface — "no value
-    read from the file or from a scan reaches a merge report entry without
-    passing `_quoted`" — and LWSM-1078, 1102 and 1114 closed this class one call
-    site at a time. This is a fourth, and the second site below is a fifth.
-    """
-    from lwsm.configfile import MAX_REASON_CHARS
-    from lwsm.mainwindow import RescanContext, _RescanSignals, _RescanTask
-
-    emitted: list[str] = []
-    signals = _RescanSignals()
-    signals.failed.connect(emitted.append)
-
-    def exploding_scan(roots):
-        raise RuntimeError(HOSTILE)
-
-    context = RescanContext(
-        roots=[tmp_path],
-        scan=exploding_scan,
-    )
-    _RescanTask(context, [], signals).run()
-
-    assert len(emitted) == 1
-    message = emitted[0]
-    assert "\n" not in message, "a newline can forge a second line of output"
-    assert len(message) <= MAX_REASON_CHARS + 1, f"unclipped: {len(message)}"
-
 
 def test_a_failed_rescan_apply_is_escaped_and_clipped_too(qtbot, built) -> None:
     """The second site, which the fold-in bullet did not name.
@@ -9229,73 +9155,6 @@ def test_a_failed_rescan_apply_is_escaped_and_clipped_too(qtbot, built) -> None:
     assert len(message) <= MAX_REASON_CHARS + 40, f"unclipped: {len(message)}"
 
 
-# --- LWSM-1251: what the outer catch-all leaves in the log --------------------
-
-
-class RaisingSignal:
-    """Stands in for a signal that cannot deliver — the outer clause's trigger."""
-
-    def __init__(self, exc: BaseException) -> None:
-        self._exc = exc
-
-    def emit(self, *args: object) -> None:
-        raise self._exc
-
-
-class RaisingSignals:
-    def __init__(self, exc: BaseException) -> None:
-        self.done = RaisingSignal(exc)
-        self.failed = RaisingSignal(exc)
-
-
-def run_rescan_whose_emit_raises(exc: BaseException, tmp_path: Path) -> None:
-    """A rescan that succeeds and then cannot report it."""
-    context = mainwindow.RescanContext(
-        roots=(tmp_path / "roots",),
-        scan=lambda _roots: FakeScanResult(),
-        now=lambda: "2026-09-07T09:00:00Z",
-    )
-    mainwindow._RescanTask(context, [], RaisingSignals(exc)).run()
-
-
-def test_a_rescan_that_never_reports_is_logged_above_the_shipped_level(
-    caplog, tmp_path
-) -> None:
-    """`design.md` sets the app log to INFO, so DEBUG left no record at all.
-
-    This clause is wider than a dead signaller — anything between the inner
-    `except` and the `emit` lands here — and per LWSM-1131 § 6 the consequence
-    is that Rescan stays disabled for the life of the process. That is the one
-    residual instance of the failure both layers exist to prevent, so it is the
-    one that may not be silent.
-    """
-    with caplog.at_level(logging.DEBUG, logger="lwsm.mainwindow"):
-        run_rescan_whose_emit_raises(ValueError("boom"), tmp_path)
-
-    assert [r for r in caplog.records if r.levelno >= logging.WARNING], [
-        (r.levelname, r.getMessage()) for r in caplog.records
-    ]
-
-
-def test_a_rescan_abandoned_at_shutdown_stays_below_it(caplog, tmp_path) -> None:
-    """The expected case keeps its DEBUG line, or every quit warns.
-
-    `shutdown()` abandons a pool whose task then emits into a destroyed
-    signaller — `RuntimeError: Signal source has been deleted`. There is nobody
-    left to report to, and a warning class that fires in normal operation is one
-    people learn to read past.
-    """
-    with caplog.at_level(logging.DEBUG, logger="lwsm.mainwindow"):
-        run_rescan_whose_emit_raises(
-            RuntimeError("Signal source has been deleted"), tmp_path
-        )
-
-    assert not [r for r in caplog.records if r.levelno >= logging.WARNING], [
-        (r.levelname, r.getMessage()) for r in caplog.records
-    ]
-    assert any("no live signaller" in r.getMessage() for r in caplog.records)
-
-
 # --- LWSM-1322: the window side of the registry findings ------------------------
 
 
@@ -9317,7 +9176,7 @@ def test_a_save_that_was_not_made_durable_reads_as_saved(
         tmp_path / "projects.json",
         save=unsynced_save,
     )
-    context = mainwindow.RescanContext(
+    context = mergetask.RescanContext(
         roots=(tmp_path / "roots",),
         scan=lambda _roots: FakeScanResult(projects=(FakeDetected(project, "web"),)),
         now=lambda: "2026-08-14T09:00:00Z",
@@ -9398,22 +9257,6 @@ def test_a_row_is_a_list_item_in_a_list(qtbot, built) -> None:
     assert item.role() == QAccessible.Role.ListItem
     assert item.text(QAccessible.Text.Name) == row.accessibleName()
     assert item.parent().role() == QAccessible.Role.List
-
-
-def test_the_rescan_defaults_reach_a_patched_scanner_and_writer(monkeypatch) -> None:
-    """`RescanContext`'s defaults were the functions themselves, captured when
-    the class was defined, so patching the module never reached them."""
-    from lwsm.mainwindow import RescanContext
-
-    calls: list[str] = []
-    monkeypatch.setattr(scanner, "scan", lambda roots, **kw: calls.append("scan"))
-    monkeypatch.setattr(
-        registry, "save_projects", lambda *a, **kw: calls.append("save")
-    )
-    RescanContext(roots=()).scan(())
-    registry.ProjectsFile(Path("/nowhere")).save()
-
-    assert calls == ["scan", "save"]
 
 
 # --- LWSM-1281: the chrome LOW batch ------------------------------------------
@@ -11534,7 +11377,7 @@ def test_the_tree_stop_table_clips_a_long_command_like_the_disclosure(
     from PySide6.QtWidgets import QDialog, QTableWidget
 
     from lwsm.foreign import Member, Tree
-    from lwsm.mainwindow import MAX_COMMAND_CHARS, _shown_command
+    from lwsm.questiontext import MAX_COMMAND_CHARS, shown_command
 
     shown: list[QDialog] = []
 
@@ -11556,7 +11399,7 @@ def test_the_tree_stop_table_clips_a_long_command_like_the_disclosure(
 
     table = shown[0].findChild(QTableWidget)
     cell = table.item(0, 3).text()
-    assert cell == _shown_command(long)
+    assert cell == shown_command(long)
     assert len(cell) <= MAX_COMMAND_CHARS
 
 
@@ -12982,7 +12825,7 @@ def test_an_import_being_applied_is_not_given_up_on(
     window._watch_merge("import")
 
     merged = types.SimpleNamespace(counts={})
-    window._on_import_done(mainwindow._Imported(merged, {}))
+    window._on_import_done(mergetask.Imported(merged, {}))
 
     assert spoken == ["imported"]
 
@@ -13596,6 +13439,7 @@ def test_a_smaller_screen_brings_the_floor_inside_it(
 
 
 # --- LWSM-1478: a core module's sentence is drawn in the user's language ------
+
 
 WHY = Message("%1 is full", "the disk")
 DRAWN_WHY = "«the disk is full»"
