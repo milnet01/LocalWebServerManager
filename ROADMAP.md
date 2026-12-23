@@ -16831,6 +16831,9 @@ Order: LWSM-1053 is a decision and comes before LWSM-1027, which depends on it.
   2026-12-22: the built tick-box is split out as LWSM-1645 (shipped), so 0.8.0
   can cite it. Left here: the user's log-out-and-in check on the released
   0.8.0, and retiring the sibling trays.
+  2026-12-23: the live check is still open. On the author's machine no project
+  has "Start when I log in" ticked and the app has no log-in entry, so no
+  log-in has tried it yet.
   Lanes: ui, core, tests.
 
 - ✅ [LWSM-1042] **P09: crash-loop guard.**
@@ -18360,20 +18363,25 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Kind: review-fix.
   Source: review-code-2026-12-23.
 
-- 📋 [LWSM-1673] **Decide whether a project unticked on first run stays out of the list.**
+- 🚧 [LWSM-1673] **Decide whether a project unticked on first run stays out of the list.**
   Review row 23.3. Recommended: store it as hidden, so it stays away and
   can be shown again. Waiting-on: user
+  2026-12-23: the user decided yes: a project unticked on first run stays
+  hidden, and can be shown again like any hidden project.
   **Layman:** Today a project you untick on first run comes back at the next Rescan.
   Kind: ux.
   Source: review-code-2026-12-23.
 
-- 📋 [LWSM-1646] **Bump the uv pin: the release pre-flight reports 0.14.0 out, 0.13.12 pinned.**
+- ✅ [LWSM-1646] **Bump the uv pin: the release pre-flight reports 0.14.0 out, 0.13.12 pinned.**
   local-release.sh 0.8.0 warned about it on 2026-12-22. uv is a machine-wide
   tool other projects share: ask the user and the other sessions before
   swapping it, as LWSM-1622 did.
   Priority: 4.
   2026-12-23: the user said yes to uv 0.14.0, after asking the other running
   sessions. Not a blocker for 0.9.0. Asked every running session that day.
+  2026-12-23: uv 0.14.0 installed machine-wide from the official release, its
+  SHA-256 checked, and pinned in ci-tools.env and both workflows. uv.lock is
+  unchanged. The other pins in those files were already current.
   **Layman:** Keep the project's build tool up to date.
   Kind: chore.
   Source: 0.8.0 release pre-flight, 2026-12-22.
