@@ -77,7 +77,8 @@ from lwsm.logbuffer import (
     LogFeed,
     LogSource,
 )
-from lwsm.message import Worded
+from lwsm.message import Worded, clipped
+from lwsm.message import isolated as _isolated
 from lwsm.message import shown as _shown
 
 # The fewest lines the view shows when it opens. A count of lines, never
@@ -103,7 +104,7 @@ _NOTICE_SHOWN_CHARS = 240
 
 def _named(template: str, name: str) -> str:
     """`%1` filled in one pass, so a name holding `%1` cannot inject."""
-    return template.replace("%1", name)
+    return template.replace("%1", _isolated(name))
 
 
 def _announce(widget: QWidget, text: str) -> None:
@@ -208,6 +209,8 @@ class LogPanel(QFrame):
             Qt.TextInteractionFlag.TextSelectableByKeyboard
             | Qt.TextInteractionFlag.TextSelectableByMouse
         )
+        # Programs write left to right, whichever way the app's language reads.
+        self.view.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         # Wrapped, never scrolled sideways: a magnifier user panning a long
         # line loses the line they were on.
         self.view.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
@@ -610,10 +613,7 @@ class LogPanel(QFrame):
                 "follow new output again.",
             )
         if self._notice and not self._failure:
-            shown = _shown(self._notice)
-            if len(shown) > _NOTICE_SHOWN_CHARS:
-                shown = shown[: _NOTICE_SHOWN_CHARS - 1] + "…"
-            text = f"{shown} {text}"
+            text = f"{clipped(_shown(self._notice), _NOTICE_SHOWN_CHARS)} {text}"
         if self.errors_only.isChecked():
             only = QCoreApplication.translate(
                 "LogPanel", "Showing only the lines that look like errors."

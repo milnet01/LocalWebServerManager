@@ -361,6 +361,11 @@ class QuestionDialog(QDialog):
         # Before the text, which is laid out as it is set.
         if _has_a_huge_word(text):
             self.view.setWordWrapMode(QTextOption.WrapMode.WrapAnywhere)
+        if self.isRightToLeft():
+            # A plain text box never mirrors its own alignment.
+            option = self.view.document().defaultTextOption()
+            option.setAlignment(Qt.AlignmentFlag.AlignRight)
+            self.view.document().setDefaultTextOption(option)
         self.view.setPlainText(text)
         self.view.setReadOnly(True)
         self.view.setTextInteractionFlags(

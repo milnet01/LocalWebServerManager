@@ -521,8 +521,10 @@ def _restore_application_appearance():
 
     A no-op until a `QApplication` exists, which is the non-GUI tests.
     """
-    from PySide6.QtCore import QLocale
+    from PySide6.QtCore import QLocale, Qt
     from PySide6.QtWidgets import QApplication
+
+    from lwsm.message import read_right_to_left
 
     app = QApplication.instance()
     before = (app.palette(), app.font()) if app is not None else None
@@ -533,6 +535,7 @@ def _restore_application_appearance():
         QLocale.setDefault(numbers)
     if QApplication.layoutDirection() != direction:
         QApplication.setLayoutDirection(direction)
+    read_right_to_left(direction == Qt.LayoutDirection.RightToLeft)
     app = QApplication.instance()
     if app is not None and before is not None:
         app.setPalette(before[0])

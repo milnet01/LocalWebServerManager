@@ -89,6 +89,7 @@ def build_window(
     from lwsm.mainwindow import MainWindow, UpdateContext, _filled, _list_join
     from lwsm.mergetask import RescanContext
     from lwsm.message import Message, Worded, joined, together, why
+    from lwsm.message import isolated as _isolated
     from lwsm.message import shown as _shown
     from lwsm.placement import pair_or_none
     from lwsm.ports import PortProbe
@@ -480,7 +481,7 @@ def build_window(
         _speak(translations, language)
 
     def folders(paths: Iterable[Path]) -> str:
-        return _list_join([quoted(str(path)) for path in paths])
+        return _list_join([_isolated(quoted(str(path))) for path in paths])
 
     def apply_preferences(
         values: Mapping[str, object] | None,
@@ -558,7 +559,7 @@ def build_window(
                     lambda: QCoreApplication.translate(
                         "Startup",
                         "The theme %1 is not in this version, so the default is used.",
-                    ).replace("%1", quoted(chosen.theme))
+                    ).replace("%1", _isolated(quoted(chosen.theme)))
                 )
             )
             changes["theme"] = window.theme_id()
@@ -641,7 +642,7 @@ def build_window(
                 Worded(
                     lambda: QCoreApplication.translate(
                         "Startup", "Settings could not be saved: %1"
-                    ).replace("%1", _shown(joined(failures)))
+                    ).replace("%1", _isolated(_shown(joined(failures))))
                 )
             )
         if not_durable:
@@ -649,7 +650,7 @@ def build_window(
                 Worded(
                     lambda: QCoreApplication.translate(
                         "Startup", "Settings saved, but may not survive a crash: %1"
-                    ).replace("%1", _shown(joined(not_durable)))
+                    ).replace("%1", _isolated(_shown(joined(not_durable))))
                 )
             )
         return together(*parts)
@@ -684,7 +685,7 @@ def build_window(
                     lambda: QCoreApplication.translate(
                         "Startup",
                         "Its theme could not be stored, so yours was not changed: %1",
-                    ).replace("%1", _shown(reason))
+                    ).replace("%1", _isolated(_shown(reason)))
                 )
                 values = {key: value for key, value in values.items() if key != "theme"}
         merged = merged_scan_roots(
@@ -711,7 +712,7 @@ def build_window(
                 Worded(
                     lambda: QCoreApplication.translate(
                         "Startup", "Scan folders added: %1."
-                    ).replace("%1", QLocale().toString(len(merged.added)))
+                    ).replace("%1", _isolated(QLocale().toString(len(merged.added))))
                 )
             )
         if merged.skipped:
@@ -983,6 +984,7 @@ def start_first_run(
 
     from lwsm.configfile import ConfigFileError, ConfigFileNotDurable
     from lwsm.message import Worded, shown, together, why
+    from lwsm.message import isolated as _isolated
 
     if not window.is_first_run():
         return
@@ -1027,7 +1029,7 @@ def start_first_run(
                     "Startup",
                     "The chosen folder could not be remembered, so the next start "
                     "will ask for it again: %1",
-                ).replace("%1", shown(reason))
+                ).replace("%1", _isolated(shown(reason)))
             )
     window.set_status_message(together(note, looking))
     window.start_rescan(note)
@@ -1066,6 +1068,8 @@ def _ask_restore_dialog(saved_at: datetime) -> bool:
     from PySide6.QtCore import QCoreApplication
     from PySide6.QtWidgets import QMessageBox
 
+    from lwsm.message import isolated as _isolated
+
     when = saved_at.astimezone().strftime("%Y-%m-%d %H:%M")
     answer = QMessageBox.question(
         None,
@@ -1075,7 +1079,7 @@ def _ask_restore_dialog(saved_at: datetime) -> bool:
             "Your project list could not be read. A backup saved on %1 is "
             "available. Restore it? The file that could not be read will be "
             "kept beside it.",
-        ).replace("%1", when),
+        ).replace("%1", _isolated(when)),
         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         QMessageBox.StandardButton.No,
     )
@@ -1110,6 +1114,9 @@ def _identify(app: QApplication) -> None:
     """
     from PySide6.QtGui import QIcon
 
+    from lwsm.controls import keep_marks_off_clipboard
+
+    keep_marks_off_clipboard()
     app.setApplicationName("Local Web Server Manager")
     app.setApplicationVersion(__version__)
     app.setDesktopFileName(DESKTOP_FILE_NAME)

@@ -313,18 +313,35 @@ LWSM-1032 landed them alongside the four:
 | One key never throws work away | leave the Custom actions window by Escape, Cancel and its close button with a change made: one question, *Keep editing* its default. The same for its form and Preferences with two fields changed, or one list in Preferences. Quit from the tray with such a window open, and keep editing: the app stays open; end the session: nothing is asked. A repeated Enter, sent to each kind of button, presses none |
 | A message away from the focus is said | assert one announcement holding the text shown, for each way the Custom actions and Start command windows refuse **OK**, each failed update, and an update found at start-up; and that a refusal leaves the focus in the field it is about |
 | Nothing important is hover-only, so nothing is icon-only | assert every clickable widget says what it is at rest — visible text or a non-empty accessible name, with no pointer over it — and that every menu entry has text. Stated as what the check RUNS: it was described here as a hover-free *reachability* assertion until 2026-09-02, which is a different test and would have duplicated T8's keyboard row while deleting the only window-wide naming check. This is also where the accessible-name half of the icon-only floor is met; the tooltip half has no assertion because there is nothing to drive — measured 2026-09-02, the only text-less clickable widget is the filter box, an input rather than a button |
+| Right to left reads as well as left to right | in a made-up language of Hebrew and one of Arabic letters, at start, following the system and after a switch: assert the cells and the Tab stops go from right to left, the focused control is in view and where it is drawn, the window keeps its place, each field for a path, command, address or port and the output reads from the left, no text on screen holds an escaped or refused mark, and a path, an address and a name with a sign at its end are drawn as written |
 | Focus is never stolen | drive a poll cycle during editing; assert focus did not move |
 | System font and scaling honoured | assert no widget pins a font family or pixel size, **and that a change to the application font reaches a row's labels and buttons** — measured by `fontMetrics()`, the metric the widget paints with, never by a width the row derives from its own font. Not-pinning is not sufficient: QStyleSheetStyle resolves a font onto every descendant, so with a style sheet installed an application font change reaches the window and stops there (`design-look-and-feel.md` § Look and feel). **And that the text-size control multiplies the desktop's size rather than replacing it**: under two different desktop font sizes, 200 % is twice each one. One size is not enough, because a control that set a fixed size per step matches it by coincidence (LWSM-1291) |
 
 **Every promise in § What magnifier use actually demands and
 § The non-negotiables appears in one of those two lists** — those
-two subsections, not § Everything else below, whose contents are
+two subsections, and § Read from right to left, not § Everything
+else below, whose contents are
 taste rather than promises. That is what makes the section
 trustworthy: not that every test predates the promise it holds —
 LWSM-1032 landed the table's rows — but that a promise cannot be
 added here without a row appearing beside it. A claim with neither is decoration, and
 reviewing this section means checking that the two lists still
 cover it.
+
+### Read from right to left
+
+In a language such as Hebrew or Arabic (LWSM-1551):
+
+- **The whole window mirrors**, and Tab, the arrow keys and the focus ring
+  with it. Its place on the screen does not.
+- **What a program reads stays left to right**: the output, and every field
+  holding a path, a command, an address or a port.
+- **A value inside a sentence reads as it is written.** The app puts
+  direction marks round it (`message.isolated`), as it is drawn and in such a
+  language only. English, the log, saved files and copied text hold none, and
+  one in outside text still shows as U+FFFD.
+- **A cell starts at the side its row is read from**, whatever letters the
+  name in it has.
 
 ### Everything else
 

@@ -6,8 +6,9 @@ marks is one no translator can reach, and a control too small for its text is on
 that would cut a longer language.
 
 It is made with `scripts/translations.sh`, as a real one is, and calls itself
-German so that Qt's own German sentences and its number format come with it. It is
-never part of the app.
+German so that Qt's own German sentences and its number format come with it. Built as
+Hebrew or Arabic, its letters are that language's, so the app reads right to left
+(LWSM-1551). It is never part of the app.
 
 Not named `test_*`, so pytest imports it rather than collecting it.
 """
@@ -41,16 +42,26 @@ CODE = "de"
 # German needs about a third more room than English, and short words more.
 _LONGER = 0.4
 _ACCENTED = str.maketrans("aeiouAEIOUcn", "áéíöüÁÉÍÖÜçñ")
+_LATIN = "abcdefghijklmnopqrstuvwxyz"
+# A letter for each English one: no words, but the right shapes and direction.
+_LETTERS = {
+    "de": (_ACCENTED, "ßü"),
+    "he": (str.maketrans(_LATIN, "אבצדעפגהיחקלמנוףרשסתטםךזןץ"), "שה"),
+    "ar": (str.maketrans(_LATIN, "ابجدهوزحطيكلمنسعفصقرشتثخذض"), "لم"),
+}
 _PLACEHOLDER = re.compile(r"(%\d+)")
 
 
-def worded(source: str) -> str:
+def worded(source: str, code: str = CODE) -> str:
     """`source` as the made-up language says it."""
+    letters, filler = _LETTERS[code]
     text = "".join(
-        part if _PLACEHOLDER.fullmatch(part) else part.translate(_ACCENTED)
+        part
+        if _PLACEHOLDER.fullmatch(part)
+        else (part if code == CODE else part.lower()).translate(letters)
         for part in _PLACEHOLDER.split(source)
     )
-    padding = "ßü" * (1 + int(len(source) * _LONGER / 2))
+    padding = filler * (1 + int(len(source) * _LONGER / 2))
     # In words, as a sentence is, so that it can wrap.
     words = " ".join(padding[i : i + 8] for i in range(0, len(padding), 8))
     return f"«{text} {words}»"
@@ -72,31 +83,32 @@ def _script(tree: Path, *args: str) -> None:
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-def sources(tree: Path) -> Path:
-    """The German `.ts` a translator starts from, made in `tree`."""
+def sources(tree: Path, code: str = CODE) -> Path:
+    """The `.ts` a translator starts from, made in `tree`."""
     shutil.copytree(
         REPO / "src/lwsm", tree / "src/lwsm", ignore=shutil.ignore_patterns("*.pyc")
     )
     (tree / "scripts").mkdir()
     shutil.copy(REPO / "scripts/translations.sh", tree / "scripts")
-    _script(tree, "update", CODE)
-    return tree / f"src/lwsm/translations/lwsm_{CODE}.ts"
+    _script(tree, "update", code)
+    return tree / f"src/lwsm/translations/lwsm_{code}.ts"
 
 
-def build(tree: Path) -> Path:
+def build(tree: Path, code: str = CODE) -> Path:
     """The folder of `.qm` files that holds the made-up translation."""
-    path = sources(tree)
+    path = sources(tree, code)
     # Our own tool's output, from our own source.
     document = ET.parse(path)  # noqa: S314
     for message in document.getroot().iter("message"):
         translation = message.find("translation")
         assert translation is not None
         translation.attrib.pop("type", None)
-        text = worded(message.findtext("source") or "")
+        text = worded(message.findtext("source") or "", code)
         forms = translation.findall("numerusform")
         if not forms:
             translation.text = text
-        for form, name in zip(forms, ("one", "many"), strict=False):
+        for place, form in enumerate(forms):
+            name = "many" if place else "one"
             form.text = f"«{name}: {text[1:]}"
     document.write(path, encoding="utf-8", xml_declaration=True)
     _script(tree, "build")

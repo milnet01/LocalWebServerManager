@@ -24,6 +24,7 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
 from lwsm.controller import RUNNING_STATES, ProjectController
 from lwsm.mainwindow import login_missed_text, stopped_text
+from lwsm.message import isolated as _isolated
 
 # An `&` that begins an entity, which Plasma and GNOME would read as one.
 _ENTITY = re.compile(r"&(?=#|\w+;)")
@@ -178,7 +179,7 @@ class Tray(QObject):
         else:
             status = QCoreApplication.translate(
                 "ProjectRow", "%1 projects running", None, running
-            ).replace("%1", QLocale().toString(running))
+            ).replace("%1", _isolated(QLocale().toString(running)))
         self.icon.setToolTip(f"{QCoreApplication.applicationName()}\n{status}")
 
 

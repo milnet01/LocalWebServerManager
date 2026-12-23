@@ -115,6 +115,8 @@ from lwsm.logpanel import LogPanel
 from lwsm.mergetask import Imported, ImportTask, MergeSignals, RescanContext, RescanTask
 from lwsm.message import Message, Worded, together, why
 from lwsm.message import filled as _filled
+from lwsm.message import isolated as _isolated
+from lwsm.message import left_to_right as _left_to_right
 from lwsm.message import shown as _shown
 from lwsm.outline import install_outline_style
 from lwsm.placement import Rect, centre_in
@@ -312,12 +314,16 @@ def _suggestion_note(current: int | None, suggested: int | None) -> str:
     )
 
 
+def _labelled(label: str, text: str) -> str:
+    return f"{_isolated(label)}: {_left_to_right(_shown(text))}"
+
+
 def login_missed_text(names: tuple[str, ...]) -> str:
     """The one sentence naming what a login launch did not start (LWSM-1027);
     the banner and the tray both say it."""
     return QCoreApplication.translate(
         "ProjectRow", "Not started when you logged in: %1. Each one's row says why."
-    ).replace("%1", _list_join([display_text(name) for name in names]))
+    ).replace("%1", _list_join([_isolated(display_text(name)) for name in names]))
 
 
 def stopped_text(names: tuple[str, ...]) -> str:
@@ -325,7 +331,7 @@ def stopped_text(names: tuple[str, ...]) -> str:
     banner and the tray both say it."""
     return QCoreApplication.translate(
         "ProjectRow", "Stopped on its own: %1. Its log says why."
-    ).replace("%1", _list_join([display_text(name) for name in names]))
+    ).replace("%1", _list_join([_isolated(display_text(name)) for name in names]))
 
 
 def project_url(port: int, *, https: bool = False) -> QUrl:
@@ -396,7 +402,7 @@ def _merge_parts(counts: dict[str, int]) -> list[str]:
     # The count goes to `translate` as well: `_notice_summary` says why.
     parts = [
         # The user's digits, not always ASCII ones (known-issue-056, LWSM-1323).
-        text.replace("%1", QLocale().toString(count))
+        text.replace("%1", _isolated(QLocale().toString(count)))
         for count, text in (
             (new, QCoreApplication.translate("ProjectRow", "%1 new", None, new)),
             (
@@ -457,7 +463,7 @@ def summarise_merge(counts: dict[str, int]) -> str:
     if not parts:
         return QCoreApplication.translate("ProjectRow", "Rescan: no changes")
     return QCoreApplication.translate("ProjectRow", "Rescan: %1").replace(
-        "%1", _list_join(parts)
+        "%1", _isolated(_list_join(parts))
     )
 
 
@@ -472,7 +478,7 @@ def summarise_import(counts: dict[str, int]) -> str:
     if not parts:
         return QCoreApplication.translate("ProjectRow", "Import: no changes")
     return QCoreApplication.translate("ProjectRow", "Import: %1").replace(
-        "%1", _list_join(parts)
+        "%1", _isolated(_list_join(parts))
     )
 
 
@@ -593,7 +599,7 @@ def _default_save_path(file_name: str) -> str:
 def _menu_text(name: str) -> str:
     """A name someone else chose, as a menu entry: every `&` doubled, so it is
     shown and never makes a keyboard letter."""
-    return display_text(name).replace("&", "&&")
+    return _isolated(display_text(name)).replace("&", "&&")
 
 
 def _id_of_theme(theme: Theme) -> str:
@@ -1793,21 +1799,23 @@ class MainWindow(QMainWindow):
             log.warning("the %s was saved but not made durable: %s", what, exc)
             reason = why(exc)
             self.set_status_message(
-                lambda: _shown(not_durable).replace("%1", _shown(reason))
+                lambda: _shown(not_durable).replace("%1", _isolated(_shown(reason)))
             )
         except (ConfigFileError, OSError) as exc:
             log.warning("the %s could not be saved: %s", what, exc)
             reason = why(exc)
             self.set_status_message(
-                lambda: _shown(failed).replace("%1", _shown(reason))
+                lambda: _shown(failed).replace("%1", _isolated(_shown(reason)))
             )
         except Exception:
             log.exception("the %s could not be saved: an internal error", what)
             self.set_status_message(
                 lambda: _shown(failed).replace(
                     "%1",
-                    QCoreApplication.translate(
-                        "ProjectRow", "an internal error, recorded in the log"
+                    _isolated(
+                        QCoreApplication.translate(
+                            "ProjectRow", "an internal error, recorded in the log"
+                        )
                     ),
                 )
             )
@@ -1925,7 +1933,7 @@ class MainWindow(QMainWindow):
             # half-retranslated. The rule is the file's, not that function's.
             action.setText(
                 QCoreApplication.translate("ProjectRow", "%1 %").replace(
-                    "%1", QLocale().toString(percent)
+                    "%1", _isolated(QLocale().toString(percent))
                 )
             )
         self._settings_action.setText(
@@ -2153,7 +2161,7 @@ class MainWindow(QMainWindow):
                 self.set_status_message(
                     lambda: QCoreApplication.translate(
                         "ProjectRow", "The theme action failed: %1"
-                    ).replace("%1", _shown(reason))
+                    ).replace("%1", _isolated(_shown(reason)))
                 )
 
     def _show_theme_failure(self, question: Question) -> None:
@@ -2253,7 +2261,7 @@ class MainWindow(QMainWindow):
             doubt = Worded(
                 lambda: QCoreApplication.translate(
                     "ProjectRow", "Its file was saved, but may not survive a crash: %1"
-                ).replace("%1", _shown(reason))
+                ).replace("%1", _isolated(_shown(reason)))
             )
         self._list_own_themes()
         return doubt
@@ -2363,7 +2371,7 @@ class MainWindow(QMainWindow):
         self.set_status_message(
             lambda: QCoreApplication.translate(
                 "ProjectRow", "Theme saved to %1"
-            ).replace("%1", chosen)
+            ).replace("%1", _isolated(chosen))
         )
 
     def _open_theme_guide(self) -> None:
@@ -2513,7 +2521,7 @@ class MainWindow(QMainWindow):
             self.set_status_message(
                 lambda: QCoreApplication.translate(
                     "ProjectRow", "Profile not saved: %1"
-                ).replace("%1", _shown(reason))
+                ).replace("%1", _isolated(_shown(reason)))
             )
             return
         except Exception:
@@ -2525,8 +2533,10 @@ class MainWindow(QMainWindow):
                     "ProjectRow", "Profile not saved: %1"
                 ).replace(
                     "%1",
-                    QCoreApplication.translate(
-                        "ProjectRow", "an internal error, recorded in the log"
+                    _isolated(
+                        QCoreApplication.translate(
+                            "ProjectRow", "an internal error, recorded in the log"
+                        )
                     ),
                 )
             )
@@ -2535,7 +2545,7 @@ class MainWindow(QMainWindow):
         self.set_status_message(
             lambda: QCoreApplication.translate(
                 "ProjectRow", "Profile saved to %1"
-            ).replace("%1", chosen)
+            ).replace("%1", _isolated(chosen))
         )
 
     def _import_profile(self) -> None:
@@ -2661,7 +2671,7 @@ class MainWindow(QMainWindow):
             message = Worded(
                 lambda: QCoreApplication.translate(
                     "ProjectRow", "Profile not loaded: %1"
-                ).replace("%1", reason)
+                ).replace("%1", _isolated(reason))
             )
         finally:
             self._rescan_in_flight = False
@@ -2754,7 +2764,7 @@ class MainWindow(QMainWindow):
         self.set_status_message(
             lambda: QCoreApplication.translate(
                 "ProjectRow", "Profile not loaded: %1"
-            ).replace("%1", _shown(detail))
+            ).replace("%1", _isolated(_shown(detail)))
         )
 
     def theme_id(self) -> str:
@@ -3077,7 +3087,7 @@ class MainWindow(QMainWindow):
         """
         return QCoreApplication.translate(
             "ProjectRow", "Local Web Server Manager %1"
-        ).replace("%1", __version__)
+        ).replace("%1", _isolated(__version__))
 
     @staticmethod
     def _notice_summary(notices: list[str]) -> str:
@@ -3117,6 +3127,8 @@ class MainWindow(QMainWindow):
             # FontChange, so no row is retranslated twice.
             self.setWindowTitle(self._window_title())
             self._retranslate_menus()
+            # Their names are the user's, and are drawn as the language is read.
+            self._list_own_themes()
             self._retranslate_strip()
             # Not announced again: the user has heard it.
             self._banner_text.setText(self._banner_says())
@@ -3214,7 +3226,7 @@ class MainWindow(QMainWindow):
                 lambda: QCoreApplication.translate("ProjectRow", "%1: action finished")
             )
         self.set_status_message(
-            lambda: _shown(template).replace("%1", display_text(path.name))
+            lambda: _shown(template).replace("%1", _isolated(display_text(path.name)))
         )
 
     def _report_failure(self, path: Path, message: str) -> None:
@@ -3246,7 +3258,7 @@ class MainWindow(QMainWindow):
                 # Looked for in what the user reads.
                 text = _shown(message)
                 named = re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text)
-                return text if named else f"{name}: {text}"
+                return text if named else f"{_isolated(name)}: {text}"
 
             self.set_status_message(naming_it)
 
@@ -3374,7 +3386,7 @@ class MainWindow(QMainWindow):
             self._update_banner_text.setText(
                 QCoreApplication.translate(
                     "ProjectRow", "Version %1 is available."
-                ).replace("%1", update.format_version(offered.version))
+                ).replace("%1", _isolated(update.format_version(offered.version)))
             )
         if offered is not None:
             self._update_banner.setVisible(True)
@@ -3700,9 +3712,13 @@ class MainWindow(QMainWindow):
             # `configfile.quoted` does, without its clip: ADR-0003 asks for
             # the exact argv, and a script name from a scanned `package.json`
             # can pass the clip (LWSM-1613).
-            no_layout_forgery(" ".join(repr(argument) for argument in argv)),
+            _left_to_right(
+                no_layout_forgery(" ".join(repr(argument) for argument in argv))
+            ),
             "\n".join(
-                f"{no_layout_forgery(label)}: {no_layout_forgery(_shown(text))}"
+                _labelled(
+                    no_layout_forgery(label), display_message(text, no_layout_forgery)
+                )
                 for label, text in npm_shown
             ),
             "" if port is None else str(port),
@@ -3892,7 +3908,7 @@ class MainWindow(QMainWindow):
                 lambda: QCoreApplication.translate(
                     "ProjectRow",
                     "%1 was not started: there is no launcher to show you",
-                ).replace("%1", display_text(project.name))
+                ).replace("%1", _isolated(display_text(project.name)))
             )
             return None
         shown = (
@@ -3921,7 +3937,7 @@ class MainWindow(QMainWindow):
             self.set_status_message(
                 lambda: QCoreApplication.translate(
                     "ProjectRow", "%1 was not started"
-                ).replace("%1", display_text(project.name))
+                ).replace("%1", _isolated(display_text(project.name)))
             )
 
     def _first_run_dialog(
@@ -4013,7 +4029,12 @@ class MainWindow(QMainWindow):
                 "\n\nService:\n%2\n\nProgram:\n%3\n\nRunning as uid:\n%4"
                 "\n\nCommand:\n%5\n\nStarted:\n%6\n\nContinue?",
             )
-        box.setText(_filled(question, *(no_layout_forgery(field) for field in fields)))
+        name, service, program, uid, command, since = map(no_layout_forgery, fields)
+        box.setText(
+            _filled(
+                question, name, service, program, uid, _left_to_right(command), since
+            )
+        )
         box.setStandardButtons(
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
@@ -4067,7 +4088,8 @@ class MainWindow(QMainWindow):
                 shown_command(member.cmdline or "?"),
             )
             for column, text in enumerate(cells):
-                table.setItem(row, column, QTableWidgetItem(no_layout_forgery(text)))
+                cell = _left_to_right(no_layout_forgery(text))
+                table.setItem(row, column, QTableWidgetItem(cell))
         table.resizeColumnsToContents()
         table.horizontalHeader().setStretchLastSection(True)
         # Sized to show every cell without scrolling: a sideways scroll hides
@@ -4178,7 +4200,7 @@ class MainWindow(QMainWindow):
         # `refusal` is a whole translated sentence: a verb spliced into one
         # could not be inflected.
         self.set_status_message(
-            lambda: _shown(refusal).replace("%1", display_text(path.name))
+            lambda: _shown(refusal).replace("%1", _isolated(display_text(path.name)))
         )
         return True
 
@@ -4313,7 +4335,7 @@ class MainWindow(QMainWindow):
                     else QCoreApplication.translate(
                         "ProjectRow", "%1 has no port to open"
                     )
-                ).replace("%1", display_text(path.name))
+                ).replace("%1", _isolated(display_text(path.name)))
             )
             return
         if view.managed or view.own_unit:
@@ -4357,7 +4379,7 @@ class MainWindow(QMainWindow):
                     "ProjectRow",
                     "%1 changed before its page could open — nothing was "
                     "opened; try again",
-                ).replace("%1", display_text(path.name))
+                ).replace("%1", _isolated(display_text(path.name)))
             )
             return
         self._open_in_browser(path, view, project_url(port, https=https is True))
@@ -4397,7 +4419,7 @@ class MainWindow(QMainWindow):
                         "ProjectRow",
                         "%1 changed while you were deciding — nothing was "
                         "opened; try again",
-                    ).replace("%1", display_text(path.name))
+                    ).replace("%1", _isolated(display_text(path.name)))
                 )
                 return False, None
         return True, view
@@ -4444,7 +4466,9 @@ class MainWindow(QMainWindow):
                         )
                     )
                 self.set_status_message(
-                    lambda: _shown(text).replace("%1", display_text(view.name))
+                    lambda: _shown(text).replace(
+                        "%1", _isolated(display_text(view.name))
+                    )
                 )
             # openUrl returns False when the desktop has no handler. Silence
             # here would look identical to a browser that opened behind the
@@ -4468,7 +4492,7 @@ class MainWindow(QMainWindow):
             self.set_status_message(
                 lambda: QCoreApplication.translate(
                     "ProjectRow", "Could not open a browser for %1"
-                ).replace("%1", display_text(path.name))
+                ).replace("%1", _isolated(display_text(path.name)))
             )
 
     def _set_show_hidden(self, showing: bool) -> None:
@@ -4506,7 +4530,7 @@ class MainWindow(QMainWindow):
                         else QCoreApplication.translate(
                             "ProjectRow", "%1 is shown again"
                         )
-                    ).replace("%1", name)
+                    ).replace("%1", _isolated(name))
                 ),
                 "hide",
             )
@@ -4531,7 +4555,7 @@ class MainWindow(QMainWindow):
                 else QCoreApplication.translate(
                     "ProjectRow", "%1: the site is not checked"
                 )
-            ).replace("%1", name)
+            ).replace("%1", _isolated(name))
         )
         self.set_status_message(self._write_records(records, message, "health check"))
 
@@ -4561,7 +4585,7 @@ class MainWindow(QMainWindow):
                     self.set_status_message(
                         lambda: QCoreApplication.translate(
                             "ProjectRow", "%1 will not start when you log in"
-                        ).replace("%1", name)
+                        ).replace("%1", _isolated(name))
                     )
                     return
                 problem = self._controller.confirm_trust(path, fingerprint)
@@ -4584,7 +4608,7 @@ class MainWindow(QMainWindow):
                 else QCoreApplication.translate(
                     "ProjectRow", "%1 will not start when you log in"
                 )
-            ).replace("%1", name)
+            ).replace("%1", _isolated(name))
         )
         self.set_status_message(self._write_records(records, message, "start at login"))
 
@@ -4738,6 +4762,9 @@ class MainWindow(QMainWindow):
         dialog.setTextValue(entry)
         for label in dialog.findChildren(QLabel):
             label.setTextFormat(Qt.TextFormat.PlainText)
+        # A port, a page or a path: it reads left to right in every language.
+        for edit in dialog.findChildren(QLineEdit):
+            edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         accepted = _answered(dialog) == QDialog.DialogCode.Accepted
         return dialog.textValue() if accepted else None
 
@@ -4760,7 +4787,7 @@ class MainWindow(QMainWindow):
             self.set_status_message(
                 lambda: QCoreApplication.translate(
                     "ProjectRow", "A socket path starts with / and is at most %1 bytes"
-                ).replace("%1", str(registry.MAX_SOCKET_PATH_BYTES))
+                ).replace("%1", _isolated(str(registry.MAX_SOCKET_PATH_BYTES)))
             )
             return
         records = [
@@ -4872,7 +4899,7 @@ class MainWindow(QMainWindow):
                     "ProjectRow",
                     "%1 will not run its new command when you log in until you press "
                     "Start and say yes to it",
-                ).replace("%1", name)
+                ).replace("%1", _isolated(name))
             )
         )
 
@@ -4915,7 +4942,7 @@ class MainWindow(QMainWindow):
                     self.set_status_message(
                         lambda: QCoreApplication.translate(
                             "ProjectRow", "Nothing on this desktop could open %1"
-                        ).replace("%1", display_text(str(target)))
+                        ).replace("%1", _isolated(display_text(str(target))))
                     )
                 return
             if isinstance(action, project_actions.OpenUrl):
@@ -4936,7 +4963,7 @@ class MainWindow(QMainWindow):
         self.set_status_message(
             lambda: QCoreApplication.translate(
                 "ProjectRow", "%1: that menu entry has changed; open the menu again"
-            ).replace("%1", name)
+            ).replace("%1", _isolated(name))
         )
 
     def _open_custom_page(self, path: Path, action: project_actions.OpenUrl) -> None:
@@ -4964,7 +4991,7 @@ class MainWindow(QMainWindow):
             self.set_status_message(
                 lambda: QCoreApplication.translate(
                     "ProjectRow", "%1 was not run"
-                ).replace("%1", display_text(action.label))
+                ).replace("%1", _isolated(display_text(action.label)))
             )
             return
         self._report_unsaved_yes(
@@ -5004,7 +5031,7 @@ class MainWindow(QMainWindow):
                 "It cannot know every file that a program reads.",
             ),
             # `shlex.join`: two arguments never read as one (LWSM-1282).
-            no_layout_forgery(shlex.join(argv)),
+            _left_to_right(no_layout_forgery(shlex.join(argv))),
             no_layout_forgery(short_name(path.name)),
             no_layout_forgery(str(path)),
         )
@@ -5039,7 +5066,7 @@ class MainWindow(QMainWindow):
         elif outcome.exit_code == 0:
             text = Worded(
                 lambda: QCoreApplication.translate("ProjectRow", "%1 finished").replace(
-                    "%1", shown
+                    "%1", _isolated(shown)
                 )
             )
         else:
@@ -5071,7 +5098,7 @@ class MainWindow(QMainWindow):
         message = Worded(
             lambda: QCoreApplication.translate(
                 "ProjectRow", "Custom actions for %1 saved"
-            ).replace("%1", name)
+            ).replace("%1", _isolated(name))
         )
         self.set_status_message(self._write_records(records, message, "custom actions"))
         # A command that was there before is not confirmed by a new label or
@@ -5164,7 +5191,7 @@ class MainWindow(QMainWindow):
                     "ProjectRow",
                     "%1 may still start without asking: its folder does not "
                     "answer, so the app cannot tell. Try again when it does.",
-                ).replace("%1", name)
+                ).replace("%1", _isolated(name))
             )
             return
         if problem is not None:
@@ -5183,7 +5210,7 @@ class MainWindow(QMainWindow):
         self.set_status_message(
             lambda: QCoreApplication.translate(
                 "ProjectRow", "%1 will ask before it starts again"
-            ).replace("%1", name)
+            ).replace("%1", _isolated(name))
         )
 
     def set_project_browser(self, path: Path, entry_id: str | None) -> None:
@@ -5214,7 +5241,7 @@ class MainWindow(QMainWindow):
                 if chosen is not None
                 else QCoreApplication.translate(
                     "ProjectRow", "%1 opens in the default browser"
-                ).replace("%1", name)
+                ).replace("%1", _isolated(name))
             )
         )
         self.set_status_message(self._write_records(records, message, "browser"))
@@ -5486,7 +5513,7 @@ class MainWindow(QMainWindow):
             Worded(
                 lambda: QCoreApplication.translate(
                     "ProjectRow", "Rescan failed: %1"
-                ).replace("%1", _shown(detail))
+                ).replace("%1", _isolated(_shown(detail)))
             )
         )
 
@@ -5526,7 +5553,7 @@ class MainWindow(QMainWindow):
             message = Worded(
                 lambda: QCoreApplication.translate(
                     "ProjectRow", "Rescan failed: %1"
-                ).replace("%1", reason)
+                ).replace("%1", _isolated(reason))
             )
         finally:
             self._finish_rescan(message)

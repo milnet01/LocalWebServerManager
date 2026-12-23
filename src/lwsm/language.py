@@ -15,7 +15,16 @@ import re
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, QLibraryInfo, QLocale, QTranslator
+from PySide6.QtCore import (
+    QCoreApplication,
+    QEvent,
+    QLibraryInfo,
+    QLocale,
+    Qt,
+    QTranslator,
+)
+
+from lwsm.message import read_right_to_left
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +53,10 @@ def own_name(code: str) -> str:
     if code == ENGLISH:
         return "English"
     return QLocale(code).nativeLanguageName() or code
+
+
+def reads_right_to_left(code: str) -> bool:
+    return QLocale(code).textDirection() == Qt.LayoutDirection.RightToLeft
 
 
 def best_match(wanted: Sequence[str], offered: Collection[str]) -> str:
@@ -110,8 +123,9 @@ class Translations:
             QCoreApplication.removeTranslator(old)
         self._installed.clear()
         # Before the translators: installing one redraws the windows, and what
-        # they draw holds numbers.
+        # they draw holds numbers, and names set apart from the words round them.
         QLocale.setDefault(numbers)
+        read_right_to_left(reads_right_to_left(code))
         if code != ENGLISH:
             # Qt's own first: the last one installed is asked first.
             qt = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)

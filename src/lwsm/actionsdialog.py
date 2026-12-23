@@ -14,7 +14,14 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QSignalBlocker, Qt
+from PySide6.QtCore import (
+    QCoreApplication,
+    QModelIndex,
+    QPersistentModelIndex,
+    QSignalBlocker,
+    QSize,
+    Qt,
+)
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QDialog,
@@ -27,6 +34,8 @@ from PySide6.QtWidgets import (
     QListView,
     QPushButton,
     QStackedWidget,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QVBoxLayout,
     QWidget,
 )
@@ -41,7 +50,7 @@ from lwsm.actions import (
     OpenFile,
     OpenUrl,
 )
-from lwsm.configfile import clean_display_text, display_text
+from lwsm.configfile import clean_display_text, display_message, display_text
 from lwsm.controls import (
     FocusTrueList,
     FormScroller,
@@ -52,6 +61,8 @@ from lwsm.controls import (
     hold_target_floor,
     open_within_screen,
 )
+from lwsm.message import isolated as _isolated
+from lwsm.message import left_to_right as _left_to_right
 from lwsm.message import shown as _shown
 
 # More than `shlex.join` makes of the longest command allowed, each character
@@ -65,6 +76,22 @@ def _named[W: QWidget](widget: W, text: str) -> W:
     return widget
 
 
+class _RoomForMarks(QStyledItemDelegate):
+    """Taller entries where the text holds direction marks.
+
+    A font without them has a taller one draw them. Qt then found no room for an
+    entry's last line, and drew an ellipsis in its place (measured, LWSM-1551).
+    """
+
+    def sizeHint(
+        self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex
+    ) -> QSize:
+        size = super().sizeHint(option, index)
+        if option.direction == Qt.LayoutDirection.RightToLeft:
+            size.setHeight(size.height() * 5 // 4)
+        return size
+
+
 class _EntryList(FocusTrueList):
     """The entries: each shown whole, and Enter opens one and does no more."""
 
@@ -73,6 +100,7 @@ class _EntryList(FocusTrueList):
         # A command can be longer than the window is wide. Wrapped, all of it
         # can be read; scrolled by pixel, so can an entry taller than the list.
         self.setWordWrap(True)
+        self.setItemDelegate(_RoomForMarks(self))
         self.setTextElideMode(Qt.TextElideMode.ElideNone)
         self.setVerticalScrollMode(QListView.ScrollMode.ScrollPerPixel)
 
@@ -102,7 +130,7 @@ class ActionsDialog(QDialog):
         self.setWindowTitle(
             QCoreApplication.translate(
                 "ActionsDialog", "Custom actions for %1"
-            ).replace("%1", display_text(name))
+            ).replace("%1", _isolated(display_text(name)))
         )
 
         self._list = _EntryList(self)
@@ -199,7 +227,7 @@ class ActionsDialog(QDialog):
         with QSignalBlocker(self._list):
             self._list.clear()
             for entry in self._actions:
-                self._list.addItem(clean_display_text(_described(entry)))
+                self._list.addItem(_described(entry))
             if select is not None and self._actions:
                 self._list.choose_row(max(0, min(select, len(self._actions) - 1)))
         self._sync_buttons()
@@ -272,7 +300,7 @@ def _described(entry: Action | Broken) -> str:
     window is where a user reads what an entry will run (spec § 4.8)."""
     if isinstance(entry, Broken):
         return QCoreApplication.translate("ActionsDialog", "Not usable: %1").replace(
-            "%1", _shown(entry.reason)
+            "%1", _isolated(_shown(display_message(entry.reason, clean_display_text)))
         )
     if isinstance(entry, OpenFile):
         what = QCoreApplication.translate("ActionsDialog", "Opens %1")
@@ -288,7 +316,8 @@ def _described(entry: Action | Broken) -> str:
     else:
         what = QCoreApplication.translate("ActionsDialog", "Runs: %1")
         shown = shlex.join(entry.argv)
-    return f"{entry.label} — {what.replace('%1', shown)}"
+    what = what.replace("%1", _left_to_right(clean_display_text(shown)))
+    return f"{_isolated(clean_display_text(entry.label))} — {what}"
 
 
 class ActionForm(QDialog):
@@ -342,10 +371,15 @@ class ActionForm(QDialog):
         url_rows.addWidget(self.url_edit)
         url_rows.addWidget(self.with_port_box)
 
+        # Typed left to right in every language, as the program reads them.
+        for edit in (self.file_edit, self.url_edit):
+            edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+
         # Not "&Command": Cancel's own shortcut is Alt+C on some desktops.
         self.command_edit = _named(
             QLineEdit(self), QCoreApplication.translate("ActionsDialog", "Co&mmand")
         )
+        self.command_edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         # Qt's own limit cuts a command `actions.parse` accepts, unseen.
         self.command_edit.setMaxLength(MAX_COMMAND_TEXT)
         command_row = QHBoxLayout()
@@ -521,7 +555,7 @@ class ActionForm(QDialog):
                 raise _Refused(
                     QCoreApplication.translate(
                         "ActionsDialog", "The command cannot be read: %1"
-                    ).replace("%1", str(exc))
+                    ).replace("%1", _isolated(str(exc)))
                 ) from None
         return fields
 
@@ -548,7 +582,7 @@ class ActionForm(QDialog):
             self._refuse(
                 self.label_edit if of_label else shown_edit,
                 QCoreApplication.translate("ActionsDialog", "Not saved: %1").replace(
-                    "%1", _shown(parsed.reason)
+                    "%1", _isolated(_shown(parsed.reason))
                 ),
             )
             return

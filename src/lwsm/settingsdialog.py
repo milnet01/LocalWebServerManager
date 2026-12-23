@@ -68,6 +68,7 @@ from lwsm.controls import (
     open_within_screen,
 )
 from lwsm.language import ENGLISH, own_name
+from lwsm.message import isolated as _isolated
 from lwsm.message import shown
 from lwsm.scanroots import scan_root_problem
 from lwsm.settings import (
@@ -141,6 +142,8 @@ class SettingsDialog(QDialog):
             self._language.setCurrentIndex(self._language.findData(language or ""))
 
         self._roots = FocusTrueList()
+        # Folders read left to right in every language.
+        self._roots.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         # The list is the one control here that can be empty and still be
         # correct: no roots means "scan the default", which is what
         # `default_scan_roots` falls back to. So there is no validation on it.
@@ -194,6 +197,8 @@ class SettingsDialog(QDialog):
         self._markers = QPlainTextEdit()
         self._markers.setTabChangesFocus(True)
         self._markers.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        # As the log output they are looked for in.
+        self._markers.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self._markers.setPlainText("\n".join(error_markers))
         # Both floors hold: the lines the box is for, and the target floor the
         # loop below puts under every other control.
@@ -394,7 +399,7 @@ class SettingsDialog(QDialog):
                 box.count() - 1,
                 QCoreApplication.translate(
                     "SettingsDialog", "%1 (not in this version)"
-                ).replace("%1", own_name(self._language_in_use)),
+                ).replace("%1", _isolated(own_name(self._language_in_use))),
             )
 
     def changeEvent(self, event: QEvent) -> None:
@@ -427,8 +432,8 @@ class SettingsDialog(QDialog):
         if problem is not None:
             text = (
                 QCoreApplication.translate("SettingsDialog", "%1 was not added: %2.")
-                .replace("%1", repr(chosen))
-                .replace("%2", shown(problem))
+                .replace("%1", _isolated(repr(chosen)))
+                .replace("%2", _isolated(shown(problem)))
             )
             self._roots_problem.setText(text)
             self._roots_problem.show()
@@ -485,14 +490,14 @@ class SettingsDialog(QDialog):
                 "Keep it to %1 lines or fewer.",
                 None,
                 MAX_ERROR_MARKERS,
-            ).replace("%1", QLocale().toString(MAX_ERROR_MARKERS))
+            ).replace("%1", _isolated(QLocale().toString(MAX_ERROR_MARKERS)))
         elif problem == "too-long":
             text = QCoreApplication.translate(
                 "SettingsDialog",
                 "Keep each line to %1 characters or fewer.",
                 None,
                 MAX_ERROR_MARKER_CHARS,
-            ).replace("%1", QLocale().toString(MAX_ERROR_MARKER_CHARS))
+            ).replace("%1", _isolated(QLocale().toString(MAX_ERROR_MARKER_CHARS)))
         else:
             text = QCoreApplication.translate(
                 "SettingsDialog", "A line has a tab or other control character in it."

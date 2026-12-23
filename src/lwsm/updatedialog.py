@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
 from lwsm import update_fetch
 from lwsm.controls import announce, stack_wide_buttons
 from lwsm.message import Worded, shown
+from lwsm.message import isolated as _isolated
 from lwsm.update import Release, Version, format_version
 from lwsm.update_fetch import UpdateInstaller
 
@@ -182,8 +183,8 @@ class UpdateDialog(QDialog):
             QCoreApplication.translate(
                 "UpdateDialog", "Version %1 is available. You have %2."
             )
-            .replace("%1", offered)
-            .replace("%2", format_version(self._installed))
+            .replace("%1", _isolated(offered))
+            .replace("%2", _isolated(format_version(self._installed)))
         )
         self._notes.set_notes(self._notes_markdown())
         self._notes.setAccessibleName(
@@ -212,7 +213,7 @@ class UpdateDialog(QDialog):
             "UpdateDialog", "No notes were published for this version."
         )
         parts = [
-            f"## {heading.replace('%1', format_version(release.version))}"
+            f"## {heading.replace('%1', _isolated(format_version(release.version)))}"
             f"\n\n{release.body if release.body.strip() else no_notes}"
             for release in self._notes_releases
         ]
@@ -223,8 +224,10 @@ class UpdateDialog(QDialog):
                     "Versions after %1 and before %2 are not listed here. Their "
                     "notes are on the app's releases page on GitHub.",
                 )
-                .replace("%1", format_version(self._installed))
-                .replace("%2", format_version(self._notes_releases[-1].version))
+                .replace("%1", _isolated(format_version(self._installed)))
+                .replace(
+                    "%2", _isolated(format_version(self._notes_releases[-1].version))
+                )
             )
         return "\n\n".join(parts)
 
@@ -286,11 +289,11 @@ class UpdateDialog(QDialog):
         if kind == update_fetch.INSTALL_UNWRITABLE:
             return QCoreApplication.translate(
                 "UpdateDialog", "The app can't replace itself in %1."
-            ).replace("%1", detail)
+            ).replace("%1", _isolated(detail))
         if kind == update_fetch.INSTALL_WRITE_FAILED:
             return QCoreApplication.translate(
                 "UpdateDialog", "The update couldn't be written: %1"
-            ).replace("%1", detail)
+            ).replace("%1", _isolated(detail))
         return QCoreApplication.translate("UpdateDialog", "The download didn't finish.")
 
     def _set_downloading(self, downloading: bool) -> None:

@@ -55,6 +55,7 @@ class PortLookupDialog(QDialog):
         self._lookup = lookup
 
         self._port = QLineEdit()
+        self._port.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self._validator = QIntValidator(MIN_PORT, MAX_PORT, self._port)
         self._port.setValidator(self._validator)
         self._port.setMinimumHeight(MIN_TARGET_PX)

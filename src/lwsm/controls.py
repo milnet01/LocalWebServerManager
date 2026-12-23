@@ -26,7 +26,9 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QAccessible,
     QAccessibleAnnouncementEvent,
+    QClipboard,
     QFocusEvent,
+    QGuiApplication,
     QKeyEvent,
     QResizeEvent,
     QWheelEvent,
@@ -51,6 +53,8 @@ from PySide6.QtWidgets import (
     QStyleOptionButton,
     QWidget,
 )
+
+from lwsm.message import unmarked
 
 
 class Application(QApplication):
@@ -81,6 +85,33 @@ def hold_target_floor(*targets: QWidget) -> None:
     for target in targets:
         target.setMinimumHeight(MIN_TARGET_PX)
         target.setMinimumWidth(MIN_TARGET_PX)
+
+
+def _unmark_clipboard(mode: QClipboard.Mode) -> None:
+    clipboard = QGuiApplication.clipboard()
+    copied = clipboard.text(mode)
+    plain = unmarked(copied)
+    # Another program's text is left as it is. Setting it calls this again, when
+    # there is nothing left to take out.
+    if plain != copied and _is_ours(clipboard, mode):
+        clipboard.setText(plain, mode)
+
+
+def _is_ours(clipboard: QClipboard, mode: QClipboard.Mode) -> bool:
+    return (
+        clipboard.ownsClipboard()
+        if mode == QClipboard.Mode.Clipboard
+        else clipboard.ownsSelection()
+    )
+
+
+def keep_marks_off_clipboard() -> None:
+    """Whatever is copied out of the app holds none of `message.isolated`'s marks.
+
+    A path pasted into a terminal with one in it names no file. Here rather than at
+    each copy, because text selected in a label or a message box is copied by Qt.
+    """
+    QGuiApplication.clipboard().changed.connect(_unmark_clipboard)
 
 
 def announce(widget: QWidget, text: str) -> None:

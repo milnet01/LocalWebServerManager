@@ -239,7 +239,7 @@ class _QuotedMessage(Message):
 
     @property
     def values(self) -> tuple[str, ...]:  # pyright: ignore[reportIncompatibleVariableOverride]
-        translated = shown(self._said).translate(_PLAIN_SPACES)
+        translated = shown(self._said, marked=False).translate(_PLAIN_SPACES)
         return (_escaped_and_clipped(translated),)
 
     def mapped(self, change: Callable[[str], str]) -> Message:

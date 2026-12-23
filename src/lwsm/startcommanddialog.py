@@ -35,6 +35,7 @@ from lwsm.controls import (
     hold_target_floor,
     open_within_screen,
 )
+from lwsm.message import isolated as _isolated
 from lwsm.message import shown, why
 
 
@@ -79,7 +80,7 @@ class StartCommandDialog(QDialog):
         self.setWindowTitle(
             QCoreApplication.translate(
                 "StartCommandDialog", "Start command for %1"
-            ).replace("%1", display_text(name))
+            ).replace("%1", _isolated(display_text(name)))
         )
 
         # Read-only rather than a label, so it can be selected and copied, and a
@@ -98,6 +99,10 @@ class StartCommandDialog(QDialog):
         self.command_edit.setAccessibleName(
             QCoreApplication.translate("StartCommandDialog", "Your command")
         )
+        # A command reads left to right in every language; "None found" does not.
+        self.command_edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        if detected:
+            self.detected_edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.reset_button = QPushButton(
             QCoreApplication.translate(
                 "StartCommandDialog", "&Use the detected command"
@@ -153,7 +158,7 @@ class StartCommandDialog(QDialog):
                     "StartCommandDialog",
                     "The service %1 starts this project. If you give a command "
                     "here, the app runs your command instead.",
-                ).replace("%1", display_text(unit)),
+                ).replace("%1", _isolated(display_text(unit))),
                 self,
             )
             self.unit_note.setTextFormat(Qt.TextFormat.PlainText)
@@ -205,7 +210,7 @@ class StartCommandDialog(QDialog):
             self._refuse(
                 QCoreApplication.translate(
                     "StartCommandDialog", "The command cannot be used: %1."
-                ).replace("%1", shown(why(exc)))
+                ).replace("%1", _isolated(shown(why(exc))))
             )
             return
         # The shapes `Supervisor.check_launcher` can vouch for; any other is
@@ -236,7 +241,7 @@ class StartCommandDialog(QDialog):
             self._refuse(
                 QCoreApplication.translate(
                     "StartCommandDialog", "The command cannot be used: %1"
-                ).replace("%1", shown(reason))
+                ).replace("%1", _isolated(shown(reason)))
             )
             return
         self._chosen = text

@@ -137,11 +137,17 @@ Added at P02 (LWSM-1005), contract in
   sentences on. Text that stays on screen is always one of the two, never a
   translated `str` (LWSM-1652); `tests/test_translatable.py` reads the source
   for one.
+  `filled` and `shown` put direction marks round each value, and `isolated` or
+  `left_to_right` round one drawn alone, only while the language on screen reads
+  right to left (LWSM-1551); a `Message`'s own text never holds one. **Clean or
+  escape a value before it is filled in**, or the cleaner takes the marks for a
+  stranger's.
 - **`src/lwsm/language.py`** — core, `QtCore` only (LWSM-1554). Which languages
   the app can show and which one it does: `available` lists the `.qm` files in
   `TRANSLATIONS_DIR`, `best_match` answers for the system's languages, and
   `Translations.apply` installs the app's translation and Qt's own and sets the
-  default `QLocale`, which every number shown follows. It always sends
+  default `QLocale`, which every number shown follows, and tells `message.py`
+  whether the language reads right to left. It always sends
   `LanguageChange`, because Qt sends none when only the number format changed,
   and that event is what every open window redraws itself on. The entry point's
   `_speak` calls it, and sets the layout direction, which needs `QtGui`. A
@@ -725,7 +731,9 @@ Added at P04 (LWSM-1018). **No spec** — build-first, per § Review cadence:
 Added for LWSM-1637. **No spec** — build-first, per § Review cadence:
 
 - **`src/lwsm/controls.py`** — UI layer. What every window's controls share for
-  a magnifier user, importing PySide6 alone so any UI module can use it.
+  a magnifier user, importing nothing of the app's but `message.py`, so any UI
+  module can use it. `keep_marks_off_clipboard` takes that module's direction
+  marks out of whatever is copied (LWSM-1551).
   `WheelProofComboBox` and `WheelProofSpinBox` pass the wheel to the list behind
   them; `tests/test_layering.py` refuses Qt's own anywhere else.
   **`FocusTrueList`** (LWSM-1505), for `BrowserPicker`'s reason: a list's
@@ -1002,6 +1010,7 @@ invariants, fired by the shape of a past defect), `test_translatable.py` (every
 translated string is one `lupdate` can see), `test_translated.py` (the app in
 the made-up language `pseudo_translation.py` builds, for a sentence no
 translator can reach and a control too small for a longer one),
+`test_right_to_left.py` (the app in Hebrew and Arabic letters),
 `test_translations_script.py` (`scripts/translations.sh`),
 `test_local_release.py`,
 `test_desktop_entry.py` and `test_derive_state_tokens.py` (the scripts of those

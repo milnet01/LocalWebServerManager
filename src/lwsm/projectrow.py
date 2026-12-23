@@ -71,6 +71,7 @@ from lwsm.controls import (
     is_held_enter,
 )
 from lwsm.message import filled as _filled
+from lwsm.message import isolated as _isolated
 from lwsm.message import shown as _shown
 from lwsm.outline import focus_ring_width
 from lwsm.registry import (
@@ -296,7 +297,7 @@ def state_spoken(row: RowView) -> str:
             "starting, usually about %1 seconds",
             None,
             row.usual_start_seconds,
-        ).replace("%1", QLocale().toString(row.usual_start_seconds))
+        ).replace("%1", _isolated(QLocale().toString(row.usual_start_seconds)))
     return state_word(row.status)
 
 
@@ -319,7 +320,7 @@ def port_text(effective_port: int | None) -> str:
     # port is an identifier the user types into a URL, which takes ASCII digits
     # and no group separator, and `toString(8000)` gives "8,000".
     return QCoreApplication.translate("ProjectRow", "port %1").replace(
-        "%1", str(effective_port)
+        "%1", _isolated(str(effective_port))
     )
 
 
@@ -405,7 +406,7 @@ def health_text(answer: HealthAnswer) -> str:
     if answer.code is None:
         return QCoreApplication.translate("ProjectRow", "no response")
     code = QCoreApplication.translate("ProjectRow", "HTTP %1").replace(
-        "%1", str(answer.code)
+        "%1", _isolated(str(answer.code))
     )
     meaning = code_meaning(answer.code)
     return code if meaning is None else f"{code}\n{meaning}"
@@ -421,16 +422,16 @@ def usage_text(usage: Usage) -> str:
     megabytes = usage.rss_bytes / 1_000_000
     if megabytes < 1000:
         memory = QCoreApplication.translate("ProjectRow", "%1 MB").replace(
-            "%1", QLocale().toString(round(megabytes))
+            "%1", _isolated(QLocale().toString(round(megabytes)))
         )
     else:
         memory = QCoreApplication.translate("ProjectRow", "%1 GB").replace(
-            "%1", QLocale().toString(megabytes / 1000, "f", 1)
+            "%1", _isolated(QLocale().toString(megabytes / 1000, "f", 1))
         )
     if usage.cpu_percent is None:
         return memory
     cpu = QCoreApplication.translate("ProjectRow", "CPU %1%").replace(
-        "%1", QLocale().toString(round(usage.cpu_percent))
+        "%1", _isolated(QLocale().toString(round(usage.cpu_percent)))
     )
     # One pass, as the row's announcement fills its template (LWSM-1280).
     parts = {"1": cpu, "2": memory}
@@ -595,7 +596,9 @@ def hidden_name(name: str) -> str:
     Translated at call time like every other cell, so a language change reaches
     a row that already exists (LWSM-1107).
     """
-    return QCoreApplication.translate("ProjectRow", "%1 (hidden)").replace("%1", name)
+    return QCoreApplication.translate("ProjectRow", "%1 (hidden)").replace(
+        "%1", _isolated(name)
+    )
 
 
 class BrowserPicker(WheelProofComboBox):
@@ -696,7 +699,7 @@ class PortCell(QLabel):
         which `fit` may elide (LWSM-1020)."""
         self._full = text
         self._path_first = path_first
-        self.setText(text)
+        self._show(*text.split("\n"))
 
     def text_width(self) -> int:
         """The widest line the text asks for, without the side text's room.
@@ -744,7 +747,13 @@ class PortCell(QLabel):
         # The guard is `ProjectRow._elide_name`'s.
         if metrics.horizontalAdvance(path) > room:
             path = metrics.elidedText(path, Qt.TextElideMode.ElideLeft, room)
-        self.setText("\n".join((path, *rest)))
+        self._show(path, *rest)
+
+    def _show(self, first: str, *rest: str) -> None:
+        # Only a path stands alone; the other lines are sentences of the app's.
+        if self._path_first:
+            first = _isolated(first)
+        self.setText("\n".join((first, *rest)))
 
     def set_side_text(self, *wordings: str) -> None:
         """The wordings to choose from, the fullest first; none for no text."""
@@ -784,7 +793,8 @@ class PortCell(QLabel):
         self.style().drawItemText(
             painter,
             area,
-            int(align | Qt.AlignmentFlag.AlignVCenter),
+            # Absolute, or the painter turns the side round once more.
+            int(align | Qt.AlignmentFlag.AlignAbsolute | Qt.AlignmentFlag.AlignVCenter),
             self.palette(),
             self.isEnabled(),
             text,
@@ -953,11 +963,11 @@ class ProjectRow(QFrame):
         # project with no choice and a project whose chosen browser has since
         # been uninstalled both land on it, so an uninstalled browser degrades
         # to "the default" rather than to a phantom entry that cannot launch.
-        # Its text is set in `update_from`, so a language change reaches it.
+        # The texts are set in `update_from`, so a language change reaches them.
         self.browser_box = BrowserPicker(self)
         self.browser_box.addItem("", "")
         for browser in self._browsers:
-            self.browser_box.addItem(browser.name, browser.entry_id)
+            self.browser_box.addItem("", browser.entry_id)
         layout.addWidget(self.browser_box)
         # The buttons, after the cells so the state word is still first in tab
         # order (`design.md § Accessibility`). Created for every row and enabled
@@ -1021,8 +1031,7 @@ class ProjectRow(QFrame):
             for index, action in enumerate(project_actions.parse(row.actions)):
                 if isinstance(action, project_actions.Broken):
                     continue
-                # Doubled, so a label never creates a mnemonic (LWSM-1623).
-                entry = QAction(action.label.replace("&", "&&"), self)
+                entry = QAction(self)
                 entry.triggered.connect(
                     lambda _checked=False, i=index: self.custom_action_triggered.emit(i)
                 )
@@ -1030,6 +1039,9 @@ class ProjectRow(QFrame):
                 self._custom_entries.append((entry, action))
         running = row.status in RUNNING_STATES
         for entry, action in self._custom_entries:
+            # Doubled, so a label never creates a mnemonic (LWSM-1623). Set each
+            # time, as a language read the other way draws it differently.
+            entry.setText(_isolated(action.label).replace("&", "&&"))
             entry.setEnabled(
                 not (
                     (project_actions.needs_server(action) and not running)
@@ -1122,6 +1134,18 @@ class ProjectRow(QFrame):
             self._base_margins.right() + self._glyph_width - glyph_left,
             self._base_margins.bottom(),
         )
+        # The side the row is read from. Left to itself a label takes the direction
+        # of its own first letter, so an English name in a Hebrew window, or the
+        # other way round, was drawn at the far end of its column (LWSM-1551).
+        side = (
+            Qt.AlignmentFlag.AlignRight
+            if self.isRightToLeft()
+            else Qt.AlignmentFlag.AlignLeft
+        )
+        for label in (self._state, self._name, self._port):
+            label.setAlignment(
+                side | Qt.AlignmentFlag.AlignAbsolute | Qt.AlignmentFlag.AlignVCenter
+            )
         # The browser column is FIXED and capped -- see `BROWSER_COLUMN_CHARS`.
         # It therefore does NOT join `natural_widths`' tuple: every row gets the
         # same width from the same font, so the column is aligned by
@@ -1542,7 +1566,7 @@ class ProjectRow(QFrame):
             elided = metrics.elidedText(
                 self._name_display, Qt.TextElideMode.ElideRight, width
             )
-        self._name.setText(elided)
+        self._name.setText(_isolated(elided))
         # Only when something was actually cut. A tooltip repeating the visible
         # text is noise a magnifier user has to read and dismiss.
         hidden = "" if elided == self._name_display else self._name_display
@@ -1848,19 +1872,19 @@ class ProjectRow(QFrame):
                 "ProjectRow",
                 "%1 is running, but this manager did not start it. You will "
                 "be shown what is holding the socket before anything happens.",
-            ).replace("%1", self._name_display)
+            ).replace("%1", _isolated(self._name_display))
         else:
             stranger_text = QCoreApplication.translate(
                 "ProjectRow",
                 "%1 is running, but this manager did not start it. You will "
                 "be shown what is holding the port before anything happens.",
-            ).replace("%1", self._name_display)
+            ).replace("%1", _isolated(self._name_display))
         unconfirmed_text = (
             QCoreApplication.translate(
                 "ProjectRow",
                 "This manager started %1, but cannot confirm it is what holds "
                 "the port. You will be shown what holds it before anything opens.",
-            ).replace("%1", self._name_display)
+            ).replace("%1", _isolated(self._name_display))
             if unconfirmed
             else ""
         )
@@ -1902,7 +1926,9 @@ class ProjectRow(QFrame):
             # `_name_display`, never the label: since LWSM-1174 the label holds
             # an ELIDED name, and "Start customer-dash…" is not a control
             # anybody can identify by ear.
-            button.setAccessibleName(accessible.replace("%1", self._name_display))
+            button.setAccessibleName(
+                accessible.replace("%1", _isolated(self._name_display))
+            )
         # Last, because it measures the labels this method has just set.
         self._fit_buttons()
 
@@ -2102,6 +2128,8 @@ class ProjectRow(QFrame):
         # disk activity was noticed.
         with QSignalBlocker(self.browser_box):
             self.browser_box.setItemText(0, _default_browser_label())
+            for place, browser in enumerate(self._browsers, start=1):
+                self.browser_box.setItemText(place, _isolated(browser.name))
             index = self.browser_box.findData(row.browser or "")
             # -1 means the stored browser is not installed any more. Fall back to
             # the default entry; the id stays in the file, so reinstalling the
@@ -2124,7 +2152,7 @@ class ProjectRow(QFrame):
         self.browser_box.setAccessibleDescription(
             # The full name, for the buttons' reason above.
             QCoreApplication.translate("ProjectRow", "Browser for %1").replace(
-                "%1", self._name_display
+                "%1", _isolated(self._name_display)
             )
         )
         self._apply_browser_tooltip()
