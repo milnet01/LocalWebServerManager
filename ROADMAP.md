@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1691 -->
+<!-- ants-roadmap-id-high-water: LWSM=1703 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18454,6 +18454,164 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Source: found-during-LWSM-1027-check-2026-12-23.
   Priority: 2.
   Lanes: ui, docs.
+
+- 📋 [LWSM-1692] **A yes to a program in the project covers the app file it finds by itself.**
+  `./venv/bin/flask run` runs `app.py`, `wsgi.py` or `app/__init__.py`
+  without naming it, and `gunicorn app:app` may mean `app/__init__.py`.
+  Neither was part of the confirmation (LWSM-1664's gap), so a changed file
+  ran without a question. Probed on both forms.
+  **Layman:** If the code a site runs is changed, the app asks you again, also for Flask and for packages.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 1.
+  Lanes: core.
+
+- 📋 [LWSM-1693] **Slow services and refused restarts are reported as what happened.**
+  Each confirmed by probe, worst first:
+  - a systemd start with no known port reads failed after 15 seconds while
+    systemd is still starting it (LWSM-1667 covered projects with a port);
+  - Start after Stop is refused with a false reason when the adopted unit is
+    gone; the second press works;
+  - a Restart whose reload was refused is offered again at the next login;
+  - a login start is named as missed when the project's own .socket unit
+    holds the port.
+  **Layman:** A slow service is not called failed, and Start after Stop works the first time.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2.
+  Lanes: core.
+
+- 📋 [LWSM-1694] **Port and holder detection miss three ordinary cases.**
+  Each confirmed by probe:
+  - a JavaScript import wrapped over lines is not read, so a Rescan drops the
+    project's detected and confirmed port;
+  - a server whose processes each open the same port, as Bun's can, has no
+    named holder and reads failed;
+  - one unix socket path that fails to be read makes every socket project
+    read unknown.
+  **Layman:** A site keeps its port after its code is tidied, and a server with several processes is not called failed.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2.
+  Lanes: core.
+
+- 📋 [LWSM-1695] **The rest of the checks that a stopped network folder can hold up.**
+  LWSM-1671 bounded the project folder only. Still unbounded: the files a
+  custom command names (Run and Save), a launcher that is a link onto a
+  share, a systemd unit's folder during a scan, and the first run's folder
+  check. Shown with slow stand-ins, not with a real dead share.
+  **Layman:** A network drive that is off cannot freeze the window through a custom command, a linked start file or a scan.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2.
+  Lanes: core, ui.
+
+- 📋 [LWSM-1696] **Saved lists and settings keep what the user had in four rare cases.**
+  Each confirmed by probe:
+  - Save theme can replace a project list that failed to load;
+  - the first run replaces hand-written scan folders that are absent just then;
+  - OK in Preferences alters an error word that holds a no-break space;
+  - the address for translation mistakes cannot be copied by keyboard;
+  - the export refusal for `notes` advises what the app cannot do.
+  **Layman:** Saving a theme cannot replace a damaged project list, and folders you typed by hand stay.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2.
+  Lanes: ui, persistence.
+
+- 📋 [LWSM-1697] **The output panel shows a fast progress line and keeps the place you found.**
+  Confirmed by probe:
+  - a line redrawn faster than twice a second stays hidden until it pauses;
+  - a last line that gets shorter, or a resized panel, makes a paused panel
+    follow again, or pauses one that was following;
+  - low, read and probed: closing the panel can hold the window for 2 seconds
+    where Docker is slow to end.
+  **Layman:** A download's progress shows while it runs, and new output does not pull you away from a line you found.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2.
+  Lanes: ui, core.
+
+- 📋 [LWSM-1698] **Rows and questions say what is so, in every language.**
+  Confirmed, worst first:
+  - a failed command's or Open's message outlives a later success;
+  - Auto cannot be chosen where the saved browser is no longer installed;
+  - "(hidden)" is cut off a long name;
+  - un-maximising within 3 seconds of opening saves the full size as normal;
+  - the app's own login start is turned on before the project's tick is saved,
+    and a tick is taken where the yes itself could not be saved;
+  - a service of the project's own reads "this manager did not start it";
+  - the smallest window is a little narrow in six languages, the Chinese state
+    column is too wide, and a very long name makes a prompt too wide.
+  A refused project-list save keeps the tick (user, 2026-12-23).
+  **Layman:** A row stops saying a command failed once it has worked, and Auto can be chosen again after a browser is removed.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2.
+  Lanes: ui.
+
+- 📋 [LWSM-1699] **The update names the version it installed, and says so when it cannot reopen.**
+  Read, not run:
+  - the version recorded is the one offered last, not the one installed;
+  - where the systemd check gives no answer, or a question stays open over a
+    minute, the app can close and not reopen.
+  LWSM-1548 section 4.7 needs amending with it.
+  **Layman:** After an update the app reopens, or tells you to open it yourself.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 3.
+  Lanes: ui, core.
+
+- 📋 [LWSM-1700] **Build the twelve languages for an install from source.**
+  Nothing in README or install-desktop-entry.sh runs translations.sh build, so
+  a source copy lists English only. The AppImage is not affected.
+  Recommended: build them in the install step and say so in README.
+  Waiting-on: user (build them in the install step, or only document the step?, 2026-12-23)
+  **Layman:** Running the app from its source code gives you every language, not only English.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 3.
+  Lanes: packaging, docs.
+
+- 📋 [LWSM-1701] **Remove a project whose folder is gone, and rename one.**
+  ADR-0005 says removal and renaming are the user's actions; the window has
+  neither, only Hide. Recommended: build Remove for a project whose folder is
+  gone, and correct the ADR on renaming.
+  Waiting-on: user (build Remove, or correct the ADR?, 2026-12-23)
+  **Layman:** Take a deleted project out of the list for good instead of only hiding it.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 3.
+  Lanes: ui, docs.
+
+- 📋 [LWSM-1702] **A refused port, socket or page keeps its question open.**
+  The reason shows in the banner after the prompt has closed, and what was
+  typed is lost. LWSM-1034 and LWSM-1020 section 4.2 prescribe that;
+  design-accessibility.md says a refused OK puts the focus in the field.
+  Recommended: follow design-accessibility.md.
+  Waiting-on: user (keep the question open with the reason beside the field?, 2026-12-23)
+  **Layman:** If you mistype a port, the box stays open and says why, so you can correct it.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 3.
+  Lanes: ui.
+
+- 📋 [LWSM-1703] **Twenty-one test faults, the worst reaching the real desktop session.**
+  From 2 of 31 planned review parts; the other 29 were not looked at.
+  - monkeypatch.undo() in test_supervisor.py also removes conftest's safety
+    pins, and one test then starts a server without them. Use
+    monkeypatch.context(), at every use of undo().
+  - Collecting test_supervisor.py starts a unit on the real user systemd, and
+    one test leaves a folder in the real runtime folder.
+  - Two checks cannot fail: a withdrawn yes on a dead share, and "reachable
+    by tab" in the Start command window.
+  - Fixture folders depend on the login's umask; pin 022 in one fixture.
+  - Six more medium and nine low findings, unproven by a run.
+  **Layman:** The app's own checks stay inside their sandbox and really check what they say.
+  Kind: test.
+  Source: review-tests-2026-12-23.
+  Priority: 2.
+  Lanes: tests.
 
 ## After 1.0.0
 
