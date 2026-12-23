@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1703 -->
+<!-- ants-roadmap-id-high-water: LWSM=1704 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18626,6 +18626,18 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Source: review-tests-2026-12-23.
   Priority: 2.
   Lanes: tests.
+
+- 📋 [LWSM-1704] **A found line stays in view when the text or the panel changes size.**
+  Making the text larger, or the output panel narrower or shorter, can leave a
+  line found by Find or Jump to last error outside the view when it is near the
+  end. It stays selected and the panel stays paused. Older than LWSM-1697, seen
+  while building it. Scroll to the selection after such a change, but only where
+  the line was in view before it.
+  **Layman:** When you enlarge the text, the line you had found stays on screen.
+  Kind: accessibility.
+  Source: review-fix-LWSM-1697.
+  Priority: 3.
+  Lanes: ui.
 
 ## After 1.0.0
 
