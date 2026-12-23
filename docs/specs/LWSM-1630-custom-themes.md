@@ -197,6 +197,7 @@ class ThemeStore:
     themes: dict[str, ThemeFile]  # by theme_id
     refused: tuple[RefusedFile, ...]
     not_read: tuple[RefusedFile, ...]  # files past MAX_STORED_THEMES
+    unread: str | None  # why the folder could not be read, told at the start
 
     def __init__(self, directory: Path) -> None: ...  # reads; never raises
     def save(self, theme: ThemeFile) -> None: ...
