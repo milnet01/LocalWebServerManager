@@ -42,6 +42,12 @@ signaling per
 
 ### Fixed
 
+- **Every message on screen changes language when you change the language.** (LWSM-1652)
+  A few notices, a row's failure and lines in the output panel used to stay in the old one.
+
+- **A new message is always in view, and the output panel keeps following long lines.** (LWSM-1640)
+  A message could appear above the part you had scrolled to, and a last line that wrapped could end out of sight.
+
 - **A row's buttons stay where they are while a project starts.** (LWSM-1643)
   How long it has been starting now shows after the port, where CPU and memory go once it runs.
 
@@ -62,6 +68,11 @@ signaling per
 
 - **"What's using a port" shows its whole answer.** (LWSM-1649)
   The window now grows to fit a long answer, large text or a narrow window. Before, the last line could be cut in half.
+
+### Security
+
+- **The window showing what is new in an update never shows a picture.** (LWSM-1656)
+  It could draw one already on your computer if the notes named it.
 
 ## [0.8.0] - 2026-12-22
 

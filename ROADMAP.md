@@ -18014,7 +18014,7 @@ on it.
   Source: LWSM-1554 build, 2026-12-22.
   Lanes: core.
 
-- 🚧 [LWSM-1652] **Some text on screen stays in the old language after a language switch.**
+- ✅ [LWSM-1652] **Some text on screen stays in the old language after a language switch.**
   Strip messages already turned into plain text, such as "Saved 3 of 5
   projects"; the log panel's failure line and last-jump note; and modal
   dialogs already open.
@@ -18059,7 +18059,7 @@ on it.
   Source: review-code-2026-12-22, checked 2026-12-23.
   Lanes: controller, ports.
 
-- 🚧 [LWSM-1656] **The update notes window draws local pictures, against its own rule.**
+- ✅ [LWSM-1656] **The update notes window draws local pictures, against its own rule.**
   LWSM-1548 INV-13 forbids it, and the invariant's test does not check what
   is drawn.
   **Layman:** The window showing what changed in a new version should never load pictures; it can load ones already on your computer.
