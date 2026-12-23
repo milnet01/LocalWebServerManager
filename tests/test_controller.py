@@ -3727,6 +3727,38 @@ def test_a_quit_names_a_restart_whose_service_verb_never_began(
     assert supervisor.left == ([(PROJECT_A, "a", 5005)] if queued else [])
 
 
+def test_a_refused_service_restart_leaves_nothing_to_offer(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """LWSM-1693. Its verb was never sent, so a quit long after it wrote the project
+    down as cut off, and the next launch offered to start it."""
+    from lwsm.service import UnitOutcome
+
+    drive = RecordingDrive()
+    adopted(monkeypatch, drive, A_UNIT)
+    monkeypatch.setattr(
+        controller_module,
+        "set_drop_in",
+        lambda unit, port, open_url_file=None: UnitOutcome(
+            ok=False, verb="start", unit=unit, reason="reload failed"
+        ),
+    )
+    supervisor = RecordingSupervisor()
+    controller = supervised(
+        controllers, [startable()], HoldingProbe({5005: 1290}), supervisor
+    )
+    one_poll(qtbot, controller)
+    messages = told(controller)
+
+    controller.restart_project(PROJECT_A)
+    qtbot.waitUntil(lambda: bool(messages), timeout=5000)
+    controller.freeze_started_record()
+
+    assert "reload failed" in messages[0]
+    assert drive.calls == []
+    assert supervisor.left == []
+
+
 def _restarted_unit_that_reports(qtbot, controllers, monkeypatch, state):
     """A service restart systemd accepted, after which the unit reports `state`.
 

@@ -3736,6 +3736,8 @@ class ProjectController(QObject):
                     # Forgotten, or the next Start drives the refused unit.
                     del self._adopted_units[path]
                 self._clear_overlay(path)
+                # A Restart that did not begin is not one a quit cut off.
+                self._restart_starts.pop(path, None)
                 record = self._record(path)
                 if outcome.missing:
                     # Forgotten above, so this start goes another way.

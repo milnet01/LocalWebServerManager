@@ -97,6 +97,8 @@ signaling per
 - **Start works the first time after stopping a server that a one-off systemd service ran.** (LWSM-1693)
   Such a service is gone once it stops. The first Start was refused with a wrong reason; it now runs the project's own start command.
 
+- **A Restart that was refused is no longer offered again at the next launch.** (LWSM-1693)
+
 - **The focus ring round a row stays in view.** (LWSM-1672)
   The message and buttons under the row used to cover part of it. Dismiss and What's new now sit at the top of a long notice.
 
