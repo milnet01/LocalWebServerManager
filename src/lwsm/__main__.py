@@ -929,6 +929,8 @@ def _theme_notices(store: ThemeStore | None, chosen_id: str) -> list[str]:
                 reason,
             )
         )
+    if store and store.unread is not None:
+        found.append(store.unread)
     if store and store.not_read:
         found.append(
             Message(

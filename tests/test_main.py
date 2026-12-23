@@ -4587,6 +4587,7 @@ def test_why_a_theme_file_is_not_used_is_said_translated() -> None:
     store = SimpleNamespace(
         refused=[refused("imported-a.json"), refused("b.json")],
         not_read=[],
+        unread=None,
         themes={},
     )
 
@@ -4597,6 +4598,27 @@ def test_why_a_theme_file_is_not_used_is_said_translated() -> None:
         assert "«b.json has no name»" in shown(other)
     for logged in (chosen, other):
         assert "«" not in logged, "the log gets English"
+
+
+def test_a_themes_folder_that_cannot_be_read_is_told_at_the_start(
+    tmp_path: Path,
+) -> None:
+    """LWSM-1640 (review 13.3). Its themes were gone from the list, and only the app
+    log said why."""
+    from lwsm.theme import DEFAULT_THEME
+    from lwsm.themefile import ThemeStore
+
+    not_a_folder = tmp_path / "themes"
+    not_a_folder.write_text("", encoding="utf-8")
+
+    with marked():
+        (notice,) = entry._theme_notices(ThemeStore(not_a_folder), DEFAULT_THEME)
+        assert shown(notice).startswith("«The folder of your own themes, ")
+    assert notice == (
+        f"The folder of your own themes, {not_a_folder}, could not be read, so they "
+        "are not in the list: Not a directory"
+    )
+    assert entry._theme_notices(ThemeStore(tmp_path / "none"), DEFAULT_THEME) == []
 
 
 @pytest.mark.gui

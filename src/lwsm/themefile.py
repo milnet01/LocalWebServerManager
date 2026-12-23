@@ -461,10 +461,21 @@ class ThemeStore:
         self._directory = directory
         self.themes: dict[str, ThemeFile] = {}  # by theme_id
         self.refused: tuple[RefusedFile, ...] = ()
+        # Why the folder could not be read, or None.
+        self.unread: str | None = None
         try:
             names = self._file_names()
         except OSError as exc:
             log.warning("the themes folder could not be read: %s", exc)
+            self.unread = Message(
+                QT_TRANSLATE_NOOP(
+                    "Core",
+                    "The folder of your own themes, %1, could not be read, so they "
+                    "are not in the list: %2",
+                ),
+                display_text(str(directory)),
+                exc.strerror or exc,
+            )
             names = []
         self.not_read = tuple(
             RefusedFile(
