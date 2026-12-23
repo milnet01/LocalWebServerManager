@@ -17864,7 +17864,7 @@ on it.
   Source: user-request-2026-11-14.
   Blocked-by: LWSM-1478.
 
-- 📋 [LWSM-1640] **The small findings of the 0.8.0 release review.**
+- 🚧 [LWSM-1640] **The small findings of the 0.8.0 release review.**
   Every LOW finding of 2026-12-22 that the 0.8.0 fix items do not name:
   missing app-log lines (01.2, 02.7, 04.5, 05.2, 06.4, 07.5, 10.2, 11.5,
   12.3, 12.4, 13.4, 15.3, 16.7, 18.4), documents behind the code (01.7,
@@ -17903,7 +17903,7 @@ on it.
   Kind: fix.
   Source: review-code-2026-12-22 finding 22.8.
 
-- 📋 [LWSM-1643] **A row's buttons stay where they are while a project starts.**
+- 🚧 [LWSM-1643] **A row's buttons stay where they are while a project starts.**
   The state column widens for the start counter and narrows after it (about
   85 px and 106 px at 100 % text, measured offscreen). Reserving the width
   for good breaks the promise that a row fits one 600 px lens view
@@ -18009,7 +18009,7 @@ on it.
   Source: LWSM-1554 build, 2026-12-22.
   Lanes: core.
 
-- 📋 [LWSM-1652] **Some text on screen stays in the old language after a language switch.**
+- 🚧 [LWSM-1652] **Some text on screen stays in the old language after a language switch.**
   Strip messages already turned into plain text, such as "Saved 3 of 5
   projects"; the log panel's failure line and last-jump note; and modal
   dialogs already open.
@@ -18054,7 +18054,7 @@ on it.
   Source: review-code-2026-12-22, checked 2026-12-23.
   Lanes: controller, ports.
 
-- 📋 [LWSM-1656] **The update notes window draws local pictures, against its own rule.**
+- 🚧 [LWSM-1656] **The update notes window draws local pictures, against its own rule.**
   LWSM-1548 INV-13 forbids it, and the invariant's test does not check what
   is drawn.
   **Layman:** The window showing what changed in a new version should never load pictures; it can load ones already on your computer.
