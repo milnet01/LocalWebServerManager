@@ -2252,26 +2252,33 @@ class MainWindow(QMainWindow):
             lambda: self._ask_and_remove_theme(shown, file_name, reason), not_removed
         )
 
+    def _is_theme_in_use(self, file_name: str) -> bool:
+        """Whether the chosen theme is the imported one kept in `file_name`."""
+        chosen = self.own_theme()
+        return chosen is not None and chosen.file_name == file_name
+
     def _ask_and_remove_theme(self, shown: str, file_name: str, reason: str) -> None:
         from lwsm import themedialog
 
         store = self._theme_store
         if store is None:
             return
-        chosen = self.own_theme()
-        in_use = chosen is not None and chosen.file_name == file_name
-        # The settings still name it, so it would be missed at every start.
-        unusable = self._unusable_theme_id
-        still_named = unusable is not None and file_name == f"{unusable}.json"
         question = themedialog.remove_question(
             shown,
             _shown(reason),
-            in_use=in_use,
+            in_use=self._is_theme_in_use(file_name),
             only_copy=store.may_be_only_copy(file_name),
         )
         with self._in_readable_theme():
             if not self._ask_theme(question) or self._stopped:
                 return
+            # Asked again, because a profile import can finish while the question
+            # is up; and before the file goes, which takes the theme with it.
+            unusable = self._unusable_theme_id
+            leaves_it = self._is_theme_in_use(file_name) or (
+                # The settings still name it, so it would be missed at every start.
+                unusable is not None and file_name == f"{unusable}.json"
+            )
             try:
                 store.remove(file_name)
             except ConfigFileError as exc:
@@ -2284,7 +2291,7 @@ class MainWindow(QMainWindow):
             QCoreApplication.translate("ProjectRow", "“%1” was removed."),
             display_text(shown),
         )
-        if in_use or still_named:
+        if leaves_it:
             self._switch_theme(DEFAULT_THEME, removed)
         else:
             self.set_status_message(removed)

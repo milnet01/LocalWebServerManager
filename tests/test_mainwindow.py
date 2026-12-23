@@ -3506,6 +3506,30 @@ def test_every_theme_question_is_drawn_in_midnight(
     assert looks_like(window, imported_theme(expected))
 
 
+@pytest.mark.parametrize("comes", [True, False], ids=["into use", "out of use"])
+def test_removing_a_theme_goes_by_what_is_in_use_after_the_question(
+    qtbot, built, tmp_path, comes: bool
+) -> None:
+    """LWSM-1640 (15.2). A profile import that finishes while the question is up
+    can change the theme in use."""
+    seams = ThemeSeams(tmp_path / "themes")
+    theme = theme_of(harbour())
+    seams.store.save(theme)
+    window = own_theme_window(qtbot, built, seams)
+    before, after = ("parchment", theme.theme_id)[:: 1 if comes else -1]
+    window.set_theme(before)
+
+    def ask(_question) -> bool:
+        window.set_theme(after)
+        return True
+
+    window._ask_theme = ask
+    removal(window, "Harbour").trigger()
+
+    assert theme.theme_id not in seams.store.themes
+    assert window.theme_id() == (DEFAULT_THEME if comes else "parchment")
+
+
 def test_a_broken_theme_dialog_leaves_the_failure_in_the_banner(
     qtbot, built, tmp_path
 ) -> None:
