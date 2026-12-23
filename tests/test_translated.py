@@ -47,7 +47,7 @@ from lwsm.startcommanddialog import StartCommandDialog
 from lwsm.theme import THEMES
 from lwsm.themedialog import QuestionDialog, not_removed
 from lwsm.updatedialog import UpdateDialog
-from window_fixtures import assert_a_start_moves_nothing
+from window_fixtures import assert_a_start_moves_nothing, wait_for_first_poll
 
 pytestmark = pytest.mark.gui
 
@@ -92,6 +92,7 @@ def opened(qtbot, tmp_path, monkeypatch, translations):
         qtbot.addWidget(window)
         with qtbot.waitExposed(window):
             window.show()
+        wait_for_first_poll(qtbot, controller)
         return window
 
     yield open_in

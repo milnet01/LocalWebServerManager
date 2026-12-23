@@ -133,6 +133,16 @@ def window_for(
     return window, controller
 
 
+def wait_for_first_poll(qtbot, controller: ProjectController) -> None:
+    """Its answer moves every state on from "unknown", which clears a failure
+    already on a row; on a slow machine it came in the middle of a test."""
+    qtbot.waitUntil(
+        lambda: all(
+            row.status is not ProjectStatus.UNKNOWN for row in controller.rows()
+        )
+    )
+
+
 def rows_of(window: MainWindow) -> list:
     return list(window._rows.values())
 
