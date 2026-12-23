@@ -1209,6 +1209,15 @@ def _tool(project: Path, name: str) -> str:
         ("python", ("sub",), "sub/__main__.py"),
         ("node", ("sub",), "sub/index.js"),
         ("start.sh", ("APP.PY",), "APP.PY"),
+        # A module that is a folder: its `__init__.py` is what runs.
+        ("gunicorn", ("app:app",), "app/__init__.py"),
+        ("flask", ("--app", "shop", "run"), "shop/__init__.py"),
+        # Looked for by the program itself, so the command does not name it.
+        ("flask", ("run",), "app.py"),
+        ("flask", ("run",), "wsgi.py"),
+        ("flask", ("run",), "app/__init__.py"),
+        ("flask", ("run",), ".flaskenv"),
+        ("hugo", ("server",), "hugo.toml"),
     ],
 )
 def test_a_program_written_with_a_path_binds_the_files_its_command_names(
@@ -1269,6 +1278,18 @@ def test_a_large_built_file_in_a_command_is_no_reason_to_refuse_it(
 
     (project / "bundle.js").write_bytes(b"1" * (1 << 20) + b"2")
     _asked(supervisor, project, argv)
+
+
+def test_a_file_flask_finds_by_itself_may_be_long(
+    project: Path, supervisor: Supervisor
+) -> None:
+    """It is a program, not settings to read through before the yes."""
+    argv = (_tool(project, "flask"), "run")
+    (project / "app.py").write_text("x = 1\n" * 5001, encoding="utf-8")
+
+    _asked(supervisor, project, argv)
+
+    assert "app.py" not in dict(launcher_confirmation(project, argv)[1])
 
 
 def test_a_yes_to_a_command_that_names_no_other_file_still_holds(

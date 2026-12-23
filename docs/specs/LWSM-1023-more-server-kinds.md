@@ -377,9 +377,12 @@ refuses a named symlink that leaves the project.
   (`trust._SOURCE_ENDINGS`), and what a program known to run its words is given
   without an ending or as its first word. A database or a log is not, or it would
   ask again on every run. A word that is no file is also tried with those endings
-  and as a module (`main:app`, `-m app.main`), and, for a program known to run
-  files, as a folder with an `index` or `__main__.py`. The settings files are looked
-  up by the program's last name part, and a script runner's include the whole
+  and as a module (`main:app`, `-m app.main`), which may be a package's
+  `__init__.py`, and, for a program known to run files, as a folder with an `index`
+  or `__main__.py`. The files of `trust._FIXED_FILES` are looked up by the program's
+  last name part: a program among them, such as the `app.py` that
+  `./venv/bin/flask run` finds by itself, is bound as a named file is, and the rest
+  as settings files (LWSM-1692). A script runner's include the whole
   `package.json`. Outside: an option with the file attached (`--config=x.js`), and
   what a folder's own `package.json` names.
 - **`make`** is bound to the first of `GNUmakefile`, `makefile` and `Makefile`

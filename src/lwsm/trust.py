@@ -233,19 +233,25 @@ def deciding_files(project: Path, argv: tuple[str, ...]) -> tuple[str, ...]:
 
 def settings_files(argv: tuple[str, ...]) -> tuple[str, ...]:
     """The files of a fixed name that change how a script runner runs a script or,
-    for `bun` and the programs of `_RUNS_BY_ENDING`, a file.
+    for `bun`, the programs of `_RUNS_BY_ENDING` and any program written with a
+    path, a file.
 
     A script runner written with a path includes `package.json`: `is_script_run`
     does not know that form, so nothing else reads its scripts (LWSM-1664)."""
     program = Path(argv[0]).name
     if program in _SCRIPT_RUNNERS:
         return _FIXED_FILES[program][0 if "/" in argv[0] else 1 :]
-    return _FIXED_FILES.get(program, ()) if program in _RUNS_BY_ENDING else ()
+    fixed = _FIXED_FILES.get(program, ())
+    if "/" in argv[0]:
+        # Those that are programs are `named_files`', which shows no lines of them.
+        return tuple(name for name in fixed if not name.endswith(_SOURCE_ENDINGS))
+    return fixed if program in _RUNS_BY_ENDING else ()
 
 
 def named_files(project: Path, argv: tuple[str, ...]) -> tuple[str, ...]:
     """The project's own files that a program written with a path is given and may
-    run: `./node_modules/.bin/tsx server.ts` runs `server.ts` (LWSM-1664).
+    run: `./node_modules/.bin/tsx server.ts` runs `server.ts` (LWSM-1664). With them
+    the programs it finds by a fixed name: `./venv/bin/flask run` runs `app.py`.
 
     `()` for a program found on the `PATH`: `launcher_path` names its file and
     refuses the forms it cannot read.
@@ -255,6 +261,10 @@ def named_files(project: Path, argv: tuple[str, ...]) -> tuple[str, ...]:
     root = project.resolve()
     program = Path(argv[0]).name
     found: dict[str, None] = {}
+    if program not in _SCRIPT_RUNNERS:
+        for name in _FIXED_FILES.get(program, ()):
+            if name.endswith(_SOURCE_ENDINGS) and os.path.isfile(root / name):
+                found[name] = None
     for position, word in enumerate(argv[1:]):
         if word.startswith("-"):
             continue
@@ -287,12 +297,14 @@ def _is_code(project: Path, program: str, word: str, first: bool) -> bool:
 def _names_without_ending(program: str, word: str) -> list[str]:
     """The files `word` may stand for where it is not one itself: a file without its
     ending, a module (`main:app`, `-m app.main`), a `.js` compiled from another
-    language, and, for a program known to run files, a folder."""
+    language, a package's `__init__.py`, and, for a program known to run files, a
+    folder."""
     plain = word.rstrip("/")
     stems = dict.fromkeys(
         (plain, plain.removesuffix(".js"), plain.split(":")[0].replace(".", "/"))
     )
     names = [stem + ending for stem in stems if stem for ending in _SOURCE_ENDINGS]
+    names += [f"{stem}/__init__.py" for stem in stems if stem]
     if _INTERPRETER.fullmatch(program) or program in _RUNS_BY_ENDING:
         inside = ("__main__.py", *(f"index{ending}" for ending in _JS_ENDINGS))
         names += [f"{stem}/{name}" for stem in stems if stem for name in inside]

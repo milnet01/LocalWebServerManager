@@ -79,6 +79,9 @@ signaling per
 - **More starts and stops say what happened.** (LWSM-1672)
   A login start whose port another program holds is named, a slow service still waiting its turn is not reported as failed, and a Restart that did not run its start command says so.
 
+- **A changed Flask app asks for your yes again.** (LWSM-1692)
+  A start command such as `./venv/bin/flask run` finds its `app.py` by itself, and your yes did not cover that file. The same goes for an app kept in a folder, as `./venv/bin/gunicorn app:app` may be. Projects started this way ask once more.
+
 - **The focus ring round a row stays in view.** (LWSM-1672)
   The message and buttons under the row used to cover part of it. Dismiss and What's new now sit at the top of a long notice.
 
