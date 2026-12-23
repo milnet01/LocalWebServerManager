@@ -707,7 +707,8 @@ def unknown_shape(argv: tuple[str, ...]) -> str:
             "Core",
             "the app cannot check what `%1` runs. It can check a file of the "
             "project (./serve.sh, with any options), one file with no options after "
-            "a program known to run it (python3 app.py), `npm run` and a script name "
+            "a program known to run it (python3 app.py), `npm start`, `npm run` and "
+            "a script name "
             "(or pnpm, yarn, bun), `make` and a target with no options, and some "
             "frameworks' own commands. For anything else, put the command in a "
             "file called start.sh and use ./start.sh",

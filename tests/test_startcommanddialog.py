@@ -101,6 +101,26 @@ def test_ok_accepts_each_shape_the_trust_gate_can_check(
     assert dialog.chosen() == typed
 
 
+def test_ok_accepts_npm_start_only_where_the_script_exists(
+    qtbot, tmp_path: Path
+) -> None:
+    """LWSM-1641. npm itself would run `server.js` without one, a file the
+    question before a Start never names."""
+    manifest = tmp_path / "package.json"
+    manifest.write_text('{"scripts": {"dev": "vite"}}')
+    (tmp_path / "server.js").touch()
+    dialog = _in_folder(qtbot, tmp_path)
+    dialog.command_edit.setText("npm start")
+
+    dialog.try_accept()
+    assert dialog.chosen() is None
+    assert "no readable `start` script" in dialog.error_label.text()
+
+    manifest.write_text('{"scripts": {"start": "node server.js"}}')
+    dialog.try_accept()
+    assert dialog.chosen() == "npm start"
+
+
 def test_ok_accepts_docker_compose_up_only_beside_a_compose_file(
     qtbot, tmp_path: Path
 ) -> None:

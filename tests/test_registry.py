@@ -4606,6 +4606,26 @@ def test_a_start_command_splits_as_a_shell_would_and_runs_none(
     assert registry.parse_start_command(text) == argv
 
 
+@pytest.mark.parametrize("script", ["start", "stop", "restart", "test"])
+def test_npm_s_own_short_form_is_the_run_of_that_script(script: str) -> None:
+    """LWSM-1641: `npm start` is what most guides say to type. As `npm run start`
+    the trust gate reads its script, shows it, and binds the yes to it."""
+    chosen = ProjectRecord(
+        path=Path("/srv/a"), name="a", launcher_override=f"npm {script}"
+    )
+
+    assert chosen.effective_argv == ("npm", "run", script)
+    assert chosen.launcher_override == f"npm {script}", "kept as the user typed it"
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["npm install", "npm dev", "npm start -- --port 1", "yarn start", "./npm start"],
+)
+def test_no_other_command_is_taken_for_an_npm_script(text: str) -> None:
+    assert registry.parse_start_command(text) == tuple(text.split())
+
+
 @pytest.mark.parametrize(
     ("text", "reason"),
     [('run "oops', "cannot be read"), ("   ", "empty"), ("", "empty")],

@@ -418,12 +418,22 @@ def override_from_text(text: str) -> int | None:
     return int(text)
 
 
+# The scripts npm runs by a command of their own, `npm start` for `npm run start`
+# (`npm help start`, `stop`, `restart` and `test`).
+_NPM_OWN_SCRIPTS = frozenset({"start", "stop", "restart", "test"})
+
+
 def parse_start_command(text: str) -> tuple[str, ...]:
     """A start command as the argv it runs; ValueError with the reason if refused.
 
     Split as a POSIX shell splits a line, then run without a shell in the
     project folder, as a detected launcher is (ADR-0003): quotes group words,
     and `|`, `&&` or `$VAR` are passed through as plain arguments.
+
+    `npm start` and its like become `npm run start`, so that the trust gate checks,
+    shows and runs one form (LWSM-1641). They differ only where `package.json` has
+    no such script: `npm start` then runs `server.js`, and `npm restart` the stop
+    and start scripts, which the gate never showed. `npm run` is refused there.
     """
     try:
         argv = tuple(shlex.split(text))
@@ -433,6 +443,8 @@ def parse_start_command(text: str) -> tuple[str, ...]:
         ) from None
     if not argv:
         raise ValueError(Message(QT_TRANSLATE_NOOP("Core", "it is empty")))
+    if len(argv) == 2 and argv[0] == "npm" and argv[1] in _NPM_OWN_SCRIPTS:
+        return ("npm", "run", argv[1])
     return argv
 
 

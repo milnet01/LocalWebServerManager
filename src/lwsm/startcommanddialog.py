@@ -118,7 +118,7 @@ class StartCommandDialog(QDialog):
                 "StartCommandDialog",
                 "Run in the project's folder without a shell; quotes group "
                 "words, as in a terminal. It must run a file in the folder, "
-                "as ./serve.sh or python3 app.py do, be npm run with a "
+                "as ./serve.sh or python3 app.py do, be npm start, npm run with a "
                 "script name (or pnpm run, yarn run or bun run), be make with "
                 "a target, or be a web framework's own serve command, "
                 "such as python3 manage.py runserver, hugo server or "
@@ -202,7 +202,8 @@ class StartCommandDialog(QDialog):
                     "StartCommandDialog",
                     "The app can only run a command that names a file in the "
                     "project's folder, such as ./serve.sh or python3 app.py, "
-                    "npm run, pnpm run, yarn run or bun run with a script name, "
+                    "npm start, npm run, pnpm run, yarn run or bun run with a "
+                    "script name, "
                     "make with a target where the folder holds a makefile, a web "
                     "framework's own serve command, such as python3 manage.py "
                     "runserver, or docker compose up where the folder holds a "

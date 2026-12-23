@@ -359,6 +359,11 @@ refuses a named symlink that leaves the project.
   files (`trust.MAX_PNP_BYTES`), since it lists every package. A settings file that
   is a link to an `.env` file is not shown either. Of a long one the question shows
   the first lines (`trust.MAX_SETTINGS_LINES`) and says how many it leaves out.
+  A start command typed as `npm start`, `npm stop`, `npm restart` or `npm test`,
+  with no further argument, is read as `npm run <that>`
+  (`registry.parse_start_command`, LWSM-1641), so it is checked, shown and run as
+  one. Where `package.json` lacks that script it is refused: npm would run
+  `server.js` for `start`, and the stop and start scripts for `restart`.
   `bun app.ts` is bound to Bun's settings files too, but not to `package.json`,
   which does not choose what it runs. `nodemon` is bound to `nodemon.json` and
   `package.json`, and `json-server` to `json-server.json`: each can name a program or
