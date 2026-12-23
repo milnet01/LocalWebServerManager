@@ -18,6 +18,7 @@ from pathlib import Path
 
 import psutil
 import pytest
+from PySide6.QtCore import QCoreApplication
 
 from core_translator import core_translated
 from lwsm import logbuffer
@@ -1117,3 +1118,44 @@ def test_a_crashed_reader_s_reason_stays_translatable(qapp) -> None:
     assert detail == "it went away"
     with core_translated():
         assert shown(detail) == "<it went away>"
+
+
+# --- LWSM-1697: a progress line that never pauses ---------------------------
+
+
+@pytest.mark.gui
+def test_a_line_redrawn_without_a_pause_is_shown_meanwhile(qtbot) -> None:
+    """Every read put the flush off again, so a download's progress stayed hidden
+    until it paused. The next update is always here well inside the quiet time."""
+    feed = LogFeed(LogSource())
+    shown: list[str] = []
+    feed.lines_added.connect(shown.extend)
+    feed.last_line_replaced.connect(shown.append)
+    updates = 0
+    deadline = time.monotonic() + 10
+    while len(shown) < 2 and time.monotonic() < deadline:
+        updates += 1
+        feed._on_text(f"\rupdate {updates}".encode())
+        QCoreApplication.processEvents()
+        time.sleep(0.005)
+    feed.stop()
+
+    assert len(shown) == 2, "nothing was shown while the line kept changing"
+    assert feed.buffer.lines() == [shown[-1]], "the progress line is not one line"
+
+
+@pytest.mark.gui
+def test_showing_a_progress_line_does_not_show_an_open_escape_string(qtbot) -> None:
+    """Only a source gone quiet proves a string open on an earlier line stray:
+    the rest of this one's payload is still coming (LWSM-1638)."""
+    feed = LogFeed(LogSource())
+    shown: list[str] = []
+    feed.lines_added.connect(shown.extend)
+    feed._on_text(b"image:\x1b]1337;File=:first\nsecond")
+
+    feed._unfinished.timeout.emit()
+    assert shown == ["image:"]
+
+    feed._on_text(b"\nthird\x07after\n")
+    feed.stop()
+    assert shown == ["image:", "after"]

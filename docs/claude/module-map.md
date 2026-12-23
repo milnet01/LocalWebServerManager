@@ -894,7 +894,8 @@ Added for LWSM-1015, the live log panel. **No spec** — build-first, per
   is reaped only under the follower's lock**: `docker compose` runs as a second
   process, and a reaped leader's number may name a stranger's group. A fragment
   with no newline is flushed after two
-  quiet ticks, so a server's last words show even when it died mid-line. It
+  quiet ticks, so a server's last words show even when it died mid-line, and
+  every two ticks while it keeps growing, as a progress line does (LWSM-1697). It
   stays the last line: more of it replaces it, through `last_line_replaced`,
   so a slow progress line is one line (LWSM-1608). Lines inside an escape string
   an earlier line left open are held as its payload, and shown after all when

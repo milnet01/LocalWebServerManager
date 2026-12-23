@@ -271,6 +271,15 @@ class LogBuffer:
             self._shown_partial = self._partial_grew = False
         return self._keep(released, replacing)
 
+    def show_unfinished(self) -> list[str]:
+        """Release the fragment while its source is still writing (LWSM-1697).
+
+        A progress line redrawn without a pause never goes quiet. A string an
+        earlier line left open is not closed here, as `flush` does: more of its
+        payload may be on the way.
+        """
+        return [] if self._string_end is not None else self.flush()
+
     def _keep(self, lines: list[str], replacing: bool) -> list[str]:
         self.replaced_last = replacing and bool(lines) and bool(self._lines)
         if self.replaced_last:
@@ -751,7 +760,8 @@ class LogFeed(QObject):
 
     A fragment left without a newline is flushed once the source has been
     quiet for two ticks, so a server's last words show even when it died
-    mid-line.
+    mid-line. One that keeps growing, as a progress line does, is shown every
+    two ticks meanwhile.
     """
 
     lines_added = Signal(list)
@@ -795,6 +805,11 @@ class LogFeed(QObject):
         self._quiet.setSingleShot(True)
         self._quiet.setInterval(max(1, int(interval * 2000)))
         self._quiet.timeout.connect(self._flush)
+        # Not restarted by a read, so it fires however fast they come.
+        self._unfinished = QTimer(self)
+        self._unfinished.setSingleShot(True)
+        self._unfinished.setInterval(self._quiet.interval())
+        self._unfinished.timeout.connect(self._show_unfinished)
 
     def start(self) -> None:
         with self._room:
@@ -838,6 +853,7 @@ class LogFeed(QObject):
     def stop(self) -> None:
         follower, self._follower = self._follower, None
         self._quiet.stop()
+        self._unfinished.stop()
         with self._room:
             self._closing = True
             self._room.notify_all()
@@ -846,6 +862,9 @@ class LogFeed(QObject):
 
     def _flush(self, *, final: bool = False) -> None:
         self._emit(self.buffer.flush(final=final))
+
+    def _show_unfinished(self) -> None:
+        self._emit(self.buffer.show_unfinished())
 
     def _emit(self, lines: list[str]) -> None:
         if lines and self.buffer.replaced_last:
@@ -884,6 +903,8 @@ class LogFeed(QObject):
             self._room.notify_all()
         self._emit(self.buffer.feed_bytes(data))
         self._quiet.start()
+        if not self._unfinished.isActive():
+            self._unfinished.start()
 
     def _on_restart(self) -> None:
         if not self._closing:
