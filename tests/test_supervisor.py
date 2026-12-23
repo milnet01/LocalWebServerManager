@@ -5676,6 +5676,38 @@ def test_a_python_environment_called_env_does_not_stop_a_compose_project(
         supervisor.check_launcher(composed, UP)
 
 
+@pytest.mark.parametrize(
+    ("argv", "linked"), [(("./start.sh",), "start.sh"), (UP, "compose.yaml")]
+)
+def test_a_file_on_a_dead_mount_is_refused_and_does_not_hang(
+    supervisor, tmp_path: Path, dead_mount, argv, linked
+) -> None:
+    """LWSM-1695. The project's folder answers; a file in it is a link to a share
+    that does not. The gate asked it many times on the window's own thread.
+
+    Dies on a gate with no limit, for a script and for a Compose file."""
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / linked).symlink_to(f"{dead_mount.path}/{linked}")
+
+    def up() -> None:
+        supervisor.compose_up(site, "site", UP, None, lambda _end: None)
+
+    def start() -> None:
+        supervisor.start(site, "site", argv, None)
+
+    for ask in (
+        lambda: supervisor.check_launcher(site, argv),
+        up if argv == UP else start,
+    ):
+        with pytest.raises(OSError) as caught:
+            ask()
+        assert why(caught.value) == "a file or folder it uses did not answer in time"
+    assert dead_mount.held == []
+    assert supervisor.running() == frozenset()
+    assert not supervisor.compose_up_running(site)
+
+
 def test_compose_up_asks_the_gate_itself(
     supervisor: Supervisor, composed: Path
 ) -> None:

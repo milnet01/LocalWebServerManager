@@ -36,6 +36,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 import psutil
@@ -1025,14 +1026,17 @@ class Supervisor:
         changes the command that will run.
 
         Raises `LauncherRefused` for a launcher this manager will never run,
-        and `LauncherUntrusted` for one the user has not confirmed, or whose
+        `TimeoutError` for one whose files did not answer in time, and
+        `LauncherUntrusted` for one the user has not confirmed, or whose
         content changed since (ADR-0003). Ticking start-at-login asks it, so
         login itself never has to (LWSM-1027).
         """
         if compose.is_compose_up(argv):
             self._checked_compose_command(resolved_project, argv)
             return None
-        launcher, fingerprint, npm_shown = checked_launcher(resolved_project, argv)
+        launcher, fingerprint, npm_shown = boundedpath.ask_files(
+            resolved_project, argv, partial(checked_launcher, resolved_project, argv)
+        )
         script = None
         if launcher is None:
             # The first of that name: the `.npmrc` lines come after the scripts.
@@ -1057,14 +1061,21 @@ class Supervisor:
         """`check_launcher` for a Compose project: every file Compose is given.
         Returns the command the confirmation covers, which is the one to run
         (LWSM-1628 § 4.4)."""
-        names = checked_compose_files(project)
-        command = compose.command_on(
-            tuple(name for name in names if name != compose.ENV_FILE), argv
+
+        def checked() -> tuple[tuple[str, ...], tuple[str, ...], str, Path]:
+            names = checked_compose_files(project)
+            command = compose.command_on(
+                tuple(name for name in names if name != compose.ENV_FILE), argv
+            )
+            fingerprint = compose_fingerprint(project, command)
+            return names, command, fingerprint, (project / names[0]).resolve()
+
+        names, command, fingerprint, main = boundedpath.ask_files(
+            project, argv, checked
         )
-        fingerprint = compose_fingerprint(project, command)
         if not self.trust.is_confirmed(project, fingerprint):
             raise LauncherUntrusted(
-                (project / names[0]).resolve(),
+                main,
                 command,
                 fingerprint,
                 compose_files=names,

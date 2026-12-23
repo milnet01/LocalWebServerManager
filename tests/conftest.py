@@ -665,6 +665,7 @@ def dead_mount(monkeypatch):
     resolve = os.path.realpath
     monkeypatch.setattr(boundedpath, "_stuck", {})
     monkeypatch.setattr(boundedpath, "RESOLVE_SECONDS", 0.3)
+    monkeypatch.setattr(boundedpath, "FILES_SECONDS", 0.3, raising=False)
     monkeypatch.setattr(os.path, "realpath", blocking(resolve))
     monkeypatch.setattr(os, "stat", blocking(os.stat))
     monkeypatch.setattr(os, "lstat", blocking(os.lstat, follows=False))

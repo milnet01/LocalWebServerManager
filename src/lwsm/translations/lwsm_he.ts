@@ -259,6 +259,10 @@
         <translation>לא התקבלה תשובה בזמן</translation>
     </message>
     <message>
+        <source>a file or folder it uses did not answer in time</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>its folder did not answer in time</source>
         <translation>לא התקבלה תשובה בזמן מהתיקייה שלו</translation>
     </message>

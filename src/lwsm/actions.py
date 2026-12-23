@@ -21,8 +21,9 @@ import json
 import os
 import stat
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QMimeDatabase, QUrl
@@ -486,6 +487,26 @@ def command_fingerprint(project: Path, argv: tuple[str, ...]) -> str:
         else:
             digest.update(framed(b"no " + marker, b""))
     return digest.hexdigest()
+
+
+def command_fingerprints(
+    project: Path, commands: Iterable[tuple[str, ...]]
+) -> dict[tuple[str, ...], str]:
+    """`command_fingerprint` of each of `commands`, asked together within a time
+    limit. One that is refused, or whose files did not answer, is left out."""
+
+    def asked(argv: tuple[str, ...]) -> str | None:
+        try:
+            return command_fingerprint(project, argv)
+        except (LauncherRefused, OSError):
+            return None
+
+    questions = {boundedpath.files_question(project, argv): argv for argv in commands}
+    answers = boundedpath.ask_all(
+        {about: partial(asked, argv) for about, argv in questions.items()},
+        boundedpath.FILES_SECONDS,
+    )
+    return {questions[about]: found for about, found in answers.items() if found}
 
 
 def _own_file(project: Path, argument: str) -> Path | None:

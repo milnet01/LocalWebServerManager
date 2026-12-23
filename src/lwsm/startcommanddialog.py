@@ -13,6 +13,7 @@ string must do the same or it is never offered for translation.
 from __future__ import annotations
 
 import shlex
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, Qt
@@ -53,6 +54,14 @@ def _file_refusal(project: Path, argv: tuple[str, ...]) -> str | None:
     except trust.LauncherRefused as exc:
         return why(exc)
     return None
+
+
+def _judged(project: Path, argv: tuple[str, ...]) -> tuple[bool, str | None]:
+    """Whether `argv` has a shape `Supervisor.check_launcher` can vouch for, and
+    `_file_refusal` for one that has."""
+    if trust.launcher_path(project, argv) is None and not trust.is_script_run(argv):
+        return False, None
+    return True, _file_refusal(project, argv)
 
 
 class StartCommandDialog(QDialog):
@@ -217,16 +226,16 @@ class StartCommandDialog(QDialog):
             )
             return
         try:
-            # Asked first, so what follows does not wait on a dead mount.
             project = boundedpath.resolve_folder(self._project)
+            can_check, reason = boundedpath.ask_files(
+                project, argv, partial(_judged, project, argv)
+            )
         except TimeoutError as exc:
             self._refuse_command(why(exc))
             return
-        # The shapes `Supervisor.check_launcher` can vouch for; any other is
-        # refused at every Start, so it is refused here, where it can be fixed.
-        if trust.launcher_path(project, argv) is None and not (
-            trust.is_script_run(argv)
-        ):
+        # A shape no Start can check is refused at every one, so it is refused
+        # here, where it can be fixed.
+        if not can_check:
             self._refuse(
                 QCoreApplication.translate(
                     "StartCommandDialog",
@@ -244,7 +253,6 @@ class StartCommandDialog(QDialog):
                 )
             )
             return
-        reason = _file_refusal(project, argv)
         if reason is not None:
             self._refuse_command(reason)
             return

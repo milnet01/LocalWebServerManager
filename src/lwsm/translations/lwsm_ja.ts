@@ -255,6 +255,10 @@
         <translation>時間内に応答がありませんでした</translation>
     </message>
     <message>
+        <source>a file or folder it uses did not answer in time</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>its folder did not answer in time</source>
         <translation>フォルダーから時間内に応答がありませんでした</translation>
     </message>

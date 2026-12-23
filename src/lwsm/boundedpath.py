@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import errno
 import os
+import shlex
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
@@ -30,6 +31,10 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP
 from lwsm.message import Message
 
 RESOLVE_SECONDS = 2.0
+# For the files a command runs, which are read whole as well as found. The largest
+# taken is 16 MiB, eight seconds from a disk so busy that it gives 2 MiB a second.
+# No longer, because the window waits for this.
+FILES_SECONDS = 10.0
 MAX_STUCK = 64
 # How many `ask_all` has open together, and for how many time limits it goes on.
 # So one caller can leave 24 stuck at most, well short of `MAX_STUCK`, which is
@@ -94,6 +99,27 @@ def ask[T](about: str, work: Callable[[], T], seconds: float | None = None) -> T
     """
     answer, worker = _start(about, work)
     return _wait(about, answer, worker, RESOLVE_SECONDS if seconds is None else seconds)
+
+
+def files_question(project: Path, argv: tuple[str, ...]) -> str:
+    """What `ask` calls a question about the files `argv` runs in `project`."""
+    return f"{project}: {shlex.join(argv)}"
+
+
+def ask_files[T](project: Path, argv: tuple[str, ...], work: Callable[[], T]) -> T:
+    """`ask` for a look at the files `argv` runs, one of which may be on a dead
+    mount, or a link to one: raises `TimeoutError`, whose text is for the user,
+    where there is no answer."""
+    try:
+        return ask(files_question(project, argv), work, FILES_SECONDS)
+    except TimeoutError:
+        raise TimeoutError(
+            Message(
+                QT_TRANSLATE_NOOP(
+                    "Core", "a file or folder it uses did not answer in time"
+                )
+            )
+        ) from None
 
 
 def ask_all[T](

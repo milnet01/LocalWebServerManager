@@ -3356,9 +3356,13 @@ class ProjectController(QObject):
             )
             return False
         try:
-            # Asked first, so what follows does not wait on a dead mount.
+            # Asked first: it gives up sooner, and its reason names the folder.
             boundedpath.resolve_folder(record.path)
-            fingerprint = actions.command_fingerprint(record.path, action.argv)
+            fingerprint = boundedpath.ask_files(
+                record.path,
+                action.argv,
+                partial(actions.command_fingerprint, record.path, action.argv),
+            )
         except (LauncherRefused, OSError) as exc:
             self.action_failed.emit(path, _about(name, _reason(exc)))
             return False

@@ -161,7 +161,6 @@ from lwsm.themefile import (
     read_theme,
     write_theme,
 )
-from lwsm.trust import LauncherRefused
 
 if TYPE_CHECKING:
     # Type-checking only: that module imports this one, so the methods that
@@ -5346,19 +5345,18 @@ class MainWindow(QMainWindow):
             for action in project_actions.parse(record.actions)
             if isinstance(action, project_actions.RunCommand)
         }
+        added = [
+            action.argv
+            for action in chosen
+            if isinstance(action, project_actions.RunCommand)
+            and action.argv not in before
+        ]
         problem = None
-        for action in chosen:
-            if (
-                isinstance(action, project_actions.RunCommand)
-                and action.argv not in before
-            ):
-                try:
-                    fingerprint = project_actions.command_fingerprint(path, action.argv)
-                except (LauncherRefused, OSError):
-                    continue  # its click is refused and says why
-                # The first that was not saved is said, whatever the later ones do.
-                failure = self._controller.confirm_command(path, fingerprint)
-                problem = problem or failure
+        # The click of one left out is refused, and says why.
+        for fingerprint in project_actions.command_fingerprints(path, added).values():
+            # The first that was not saved is said, whatever the later ones do.
+            failure = self._controller.confirm_command(path, fingerprint)
+            problem = problem or failure
         self._report_unsaved_yes(path, problem)
 
     def _edit_actions_dialog(

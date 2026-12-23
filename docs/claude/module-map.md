@@ -841,7 +841,9 @@ Added later, both core:
   dead network mount cannot hang the poll, a scan or the window; `ask_all`
   asks several, a few at a time so one caller cannot use up `MAX_STUCK`, and `resolve` is `os.path.realpath` asked
   so, `resolve_all` for several, `resolve_folder` for a project that cannot start
-  without it. A question whose last asking is still stuck is not asked again. Used by
+  without it, and `ask_files` for a look at the files a command runs, which is one
+  question with a longer limit (LWSM-1695): `Supervisor.check_launcher`, a custom
+  command's fingerprint and the *Start command…* window ask so. A question whose last asking is still stuck is not asked again. Used by
   `foreign.looks_like`, `TrustStore`, `ports` for a socket path,
   `service.unit_belongs_to`, `profile.folders_on_disk`, `supervisor` and
   `openlink` for the project's folder, `compose.read_own`, and `scanner` for a

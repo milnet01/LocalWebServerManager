@@ -255,6 +255,10 @@
         <translation>제시간에 응답하지 않았습니다</translation>
     </message>
     <message>
+        <source>a file or folder it uses did not answer in time</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>its folder did not answer in time</source>
         <translation>프로젝트 폴더가 제시간에 응답하지 않았습니다</translation>
     </message>

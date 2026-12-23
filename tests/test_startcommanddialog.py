@@ -415,3 +415,19 @@ def test_ok_on_a_dead_mount_is_refused_and_does_not_hang(qtbot, dead_mount) -> N
     assert dialog.chosen() is None
     assert "its folder did not answer in time" in dialog.error_label.text()
     assert dead_mount.held == []
+
+
+def test_ok_on_a_file_linked_to_a_dead_mount_does_not_hang(
+    qtbot, tmp_path: Path, dead_mount
+) -> None:
+    """LWSM-1695. The project's folder answers, and the file named does not."""
+    (tmp_path / "start.sh").symlink_to(f"{dead_mount.path}/start.sh")
+    dialog = _in_folder(qtbot, tmp_path)
+    dialog.command_edit.setText("./start.sh")
+
+    dialog.try_accept()
+
+    assert dialog.chosen() is None
+    said = "a file or folder it uses did not answer in time"
+    assert said in dialog.error_label.text()
+    assert dead_mount.held == []

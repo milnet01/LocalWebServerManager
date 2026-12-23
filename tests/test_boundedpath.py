@@ -140,3 +140,18 @@ def test_a_question_with_no_answer_says_so_in_the_users_language(hung, qapp) -> 
     assert caught.value.strerror == "did not answer in time"
     with in_capitals():
         assert shown(caught.value.strerror) == "DID NOT ANSWER IN TIME"
+
+
+def test_a_look_at_files_has_longer_than_a_look_at_a_folder(monkeypatch) -> None:
+    """LWSM-1695. It reads and hashes them, which a busy disk makes slow.
+
+    Dies on asking with the folder's limit."""
+    monkeypatch.setattr(boundedpath, "RESOLVE_SECONDS", 0.0)
+    monkeypatch.setattr(boundedpath, "FILES_SECONDS", 60.0)
+    slow = threading.Event()
+
+    answer = boundedpath.ask_files(
+        Path("/srv/site"), ("./start.sh",), lambda: slow.wait(0.2) or "read"
+    )
+
+    assert answer == "read"

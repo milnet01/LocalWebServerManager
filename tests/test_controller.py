@@ -10976,6 +10976,26 @@ def test_a_start_on_a_dead_mount_is_refused_and_does_not_hang(
     assert dead_mount.held == []
 
 
+def test_a_command_naming_a_dead_mount_is_refused_and_does_not_hang(
+    controllers, dead_mount, tmp_path
+) -> None:
+    """LWSM-1695. The project's folder answers; a folder the command names does not.
+
+    Dies on a fingerprint with no limit."""
+    command = (
+        '{"label": "Copy", "kind": "run_command", '
+        f'"argv": ["rsync", "-a", ".", "{dead_mount.path}/backup"]}}'
+    )
+    one = ProjectRecord(path=tmp_path, name="site", port=5005, actions=(command,))
+    controller = supervised(controllers, [one], FakeProbe(), FakeSupervisor())
+    messages = told(controller)
+
+    assert not controller.run_action(tmp_path, 0)
+
+    assert messages == ["site: a file or folder it uses did not answer in time"]
+    assert dead_mount.held == []
+
+
 # --- LWSM-1635: what a second review of the above found ------------------------
 
 

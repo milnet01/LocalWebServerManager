@@ -273,8 +273,9 @@ A command that rewrites a file it is bound to, as `npm install x` does
 Each such file first goes through
 `trust.validate_launcher`, which resolves it and refuses what ADR-0003
 refuses for a launcher; a refusal starts nothing and becomes the status
-message. `trust.bounded_regular_bytes` then reads the resolved target. So a
-script edited after confirmation asks again. `trust.launcher_confirmation` is not
+message. `trust.bounded_regular_bytes` then reads the resolved target. All of
+it has one time limit (`boundedpath.FILES_SECONDS`), and no answer is a refusal
+too (LWSM-1695). So a script edited after confirmation asks again. `trust.launcher_confirmation` is not
 reused: it hashes a named script only for `./script` and `<interpreter> <file>`, so
 `python3 refresh.py --all` would be bound to its argv alone. `trust.json` gains one key:
 

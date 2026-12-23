@@ -12414,6 +12414,35 @@ def test_saving_the_window_writes_the_actions_and_confirms_new_commands(
     ]
 
 
+def test_saving_a_command_that_names_a_dead_mount_does_not_hang(
+    qtbot, built, dead_mount
+) -> None:
+    """LWSM-1695. It is saved without a yes, so its click says why it cannot run.
+
+    Dies on a fingerprint with no limit."""
+    from lwsm import actions as actions_module
+
+    rec = record("a", None)
+    argv = ("rsync", "-a", ".", f"{dead_mount.path}/backup")
+    controller = build_controller(built, [rec], FakeProbe(), managed=[])
+    window = MainWindow(
+        controller,
+        Theme.default(),
+        [],
+        edit_actions=lambda _path, _name, _current: (
+            actions_module.RunCommand("Copy", argv),
+        ),
+    )
+    qtbot.addWidget(window)
+
+    window.edit_custom_actions(rec.path)
+
+    (saved,) = controller.records()
+    assert actions_module.parse(saved.actions)[0].argv == argv
+    assert controller._supervisor.trust.commands == []
+    assert dead_mount.held == []
+
+
 def test_one_unsaved_yes_of_several_commands_is_said(qtbot, built, monkeypatch) -> None:
     """LWSM-1672 (17.5). The next command's yes, which was saved, hid it."""
     from lwsm import actions as actions_module
