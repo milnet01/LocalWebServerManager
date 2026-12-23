@@ -199,6 +199,10 @@
         <translation>el proyecto no tiene puerto en el que abrir la página</translation>
     </message>
     <message>
+        <source>%1 did not answer in time</source>
+        <translation>%1 no respondió a tiempo</translation>
+    </message>
+    <message>
         <source>%1 does not exist</source>
         <translation>%1 no existe</translation>
     </message>
@@ -239,6 +243,10 @@
         <translation>la ruta del registro pertenece a otro usuario</translation>
     </message>
     <message>
+        <source>the app&apos;s path is not valid UTF-8, which a login entry cannot name</source>
+        <translation>la ruta de la aplicación no es UTF-8 válido, algo que una entrada de inicio de sesión no admite</translation>
+    </message>
+    <message>
         <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>la ruta de la aplicación contiene un carácter de control, que una entrada de inicio de sesión no admite</translation>
     </message>
@@ -249,6 +257,10 @@
     <message>
         <source>did not answer in time</source>
         <translation>no respondió a tiempo</translation>
+    </message>
+    <message>
+        <source>its folder did not answer in time</source>
+        <translation>su carpeta no respondió a tiempo</translation>
     </message>
     <message>
         <source>refusing to open %1: not an http(s) URL</source>
@@ -310,12 +322,12 @@
         <translation>Docker está instalado, pero falta su complemento Compose. Hay que instalarlo; en la mayoría de los sistemas se llama docker-compose-plugin, docker-compose-v2 o docker-compose.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 no se inició: Docker ya tiene contenedores llamados %2 de otra carpeta, e iniciarlo los reemplazaría. Se puede añadir una línea como name: my-site al principio del archivo de Compose de este proyecto, o eliminar los otros contenedores.</translation>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 no se inició: Docker ya tiene contenedores llamados %2 de otra carpeta, e iniciarlo los reemplazaría. Se puede añadir una línea como name: my-site al principio del archivo de Compose de este proyecto, cambiar COMPOSE_PROJECT_NAME si su archivo .env lo define, o eliminar los otros contenedores.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 no se inició: Docker ya tiene contenedores llamados %2, de la carpeta %3, e iniciarlo los reemplazaría. Se puede añadir una línea como name: my-site al principio del archivo de Compose de este proyecto, o eliminar los otros contenedores.</translation>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 no se inició: Docker ya tiene contenedores llamados %2, de la carpeta %3, e iniciarlo los reemplazaría. Se puede añadir una línea como name: my-site al principio del archivo de Compose de este proyecto, cambiar COMPOSE_PROJECT_NAME si su archivo .env lo define, o eliminar los otros contenedores.</translation>
     </message>
     <message numerus="yes">
         <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
@@ -563,8 +575,16 @@
         <translation>el servidor que ocupa el puerto de %1 cambió mientras se esperaba la respuesta. No se hizo nada; se puede volver a intentar</translation>
     </message>
     <message>
+        <source>%1 had already stopped</source>
+        <translation>%1 ya se había detenido</translation>
+    </message>
+    <message>
         <source>%1 was not started by this manager and is not a systemd user service, so it cannot be stopped from here</source>
         <translation>%1 no se inició desde esta aplicación ni es un servicio de usuario de systemd, así que no se puede detener desde aquí</translation>
+    </message>
+    <message>
+        <source>%1 has stopped, but its start command was not run: %2 still listens for its service, so the next connection starts the service again</source>
+        <translation>%1 se detuvo, pero no se ejecutó su comando de inicio: %2 sigue escuchando en lugar de su servicio, así que la próxima conexión volverá a iniciar el servicio</translation>
     </message>
     <message>
         <source>%1 has stopped, but %2 still listens for it, so the next connection starts it again</source>
@@ -678,6 +698,18 @@
         <translation>no hay ninguna carpeta donde guardarlo</translation>
     </message>
     <message>
+        <source>%1 is the project list or its backup. Choose another file.</source>
+        <translation>%1 es la lista de proyectos o su copia de seguridad. Hay que elegir otro archivo.</translation>
+    </message>
+    <message>
+        <source>an internal error, recorded in the log</source>
+        <translation>error interno, anotado en el registro</translation>
+    </message>
+    <message>
+        <source>a rescan began while the question was open; nothing was imported</source>
+        <translation>empezó otra búsqueda de proyectos mientras la pregunta estaba abierta; no se importó nada</translation>
+    </message>
+    <message>
         <source>[Errno %1] %2</source>
         <translation>[Errno %1] %2</translation>
     </message>
@@ -727,6 +759,14 @@
         <source>the %1 unit</source>
         <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>la unidad %1</translation>
+    </message>
+    <message>
+        <source>a quotation mark is not closed</source>
+        <translation>hay unas comillas sin cerrar</translation>
+    </message>
+    <message>
+        <source>it ends in a backslash</source>
+        <translation>termina en una barra invertida</translation>
     </message>
     <message>
         <source>it cannot be read (%1)</source>
@@ -851,10 +891,6 @@
     <message>
         <source>%1: unrecognised keys could not be kept (%2)</source>
         <translation>%1: no se pudieron conservar las claves no reconocidas (%2)</translation>
-    </message>
-    <message>
-        <source>%1: added %2 is not a string</source>
-        <translation>%1: added %2 no es una cadena</translation>
     </message>
     <message>
         <source>%1: added %2 is not an RFC 3339 instant</source>
@@ -1756,6 +1792,10 @@
         <translation>%1 no se puede leer, así que si cambiara no se volvería a pedir confirmación</translation>
     </message>
     <message>
+        <source>%1 is too long to show you before you say yes. Make it shorter, or put the command in a file called start.sh and use ./start.sh</source>
+        <translation>%1 es demasiado largo para mostrarlo antes de aceptar. Hay que acortarlo, o poner el comando en un archivo llamado start.sh y usar ./start.sh</translation>
+    </message>
+    <message>
         <source>`%1` can mean two different files, because this program may ignore a link before `..`. Write the path without `..`</source>
         <translation>`%1` puede referirse a dos archivos distintos, porque este programa puede ignorar un enlace delante de `..`. Hay que escribir la ruta sin `..`</translation>
     </message>
@@ -1810,12 +1850,9 @@
         <source>(this file is used; what it holds is not shown)</source>
         <translation>(este archivo se usa; su contenido no se muestra)</translation>
     </message>
-    <message numerus="yes">
-        <source>(this file is used; %1 more line(s) not shown)</source>
-        <translation>
-            <numerusform>(este archivo se usa; %1 línea más no se muestra)</numerusform>
-            <numerusform>(este archivo se usa; %1 líneas más no se muestran)</numerusform>
-        </translation>
+    <message>
+        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
+        <translation>«%1» es el nombre de un tema que viene con la aplicación. Hay que dar otro nombre al tema propio.</translation>
     </message>
 </context>
 <context>
@@ -1833,12 +1870,12 @@
         <translation>Proyectos encontrados</translation>
     </message>
     <message>
-        <source>Services could not be checked, so no project is ticked. Tick each project you want. Nothing is saved until you press Save.</source>
-        <translation>No se pudieron comprobar los servicios, así que no hay ningún proyecto marcado. Marcar los que interesen. No se guarda nada hasta pulsar Guardar.</translation>
+        <source>Services could not be checked, so no project is ticked. Tick each project you want in the list. The others are hidden: tick Show hidden projects in the View menu to see them. Nothing is saved until you press Save.</source>
+        <translation>No se pudieron comprobar los servicios, así que no hay ningún proyecto marcado. Marcar en la lista los que interesen. Los demás quedan ocultos: para verlos, marcar Mostrar los proyectos ocultos en el menú Ver. No se guarda nada hasta pulsar Guardar.</translation>
     </message>
     <message>
-        <source>Untick any project you do not want. Nothing is saved until you press Save.</source>
-        <translation>Desmarcar los proyectos que no interesen. No se guarda nada hasta pulsar Guardar.</translation>
+        <source>Untick any project you do not want in the list. It is then hidden: tick Show hidden projects in the View menu to see it. Nothing is saved until you press Save.</source>
+        <translation>Desmarcar los proyectos que no interesen en la lista. Quedan entonces ocultos: para verlos, marcar Mostrar los proyectos ocultos en el menú Ver. No se guarda nada hasta pulsar Guardar.</translation>
     </message>
     <message>
         <source>No projects were found. Save keeps an empty list, so the next start does not scan again; Rescan looks again at any time.</source>
@@ -2141,6 +2178,10 @@
         <translation>El puerto de %1 lo ocupa un servidor que no se inició desde esta aplicación. Al detenerlo se detienen todos estos procesos:</translation>
     </message>
     <message>
+        <source>The search for browsers was cut short, so some may be missing from the browser lists</source>
+        <translation>La búsqueda de navegadores quedó incompleta, así que puede que falten algunos en las listas de navegadores</translation>
+    </message>
+    <message>
         <source>The text size cannot be changed on this desktop</source>
         <translation>En este escritorio no se puede cambiar el tamaño del texto</translation>
     </message>
@@ -2333,8 +2374,19 @@ Replace it?</source>
         <translation>El perfil se guardó en %1</translation>
     </message>
     <message>
-        <source>a rescan began while the question was open; nothing was imported</source>
-        <translation>empezó otra búsqueda de proyectos mientras la pregunta estaba abierta; no se importó nada</translation>
+        <source>This profile also holds preferences: theme, text size, language, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
+        <translation>Este perfil también contiene preferencias: tema, tamaño del texto, idioma, intervalo de actualización, tamaño del registro, palabras de error, atajos y búsqueda de actualizaciones. ¿Usarlas en lugar de las actuales?</translation>
+    </message>
+    <message>
+        <source>This server was not started here. Continue?</source>
+        <translation>Este servidor no se inició desde aquí. ¿Continuar?</translation>
+    </message>
+    <message numerus="yes">
+        <source>Listed %1 of %2 projects</source>
+        <translation>
+            <numerusform>En la lista: %1 de %2 proyecto</numerusform>
+            <numerusform>En la lista: %1 de %2 proyectos</numerusform>
+        </translation>
     </message>
     <message>
         <source>The profile&apos;s preferences and scan folders were not applied.</source>
@@ -2351,10 +2403,6 @@ Replace it?</source>
     <message>
         <source>Use the profile&apos;s preferences?</source>
         <translation>¿Usar las preferencias del perfil?</translation>
-    </message>
-    <message>
-        <source>This profile also holds preferences: theme, text size, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
-        <translation>Este perfil también contiene preferencias: tema, tamaño del texto, intervalo de actualización, tamaño del registro, palabras de error, atajos y búsqueda de actualizaciones. ¿Usarlas en lugar de las actuales?</translation>
     </message>
     <message>
         <source>Filter…</source>
@@ -2602,16 +2650,16 @@ Start them again?</source>
         <translation>%1 no se inició: no hay ningún lanzador que mostrar</translation>
     </message>
     <message>
+        <source>%1 was not restarted</source>
+        <translation>%1 no se reinició</translation>
+    </message>
+    <message>
         <source>%1 was not started</source>
         <translation>%1 no se inició</translation>
     </message>
     <message>
         <source>(not a service)</source>
         <translation>(no es un servicio)</translation>
-    </message>
-    <message>
-        <source>This server was not started here</source>
-        <translation>Este servidor no se inició desde aquí</translation>
     </message>
     <message>
         <source>%1&apos;s socket is held by a server this manager did not start.
@@ -2629,9 +2677,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>El socket de %1 lo ocupa un servidor que no se inició desde esta aplicación.
 
 Servicio:
@@ -2647,9 +2693,7 @@ Comando:
 %5
 
 Inicio:
-%6
-
-¿Continuar?</translation>
+%6</translation>
     </message>
     <message>
         <source>%1&apos;s port is held by a server this manager did not start.
@@ -2667,9 +2711,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>El puerto de %1 lo ocupa un servidor que no se inició desde esta aplicación.
 
 Servicio:
@@ -2685,9 +2727,11 @@ Comando:
 %5
 
 Inicio:
-%6
-
-¿Continuar?</translation>
+%6</translation>
+    </message>
+    <message>
+        <source>This server was not started here</source>
+        <translation>Este servidor no se inició desde aquí</translation>
     </message>
     <message>
         <source>Stop a server started elsewhere</source>
@@ -2975,13 +3019,6 @@ La aplicación pregunta cuando un comando es nuevo o ha cambiado, y cuando ha ca
     <message>
         <source>Nothing saved. Press Rescan, or restart, to choose again.</source>
         <translation>No se guardó nada. Para elegir de nuevo, pulsar Volver a buscar o volver a abrir la aplicación.</translation>
-    </message>
-    <message numerus="yes">
-        <source>Saved %1 of %2 projects</source>
-        <translation>
-            <numerusform>Se guardó %1 de %2 proyectos</numerusform>
-            <numerusform>Se guardaron %1 de %2 proyectos</numerusform>
-        </translation>
     </message>
     <message>
         <source>%1 — saved, but may not survive a crash: %2</source>
@@ -3533,10 +3570,6 @@ La aplicación pregunta cuando un comando es nuevo o ha cambiado, y cuando ha ca
         <translation>No se abrió ningún navegador. La guía está en esta dirección:</translation>
     </message>
     <message>
-        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
-        <translation>«%1» es el nombre de un tema que viene con la aplicación. Hay que dar otro nombre al tema propio.</translation>
-    </message>
-    <message>
         <source>You are using it now. Midnight will be used instead.</source>
         <translation>Es el tema en uso. En su lugar se usará Midnight.</translation>
     </message>
@@ -3654,6 +3687,10 @@ La aplicación pregunta cuando un comando es nuevo o ha cambiado, y cuando ha ca
     <message>
         <source>La&amp;nguage:</source>
         <translation>&amp;Idioma:</translation>
+    </message>
+    <message>
+        <source>The translations were made by a machine and may have mistakes. Please report one at %1</source>
+        <translation>Las traducciones son automáticas y pueden contener errores. Se puede informar de cualquier error en %1</translation>
     </message>
     <message>
         <source>Language of the app</source>
@@ -3876,6 +3913,10 @@ La aplicación pregunta cuando un comando es nuevo o ha cambiado, y cuando ha ca
     <message>
         <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>Las versiones posteriores a %1 y anteriores a %2 no aparecen aquí. Sus notas están en la página de versiones de la aplicación en GitHub.</translation>
+    </message>
+    <message>
+        <source>Installing the update. The app then reopens.</source>
+        <translation>Instalando la actualización. Después, la aplicación volverá a abrirse.</translation>
     </message>
     <message>
         <source>The update is installed. The app is about to reopen.</source>

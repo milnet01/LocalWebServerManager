@@ -21,6 +21,11 @@ signaling per
 
 ## [Unreleased]
 
+### Added
+
+- **The app speaks twelve more languages.** (LWSM-1552)
+  Spanish, French, German, Portuguese (Brazil), Italian, Russian, Chinese (Simplified), Japanese, Korean, Hindi, Arabic and Hebrew. It follows your system's language, or the one you choose in **Preferences**. A machine made these translations and no speaker has checked them, so Preferences says where to report a mistake. In Hindi, a few standard buttons such as Cancel stay in English.
+
 ### Changed
 
 - **A project you untick on the first run stays out of the list.** (LWSM-1673)

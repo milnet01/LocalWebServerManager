@@ -203,6 +203,10 @@
         <translation>у проекта нет порта, на котором можно открыть страницу</translation>
     </message>
     <message>
+        <source>%1 did not answer in time</source>
+        <translation>%1: нет ответа за отведённое время</translation>
+    </message>
+    <message>
         <source>%1 does not exist</source>
         <translation>%1 не существует</translation>
     </message>
@@ -243,6 +247,10 @@
         <translation>файл журнала принадлежит другому пользователю</translation>
     </message>
     <message>
+        <source>the app&apos;s path is not valid UTF-8, which a login entry cannot name</source>
+        <translation>путь к приложению не является корректным UTF-8, поэтому его нельзя записать в автозапуск</translation>
+    </message>
+    <message>
         <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>в пути к приложению есть управляющий символ, такой путь нельзя записать в автозапуск</translation>
     </message>
@@ -253,6 +261,10 @@
     <message>
         <source>did not answer in time</source>
         <translation>нет ответа за отведённое время</translation>
+    </message>
+    <message>
+        <source>its folder did not answer in time</source>
+        <translation>его папка не ответила вовремя</translation>
     </message>
     <message>
         <source>refusing to open %1: not an http(s) URL</source>
@@ -315,12 +327,12 @@
         <translation>Docker установлен, но без модуля Compose. Установите этот модуль; обычно его пакет называется docker-compose-plugin, docker-compose-v2 или docker-compose.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 не запущен: в Docker уже есть контейнеры с именем %2 из другой папки, и запуск заменил бы их. Добавьте в начало файла Compose этого проекта строку вида name: my-site или удалите те контейнеры.</translation>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 не запущен: в Docker уже есть контейнеры с именем %2 из другой папки, и запуск заменил бы их. Добавьте в начало файла Compose этого проекта строку вида name: my-site, или измените COMPOSE_PROJECT_NAME, если эта переменная задана в файле .env проекта, или удалите те контейнеры.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 не запущен: в Docker уже есть контейнеры с именем %2 из %3, и запуск заменил бы их. Добавьте в начало файла Compose этого проекта строку вида name: my-site или удалите те контейнеры.</translation>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 не запущен: в Docker уже есть контейнеры с именем %2 из %3, и запуск заменил бы их. Добавьте в начало файла Compose этого проекта строку вида name: my-site, или измените COMPOSE_PROJECT_NAME, если эта переменная задана в файле .env проекта, или удалите те контейнеры.</translation>
     </message>
     <message numerus="yes">
         <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
@@ -575,8 +587,16 @@
         <translation>пока вы решали, порт %1 занял другой сервер — ничего не сделано; попробуйте снова</translation>
     </message>
     <message>
+        <source>%1 had already stopped</source>
+        <translation>%1 уже был остановлен</translation>
+    </message>
+    <message>
         <source>%1 was not started by this manager and is not a systemd user service, so it cannot be stopped from here</source>
         <translation>%1 запущен не этим приложением и не является пользовательской службой systemd, поэтому остановить его отсюда нельзя</translation>
+    </message>
+    <message>
+        <source>%1 has stopped, but its start command was not run: %2 still listens for its service, so the next connection starts the service again</source>
+        <translation>%1 остановлен, но его команда запуска не выполнялась: %2 всё ещё ждёт подключений для его службы, поэтому следующее подключение снова запустит службу</translation>
     </message>
     <message>
         <source>%1 has stopped, but %2 still listens for it, so the next connection starts it again</source>
@@ -691,6 +711,18 @@
         <translation>нет папки, где его хранить</translation>
     </message>
     <message>
+        <source>%1 is the project list or its backup. Choose another file.</source>
+        <translation>%1 — это список проектов или его резервная копия. Выберите другой файл.</translation>
+    </message>
+    <message>
+        <source>an internal error, recorded in the log</source>
+        <translation>внутренняя ошибка, записана в журнал</translation>
+    </message>
+    <message>
+        <source>a rescan began while the question was open; nothing was imported</source>
+        <translation>пока вопрос был открыт, начался новый поиск; ничего не импортировано</translation>
+    </message>
+    <message>
         <source>[Errno %1] %2</source>
         <translation>[Errno %1] %2</translation>
     </message>
@@ -742,6 +774,14 @@
         <source>the %1 unit</source>
         <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>юнит %1</translation>
+    </message>
+    <message>
+        <source>a quotation mark is not closed</source>
+        <translation>кавычка не закрыта</translation>
+    </message>
+    <message>
+        <source>it ends in a backslash</source>
+        <translation>она заканчивается обратной косой чертой</translation>
     </message>
     <message>
         <source>it cannot be read (%1)</source>
@@ -869,10 +909,6 @@
     <message>
         <source>%1: unrecognised keys could not be kept (%2)</source>
         <translation>%1: незнакомые ключи не удалось сохранить (%2)</translation>
-    </message>
-    <message>
-        <source>%1: added %2 is not a string</source>
-        <translation>%1: added %2 — не строка</translation>
     </message>
     <message>
         <source>%1: added %2 is not an RFC 3339 instant</source>
@@ -1803,6 +1839,10 @@
         <translation>%1 нельзя прочитать, поэтому после его изменения приложение не смогло бы спросить снова</translation>
     </message>
     <message>
+        <source>%1 is too long to show you before you say yes. Make it shorter, or put the command in a file called start.sh and use ./start.sh</source>
+        <translation>Файл %1 слишком длинный, чтобы показать его вам до вашего согласия. Сократите его или поместите команду в файл start.sh и используйте ./start.sh</translation>
+    </message>
+    <message>
         <source>`%1` can mean two different files, because this program may ignore a link before `..`. Write the path without `..`</source>
         <translation>`%1` может означать два разных файла, потому что программа может не учесть ссылку перед `..`. Запишите путь без `..`</translation>
     </message>
@@ -1858,13 +1898,9 @@
         <source>(this file is used; what it holds is not shown)</source>
         <translation>(этот файл используется; его содержимое не показано)</translation>
     </message>
-    <message numerus="yes">
-        <source>(this file is used; %1 more line(s) not shown)</source>
-        <translation>
-            <numerusform>(этот файл используется; ещё %1 строка не показана)</numerusform>
-            <numerusform>(этот файл используется; ещё %1 строки не показаны)</numerusform>
-            <numerusform>(этот файл используется; ещё %1 строк не показаны)</numerusform>
-        </translation>
+    <message>
+        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
+        <translation>«%1» — имя встроенной темы приложения. Дайте своей другое имя.</translation>
     </message>
 </context>
 <context>
@@ -1882,12 +1918,12 @@
         <translation>Найденные проекты</translation>
     </message>
     <message>
-        <source>Services could not be checked, so no project is ticked. Tick each project you want. Nothing is saved until you press Save.</source>
-        <translation>Службы проверить не удалось, поэтому ни один проект не отмечен. Отметьте нужные. Ничего не сохранится, пока вы не нажмёте «Сохранить».</translation>
+        <source>Services could not be checked, so no project is ticked. Tick each project you want in the list. The others are hidden: tick Show hidden projects in the View menu to see them. Nothing is saved until you press Save.</source>
+        <translation>Службы проверить не удалось, поэтому ни один проект не отмечен. Отметьте все проекты, которые должны быть в списке. Остальные скрыты: чтобы увидеть их, отметьте «Показывать скрытые проекты» в меню «Вид». Ничего не сохранится, пока вы не нажмёте «Сохранить».</translation>
     </message>
     <message>
-        <source>Untick any project you do not want. Nothing is saved until you press Save.</source>
-        <translation>Снимите отметку с ненужных проектов. Ничего не сохранится, пока вы не нажмёте «Сохранить».</translation>
+        <source>Untick any project you do not want in the list. It is then hidden: tick Show hidden projects in the View menu to see it. Nothing is saved until you press Save.</source>
+        <translation>Снимите отметку с проектов, которые не нужны в списке. Такой проект будет скрыт: чтобы увидеть его, отметьте «Показывать скрытые проекты» в меню «Вид». Ничего не сохранится, пока вы не нажмёте «Сохранить».</translation>
     </message>
     <message>
         <source>No projects were found. Save keeps an empty list, so the next start does not scan again; Rescan looks again at any time.</source>
@@ -2196,6 +2232,10 @@
         <translation>Порт проекта %1 занимает сервер, запущенный не этим приложением. Если его остановить, остановятся все эти процессы:</translation>
     </message>
     <message>
+        <source>The search for browsers was cut short, so some may be missing from the browser lists</source>
+        <translation>Поиск браузеров был прерван, поэтому некоторых может не быть в списках браузеров</translation>
+    </message>
+    <message>
         <source>The text size cannot be changed on this desktop</source>
         <translation>На этом рабочем столе нельзя изменить размер текста</translation>
     </message>
@@ -2388,8 +2428,20 @@ Replace it?</source>
         <translation>Профиль сохранён в %1</translation>
     </message>
     <message>
-        <source>a rescan began while the question was open; nothing was imported</source>
-        <translation>пока вопрос был открыт, начался новый поиск; ничего не импортировано</translation>
+        <source>This profile also holds preferences: theme, text size, language, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
+        <translation>В этом профиле есть и параметры: тема, размер текста, язык, частота проверки, объём журнала, признаки ошибок, горячие клавиши и проверка обновлений. Использовать их вместо ваших?</translation>
+    </message>
+    <message>
+        <source>This server was not started here. Continue?</source>
+        <translation>Этот сервер запущен не здесь. Продолжить?</translation>
+    </message>
+    <message numerus="yes">
+        <source>Listed %1 of %2 projects</source>
+        <translation>
+            <numerusform>Проектов в списке: %1 из %2</numerusform>
+            <numerusform>Проектов в списке: %1 из %2</numerusform>
+            <numerusform>Проектов в списке: %1 из %2</numerusform>
+        </translation>
     </message>
     <message>
         <source>The profile&apos;s preferences and scan folders were not applied.</source>
@@ -2406,10 +2458,6 @@ Replace it?</source>
     <message>
         <source>Use the profile&apos;s preferences?</source>
         <translation>Использовать параметры из профиля?</translation>
-    </message>
-    <message>
-        <source>This profile also holds preferences: theme, text size, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
-        <translation>В этом профиле есть и параметры: тема, размер текста, частота проверки, объём журнала, признаки ошибок, горячие клавиши и проверка обновлений. Использовать их вместо ваших?</translation>
     </message>
     <message>
         <source>Filter…</source>
@@ -2658,16 +2706,16 @@ Start them again?</source>
         <translation>%1 не запущен: нет файла запуска, который можно вам показать</translation>
     </message>
     <message>
+        <source>%1 was not restarted</source>
+        <translation>%1 не перезапущен</translation>
+    </message>
+    <message>
         <source>%1 was not started</source>
         <translation>%1 не запущен</translation>
     </message>
     <message>
         <source>(not a service)</source>
         <translation>(не служба)</translation>
-    </message>
-    <message>
-        <source>This server was not started here</source>
-        <translation>Этот сервер запущен не здесь</translation>
     </message>
     <message>
         <source>%1&apos;s socket is held by a server this manager did not start.
@@ -2685,9 +2733,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>Сокет проекта %1 занимает сервер, запущенный не этим приложением.
 
 Служба:
@@ -2703,9 +2749,7 @@ Continue?</source>
 %5
 
 Запущен:
-%6
-
-Продолжить?</translation>
+%6</translation>
     </message>
     <message>
         <source>%1&apos;s port is held by a server this manager did not start.
@@ -2723,9 +2767,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>Порт проекта %1 занимает сервер, запущенный не этим приложением.
 
 Служба:
@@ -2741,9 +2783,11 @@ Continue?</source>
 %5
 
 Запущен:
-%6
-
-Продолжить?</translation>
+%6</translation>
+    </message>
+    <message>
+        <source>This server was not started here</source>
+        <translation>Этот сервер запущен не здесь</translation>
     </message>
     <message>
         <source>Stop a server started elsewhere</source>
@@ -3032,14 +3076,6 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>Nothing saved. Press Rescan, or restart, to choose again.</source>
         <translation>Ничего не сохранено. Чтобы выбрать снова, нажмите «Искать заново» или перезапустите приложение.</translation>
-    </message>
-    <message numerus="yes">
-        <source>Saved %1 of %2 projects</source>
-        <translation>
-            <numerusform>Сохранено проектов: %1 из %2</numerusform>
-            <numerusform>Сохранено проектов: %1 из %2</numerusform>
-            <numerusform>Сохранено проектов: %1 из %2</numerusform>
-        </translation>
     </message>
     <message>
         <source>%1 — saved, but may not survive a crash: %2</source>
@@ -3593,10 +3629,6 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation>Браузер не открылся. Руководство находится по этому адресу:</translation>
     </message>
     <message>
-        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
-        <translation>«%1» — имя встроенной темы приложения. Дайте своей другое имя.</translation>
-    </message>
-    <message>
         <source>You are using it now. Midnight will be used instead.</source>
         <translation>Сейчас вы используете её. Вместо неё будет включена тема Midnight.</translation>
     </message>
@@ -3714,6 +3746,10 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>La&amp;nguage:</source>
         <translation>&amp;Язык:</translation>
+    </message>
+    <message>
+        <source>The translations were made by a machine and may have mistakes. Please report one at %1</source>
+        <translation>Переводы машинные и могут содержать ошибки. Сообщить об ошибке можно по адресу %1</translation>
     </message>
     <message>
         <source>Language of the app</source>
@@ -3939,6 +3975,10 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>Версии после %1 и до %2 здесь не показаны. Их описания есть на странице выпусков приложения на GitHub.</translation>
+    </message>
+    <message>
+        <source>Installing the update. The app then reopens.</source>
+        <translation>Устанавливается обновление. Затем приложение перезапустится.</translation>
     </message>
     <message>
         <source>The update is installed. The app is about to reopen.</source>

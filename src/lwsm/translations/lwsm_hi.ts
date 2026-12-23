@@ -199,6 +199,10 @@
         <translation>प्रोजेक्ट का कोई पोर्ट नहीं है जिस पर पेज खुल सके</translation>
     </message>
     <message>
+        <source>%1 did not answer in time</source>
+        <translation>%1 से समय पर जवाब नहीं मिला</translation>
+    </message>
+    <message>
         <source>%1 does not exist</source>
         <translation>%1 मौजूद नहीं है</translation>
     </message>
@@ -239,6 +243,10 @@
         <translation>लॉग का पथ किसी और उपयोगकर्ता का है</translation>
     </message>
     <message>
+        <source>the app&apos;s path is not valid UTF-8, which a login entry cannot name</source>
+        <translation>ऐप का पथ मान्य UTF-8 नहीं है, इसलिए उसे लॉग इन एंट्री में नहीं लिखा जा सकता</translation>
+    </message>
+    <message>
         <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>ऐप के पथ में कंट्रोल वर्ण है, जो लॉग इन एंट्री में नहीं लिखा जा सकता</translation>
     </message>
@@ -249,6 +257,10 @@
     <message>
         <source>did not answer in time</source>
         <translation>समय पर जवाब नहीं मिला</translation>
+    </message>
+    <message>
+        <source>its folder did not answer in time</source>
+        <translation>इसके फ़ोल्डर से समय पर जवाब नहीं मिला</translation>
     </message>
     <message>
         <source>refusing to open %1: not an http(s) URL</source>
@@ -310,12 +322,12 @@
         <translation>Docker इंस्टॉल है, पर उसका Compose प्लगइन नहीं। प्लगइन इंस्टॉल करें; ज़्यादातर सिस्टम में उसका नाम docker-compose-plugin, docker-compose-v2 या docker-compose होता है।</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 शुरू नहीं किया गया: Docker में किसी और फ़ोल्डर के %2 नाम के कंटेनर पहले से हैं, और शुरू करने पर उनकी जगह नए बन जाते। इस प्रोजेक्ट की Compose फ़ाइल में सबसे ऊपर name: my-site जैसी पंक्ति जोड़ें, या दूसरे कंटेनर हटाएँ।</translation>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 शुरू नहीं किया गया: Docker में किसी और फ़ोल्डर के %2 नाम के कंटेनर पहले से हैं, और शुरू करने पर उनकी जगह नए बन जाते। इस प्रोजेक्ट की Compose फ़ाइल में सबसे ऊपर name: my-site जैसी पंक्ति जोड़ें, या अगर इसकी .env फ़ाइल COMPOSE_PROJECT_NAME तय करती है तो उसे बदलें, या दूसरे कंटेनर हटाएँ।</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 शुरू नहीं किया गया: Docker में %3 के %2 नाम के कंटेनर पहले से हैं, और शुरू करने पर उनकी जगह नए बन जाते। इस प्रोजेक्ट की Compose फ़ाइल में सबसे ऊपर name: my-site जैसी पंक्ति जोड़ें, या दूसरे कंटेनर हटाएँ।</translation>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 शुरू नहीं किया गया: Docker में %3 के %2 नाम के कंटेनर पहले से हैं, और शुरू करने पर उनकी जगह नए बन जाते। इस प्रोजेक्ट की Compose फ़ाइल में सबसे ऊपर name: my-site जैसी पंक्ति जोड़ें, या अगर इसकी .env फ़ाइल COMPOSE_PROJECT_NAME तय करती है तो उसे बदलें, या दूसरे कंटेनर हटाएँ।</translation>
     </message>
     <message numerus="yes">
         <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
@@ -563,8 +575,16 @@
         <translation>जब आप तय कर रहे थे, तब %1 के पोर्ट वाला सर्वर बदल गया — कुछ नहीं किया गया; फिर कोशिश करें</translation>
     </message>
     <message>
+        <source>%1 had already stopped</source>
+        <translation>%1 पहले ही रुक चुका था</translation>
+    </message>
+    <message>
         <source>%1 was not started by this manager and is not a systemd user service, so it cannot be stopped from here</source>
         <translation>%1 इस ऐप ने शुरू नहीं किया था और यह systemd की उपयोगकर्ता सेवा भी नहीं है, इसलिए इसे यहाँ से रोका नहीं जा सकता</translation>
+    </message>
+    <message>
+        <source>%1 has stopped, but its start command was not run: %2 still listens for its service, so the next connection starts the service again</source>
+        <translation>%1 रुक गया है, पर इसकी शुरू करने की कमांड नहीं चलाई गई: %2 अब भी इसकी सेवा के लिए कनेक्शन सुन रहा है, इसलिए अगला कनेक्शन सेवा को फिर शुरू कर देगा</translation>
     </message>
     <message>
         <source>%1 has stopped, but %2 still listens for it, so the next connection starts it again</source>
@@ -678,6 +698,18 @@
         <translation>इसे रखने के लिए कोई फ़ोल्डर नहीं है</translation>
     </message>
     <message>
+        <source>%1 is the project list or its backup. Choose another file.</source>
+        <translation>%1 प्रोजेक्ट सूची या उसका बैकअप है। दूसरी फ़ाइल चुनें।</translation>
+    </message>
+    <message>
+        <source>an internal error, recorded in the log</source>
+        <translation>अंदरूनी त्रुटि, जो लॉग में दर्ज है</translation>
+    </message>
+    <message>
+        <source>a rescan began while the question was open; nothing was imported</source>
+        <translation>सवाल खुला था, तभी फिर से स्कैन शुरू हो गया; कुछ आयात नहीं किया गया</translation>
+    </message>
+    <message>
         <source>[Errno %1] %2</source>
         <translation>[Errno %1] %2</translation>
     </message>
@@ -727,6 +759,14 @@
         <source>the %1 unit</source>
         <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>%1 यूनिट</translation>
+    </message>
+    <message>
+        <source>a quotation mark is not closed</source>
+        <translation>एक उद्धरण चिह्न बंद नहीं किया गया है</translation>
+    </message>
+    <message>
+        <source>it ends in a backslash</source>
+        <translation>इसके अंत में बैकस्लैश है</translation>
     </message>
     <message>
         <source>it cannot be read (%1)</source>
@@ -851,10 +891,6 @@
     <message>
         <source>%1: unrecognised keys could not be kept (%2)</source>
         <translation>%1: अनजान कुंजियाँ रखी नहीं जा सकीं (%2)</translation>
-    </message>
-    <message>
-        <source>%1: added %2 is not a string</source>
-        <translation>%1: added %2 स्ट्रिंग नहीं है</translation>
     </message>
     <message>
         <source>%1: added %2 is not an RFC 3339 instant</source>
@@ -1756,6 +1792,10 @@
         <translation>%1 को पढ़ा नहीं जा सकता, इसलिए उसके बदलने पर ऐप दोबारा पुष्टि नहीं माँग पाएगा</translation>
     </message>
     <message>
+        <source>%1 is too long to show you before you say yes. Make it shorter, or put the command in a file called start.sh and use ./start.sh</source>
+        <translation>%1 इतनी लंबी है कि आपके हाँ कहने से पहले दिखाई नहीं जा सकती। उसे छोटा करें, या कमांड को start.sh नाम की फ़ाइल में रखें और ./start.sh इस्तेमाल करें</translation>
+    </message>
+    <message>
         <source>`%1` can mean two different files, because this program may ignore a link before `..`. Write the path without `..`</source>
         <translation>`%1` का मतलब दो अलग फ़ाइलें हो सकता है, क्योंकि यह प्रोग्राम `..` से पहले के लिंक को अनदेखा कर सकता है। पथ बिना `..` के लिखें</translation>
     </message>
@@ -1810,12 +1850,9 @@
         <source>(this file is used; what it holds is not shown)</source>
         <translation>(यह फ़ाइल इस्तेमाल होती है; इसकी सामग्री नहीं दिखाई गई)</translation>
     </message>
-    <message numerus="yes">
-        <source>(this file is used; %1 more line(s) not shown)</source>
-        <translation>
-            <numerusform>(यह फ़ाइल इस्तेमाल होती है; %1 और पंक्ति नहीं दिखाई गई)</numerusform>
-            <numerusform>(यह फ़ाइल इस्तेमाल होती है; %1 और पंक्तियाँ नहीं दिखाई गईं)</numerusform>
-        </translation>
+    <message>
+        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
+        <translation>“%1” ऐप के साथ आने वाली एक थीम का नाम है। अपनी थीम को दूसरा नाम दें।</translation>
     </message>
 </context>
 <context>
@@ -1833,12 +1870,12 @@
         <translation>मिले हुए प्रोजेक्ट</translation>
     </message>
     <message>
-        <source>Services could not be checked, so no project is ticked. Tick each project you want. Nothing is saved until you press Save.</source>
-        <translation>सेवाओं की जाँच नहीं हो सकी, इसलिए किसी प्रोजेक्ट पर निशान नहीं लगा है। जो प्रोजेक्ट चाहिए, उन पर निशान लगाएँ। “सहेजें” दबाने तक कुछ नहीं सहेजा जाएगा।</translation>
+        <source>Services could not be checked, so no project is ticked. Tick each project you want in the list. The others are hidden: tick Show hidden projects in the View menu to see them. Nothing is saved until you press Save.</source>
+        <translation>सेवाओं की जाँच नहीं हो सकी, इसलिए किसी प्रोजेक्ट पर निशान नहीं लगा है। सूची में जो-जो प्रोजेक्ट चाहिए, उन पर निशान लगाएँ। बाकी छिपे रहेंगे: उन्हें देखने के लिए “दृश्य” मेनू में “छिपे प्रोजेक्ट दिखाएँ” पर निशान लगाएँ। “सहेजें” दबाने तक कुछ नहीं सहेजा जाएगा।</translation>
     </message>
     <message>
-        <source>Untick any project you do not want. Nothing is saved until you press Save.</source>
-        <translation>जो प्रोजेक्ट नहीं चाहिए, उनसे निशान हटाएँ। “सहेजें” दबाने तक कुछ नहीं सहेजा जाएगा।</translation>
+        <source>Untick any project you do not want in the list. It is then hidden: tick Show hidden projects in the View menu to see it. Nothing is saved until you press Save.</source>
+        <translation>जो प्रोजेक्ट सूची में नहीं चाहिए, उससे निशान हटाएँ। तब वह छिप जाएगा: उसे देखने के लिए “दृश्य” मेनू में “छिपे प्रोजेक्ट दिखाएँ” पर निशान लगाएँ। “सहेजें” दबाने तक कुछ नहीं सहेजा जाएगा।</translation>
     </message>
     <message>
         <source>No projects were found. Save keeps an empty list, so the next start does not scan again; Rescan looks again at any time.</source>
@@ -2141,6 +2178,10 @@
         <translation>%1 का पोर्ट ऐसे सर्वर के पास है जिसे इस ऐप ने शुरू नहीं किया। उसे रोकने पर ये सभी प्रोसेस रुक जाएँगी:</translation>
     </message>
     <message>
+        <source>The search for browsers was cut short, so some may be missing from the browser lists</source>
+        <translation>ब्राउज़रों की खोज बीच में ही रोक दी गई, इसलिए ब्राउज़र सूचियों में कुछ ब्राउज़र छूट गए हो सकते हैं</translation>
+    </message>
+    <message>
         <source>The text size cannot be changed on this desktop</source>
         <translation>इस डेस्कटॉप पर टेक्स्ट का आकार नहीं बदला जा सकता</translation>
     </message>
@@ -2333,8 +2374,19 @@ Replace it?</source>
         <translation>प्रोफ़ाइल %1 में सहेजी गई</translation>
     </message>
     <message>
-        <source>a rescan began while the question was open; nothing was imported</source>
-        <translation>सवाल खुला था, तभी फिर से स्कैन शुरू हो गया; कुछ आयात नहीं किया गया</translation>
+        <source>This profile also holds preferences: theme, text size, language, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
+        <translation>इस प्रोफ़ाइल में प्राथमिकताएँ भी हैं: थीम, टेक्स्ट का आकार, भाषा, जाँच का अंतराल, लॉग का आकार, त्रुटि के शब्द, शॉर्टकट और अपडेट की जाँच। अपनी प्राथमिकताओं की जगह इन्हें इस्तेमाल करें?</translation>
+    </message>
+    <message>
+        <source>This server was not started here. Continue?</source>
+        <translation>यह सर्वर यहाँ से शुरू नहीं किया गया था। जारी रखें?</translation>
+    </message>
+    <message numerus="yes">
+        <source>Listed %1 of %2 projects</source>
+        <translation>
+            <numerusform>सूची में: %2 में से %1 प्रोजेक्ट</numerusform>
+            <numerusform>सूची में: %2 में से %1 प्रोजेक्ट</numerusform>
+        </translation>
     </message>
     <message>
         <source>The profile&apos;s preferences and scan folders were not applied.</source>
@@ -2351,10 +2403,6 @@ Replace it?</source>
     <message>
         <source>Use the profile&apos;s preferences?</source>
         <translation>प्रोफ़ाइल की प्राथमिकताएँ इस्तेमाल करें?</translation>
-    </message>
-    <message>
-        <source>This profile also holds preferences: theme, text size, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
-        <translation>इस प्रोफ़ाइल में प्राथमिकताएँ भी हैं: थीम, टेक्स्ट का आकार, जाँच का अंतराल, लॉग का आकार, त्रुटि के शब्द, शॉर्टकट और अपडेट की जाँच। अपनी प्राथमिकताओं की जगह इन्हें इस्तेमाल करें?</translation>
     </message>
     <message>
         <source>Filter…</source>
@@ -2602,16 +2650,16 @@ Start them again?</source>
         <translation>%1 शुरू नहीं किया गया: आपको दिखाने के लिए कोई लॉन्चर नहीं है</translation>
     </message>
     <message>
+        <source>%1 was not restarted</source>
+        <translation>%1 फिर शुरू नहीं किया गया</translation>
+    </message>
+    <message>
         <source>%1 was not started</source>
         <translation>%1 शुरू नहीं किया गया</translation>
     </message>
     <message>
         <source>(not a service)</source>
         <translation>(सेवा नहीं है)</translation>
-    </message>
-    <message>
-        <source>This server was not started here</source>
-        <translation>यह सर्वर यहाँ से शुरू नहीं किया गया था</translation>
     </message>
     <message>
         <source>%1&apos;s socket is held by a server this manager did not start.
@@ -2629,9 +2677,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>%1 का सॉकेट ऐसे सर्वर के पास है जिसे इस ऐप ने शुरू नहीं किया।
 
 सेवा:
@@ -2647,9 +2693,7 @@ Continue?</source>
 %5
 
 शुरू हुआ:
-%6
-
-जारी रखें?</translation>
+%6</translation>
     </message>
     <message>
         <source>%1&apos;s port is held by a server this manager did not start.
@@ -2667,9 +2711,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>%1 का पोर्ट ऐसे सर्वर के पास है जिसे इस ऐप ने शुरू नहीं किया।
 
 सेवा:
@@ -2685,9 +2727,11 @@ Continue?</source>
 %5
 
 शुरू हुआ:
-%6
-
-जारी रखें?</translation>
+%6</translation>
+    </message>
+    <message>
+        <source>This server was not started here</source>
+        <translation>यह सर्वर यहाँ से शुरू नहीं किया गया था</translation>
     </message>
     <message>
         <source>Stop a server started elsewhere</source>
@@ -2975,13 +3019,6 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>Nothing saved. Press Rescan, or restart, to choose again.</source>
         <translation>कुछ नहीं सहेजा गया। दोबारा चुनने के लिए “फिर स्कैन करें” दबाएँ, या ऐप दोबारा शुरू करें।</translation>
-    </message>
-    <message numerus="yes">
-        <source>Saved %1 of %2 projects</source>
-        <translation>
-            <numerusform>%2 में से %1 प्रोजेक्ट सहेजा गया</numerusform>
-            <numerusform>%2 में से %1 प्रोजेक्ट सहेजे गए</numerusform>
-        </translation>
     </message>
     <message>
         <source>%1 — saved, but may not survive a crash: %2</source>
@@ -3533,10 +3570,6 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation>कोई ब्राउज़र नहीं खुला। गाइड इस पते पर है:</translation>
     </message>
     <message>
-        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
-        <translation>“%1” ऐप के साथ आने वाली एक थीम का नाम है। अपनी थीम को दूसरा नाम दें।</translation>
-    </message>
-    <message>
         <source>You are using it now. Midnight will be used instead.</source>
         <translation>आप अभी इसे इस्तेमाल कर रहे हैं। इसकी जगह Midnight इस्तेमाल होगी।</translation>
     </message>
@@ -3654,6 +3687,10 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>La&amp;nguage:</source>
         <translation>भाषा (&amp;N):</translation>
+    </message>
+    <message>
+        <source>The translations were made by a machine and may have mistakes. Please report one at %1</source>
+        <translation>अनुवाद मशीन से किए गए हैं और उनमें गलतियाँ हो सकती हैं। कृपया गलती की सूचना यहाँ दें: %1</translation>
     </message>
     <message>
         <source>Language of the app</source>
@@ -3876,6 +3913,10 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>%1 के बाद और %2 से पहले के संस्करण यहाँ नहीं दिए गए हैं। उनकी जानकारी GitHub पर ऐप के रिलीज़ पेज पर है।</translation>
+    </message>
+    <message>
+        <source>Installing the update. The app then reopens.</source>
+        <translation>अपडेट इंस्टॉल हो रहा है। इसके बाद ऐप फिर से खुलेगा।</translation>
     </message>
     <message>
         <source>The update is installed. The app is about to reopen.</source>

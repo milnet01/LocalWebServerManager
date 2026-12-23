@@ -195,6 +195,10 @@
         <translation>プロジェクトにポートがないため、ページを開けません</translation>
     </message>
     <message>
+        <source>%1 did not answer in time</source>
+        <translation>%1 から時間内に応答がありませんでした</translation>
+    </message>
+    <message>
         <source>%1 does not exist</source>
         <translation>%1 は存在しません</translation>
     </message>
@@ -235,6 +239,10 @@
         <translation>ログのパスの所有者が別のユーザーです</translation>
     </message>
     <message>
+        <source>the app&apos;s path is not valid UTF-8, which a login entry cannot name</source>
+        <translation>アプリのパスが有効な UTF-8 ではないため、ログイン時の自動起動に登録できません</translation>
+    </message>
+    <message>
         <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>アプリのパスに制御文字が含まれているため、ログイン時の自動起動に登録できません</translation>
     </message>
@@ -245,6 +253,10 @@
     <message>
         <source>did not answer in time</source>
         <translation>時間内に応答がありませんでした</translation>
+    </message>
+    <message>
+        <source>its folder did not answer in time</source>
+        <translation>フォルダーから時間内に応答がありませんでした</translation>
     </message>
     <message>
         <source>refusing to open %1: not an http(s) URL</source>
@@ -305,12 +317,12 @@
         <translation>Docker はインストールされていますが、Compose プラグインがありません。プラグインをインストールしてください。パッケージ名は、多くのシステムで docker-compose-plugin、docker-compose-v2、docker-compose のいずれかです。</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 を起動しませんでした。Docker には別のフォルダーから作られた %2 という名前のコンテナがすでにあり、起動すると置き換えられてしまいます。このプロジェクトの Compose ファイルの先頭に name: my-site のような行を追加するか、既存のコンテナを削除してください。</translation>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 を起動しませんでした。Docker には別のフォルダーから作られた %2 という名前のコンテナがすでにあり、起動すると置き換えられてしまいます。このプロジェクトの Compose ファイルの先頭に name: my-site のような行を追加するか、.env ファイルで COMPOSE_PROJECT_NAME が設定されている場合はそれを変更するか、既存のコンテナを削除してください。</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 を起動しませんでした。Docker には %3 から作られた %2 という名前のコンテナがすでにあり、起動すると置き換えられてしまいます。このプロジェクトの Compose ファイルの先頭に name: my-site のような行を追加するか、既存のコンテナを削除してください。</translation>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 を起動しませんでした。Docker には %3 から作られた %2 という名前のコンテナがすでにあり、起動すると置き換えられてしまいます。このプロジェクトの Compose ファイルの先頭に name: my-site のような行を追加するか、.env ファイルで COMPOSE_PROJECT_NAME が設定されている場合はそれを変更するか、既存のコンテナを削除してください。</translation>
     </message>
     <message numerus="yes">
         <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
@@ -551,8 +563,16 @@
         <translation>確認している間に、%1 のポートを使用しているサーバーが変わりました。何も行っていません。もう一度お試しください</translation>
     </message>
     <message>
+        <source>%1 had already stopped</source>
+        <translation>%1 はすでに停止していました</translation>
+    </message>
+    <message>
         <source>%1 was not started by this manager and is not a systemd user service, so it cannot be stopped from here</source>
         <translation>%1 はこのアプリが起動したものでも systemd のユーザーサービスでもないため、ここからは停止できません</translation>
+    </message>
+    <message>
+        <source>%1 has stopped, but its start command was not run: %2 still listens for its service, so the next connection starts the service again</source>
+        <translation>%1 は停止しましたが、起動コマンドは実行していません。%2 がそのサービスへの接続を引き続き待ち受けているため、次に接続があるとサービスが再び起動します</translation>
     </message>
     <message>
         <source>%1 has stopped, but %2 still listens for it, so the next connection starts it again</source>
@@ -665,6 +685,18 @@
         <translation>保存先のフォルダーがありません</translation>
     </message>
     <message>
+        <source>%1 is the project list or its backup. Choose another file.</source>
+        <translation>%1 はプロジェクト一覧またはそのバックアップです。別のファイルを選んでください。</translation>
+    </message>
+    <message>
+        <source>an internal error, recorded in the log</source>
+        <translation>内部エラー (ログに記録しました)</translation>
+    </message>
+    <message>
+        <source>a rescan began while the question was open; nothing was imported</source>
+        <translation>確認画面を開いている間に再スキャンが始まったため、何もインポートしませんでした</translation>
+    </message>
+    <message>
         <source>[Errno %1] %2</source>
         <translation>[Errno %1] %2</translation>
     </message>
@@ -712,6 +744,14 @@
         <source>the %1 unit</source>
         <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>ユニット %1</translation>
+    </message>
+    <message>
+        <source>a quotation mark is not closed</source>
+        <translation>引用符が閉じられていません</translation>
+    </message>
+    <message>
+        <source>it ends in a backslash</source>
+        <translation>末尾がバックスラッシュになっています</translation>
     </message>
     <message>
         <source>it cannot be read (%1)</source>
@@ -833,10 +873,6 @@
     <message>
         <source>%1: unrecognised keys could not be kept (%2)</source>
         <translation>%1: 不明なキーを保持できませんでした (%2)</translation>
-    </message>
-    <message>
-        <source>%1: added %2 is not a string</source>
-        <translation>%1: added %2 は文字列ではありません</translation>
     </message>
     <message>
         <source>%1: added %2 is not an RFC 3339 instant</source>
@@ -1709,6 +1745,10 @@
         <translation>%1 を読み取れないため、変更されても再確認を求めることができません</translation>
     </message>
     <message>
+        <source>%1 is too long to show you before you say yes. Make it shorter, or put the command in a file called start.sh and use ./start.sh</source>
+        <translation>%1 は長すぎて、許可していただく前に全体を表示できません。短くするか、コマンドを start.sh というファイルに書いて ./start.sh を使ってください</translation>
+    </message>
+    <message>
         <source>`%1` can mean two different files, because this program may ignore a link before `..`. Write the path without `..`</source>
         <translation>`%1` は 2 つの異なるファイルを指す可能性があります。このプログラムは `..` の前のリンクを無視することがあるためです。`..` を使わずにパスを書いてください</translation>
     </message>
@@ -1762,11 +1802,9 @@
         <source>(this file is used; what it holds is not shown)</source>
         <translation>(このファイルを使用します。内容は表示していません)</translation>
     </message>
-    <message numerus="yes">
-        <source>(this file is used; %1 more line(s) not shown)</source>
-        <translation>
-            <numerusform>(このファイルを使用します。ほかに %1 行あります)</numerusform>
-        </translation>
+    <message>
+        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
+        <translation>「%1」はアプリに付属するテーマの名前です。別の名前を付けてください。</translation>
     </message>
 </context>
 <context>
@@ -1784,12 +1822,12 @@
         <translation>見つかったプロジェクト</translation>
     </message>
     <message>
-        <source>Services could not be checked, so no project is ticked. Tick each project you want. Nothing is saved until you press Save.</source>
-        <translation>サービスを確認できなかったため、どのプロジェクトにもチェックを付けていません。使いたいプロジェクトにチェックを付けてください。「保存」を押すまで何も保存されません。</translation>
+        <source>Services could not be checked, so no project is ticked. Tick each project you want in the list. The others are hidden: tick Show hidden projects in the View menu to see them. Nothing is saved until you press Save.</source>
+        <translation>サービスを確認できなかったため、どのプロジェクトにもチェックを付けていません。一覧に表示したいプロジェクトにチェックを付けてください。ほかのプロジェクトは非表示になります。表示するには「表示」メニューの「非表示のプロジェクトを表示」にチェックを付けてください。「保存」を押すまで何も保存されません。</translation>
     </message>
     <message>
-        <source>Untick any project you do not want. Nothing is saved until you press Save.</source>
-        <translation>不要なプロジェクトのチェックを外してください。「保存」を押すまで何も保存されません。</translation>
+        <source>Untick any project you do not want in the list. It is then hidden: tick Show hidden projects in the View menu to see it. Nothing is saved until you press Save.</source>
+        <translation>一覧に表示しないプロジェクトはチェックを外してください。外したプロジェクトは非表示になります。表示するには「表示」メニューの「非表示のプロジェクトを表示」にチェックを付けてください。「保存」を押すまで何も保存されません。</translation>
     </message>
     <message>
         <source>No projects were found. Save keeps an empty list, so the next start does not scan again; Rescan looks again at any time.</source>
@@ -2086,6 +2124,10 @@
         <translation>%1 のポートは、このアプリが起動していないサーバーが使用しています。停止すると、次のプロセスがすべて停止します:</translation>
     </message>
     <message>
+        <source>The search for browsers was cut short, so some may be missing from the browser lists</source>
+        <translation>ブラウザーを探す処理が途中で打ち切られたため、ブラウザーの一覧に表示されないものがある可能性があります</translation>
+    </message>
+    <message>
         <source>The text size cannot be changed on this desktop</source>
         <translation>このデスクトップでは文字サイズを変更できません</translation>
     </message>
@@ -2278,8 +2320,18 @@ Replace it?</source>
         <translation>プロファイルを %1 に保存しました</translation>
     </message>
     <message>
-        <source>a rescan began while the question was open; nothing was imported</source>
-        <translation>確認画面を開いている間に再スキャンが始まったため、何もインポートしませんでした</translation>
+        <source>This profile also holds preferences: theme, text size, language, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
+        <translation>このプロファイルには環境設定 (テーマ、文字サイズ、言語、更新間隔、ログのサイズ、エラーとみなす語、ショートカット、更新の確認) も含まれています。現在の設定の代わりに使いますか?</translation>
+    </message>
+    <message>
+        <source>This server was not started here. Continue?</source>
+        <translation>このサーバーはこのアプリが起動したものではありません。続けますか?</translation>
+    </message>
+    <message numerus="yes">
+        <source>Listed %1 of %2 projects</source>
+        <translation>
+            <numerusform>%2 件中 %1 件のプロジェクトを一覧に表示しました</numerusform>
+        </translation>
     </message>
     <message>
         <source>The profile&apos;s preferences and scan folders were not applied.</source>
@@ -2296,10 +2348,6 @@ Replace it?</source>
     <message>
         <source>Use the profile&apos;s preferences?</source>
         <translation>プロファイルの環境設定を使いますか?</translation>
-    </message>
-    <message>
-        <source>This profile also holds preferences: theme, text size, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
-        <translation>このプロファイルには環境設定 (テーマ、文字サイズ、更新間隔、ログのサイズ、エラーとみなす語、ショートカット、更新の確認) も含まれています。現在の設定の代わりに使いますか?</translation>
     </message>
     <message>
         <source>Filter…</source>
@@ -2546,16 +2594,16 @@ Start them again?</source>
         <translation>%1 を起動しませんでした: 確認する起動ファイルがありません</translation>
     </message>
     <message>
+        <source>%1 was not restarted</source>
+        <translation>%1 を再起動しませんでした</translation>
+    </message>
+    <message>
         <source>%1 was not started</source>
         <translation>%1 を起動しませんでした</translation>
     </message>
     <message>
         <source>(not a service)</source>
         <translation>(サービスではありません)</translation>
-    </message>
-    <message>
-        <source>This server was not started here</source>
-        <translation>このアプリが起動したサーバーではありません</translation>
     </message>
     <message>
         <source>%1&apos;s socket is held by a server this manager did not start.
@@ -2573,9 +2621,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>%1 のソケットは、このアプリが起動していないサーバーが使用しています。
 
 サービス:
@@ -2591,9 +2637,7 @@ Continue?</source>
 %5
 
 開始日時:
-%6
-
-続けますか?</translation>
+%6</translation>
     </message>
     <message>
         <source>%1&apos;s port is held by a server this manager did not start.
@@ -2611,9 +2655,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>%1 のポートは、このアプリが起動していないサーバーが使用しています。
 
 サービス:
@@ -2629,9 +2671,11 @@ Continue?</source>
 %5
 
 開始日時:
-%6
-
-続けますか?</translation>
+%6</translation>
+    </message>
+    <message>
+        <source>This server was not started here</source>
+        <translation>このアプリが起動したサーバーではありません</translation>
     </message>
     <message>
         <source>Stop a server started elsewhere</source>
@@ -2918,12 +2962,6 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>Nothing saved. Press Rescan, or restart, to choose again.</source>
         <translation>何も保存していません。選び直すには、「再スキャン」を押すか、アプリを起動し直してください。</translation>
-    </message>
-    <message numerus="yes">
-        <source>Saved %1 of %2 projects</source>
-        <translation>
-            <numerusform>%2 件中 %1 件のプロジェクトを保存しました</numerusform>
-        </translation>
     </message>
     <message>
         <source>%1 — saved, but may not survive a crash: %2</source>
@@ -3473,10 +3511,6 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation>ブラウザーを開けませんでした。ガイドのアドレスはこちらです:</translation>
     </message>
     <message>
-        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
-        <translation>「%1」はアプリに付属するテーマの名前です。別の名前を付けてください。</translation>
-    </message>
-    <message>
         <source>You are using it now. Midnight will be used instead.</source>
         <translation>現在使用中のテーマです。代わりに Midnight を使用します。</translation>
     </message>
@@ -3594,6 +3628,10 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>La&amp;nguage:</source>
         <translation>言語(&amp;N):</translation>
+    </message>
+    <message>
+        <source>The translations were made by a machine and may have mistakes. Please report one at %1</source>
+        <translation>翻訳は機械で作成されたため、誤りが含まれている可能性があります。誤りを見つけたら、こちらから報告してください: %1</translation>
     </message>
     <message>
         <source>Language of the app</source>
@@ -3813,6 +3851,10 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>%1 より後で %2 より前のバージョンは、ここには表示していません。変更内容は GitHub にあるこのアプリのリリースページで確認できます。</translation>
+    </message>
+    <message>
+        <source>Installing the update. The app then reopens.</source>
+        <translation>更新をインストールしています。完了後にアプリを開き直します。</translation>
     </message>
     <message>
         <source>The update is installed. The app is about to reopen.</source>

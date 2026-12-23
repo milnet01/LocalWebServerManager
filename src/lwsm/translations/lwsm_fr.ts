@@ -199,6 +199,10 @@
         <translation>le projet n’a pas de port sur lequel ouvrir la page</translation>
     </message>
     <message>
+        <source>%1 did not answer in time</source>
+        <translation>%1 n’a pas répondu à temps</translation>
+    </message>
+    <message>
         <source>%1 does not exist</source>
         <translation>%1 n’existe pas</translation>
     </message>
@@ -239,6 +243,10 @@
         <translation>le fichier du journal appartient à un autre utilisateur</translation>
     </message>
     <message>
+        <source>the app&apos;s path is not valid UTF-8, which a login entry cannot name</source>
+        <translation>le chemin de l’application n’est pas en UTF-8 valide, impossible à écrire dans une entrée de démarrage automatique</translation>
+    </message>
+    <message>
         <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>le chemin de l’application contient un caractère de contrôle, impossible à écrire dans une entrée de démarrage automatique</translation>
     </message>
@@ -249,6 +257,10 @@
     <message>
         <source>did not answer in time</source>
         <translation>pas de réponse à temps</translation>
+    </message>
+    <message>
+        <source>its folder did not answer in time</source>
+        <translation>son dossier n’a pas répondu à temps</translation>
     </message>
     <message>
         <source>refusing to open %1: not an http(s) URL</source>
@@ -310,12 +322,12 @@
         <translation>Docker est installé, mais pas son module Compose. Installez-le&#xa0;; sur la plupart des systèmes, il s’appelle docker-compose-plugin, docker-compose-v2 ou docker-compose.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 n’a pas été démarré&#xa0;: Docker a déjà des conteneurs nommés %2, créés depuis un autre dossier, et le démarrage les remplacerait. Ajoutez une ligne comme name: my-site en haut du fichier Compose de ce projet, ou supprimez les autres conteneurs.</translation>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 n’a pas été démarré&#xa0;: Docker a déjà des conteneurs nommés %2, créés depuis un autre dossier, et le démarrage les remplacerait. Ajoutez une ligne comme name: my-site en haut du fichier Compose de ce projet, ou changez COMPOSE_PROJECT_NAME si son fichier .env le définit, ou supprimez les autres conteneurs.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 n’a pas été démarré&#xa0;: Docker a déjà des conteneurs nommés %2, créés depuis %3, et le démarrage les remplacerait. Ajoutez une ligne comme name: my-site en haut du fichier Compose de ce projet, ou supprimez les autres conteneurs.</translation>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 n’a pas été démarré&#xa0;: Docker a déjà des conteneurs nommés %2, créés depuis %3, et le démarrage les remplacerait. Ajoutez une ligne comme name: my-site en haut du fichier Compose de ce projet, ou changez COMPOSE_PROJECT_NAME si son fichier .env le définit, ou supprimez les autres conteneurs.</translation>
     </message>
     <message numerus="yes">
         <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
@@ -563,8 +575,16 @@
         <translation>le serveur qui occupe le port de %1 a changé pendant votre réflexion — rien n’a été fait&#xa0;; réessayez</translation>
     </message>
     <message>
+        <source>%1 had already stopped</source>
+        <translation>%1 était déjà arrêté</translation>
+    </message>
+    <message>
         <source>%1 was not started by this manager and is not a systemd user service, so it cannot be stopped from here</source>
         <translation>%1 n’a pas été démarré par cette application et n’est pas un service utilisateur systemd&#xa0;; il ne peut donc pas être arrêté d’ici</translation>
+    </message>
+    <message>
+        <source>%1 has stopped, but its start command was not run: %2 still listens for its service, so the next connection starts the service again</source>
+        <translation>%1 est arrêté, mais sa commande de démarrage n’a pas été exécutée&#xa0;: %2 reste à l’écoute pour son service, si bien que la prochaine connexion redémarrera le service</translation>
     </message>
     <message>
         <source>%1 has stopped, but %2 still listens for it, so the next connection starts it again</source>
@@ -678,6 +698,18 @@
         <translation>il n’y a pas de dossier où le garder</translation>
     </message>
     <message>
+        <source>%1 is the project list or its backup. Choose another file.</source>
+        <translation>%1 est la liste des projets ou sa sauvegarde. Choisissez un autre fichier.</translation>
+    </message>
+    <message>
+        <source>an internal error, recorded in the log</source>
+        <translation>une erreur interne, notée dans le journal</translation>
+    </message>
+    <message>
+        <source>a rescan began while the question was open; nothing was imported</source>
+        <translation>une nouvelle analyse a commencé pendant que la question était ouverte&#xa0;; rien n’a été importé</translation>
+    </message>
+    <message>
         <source>[Errno %1] %2</source>
         <translation>[Errno %1] %2</translation>
     </message>
@@ -727,6 +759,14 @@
         <source>the %1 unit</source>
         <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>l’unité %1</translation>
+    </message>
+    <message>
+        <source>a quotation mark is not closed</source>
+        <translation>un guillemet n’est pas fermé</translation>
+    </message>
+    <message>
+        <source>it ends in a backslash</source>
+        <translation>elle se termine par une barre oblique inverse</translation>
     </message>
     <message>
         <source>it cannot be read (%1)</source>
@@ -851,10 +891,6 @@
     <message>
         <source>%1: unrecognised keys could not be kept (%2)</source>
         <translation>%1&#xa0;: des clés inconnues n’ont pas pu être conservées (%2)</translation>
-    </message>
-    <message>
-        <source>%1: added %2 is not a string</source>
-        <translation>%1&#xa0;: added %2 n’est pas une chaîne</translation>
     </message>
     <message>
         <source>%1: added %2 is not an RFC 3339 instant</source>
@@ -1756,6 +1792,10 @@
         <translation>%1 est illisible&#xa0;: s’il changeait, l’application ne pourrait pas redemander votre accord</translation>
     </message>
     <message>
+        <source>%1 is too long to show you before you say yes. Make it shorter, or put the command in a file called start.sh and use ./start.sh</source>
+        <translation>%1 est trop long pour vous être montré avant votre accord. Raccourcissez-le, ou mettez la commande dans un fichier nommé start.sh et utilisez ./start.sh</translation>
+    </message>
+    <message>
         <source>`%1` can mean two different files, because this program may ignore a link before `..`. Write the path without `..`</source>
         <translation>`%1` peut désigner deux fichiers différents, car ce programme peut ignorer un lien placé avant `..`. Écrivez le chemin sans `..`</translation>
     </message>
@@ -1810,12 +1850,9 @@
         <source>(this file is used; what it holds is not shown)</source>
         <translation>(ce fichier est utilisé&#xa0;; son contenu n’est pas affiché)</translation>
     </message>
-    <message numerus="yes">
-        <source>(this file is used; %1 more line(s) not shown)</source>
-        <translation>
-            <numerusform>(ce fichier est utilisé&#xa0;; %1 autre ligne non affichée)</numerusform>
-            <numerusform>(ce fichier est utilisé&#xa0;; %1 autres lignes non affichées)</numerusform>
-        </translation>
+    <message>
+        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
+        <translation>«&#xa0;%1&#xa0;» est le nom d’un thème fourni avec l’application. Donnez un autre nom au vôtre.</translation>
     </message>
 </context>
 <context>
@@ -1833,12 +1870,12 @@
         <translation>Projets trouvés</translation>
     </message>
     <message>
-        <source>Services could not be checked, so no project is ticked. Tick each project you want. Nothing is saved until you press Save.</source>
-        <translation>Les services n’ont pas pu être vérifiés&#xa0;; aucun projet n’est donc coché. Cochez chaque projet voulu. Rien n’est enregistré tant que vous n’appuyez pas sur Enregistrer.</translation>
+        <source>Services could not be checked, so no project is ticked. Tick each project you want in the list. The others are hidden: tick Show hidden projects in the View menu to see them. Nothing is saved until you press Save.</source>
+        <translation>Les services n’ont pas pu être vérifiés&#xa0;; aucun projet n’est donc coché. Cochez chaque projet voulu dans la liste. Les autres sont masqués&#xa0;: cochez «&#xa0;Afficher les projets masqués&#xa0;» dans le menu «&#xa0;Affichage&#xa0;» pour les voir. Rien n’est enregistré tant que vous n’appuyez pas sur «&#xa0;Enregistrer&#xa0;».</translation>
     </message>
     <message>
-        <source>Untick any project you do not want. Nothing is saved until you press Save.</source>
-        <translation>Décochez les projets dont vous ne voulez pas. Rien n’est enregistré tant que vous n’appuyez pas sur Enregistrer.</translation>
+        <source>Untick any project you do not want in the list. It is then hidden: tick Show hidden projects in the View menu to see it. Nothing is saved until you press Save.</source>
+        <translation>Décochez les projets que vous ne voulez pas dans la liste. Un projet décoché est masqué&#xa0;: cochez «&#xa0;Afficher les projets masqués&#xa0;» dans le menu «&#xa0;Affichage&#xa0;» pour le voir. Rien n’est enregistré tant que vous n’appuyez pas sur «&#xa0;Enregistrer&#xa0;».</translation>
     </message>
     <message>
         <source>No projects were found. Save keeps an empty list, so the next start does not scan again; Rescan looks again at any time.</source>
@@ -2141,6 +2178,10 @@
         <translation>Le port de %1 est occupé par un serveur que cette application n’a pas démarré. Son arrêt mettra fin à tous ces processus&#xa0;:</translation>
     </message>
     <message>
+        <source>The search for browsers was cut short, so some may be missing from the browser lists</source>
+        <translation>La recherche de navigateurs a été interrompue&#xa0;; certains manquent peut-être dans les listes de navigateurs</translation>
+    </message>
+    <message>
         <source>The text size cannot be changed on this desktop</source>
         <translation>La taille du texte ne peut pas être changée sur ce bureau</translation>
     </message>
@@ -2333,8 +2374,19 @@ Le remplacer&#xa0;?</translation>
         <translation>Profil enregistré dans %1</translation>
     </message>
     <message>
-        <source>a rescan began while the question was open; nothing was imported</source>
-        <translation>une nouvelle analyse a commencé pendant que la question était ouverte&#xa0;; rien n’a été importé</translation>
+        <source>This profile also holds preferences: theme, text size, language, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
+        <translation>Ce profil contient aussi des préférences&#xa0;: thème, taille du texte, langue, fréquence de vérification, taille du journal, mots d’erreur, raccourcis et recherche de mises à jour. Les utiliser à la place des vôtres&#xa0;?</translation>
+    </message>
+    <message>
+        <source>This server was not started here. Continue?</source>
+        <translation>Ce serveur n’a pas été démarré ici. Continuer&#xa0;?</translation>
+    </message>
+    <message numerus="yes">
+        <source>Listed %1 of %2 projects</source>
+        <translation>
+            <numerusform>Projets dans la liste&#xa0;: %1 sur %2</numerusform>
+            <numerusform>Projets dans la liste&#xa0;: %1 sur %2</numerusform>
+        </translation>
     </message>
     <message>
         <source>The profile&apos;s preferences and scan folders were not applied.</source>
@@ -2351,10 +2403,6 @@ Le remplacer&#xa0;?</translation>
     <message>
         <source>Use the profile&apos;s preferences?</source>
         <translation>Utiliser les préférences du profil&#xa0;?</translation>
-    </message>
-    <message>
-        <source>This profile also holds preferences: theme, text size, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
-        <translation>Ce profil contient aussi des préférences&#xa0;: thème, taille du texte, fréquence de vérification, taille du journal, mots d’erreur, raccourcis et recherche de mises à jour. Les utiliser à la place des vôtres&#xa0;?</translation>
     </message>
     <message>
         <source>Filter…</source>
@@ -2602,16 +2650,16 @@ Les redémarrer&#xa0;?</translation>
         <translation>%1 n’a pas été démarré&#xa0;: il n’y a pas de lanceur à vous montrer</translation>
     </message>
     <message>
+        <source>%1 was not restarted</source>
+        <translation>%1 n’a pas été redémarré</translation>
+    </message>
+    <message>
         <source>%1 was not started</source>
         <translation>%1 n’a pas été démarré</translation>
     </message>
     <message>
         <source>(not a service)</source>
         <translation>(pas un service)</translation>
-    </message>
-    <message>
-        <source>This server was not started here</source>
-        <translation>Ce serveur n’a pas été démarré ici</translation>
     </message>
     <message>
         <source>%1&apos;s socket is held by a server this manager did not start.
@@ -2629,9 +2677,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>Le socket de %1 est occupé par un serveur que cette application n’a pas démarré.
 
 Service&#xa0;:
@@ -2647,9 +2693,7 @@ Commande&#xa0;:
 %5
 
 Démarré&#xa0;:
-%6
-
-Continuer&#xa0;?</translation>
+%6</translation>
     </message>
     <message>
         <source>%1&apos;s port is held by a server this manager did not start.
@@ -2667,9 +2711,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>Le port de %1 est occupé par un serveur que cette application n’a pas démarré.
 
 Service&#xa0;:
@@ -2685,9 +2727,11 @@ Commande&#xa0;:
 %5
 
 Démarré&#xa0;:
-%6
-
-Continuer&#xa0;?</translation>
+%6</translation>
+    </message>
+    <message>
+        <source>This server was not started here</source>
+        <translation>Ce serveur n’a pas été démarré ici</translation>
     </message>
     <message>
         <source>Stop a server started elsewhere</source>
@@ -2975,13 +3019,6 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     <message>
         <source>Nothing saved. Press Rescan, or restart, to choose again.</source>
         <translation>Rien n’est enregistré. Appuyez sur Réanalyser, ou relancez l’application, pour choisir de nouveau.</translation>
-    </message>
-    <message numerus="yes">
-        <source>Saved %1 of %2 projects</source>
-        <translation>
-            <numerusform>Projets enregistrés&#xa0;: %1 sur %2</numerusform>
-            <numerusform>Projets enregistrés&#xa0;: %1 sur %2</numerusform>
-        </translation>
     </message>
     <message>
         <source>%1 — saved, but may not survive a crash: %2</source>
@@ -3533,10 +3570,6 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
         <translation>Aucun navigateur ne s’est ouvert. Le guide se trouve à cette adresse&#xa0;:</translation>
     </message>
     <message>
-        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
-        <translation>«&#xa0;%1&#xa0;» est le nom d’un thème fourni avec l’application. Donnez un autre nom au vôtre.</translation>
-    </message>
-    <message>
         <source>You are using it now. Midnight will be used instead.</source>
         <translation>Vous l’utilisez en ce moment. Midnight le remplacera.</translation>
     </message>
@@ -3654,6 +3687,10 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     <message>
         <source>La&amp;nguage:</source>
         <translation>&amp;Langue&#xa0;:</translation>
+    </message>
+    <message>
+        <source>The translations were made by a machine and may have mistakes. Please report one at %1</source>
+        <translation>Les traductions sont automatiques et peuvent contenir des erreurs. Veuillez signaler toute erreur à l’adresse %1</translation>
     </message>
     <message>
         <source>Language of the app</source>
@@ -3876,6 +3913,10 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     <message>
         <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>Les versions entre la %1 et la %2 ne sont pas décrites ici. Leurs notes se trouvent sur la page des versions de l’application, sur GitHub.</translation>
+    </message>
+    <message>
+        <source>Installing the update. The app then reopens.</source>
+        <translation>Installation de la mise à jour. L’application se rouvrira ensuite.</translation>
     </message>
     <message>
         <source>The update is installed. The app is about to reopen.</source>

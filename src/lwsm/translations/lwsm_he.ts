@@ -199,6 +199,10 @@
         <translation>לפרויקט אין פורט שאפשר לפתוח בו את הדף</translation>
     </message>
     <message>
+        <source>%1 did not answer in time</source>
+        <translation>לא התקבלה תשובה בזמן מ־%1</translation>
+    </message>
+    <message>
         <source>%1 does not exist</source>
         <translation>%1 לא קיים</translation>
     </message>
@@ -239,6 +243,10 @@
         <translation>קובץ היומן שייך למשתמש אחר</translation>
     </message>
     <message>
+        <source>the app&apos;s path is not valid UTF-8, which a login entry cannot name</source>
+        <translation>נתיב היישום אינו UTF-8 תקין, ולכן לא ניתן להפעיל אותו עם הכניסה למערכת</translation>
+    </message>
+    <message>
         <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>נתיב היישום מכיל תו בקרה, ולכן לא ניתן להפעיל אותו עם הכניסה למערכת</translation>
     </message>
@@ -249,6 +257,10 @@
     <message>
         <source>did not answer in time</source>
         <translation>לא התקבלה תשובה בזמן</translation>
+    </message>
+    <message>
+        <source>its folder did not answer in time</source>
+        <translation>לא התקבלה תשובה בזמן מהתיקייה שלו</translation>
     </message>
     <message>
         <source>refusing to open %1: not an http(s) URL</source>
@@ -310,12 +322,12 @@
         <translation>Docker מותקן, אבל התוסף Compose שלו חסר. יש להתקין אותו; ברוב המערכות שמו docker-compose-plugin, docker-compose-v2 או docker-compose.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 לא הופעל: ב־Docker כבר יש קונטיינרים בשם %2 מתיקייה אחרת, וההפעלה הייתה מחליפה אותם. אפשר להוסיף שורה כמו name: my-site בראש קובץ ה־Compose של הפרויקט, או להסיר את הקונטיינרים האחרים.</translation>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 לא הופעל: ב־Docker כבר יש קונטיינרים בשם %2 מתיקייה אחרת, וההפעלה הייתה מחליפה אותם. אפשר להוסיף שורה כמו name: my-site בראש קובץ ה־Compose של הפרויקט, או לשנות את COMPOSE_PROJECT_NAME אם קובץ ה־.env שלו מגדיר אותו, או להסיר את הקונטיינרים האחרים.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 לא הופעל: ב־Docker כבר יש קונטיינרים בשם %2 מ־%3, וההפעלה הייתה מחליפה אותם. אפשר להוסיף שורה כמו name: my-site בראש קובץ ה־Compose של הפרויקט, או להסיר את הקונטיינרים האחרים.</translation>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 לא הופעל: ב־Docker כבר יש קונטיינרים בשם %2 מ־%3, וההפעלה הייתה מחליפה אותם. אפשר להוסיף שורה כמו name: my-site בראש קובץ ה־Compose של הפרויקט, או לשנות את COMPOSE_PROJECT_NAME אם קובץ ה־.env שלו מגדיר אותו, או להסיר את הקונטיינרים האחרים.</translation>
     </message>
     <message numerus="yes">
         <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
@@ -563,8 +575,16 @@
         <translation>השרת שמחזיק בפורט של %1 השתנה לפני שהתקבלה החלטה — לא נעשה דבר; יש לנסות שוב</translation>
     </message>
     <message>
+        <source>%1 had already stopped</source>
+        <translation>%1 כבר היה עצור</translation>
+    </message>
+    <message>
         <source>%1 was not started by this manager and is not a systemd user service, so it cannot be stopped from here</source>
         <translation>%1 לא הופעל מהיישום הזה ואינו שירות משתמש של systemd, ולכן אי אפשר לעצור אותו מכאן</translation>
+    </message>
+    <message>
+        <source>%1 has stopped, but its start command was not run: %2 still listens for its service, so the next connection starts the service again</source>
+        <translation>%1 נעצר, אבל פקודת ההפעלה שלו לא הורצה: %2 עדיין מאזין עבור השירות שלו, ולכן החיבור הבא יפעיל את השירות שוב</translation>
     </message>
     <message>
         <source>%1 has stopped, but %2 still listens for it, so the next connection starts it again</source>
@@ -678,6 +698,18 @@
         <translation>אין תיקייה לשמור אותה בה</translation>
     </message>
     <message>
+        <source>%1 is the project list or its backup. Choose another file.</source>
+        <translation>%1 הוא רשימת הפרויקטים או הגיבוי שלה. יש לבחור קובץ אחר.</translation>
+    </message>
+    <message>
+        <source>an internal error, recorded in the log</source>
+        <translation>שגיאה פנימית, שנרשמה ביומן</translation>
+    </message>
+    <message>
+        <source>a rescan began while the question was open; nothing was imported</source>
+        <translation>התחילה סריקה מחדש בזמן שהשאלה הייתה פתוחה; דבר לא יובא</translation>
+    </message>
+    <message>
         <source>[Errno %1] %2</source>
         <translation>[Errno %1] %2</translation>
     </message>
@@ -727,6 +759,14 @@
         <source>the %1 unit</source>
         <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>היחידה %1</translation>
+    </message>
+    <message>
+        <source>a quotation mark is not closed</source>
+        <translation>יש סימן מירכאות שלא נסגר</translation>
+    </message>
+    <message>
+        <source>it ends in a backslash</source>
+        <translation>היא מסתיימת בלוכסן הפוך</translation>
     </message>
     <message>
         <source>it cannot be read (%1)</source>
@@ -851,10 +891,6 @@
     <message>
         <source>%1: unrecognised keys could not be kept (%2)</source>
         <translation>%1: לא ניתן לשמור מפתחות לא מוכרים (%2)</translation>
-    </message>
-    <message>
-        <source>%1: added %2 is not a string</source>
-        <translation>%1: added %2 אינו מחרוזת</translation>
     </message>
     <message>
         <source>%1: added %2 is not an RFC 3339 instant</source>
@@ -1756,6 +1792,10 @@
         <translation>לא ניתן לקרוא את %1, ולכן שינוי בו לא יגרום לבקשת אישור חדשה</translation>
     </message>
     <message>
+        <source>%1 is too long to show you before you say yes. Make it shorter, or put the command in a file called start.sh and use ./start.sh</source>
+        <translation>%1 ארוך מכדי להציג לך אותו לפני אישור. אפשר לקצר אותו, או לשים את הפקודה בקובץ בשם start.sh ולהשתמש ב־./start.sh</translation>
+    </message>
+    <message>
         <source>`%1` can mean two different files, because this program may ignore a link before `..`. Write the path without `..`</source>
         <translation>`%1` יכול לציין שני קבצים שונים, כי ייתכן שהתוכנית מתעלמת מקישור שלפני `..`. יש לכתוב את הנתיב בלי `..`</translation>
     </message>
@@ -1810,12 +1850,9 @@
         <source>(this file is used; what it holds is not shown)</source>
         <translation>(הקובץ הזה בשימוש; תוכנו לא מוצג)</translation>
     </message>
-    <message numerus="yes">
-        <source>(this file is used; %1 more line(s) not shown)</source>
-        <translation>
-            <numerusform>(הקובץ הזה בשימוש; שורה נוספת אחת לא מוצגת)</numerusform>
-            <numerusform>(הקובץ הזה בשימוש; %1 שורות נוספות לא מוצגות)</numerusform>
-        </translation>
+    <message>
+        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
+        <translation>”%1” הוא שם של ערכת נושא שמגיעה עם היישום. יש לתת לשלך שם אחר.</translation>
     </message>
 </context>
 <context>
@@ -1833,12 +1870,12 @@
         <translation>נמצאו פרויקטים</translation>
     </message>
     <message>
-        <source>Services could not be checked, so no project is ticked. Tick each project you want. Nothing is saved until you press Save.</source>
-        <translation>לא ניתן לבדוק את השירותים, ולכן אף פרויקט לא מסומן. יש לסמן כל פרויקט רצוי. דבר לא נשמר לפני לחיצה על ”שמירה”.</translation>
+        <source>Services could not be checked, so no project is ticked. Tick each project you want in the list. The others are hidden: tick Show hidden projects in the View menu to see them. Nothing is saved until you press Save.</source>
+        <translation>לא ניתן לבדוק את השירותים, ולכן אף פרויקט לא מסומן. יש לסמן ברשימה כל פרויקט רצוי. האחרים מוסתרים: כדי לראות אותם, יש לסמן ”הצגת פרויקטים מוסתרים” בתפריט ”תצוגה”. דבר לא נשמר לפני לחיצה על ”שמירה”.</translation>
     </message>
     <message>
-        <source>Untick any project you do not want. Nothing is saved until you press Save.</source>
-        <translation>אפשר לבטל את הסימון של פרויקטים לא רצויים. דבר לא נשמר לפני לחיצה על ”שמירה”.</translation>
+        <source>Untick any project you do not want in the list. It is then hidden: tick Show hidden projects in the View menu to see it. Nothing is saved until you press Save.</source>
+        <translation>אפשר לבטל את הסימון של כל פרויקט שלא רוצים ברשימה. אז הוא יוסתר: כדי לראות אותו, יש לסמן ”הצגת פרויקטים מוסתרים” בתפריט ”תצוגה”. דבר לא נשמר לפני לחיצה על ”שמירה”.</translation>
     </message>
     <message>
         <source>No projects were found. Save keeps an empty list, so the next start does not scan again; Rescan looks again at any time.</source>
@@ -2141,6 +2178,10 @@
         <translation>בפורט של %1 מחזיק שרת שלא הופעל מהיישום. עצירתו תעצור את כל התהליכים האלה:</translation>
     </message>
     <message>
+        <source>The search for browsers was cut short, so some may be missing from the browser lists</source>
+        <translation>החיפוש אחר דפדפנים נקטע, ולכן ייתכן שחלקם חסרים ברשימות הדפדפנים</translation>
+    </message>
+    <message>
         <source>The text size cannot be changed on this desktop</source>
         <translation>לא ניתן לשנות את גודל הטקסט בשולחן העבודה הזה</translation>
     </message>
@@ -2333,8 +2374,19 @@ Replace it?</source>
         <translation>הפרופיל נשמר אל %1</translation>
     </message>
     <message>
-        <source>a rescan began while the question was open; nothing was imported</source>
-        <translation>התחילה סריקה מחדש בזמן שהשאלה הייתה פתוחה; דבר לא יובא</translation>
+        <source>This profile also holds preferences: theme, text size, language, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
+        <translation>הפרופיל הזה כולל גם העדפות: ערכת נושא, גודל טקסט, שפה, תדירות רענון, גודל היומן, מילות שגיאה, קיצורי מקשים ובדיקת עדכונים. להשתמש בהן במקום בשלך?</translation>
+    </message>
+    <message>
+        <source>This server was not started here. Continue?</source>
+        <translation>השרת הזה לא הופעל מכאן. להמשיך?</translation>
+    </message>
+    <message numerus="yes">
+        <source>Listed %1 of %2 projects</source>
+        <translation>
+            <numerusform>פרויקטים ברשימה: %1 מתוך %2</numerusform>
+            <numerusform>פרויקטים ברשימה: %1 מתוך %2</numerusform>
+        </translation>
     </message>
     <message>
         <source>The profile&apos;s preferences and scan folders were not applied.</source>
@@ -2351,10 +2403,6 @@ Replace it?</source>
     <message>
         <source>Use the profile&apos;s preferences?</source>
         <translation>להשתמש בהעדפות של הפרופיל?</translation>
-    </message>
-    <message>
-        <source>This profile also holds preferences: theme, text size, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
-        <translation>הפרופיל הזה כולל גם העדפות: ערכת נושא, גודל טקסט, תדירות רענון, גודל היומן, מילות שגיאה, קיצורי מקשים ובדיקת עדכונים. להשתמש בהן במקום בשלך?</translation>
     </message>
     <message>
         <source>Filter…</source>
@@ -2602,16 +2650,16 @@ Start them again?</source>
         <translation>%1 לא הופעל: אין מפעיל להציג לך</translation>
     </message>
     <message>
+        <source>%1 was not restarted</source>
+        <translation>%1 לא הופעל מחדש</translation>
+    </message>
+    <message>
         <source>%1 was not started</source>
         <translation>%1 לא הופעל</translation>
     </message>
     <message>
         <source>(not a service)</source>
         <translation>(לא שירות)</translation>
-    </message>
-    <message>
-        <source>This server was not started here</source>
-        <translation>השרת הזה לא הופעל מכאן</translation>
     </message>
     <message>
         <source>%1&apos;s socket is held by a server this manager did not start.
@@ -2629,9 +2677,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>בשקע של %1 מחזיק שרת שלא הופעל מהיישום.
 
 שירות:
@@ -2647,9 +2693,7 @@ Continue?</source>
 %5
 
 התחיל:
-%6
-
-להמשיך?</translation>
+%6</translation>
     </message>
     <message>
         <source>%1&apos;s port is held by a server this manager did not start.
@@ -2667,9 +2711,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>בפורט של %1 מחזיק שרת שלא הופעל מהיישום.
 
 שירות:
@@ -2685,9 +2727,11 @@ Continue?</source>
 %5
 
 התחיל:
-%6
-
-להמשיך?</translation>
+%6</translation>
+    </message>
+    <message>
+        <source>This server was not started here</source>
+        <translation>השרת הזה לא הופעל מכאן</translation>
     </message>
     <message>
         <source>Stop a server started elsewhere</source>
@@ -2975,13 +3019,6 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>Nothing saved. Press Rescan, or restart, to choose again.</source>
         <translation>דבר לא נשמר. כדי לבחור שוב, יש ללחוץ על ”סריקה מחדש” או להפעיל מחדש את היישום.</translation>
-    </message>
-    <message numerus="yes">
-        <source>Saved %1 of %2 projects</source>
-        <translation>
-            <numerusform>נשמרו %1 מתוך פרויקט אחד</numerusform>
-            <numerusform>נשמרו %1 מתוך %2 פרויקטים</numerusform>
-        </translation>
     </message>
     <message>
         <source>%1 — saved, but may not survive a crash: %2</source>
@@ -3533,10 +3570,6 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation>לא נפתח דפדפן. המדריך נמצא בכתובת הזאת:</translation>
     </message>
     <message>
-        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
-        <translation>”%1” הוא שם של ערכת נושא שמגיעה עם היישום. יש לתת לשלך שם אחר.</translation>
-    </message>
-    <message>
         <source>You are using it now. Midnight will be used instead.</source>
         <translation>היא בשימוש כעת. במקומה ייעשה שימוש ב־Midnight.</translation>
     </message>
@@ -3654,6 +3687,10 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>La&amp;nguage:</source>
         <translation>ש&amp;פה:</translation>
+    </message>
+    <message>
+        <source>The translations were made by a machine and may have mistakes. Please report one at %1</source>
+        <translation>התרגומים נעשו על ידי מכונה ועלולות להיות בהם טעויות. אפשר לדווח על טעות בכתובת %1</translation>
     </message>
     <message>
         <source>Language of the app</source>
@@ -3876,6 +3913,10 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>גרסאות אחרי %1 ולפני %2 לא מופיעות כאן. ההערות שלהן נמצאות בדף הגרסאות של היישום ב־GitHub.</translation>
+    </message>
+    <message>
+        <source>Installing the update. The app then reopens.</source>
+        <translation>העדכון בהתקנה. לאחר מכן היישום ייפתח מחדש.</translation>
     </message>
     <message>
         <source>The update is installed. The app is about to reopen.</source>

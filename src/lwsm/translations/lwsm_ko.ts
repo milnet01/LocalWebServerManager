@@ -195,6 +195,10 @@
         <translation>프로젝트에 페이지를 열 포트가 없습니다</translation>
     </message>
     <message>
+        <source>%1 did not answer in time</source>
+        <translation>%1: 제시간에 응답하지 않았습니다</translation>
+    </message>
+    <message>
         <source>%1 does not exist</source>
         <translation>%1: 존재하지 않습니다</translation>
     </message>
@@ -235,6 +239,10 @@
         <translation>로그 파일의 소유자가 다른 사용자입니다</translation>
     </message>
     <message>
+        <source>the app&apos;s path is not valid UTF-8, which a login entry cannot name</source>
+        <translation>앱 경로가 올바른 UTF-8이 아니어서 로그인 항목에 적을 수 없습니다</translation>
+    </message>
+    <message>
         <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>앱 경로에 제어 문자가 있어 로그인 항목에 적을 수 없습니다</translation>
     </message>
@@ -245,6 +253,10 @@
     <message>
         <source>did not answer in time</source>
         <translation>제시간에 응답하지 않았습니다</translation>
+    </message>
+    <message>
+        <source>its folder did not answer in time</source>
+        <translation>프로젝트 폴더가 제시간에 응답하지 않았습니다</translation>
     </message>
     <message>
         <source>refusing to open %1: not an http(s) URL</source>
@@ -305,12 +317,12 @@
         <translation>Docker는 설치되어 있지만 Compose 플러그인이 없습니다. 플러그인을 설치하세요. 패키지 이름은 대부분 docker-compose-plugin, docker-compose-v2, docker-compose 중 하나입니다.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 프로젝트를 시작하지 않았습니다. 다른 폴더에서 만든 같은 이름의 컨테이너(%2)가 이미 Docker에 있어, 시작하면 그 컨테이너를 덮어씁니다. 이 프로젝트의 Compose 파일 맨 위에 name: my-site 같은 줄을 추가하거나 다른 컨테이너를 제거하세요.</translation>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 프로젝트를 시작하지 않았습니다. 다른 폴더에서 만든 같은 이름의 컨테이너(%2)가 이미 Docker에 있어, 시작하면 그 컨테이너를 덮어씁니다. 이 프로젝트의 Compose 파일 맨 위에 name: my-site 같은 줄을 추가하거나, .env 파일에서 COMPOSE_PROJECT_NAME을 설정한 경우 그 값을 바꾸거나, 다른 컨테이너를 제거하세요.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 프로젝트를 시작하지 않았습니다. %3에서 만든 같은 이름의 컨테이너(%2)가 이미 Docker에 있어, 시작하면 그 컨테이너를 덮어씁니다. 이 프로젝트의 Compose 파일 맨 위에 name: my-site 같은 줄을 추가하거나 다른 컨테이너를 제거하세요.</translation>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 프로젝트를 시작하지 않았습니다. %3에서 만든 같은 이름의 컨테이너(%2)가 이미 Docker에 있어, 시작하면 그 컨테이너를 덮어씁니다. 이 프로젝트의 Compose 파일 맨 위에 name: my-site 같은 줄을 추가하거나, .env 파일에서 COMPOSE_PROJECT_NAME을 설정한 경우 그 값을 바꾸거나, 다른 컨테이너를 제거하세요.</translation>
     </message>
     <message numerus="yes">
         <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
@@ -551,8 +563,16 @@
         <translation>답을 기다리는 동안 %1의 포트를 사용하는 서버가 바뀌었습니다 — 아무 작업도 하지 않았으니 다시 시도하세요</translation>
     </message>
     <message>
+        <source>%1 had already stopped</source>
+        <translation>%1: 이미 중지되어 있었습니다</translation>
+    </message>
+    <message>
         <source>%1 was not started by this manager and is not a systemd user service, so it cannot be stopped from here</source>
         <translation>%1: 이 앱에서 시작한 서버도 systemd 사용자 서비스도 아니어서 여기서 중지할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 has stopped, but its start command was not run: %2 still listens for its service, so the next connection starts the service again</source>
+        <translation>%1: 중지했지만 시작 명령은 실행하지 않았습니다. %2에서 해당 서비스로 들어오는 연결을 계속 기다리고 있어, 다음 연결이 오면 서비스가 다시 시작됩니다</translation>
     </message>
     <message>
         <source>%1 has stopped, but %2 still listens for it, so the next connection starts it again</source>
@@ -665,6 +685,18 @@
         <translation>저장할 폴더가 없습니다</translation>
     </message>
     <message>
+        <source>%1 is the project list or its backup. Choose another file.</source>
+        <translation>%1은(는) 프로젝트 목록 또는 그 백업입니다. 다른 파일을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>an internal error, recorded in the log</source>
+        <translation>내부 오류(로그에 기록됨)</translation>
+    </message>
+    <message>
+        <source>a rescan began while the question was open; nothing was imported</source>
+        <translation>질문이 열려 있는 동안 다시 검색이 시작되어 아무것도 가져오지 않았습니다</translation>
+    </message>
+    <message>
         <source>[Errno %1] %2</source>
         <translation>[Errno %1] %2</translation>
     </message>
@@ -712,6 +744,14 @@
         <source>the %1 unit</source>
         <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>%1 유닛</translation>
+    </message>
+    <message>
+        <source>a quotation mark is not closed</source>
+        <translation>따옴표가 닫히지 않았습니다</translation>
+    </message>
+    <message>
+        <source>it ends in a backslash</source>
+        <translation>백슬래시로 끝납니다</translation>
     </message>
     <message>
         <source>it cannot be read (%1)</source>
@@ -833,10 +873,6 @@
     <message>
         <source>%1: unrecognised keys could not be kept (%2)</source>
         <translation>%1: 알 수 없는 키를 보존할 수 없습니다(%2)</translation>
-    </message>
-    <message>
-        <source>%1: added %2 is not a string</source>
-        <translation>%1: added %2은(는) 문자열이 아닙니다</translation>
     </message>
     <message>
         <source>%1: added %2 is not an RFC 3339 instant</source>
@@ -1709,6 +1745,10 @@
         <translation>%1: 읽을 수 없어서, 내용이 바뀌어도 다시 승인을 요청할 수 없습니다</translation>
     </message>
     <message>
+        <source>%1 is too long to show you before you say yes. Make it shorter, or put the command in a file called start.sh and use ./start.sh</source>
+        <translation>%1: 너무 길어서 승인하기 전에 전부 보여 드릴 수 없습니다. 더 짧게 줄이거나, 명령을 start.sh라는 파일에 넣고 ./start.sh를 사용하세요</translation>
+    </message>
+    <message>
         <source>`%1` can mean two different files, because this program may ignore a link before `..`. Write the path without `..`</source>
         <translation>이 프로그램은 `..` 앞의 링크를 무시할 수 있어 `%1`이(가) 서로 다른 두 파일을 뜻할 수 있습니다. `..` 없이 경로를 적으세요</translation>
     </message>
@@ -1762,11 +1802,9 @@
         <source>(this file is used; what it holds is not shown)</source>
         <translation>(이 파일을 사용합니다. 내용은 표시하지 않습니다)</translation>
     </message>
-    <message numerus="yes">
-        <source>(this file is used; %1 more line(s) not shown)</source>
-        <translation>
-            <numerusform>(이 파일을 사용합니다. 표시하지 않은 줄이 %1개 더 있습니다)</numerusform>
-        </translation>
+    <message>
+        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
+        <translation>“%1”은(는) 앱에 들어 있는 테마의 이름입니다. 내 테마에 다른 이름을 붙이세요.</translation>
     </message>
 </context>
 <context>
@@ -1784,12 +1822,12 @@
         <translation>찾은 프로젝트</translation>
     </message>
     <message>
-        <source>Services could not be checked, so no project is ticked. Tick each project you want. Nothing is saved until you press Save.</source>
-        <translation>서비스를 확인할 수 없어 아무 프로젝트도 선택하지 않았습니다. 원하는 프로젝트를 선택하세요. 저장을 누르기 전에는 아무것도 저장되지 않습니다.</translation>
+        <source>Services could not be checked, so no project is ticked. Tick each project you want in the list. The others are hidden: tick Show hidden projects in the View menu to see them. Nothing is saved until you press Save.</source>
+        <translation>서비스를 확인할 수 없어 아무 프로젝트도 선택하지 않았습니다. 목록에 표시할 프로젝트를 각각 선택하세요. 나머지는 숨겨집니다. 숨긴 프로젝트를 보려면 보기 메뉴에서 숨긴 프로젝트 표시를 선택하세요. 저장을 누르기 전에는 아무것도 저장되지 않습니다.</translation>
     </message>
     <message>
-        <source>Untick any project you do not want. Nothing is saved until you press Save.</source>
-        <translation>원하지 않는 프로젝트는 선택을 해제하세요. 저장을 누르기 전에는 아무것도 저장되지 않습니다.</translation>
+        <source>Untick any project you do not want in the list. It is then hidden: tick Show hidden projects in the View menu to see it. Nothing is saved until you press Save.</source>
+        <translation>목록에 표시하지 않을 프로젝트는 선택을 해제하세요. 해제한 프로젝트는 숨겨집니다. 숨긴 프로젝트를 보려면 보기 메뉴에서 숨긴 프로젝트 표시를 선택하세요. 저장을 누르기 전에는 아무것도 저장되지 않습니다.</translation>
     </message>
     <message>
         <source>No projects were found. Save keeps an empty list, so the next start does not scan again; Rescan looks again at any time.</source>
@@ -2086,6 +2124,10 @@
         <translation>이 앱에서 시작하지 않은 서버가 %1의 포트를 사용하고 있습니다. 이 서버를 중지하면 다음 프로세스가 모두 중지됩니다:</translation>
     </message>
     <message>
+        <source>The search for browsers was cut short, so some may be missing from the browser lists</source>
+        <translation>브라우저를 찾는 작업이 중간에 중단되어, 브라우저 목록에 일부가 빠져 있을 수 있습니다</translation>
+    </message>
+    <message>
         <source>The text size cannot be changed on this desktop</source>
         <translation>이 데스크톱에서는 글자 크기를 변경할 수 없습니다</translation>
     </message>
@@ -2278,8 +2320,18 @@ Replace it?</source>
         <translation>프로필을 저장했습니다: %1</translation>
     </message>
     <message>
-        <source>a rescan began while the question was open; nothing was imported</source>
-        <translation>질문이 열려 있는 동안 다시 검색이 시작되어 아무것도 가져오지 않았습니다</translation>
+        <source>This profile also holds preferences: theme, text size, language, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
+        <translation>이 프로필에는 환경 설정(테마, 글자 크기, 언어, 새로 고침 간격, 로그 크기, 오류 단어, 단축키, 업데이트 확인)도 들어 있습니다. 지금 설정 대신 사용할까요?</translation>
+    </message>
+    <message>
+        <source>This server was not started here. Continue?</source>
+        <translation>이 서버는 여기에서 시작한 것이 아닙니다. 계속할까요?</translation>
+    </message>
+    <message numerus="yes">
+        <source>Listed %1 of %2 projects</source>
+        <translation>
+            <numerusform>프로젝트 %2개 중 %1개를 목록에 표시했습니다</numerusform>
+        </translation>
     </message>
     <message>
         <source>The profile&apos;s preferences and scan folders were not applied.</source>
@@ -2296,10 +2348,6 @@ Replace it?</source>
     <message>
         <source>Use the profile&apos;s preferences?</source>
         <translation>프로필의 환경 설정을 사용할까요?</translation>
-    </message>
-    <message>
-        <source>This profile also holds preferences: theme, text size, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
-        <translation>이 프로필에는 환경 설정(테마, 글자 크기, 새로 고침 간격, 로그 크기, 오류 단어, 단축키, 업데이트 확인)도 들어 있습니다. 지금 설정 대신 사용할까요?</translation>
     </message>
     <message>
         <source>Filter…</source>
@@ -2546,16 +2594,16 @@ Start them again?</source>
         <translation>%1: 보여 줄 시작 파일이 없어 시작하지 않았습니다</translation>
     </message>
     <message>
+        <source>%1 was not restarted</source>
+        <translation>%1: 다시 시작하지 않았습니다</translation>
+    </message>
+    <message>
         <source>%1 was not started</source>
         <translation>%1: 시작하지 않았습니다</translation>
     </message>
     <message>
         <source>(not a service)</source>
         <translation>(서비스 아님)</translation>
-    </message>
-    <message>
-        <source>This server was not started here</source>
-        <translation>여기서 시작한 서버가 아닙니다</translation>
     </message>
     <message>
         <source>%1&apos;s socket is held by a server this manager did not start.
@@ -2573,9 +2621,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>이 앱에서 시작하지 않은 서버가 %1의 소켓을 사용하고 있습니다.
 
 서비스:
@@ -2591,9 +2637,7 @@ Continue?</source>
 %5
 
 시작 시각:
-%6
-
-계속할까요?</translation>
+%6</translation>
     </message>
     <message>
         <source>%1&apos;s port is held by a server this manager did not start.
@@ -2611,9 +2655,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>이 앱에서 시작하지 않은 서버가 %1의 포트를 사용하고 있습니다.
 
 서비스:
@@ -2629,9 +2671,11 @@ Continue?</source>
 %5
 
 시작 시각:
-%6
-
-계속할까요?</translation>
+%6</translation>
+    </message>
+    <message>
+        <source>This server was not started here</source>
+        <translation>여기서 시작한 서버가 아닙니다</translation>
     </message>
     <message>
         <source>Stop a server started elsewhere</source>
@@ -2918,12 +2962,6 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>Nothing saved. Press Rescan, or restart, to choose again.</source>
         <translation>아무것도 저장하지 않았습니다. 다시 선택하려면 다시 검색을 누르거나 앱을 다시 시작하세요.</translation>
-    </message>
-    <message numerus="yes">
-        <source>Saved %1 of %2 projects</source>
-        <translation>
-            <numerusform>프로젝트 %2개 중 %1개를 저장했습니다</numerusform>
-        </translation>
     </message>
     <message>
         <source>%1 — saved, but may not survive a crash: %2</source>
@@ -3473,10 +3511,6 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation>브라우저가 열리지 않았습니다. 안내서 주소는 다음과 같습니다:</translation>
     </message>
     <message>
-        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
-        <translation>“%1”은(는) 앱에 들어 있는 테마의 이름입니다. 내 테마에 다른 이름을 붙이세요.</translation>
-    </message>
-    <message>
         <source>You are using it now. Midnight will be used instead.</source>
         <translation>지금 사용 중인 테마입니다. 제거하면 Midnight 테마를 사용합니다.</translation>
     </message>
@@ -3594,6 +3628,10 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>La&amp;nguage:</source>
         <translation>언어(&amp;N):</translation>
+    </message>
+    <message>
+        <source>The translations were made by a machine and may have mistakes. Please report one at %1</source>
+        <translation>번역은 기계로 작성되어 오류가 있을 수 있습니다. 오류를 발견하면 다음 주소로 알려 주세요: %1</translation>
     </message>
     <message>
         <source>Language of the app</source>
@@ -3813,6 +3851,10 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>%1보다 새롭고 %2보다 오래된 버전은 여기에 나오지 않습니다. 변경 내용은 GitHub의 앱 릴리스 페이지에 있습니다.</translation>
+    </message>
+    <message>
+        <source>Installing the update. The app then reopens.</source>
+        <translation>업데이트를 설치하는 중입니다. 설치 후 앱이 다시 열립니다.</translation>
     </message>
     <message>
         <source>The update is installed. The app is about to reopen.</source>

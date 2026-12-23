@@ -195,6 +195,10 @@
         <translation>项目没有可用来打开网页的端口</translation>
     </message>
     <message>
+        <source>%1 did not answer in time</source>
+        <translation>%1 未及时响应</translation>
+    </message>
+    <message>
         <source>%1 does not exist</source>
         <translation>%1 不存在</translation>
     </message>
@@ -235,6 +239,10 @@
         <translation>日志路径属于其他用户</translation>
     </message>
     <message>
+        <source>the app&apos;s path is not valid UTF-8, which a login entry cannot name</source>
+        <translation>应用的路径不是有效的 UTF-8，无法写入登录启动项</translation>
+    </message>
+    <message>
         <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>应用的路径含有控制字符，无法写入登录启动项</translation>
     </message>
@@ -245,6 +253,10 @@
     <message>
         <source>did not answer in time</source>
         <translation>未及时响应</translation>
+    </message>
+    <message>
+        <source>its folder did not answer in time</source>
+        <translation>其文件夹未及时响应</translation>
     </message>
     <message>
         <source>refusing to open %1: not an http(s) URL</source>
@@ -305,12 +317,12 @@
         <translation>已安装 Docker，但缺少 Compose 插件。请安装该插件；在多数系统中，它名为 docker-compose-plugin、docker-compose-v2 或 docker-compose。</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 未启动：Docker 中已有来自其他文件夹的同名容器 %2，启动会替换它们。请在此项目的 Compose 文件开头添加一行，例如 name: my-site，或者移除那些容器。</translation>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 未启动：Docker 中已有来自其他文件夹的同名容器 %2，启动会替换它们。请在此项目的 Compose 文件开头添加一行，例如 name: my-site；如果其 .env 文件设置了 COMPOSE_PROJECT_NAME，则请修改它；或者移除那些容器。</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
-        <translation>%1 未启动：Docker 中已有来自 %3 的同名容器 %2，启动会替换它们。请在此项目的 Compose 文件开头添加一行，例如 name: my-site，或者移除那些容器。</translation>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
+        <translation>%1 未启动：Docker 中已有来自 %3 的同名容器 %2，启动会替换它们。请在此项目的 Compose 文件开头添加一行，例如 name: my-site；如果其 .env 文件设置了 COMPOSE_PROJECT_NAME，则请修改它；或者移除那些容器。</translation>
     </message>
     <message numerus="yes">
         <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
@@ -551,8 +563,16 @@
         <translation>在您做决定时，占用 %1 端口的服务器发生了变化。未执行任何操作，请重试</translation>
     </message>
     <message>
+        <source>%1 had already stopped</source>
+        <translation>%1 此前已经停止</translation>
+    </message>
+    <message>
         <source>%1 was not started by this manager and is not a systemd user service, so it cannot be stopped from here</source>
         <translation>%1 不是由本应用启动的，也不是 systemd 用户服务，因此无法在这里停止</translation>
+    </message>
+    <message>
+        <source>%1 has stopped, but its start command was not run: %2 still listens for its service, so the next connection starts the service again</source>
+        <translation>%1 已停止，但未运行其启动命令：%2 仍在为其服务监听，下次有连接时会再次启动该服务</translation>
     </message>
     <message>
         <source>%1 has stopped, but %2 still listens for it, so the next connection starts it again</source>
@@ -665,6 +685,18 @@
         <translation>没有可存放它的文件夹</translation>
     </message>
     <message>
+        <source>%1 is the project list or its backup. Choose another file.</source>
+        <translation>%1 是项目列表或其备份。请另选一个文件。</translation>
+    </message>
+    <message>
+        <source>an internal error, recorded in the log</source>
+        <translation>内部错误，已记入日志</translation>
+    </message>
+    <message>
+        <source>a rescan began while the question was open; nothing was imported</source>
+        <translation>询问期间开始了重新扫描；未导入任何内容</translation>
+    </message>
+    <message>
         <source>[Errno %1] %2</source>
         <translation>[Errno %1] %2</translation>
     </message>
@@ -712,6 +744,14 @@
         <source>the %1 unit</source>
         <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>单元 %1</translation>
+    </message>
+    <message>
+        <source>a quotation mark is not closed</source>
+        <translation>有引号未闭合</translation>
+    </message>
+    <message>
+        <source>it ends in a backslash</source>
+        <translation>它以反斜杠结尾</translation>
     </message>
     <message>
         <source>it cannot be read (%1)</source>
@@ -833,10 +873,6 @@
     <message>
         <source>%1: unrecognised keys could not be kept (%2)</source>
         <translation>%1：无法保留不识别的键（%2）</translation>
-    </message>
-    <message>
-        <source>%1: added %2 is not a string</source>
-        <translation>%1：added %2 不是字符串</translation>
     </message>
     <message>
         <source>%1: added %2 is not an RFC 3339 instant</source>
@@ -1709,6 +1745,10 @@
         <translation>%1 无法读取，因此它更改后应用无法再次要求确认</translation>
     </message>
     <message>
+        <source>%1 is too long to show you before you say yes. Make it shorter, or put the command in a file called start.sh and use ./start.sh</source>
+        <translation>%1 太长，无法在您同意之前完整显示给您。请将其缩短，或者把命令放进名为 start.sh 的文件中，然后使用 ./start.sh</translation>
+    </message>
+    <message>
         <source>`%1` can mean two different files, because this program may ignore a link before `..`. Write the path without `..`</source>
         <translation>`%1` 可能指两个不同的文件，因为此程序可能会忽略 `..` 之前的链接。请写不含 `..` 的路径</translation>
     </message>
@@ -1762,11 +1802,9 @@
         <source>(this file is used; what it holds is not shown)</source>
         <translation>（会使用此文件；不显示其内容）</translation>
     </message>
-    <message numerus="yes">
-        <source>(this file is used; %1 more line(s) not shown)</source>
-        <translation>
-            <numerusform>（会使用此文件；还有 %1 行未显示）</numerusform>
-        </translation>
+    <message>
+        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
+        <translation>“%1”是应用自带主题的名称。请为您的主题另取名称。</translation>
     </message>
 </context>
 <context>
@@ -1784,12 +1822,12 @@
         <translation>找到的项目</translation>
     </message>
     <message>
-        <source>Services could not be checked, so no project is ticked. Tick each project you want. Nothing is saved until you press Save.</source>
-        <translation>无法检查服务，因此没有勾选任何项目。请勾选您想要的项目。点击“保存”之前不会保存任何内容。</translation>
+        <source>Services could not be checked, so no project is ticked. Tick each project you want in the list. The others are hidden: tick Show hidden projects in the View menu to see them. Nothing is saved until you press Save.</source>
+        <translation>无法检查服务，因此没有勾选任何项目。请勾选您想在列表中显示的每个项目。其他项目会被隐藏：要查看它们，请在“视图”菜单中勾选“显示隐藏的项目”。点击“保存”之前不会保存任何内容。</translation>
     </message>
     <message>
-        <source>Untick any project you do not want. Nothing is saved until you press Save.</source>
-        <translation>请取消勾选不想要的项目。点击“保存”之前不会保存任何内容。</translation>
+        <source>Untick any project you do not want in the list. It is then hidden: tick Show hidden projects in the View menu to see it. Nothing is saved until you press Save.</source>
+        <translation>请取消勾选不想在列表中显示的项目。取消勾选的项目会被隐藏：要查看它，请在“视图”菜单中勾选“显示隐藏的项目”。点击“保存”之前不会保存任何内容。</translation>
     </message>
     <message>
         <source>No projects were found. Save keeps an empty list, so the next start does not scan again; Rescan looks again at any time.</source>
@@ -2086,6 +2124,10 @@
         <translation>占用 %1 端口的服务器不是由本应用启动的。停止它会停止以下所有进程：</translation>
     </message>
     <message>
+        <source>The search for browsers was cut short, so some may be missing from the browser lists</source>
+        <translation>查找浏览器时被提前中断，因此浏览器列表中可能缺少某些浏览器</translation>
+    </message>
+    <message>
         <source>The text size cannot be changed on this desktop</source>
         <translation>在此桌面上无法更改文字大小</translation>
     </message>
@@ -2278,8 +2320,18 @@ Replace it?</source>
         <translation>配置方案已保存到 %1</translation>
     </message>
     <message>
-        <source>a rescan began while the question was open; nothing was imported</source>
-        <translation>询问期间开始了重新扫描；未导入任何内容</translation>
+        <source>This profile also holds preferences: theme, text size, language, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
+        <translation>此配置方案还包含首选项：主题、文字大小、语言、刷新间隔、日志大小、错误标记、快捷键和更新检查。要用它们替换您现有的首选项吗？</translation>
+    </message>
+    <message>
+        <source>This server was not started here. Continue?</source>
+        <translation>此服务器不是在这里启动的。要继续吗？</translation>
+    </message>
+    <message numerus="yes">
+        <source>Listed %1 of %2 projects</source>
+        <translation>
+            <numerusform>已列出 %2 个项目中的 %1 个</numerusform>
+        </translation>
     </message>
     <message>
         <source>The profile&apos;s preferences and scan folders were not applied.</source>
@@ -2296,10 +2348,6 @@ Replace it?</source>
     <message>
         <source>Use the profile&apos;s preferences?</source>
         <translation>使用配置方案中的首选项？</translation>
-    </message>
-    <message>
-        <source>This profile also holds preferences: theme, text size, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
-        <translation>此配置方案还包含首选项：主题、文字大小、刷新间隔、日志大小、错误标记、快捷键和更新检查。要用它们替换您现有的首选项吗？</translation>
     </message>
     <message>
         <source>Filter…</source>
@@ -2546,16 +2594,16 @@ Start them again?</source>
         <translation>%1 未启动：没有可供您查看的启动器</translation>
     </message>
     <message>
+        <source>%1 was not restarted</source>
+        <translation>%1 未重启</translation>
+    </message>
+    <message>
         <source>%1 was not started</source>
         <translation>%1 未启动</translation>
     </message>
     <message>
         <source>(not a service)</source>
         <translation>（不是服务）</translation>
-    </message>
-    <message>
-        <source>This server was not started here</source>
-        <translation>此服务器不是在这里启动的</translation>
     </message>
     <message>
         <source>%1&apos;s socket is held by a server this manager did not start.
@@ -2573,9 +2621,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>占用 %1 套接字的服务器不是由本应用启动的。
 
 服务：
@@ -2591,9 +2637,7 @@ Continue?</source>
 %5
 
 启动时间：
-%6
-
-要继续吗？</translation>
+%6</translation>
     </message>
     <message>
         <source>%1&apos;s port is held by a server this manager did not start.
@@ -2611,9 +2655,7 @@ Command:
 %5
 
 Started:
-%6
-
-Continue?</source>
+%6</source>
         <translation>占用 %1 端口的服务器不是由本应用启动的。
 
 服务：
@@ -2629,9 +2671,11 @@ Continue?</source>
 %5
 
 启动时间：
-%6
-
-要继续吗？</translation>
+%6</translation>
+    </message>
+    <message>
+        <source>This server was not started here</source>
+        <translation>此服务器不是在这里启动的</translation>
     </message>
     <message>
         <source>Stop a server started elsewhere</source>
@@ -2918,12 +2962,6 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>Nothing saved. Press Rescan, or restart, to choose again.</source>
         <translation>未保存任何内容。点击“重新扫描”或重新打开应用即可再次选择。</translation>
-    </message>
-    <message numerus="yes">
-        <source>Saved %1 of %2 projects</source>
-        <translation>
-            <numerusform>已保存 %1 个项目（共 %2 个）</numerusform>
-        </translation>
     </message>
     <message>
         <source>%1 — saved, but may not survive a crash: %2</source>
@@ -3473,10 +3511,6 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation>没有打开浏览器。指南的网址是：</translation>
     </message>
     <message>
-        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
-        <translation>“%1”是应用自带主题的名称。请为您的主题另取名称。</translation>
-    </message>
-    <message>
         <source>You are using it now. Midnight will be used instead.</source>
         <translation>您正在使用它。移除后将改用 Midnight。</translation>
     </message>
@@ -3594,6 +3628,10 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>La&amp;nguage:</source>
         <translation>语言(&amp;N)：</translation>
+    </message>
+    <message>
+        <source>The translations were made by a machine and may have mistakes. Please report one at %1</source>
+        <translation>译文由机器翻译生成，可能有错误。如发现错误，请在此处报告：%1</translation>
     </message>
     <message>
         <source>Language of the app</source>
@@ -3813,6 +3851,10 @@ The app asks when a command is new or has changed, and when one of the project&a
     <message>
         <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>%1 之后、%2 之前的版本未在此列出。其说明见 GitHub 上本应用的发布页面。</translation>
+    </message>
+    <message>
+        <source>Installing the update. The app then reopens.</source>
+        <translation>正在安装更新。安装后应用将重新打开。</translation>
     </message>
     <message>
         <source>The update is installed. The app is about to reopen.</source>
