@@ -45,6 +45,15 @@ signaling per
 
 ### Fixed
 
+- **The buttons of a project stay where they are in every state.** (LWSM-1659)
+  A long state, such as "running (wrong port)", now takes two or three lines instead of pushing the buttons aside. A project with **Check that the site answers** on keeps room for any answer, so its row is a little taller.
+
+- **The output of a server is readable on a small screen with a large text size.** (LWSM-1663)
+  The window did not grow when the output was opened, and left it almost no room.
+
+- **The buttons above a server's output are never squeezed.** (LWSM-1660)
+  With a large text size and longer words they now stand under each other. In a language written right to left, wrapped text no longer loses a letter at its left edge.
+
 - **The last letter of a browser name in the list is no longer cut off.** (LWSM-1662)
   On a computer with only one browser, "Auto" could read as "Autc".
 

@@ -17950,7 +17950,7 @@ on it.
   Source: 0.8.0 release pre-flight, 2026-12-22.
   Lanes: ci.
 
-- 🚧 [LWSM-1647] **The README's pictures and the script that takes them are out of date.**
+- ✅ [LWSM-1647] **The README's pictures and the script that takes them are out of date.**
   docs/screenshots/ dates from 2026-09-25: no Stop all, no notifications
   area, no CPU and memory figures. scripts/take-screenshots.sh cannot take
   true ones as it stands: its sample servers run outside their projects'
@@ -18093,7 +18093,7 @@ on it.
   Source: LWSM-1642 build, 2026-12-23.
   Lanes: controller, tests.
 
-- 📋 [LWSM-1659] **A row's buttons still move for "port blocked" and other long states.**
+- ✅ [LWSM-1659] **A row's buttons still move for "port blocked" and other long states.**
   Also for a health answer wider than the port text, with the health check
   on. Keeping room for the widest state would push a row past one 600 px
   lens view, so it needs another answer than LWSM-1643's.
@@ -18102,7 +18102,7 @@ on it.
   Source: LWSM-1643 build, 2026-12-23.
   Lanes: projectrow.
 
-- 📋 [LWSM-1660] **A wrapped text loses a slice of a letter at its left edge in a right-to-left language.**
+- ✅ [LWSM-1660] **A wrapped text loses a slice of a letter at its left edge in a right-to-left language.**
   Qt 6.12.1 shifts every line but the last of a wrapped plain QLabel left by
   one space; a bare QLabel does it too. Labels whose text can be selected are
   not affected. Also: at 200% with very long wording the log panel's tool
@@ -18112,7 +18112,7 @@ on it.
   Source: LWSM-1551 build, 2026-12-23.
   Lanes: controls.
 
-- 📋 [LWSM-1661] **One Compose script test failed once with "port blocked".**
+- ✅ [LWSM-1661] **One Compose script test failed once with "port blocked".**
   test_a_script_that_runs_compose_is_followed_and_stopped[detached], once on
   2026-12-23, then 48 passes. Suspected: the stand-in Docker changes its
   process file and its port at different moments.
@@ -18129,7 +18129,7 @@ on it.
   Source: LWSM-1552 pictures, 2026-12-23.
   Lanes: interface.
 
-- 📋 [LWSM-1663] **A window that just fits the screen is taken for a tiled one and crushes the log panel.**
+- ✅ [LWSM-1663] **A window that just fits the screen is taken for a tiled one and crushes the log panel.**
   Seen with long test wording at 200 % text on an 800 px screen, where the
   window's smallest width fills the screen: `_size_is_the_desktops` reads
   that as tiled, so the window does not grow for the panel. Older than
