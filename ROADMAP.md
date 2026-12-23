@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1675 -->
+<!-- ants-roadmap-id-high-water: LWSM=1676 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18428,6 +18428,22 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   **Layman:** After the app reopens, it does not offer to start a project it has no port number for, even if it was running before.
   Kind: ux.
   Source: LWSM-1672-build-2026-12-23.
+
+- 📋 [LWSM-1676] **Ticking "Start when I log in" on a project promises a start that needs a second switch.**
+  A project's "Start when I log in" is acted on only by a --hidden (login)
+  launch, and only the Preferences switch "Start when I log in, waiting in
+  the tray" (LWSM-1585) creates the login entry that makes one. With that
+  switch off, MainWindow.set_project_start_at_login still reports "%1 will
+  start when you log in", which is untrue, and nothing starts. README's two
+  entries do not say both are needed. Found by reading the code while
+  checking why no login has tried LWSM-1027; not reproduced live.
+  Open: turn the app's own switch on with the project's tick, or ask first,
+  or only say so.
+  **Layman:** Ticking a site to start at log-in says it will start, but nothing happens unless a second box in Preferences is also ticked.
+  Kind: fix.
+  Source: found-during-LWSM-1027-check-2026-12-23.
+  Priority: 2.
+  Lanes: ui, docs.
 
 ## After 1.0.0
 
