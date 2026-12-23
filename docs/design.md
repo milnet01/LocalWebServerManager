@@ -737,8 +737,8 @@ correctness one, and the poll skips a tick rather than queueing.
    without a shell. A new one is asked about once, as a changed
    launcher is (ADR-0003), and one that cannot be split refuses the
    start rather than running the detected launcher.
-   **A `systemd` project takes a different path** after a
-   pre-flight that refuses less (ADR-0003 § Service-managed projects):
+   **A `systemd` project with no chosen command takes a different
+   path** after a pre-flight that refuses less (ADR-0003 § Service-managed projects):
    the launcher is
    `systemctl --user start <unit>`, and because systemd starts the
    unit in its own environment rather than the caller's, **both

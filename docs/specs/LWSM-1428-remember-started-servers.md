@@ -172,7 +172,9 @@ this copy is still stopping (LWSM-1508).
 
 It covers a server of the supervisor's own and a Compose project, whose server
 Docker holds and which has no other entry. A service's restart needs none:
-`systemctl restart` does both halves without this app. A Restart that ended
+`systemctl restart` does both halves without this app. The exception is a
+service that the user's own start command replaces (LWSM-1641): there the app
+owes the start half, so the entry is written. A Restart that ended
 before the quit, whichever way, leaves the record as it was, and a plain Stop
 still removes the entry.
 

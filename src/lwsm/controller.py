@@ -900,6 +900,12 @@ def _runs_a_script(record: ProjectRecord) -> bool:
         return False
 
 
+def _bound_unit(record: ProjectRecord) -> str | None:
+    """The unit the scanner bound, where a start goes through it: not once the user
+    chose a command of their own, which wins (ADR-0005, LWSM-1641)."""
+    return record.unit if record.launcher_override is None else None
+
+
 def _may_hold_by_compose(record: ProjectRecord, snapshot: PortSnapshot) -> bool:
     """Whether to ask Docker about a project with a start script of its own, which
     may have run `docker compose up` (LWSM-1628 § 4.10).
@@ -909,7 +915,7 @@ def _may_hold_by_compose(record: ProjectRecord, snapshot: PortSnapshot) -> bool:
     Compose file in its folder. The file is looked for last, and not on a folder
     that does not answer.
     """
-    if record.unit is not None or record.socket_path is not None:
+    if _bound_unit(record) is not None or record.socket_path is not None:
         return False
     if not _runs_a_script(record):
         return False
@@ -2648,13 +2654,13 @@ class ProjectController(QObject):
         # A record the scanner bound to a unit is service-managed even before
         # this session has seen it running (LWSM-1028): its `argv` is empty by
         # design, so without this it would read as having no launcher.
-        unit = self._adopted_unit(path) or record.unit
+        unit = self._start_unit(record)
         # ADR-0003's amendment: a project systemd already owns is started
         # through systemd. Spawning its launcher here would put a second
         # server on the port that systemd knows nothing about, which is
         # what that amendment was written to prevent — and it is checked
         # before `argv`, because such a project need not have a launcher
-        # recorded at all.
+        # recorded at all. The user's own command runs all the same.
         argv = _start_argv(record) if unit is None else ()
         if isinstance(argv, str):
             self.action_failed.emit(path, argv)
@@ -2900,6 +2906,15 @@ class ProjectController(QObject):
         if self.holder_changed(path, disclosed_holder):
             return
         unit = self._holder_unit(path)
+        if (
+            unit is not None
+            and record is not None
+            and record.launcher_override is not None
+        ):
+            # The service runs, and the user's own command is to run instead.
+            self._restarting.add(path)
+            self._stop_foreign(path, record)
+            return
         if unit is not None:
             # One verb, not a stop chained into a start: ADR-0003's table gives
             # service-managed restart its own row, and systemd sequences the
@@ -3030,7 +3045,7 @@ class ProjectController(QObject):
         claimed = self._claim_refusal(record)
         if claimed is not None:
             return claimed
-        if self._adopted_unit(path) or record.unit:
+        if self._start_unit(record) is not None:
             return None
         argv = _start_argv(record)
         if isinstance(argv, str):
@@ -3282,6 +3297,8 @@ class ProjectController(QObject):
             # journal is not its output (LWSM-1527).
             unit = self._units.get(holder)
             return unit if self._is_project_unit(record, unit) else None
+        if record.launcher_override is not None:
+            return None
         return self._adopted_units.get(record.path) or record.unit
 
     def holder_identity(self, path: Path) -> HolderIdentity | None:
@@ -3396,6 +3413,13 @@ class ProjectController(QObject):
         """
         return self._adopted_units.get(path) or self._pending_units.get(path)
 
+    def _start_unit(self, record: ProjectRecord) -> str | None:
+        """The unit a start of `record` goes through, or None where the app runs a
+        command itself: always so once the user chose one (LWSM-1641)."""
+        if record.launcher_override is not None:
+            return None
+        return self._adopted_unit(record.path) or _bound_unit(record)
+
     def _stop_foreign(self, path: Path, record: ProjectRecord) -> None:
         """Stop a server this manager did not start.
 
@@ -3487,6 +3511,7 @@ class ProjectController(QObject):
         try:
             # The later click may be driving that unit, its own check still out.
             pending = self._pending_units.get(path)
+            restarting = not superseded and path in self._restarting
             if not superseded:
                 self._restarting.discard(path)
                 self._pending_units.pop(path, None)
@@ -3538,6 +3563,9 @@ class ProjectController(QObject):
                             display_text(", ".join(outcome.listening)),
                         ),
                     )
+                elif restarting:
+                    if self.start_project(path):
+                        return
                 else:
                     self.action_done.emit(path, outcome.verb)
                 pending_status = self._overlays.get(path)
@@ -4525,8 +4553,7 @@ class ProjectController(QObject):
         path = record.path
         if (
             self._supervisor is None
-            or record.unit is not None
-            or self._adopted_unit(path) is not None
+            or self._start_unit(record) is not None
             or path in self._running()
         ):
             return False
@@ -4789,7 +4816,7 @@ class ProjectController(QObject):
         path = record.path
         return (
             self._supervisor is not None
-            and self._adopted_unit(path) is None
+            and self._start_unit(record) is None
             and _runs_a_script(record)
             and (
                 path in self._maybe_in_docker

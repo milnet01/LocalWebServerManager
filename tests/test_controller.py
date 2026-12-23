@@ -3379,6 +3379,160 @@ def test_restarting_a_service_project_is_one_verb(
     assert drive.calls == [("restart", "ants-stats.service")]
 
 
+# --- LWSM-1641: the user's own start command wins over a service -------------
+
+
+def own_command(**more) -> ProjectRecord:
+    """A project a Rescan bound to a service after the user chose a command."""
+    return ProjectRecord(
+        path=Path("/srv/a"),
+        name="a",
+        port=4321,
+        unit="project-a.service",
+        launcher_override="python3 mine.py",
+        **more,
+    )
+
+
+def test_the_user_s_own_command_starts_a_project_a_service_owns(
+    controllers, monkeypatch
+) -> None:
+    """ADR-0005: user intent wins over what a scan detects. The unit won."""
+    drive = RecordingDrive()
+    adopted(monkeypatch, drive, None)
+    supervisor = FakeSupervisor()
+    controller = supervised(controllers, [own_command()], FakeProbe(), supervisor)
+
+    assert controller.start_project(Path("/srv/a"))
+
+    assert [start[1] for start in supervisor.started] == [("python3", "mine.py")]
+    controller.stop()
+    assert drive.calls == []
+
+
+def test_the_user_s_own_command_is_vetted_before_a_login_start(controllers) -> None:
+    """A login start runs that command, so a unit must not answer for it."""
+    supervisor = FakeSupervisor()
+    refusal = LauncherUntrusted("mine.py", ("python3", "mine.py"), "fp")
+    supervisor.launcher_refusal = refusal
+    controller = supervised(controllers, [own_command()], FakeProbe(), supervisor)
+
+    assert controller.launcher_check(Path("/srv/a")) is refusal
+
+
+def service_running_beside_own_command(qtbot, controllers, monkeypatch, drive):
+    adopted(monkeypatch, drive, "project-a.service")
+    monkeypatch.setattr(controller_module, "is_user_manager", lambda pid: False)
+    supervisor = RecordingSupervisor()
+    controller = supervised(
+        controllers, [own_command()], HoldingProbe({4321: 1290}), supervisor
+    )
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+    assert controller.rows()[0].status is ProjectStatus.RUNNING
+    return controller, supervisor
+
+
+def test_a_restart_replaces_the_service_with_the_user_s_own_command(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """The service was running when the user chose the command. A `systemctl
+    restart` would run the service again. The unit the stop adopted for the
+    session must not take the start back either."""
+    drive = RecordingDrive()
+    controller, supervisor = service_running_beside_own_command(
+        qtbot, controllers, monkeypatch, drive
+    )
+    done: list[str] = []
+    controller.action_done.connect(lambda _path, verb: done.append(verb))
+
+    controller.restart_project(Path("/srv/a"))
+    qtbot.waitUntil(lambda: bool(supervisor.started), timeout=2000)
+
+    assert drive.calls == [("stop", "project-a.service")]
+    assert [start[1] for start in supervisor.started] == [("python3", "mine.py")]
+    assert controller.rows()[0].status is ProjectStatus.STARTING
+    assert done == [], "a Restart that goes on is not a Stop"
+
+
+def test_a_plain_stop_of_the_service_starts_nothing(
+    qtbot, controllers, monkeypatch
+) -> None:
+    drive = RecordingDrive()
+    controller, supervisor = service_running_beside_own_command(
+        qtbot, controllers, monkeypatch, drive
+    )
+
+    with qtbot.waitSignal(controller.action_done, timeout=2000):
+        controller.stop_project(Path("/srv/a"))
+
+    assert drive.calls == [("stop", "project-a.service")]
+    assert supervisor.started == []
+
+
+def test_a_service_that_would_not_stop_is_not_replaced(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """A second server would fight it for the port."""
+    drive = RecordingDrive(ok=False, reason="Access denied")
+    controller, supervisor = service_running_beside_own_command(
+        qtbot, controllers, monkeypatch, drive
+    )
+
+    with qtbot.waitSignal(controller.action_failed, timeout=2000):
+        controller.restart_project(Path("/srv/a"))
+
+    assert supervisor.started == []
+    controller.stop()
+    controller.freeze_started_record()
+    assert supervisor.left == []
+
+
+def test_a_quit_while_the_service_is_replaced_is_offered_next_time(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """INV-9 of LWSM-1428: here the app, not systemd, owes the start half."""
+    controller, supervisor = service_running_beside_own_command(
+        qtbot, controllers, monkeypatch, RecordingDrive()
+    )
+
+    controller.restart_project(Path("/srv/a"))
+    controller.stop()
+    controller.freeze_started_record()
+
+    assert supervisor.left == [(Path("/srv/a"), "a", 4321)]
+
+
+def test_the_log_of_the_user_s_own_command_is_the_app_s_file(controllers) -> None:
+    """The service's journal says nothing of why that command failed."""
+    controller = logging_controller(controllers, [own_command()], FakeProbe())
+
+    source = controller.log_source(Path("/srv/a"))
+
+    assert source is not None
+    assert source.unit is None
+    assert source.file == Path("/state/logs/a.log")
+
+
+def test_an_own_compose_command_wins_over_a_service(compose_world) -> None:
+    world = compose_world(
+        argv=(), unit="site.service", launcher_override="docker compose up"
+    )
+
+    world.start()
+
+    assert world.supervisor.ups_stopped == []
+
+
+def test_an_own_script_that_runs_compose_is_asked_about(compose_world) -> None:
+    """Docker holds its port, whatever unit a Rescan has bound since."""
+    world = compose_world(argv=(), unit="site.service", launcher_override="./up.sh")
+    world.has(WEB, held={8080})
+    world.settle()
+
+    assert world.status is ProjectStatus.RUNNING
+
+
 def test_a_quit_in_a_service_restart_leaves_nothing_to_offer(
     qtbot, controllers, monkeypatch
 ) -> None:

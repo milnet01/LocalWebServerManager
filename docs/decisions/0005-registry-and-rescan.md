@@ -59,7 +59,10 @@ disagreement is reported.**
     listed. If a user override exists for the field that moved,
     the override stays in force and the row is flagged
     *override differs from detected*, so a stale override is
-    visible instead of mysterious. **An unknown is not a change**
+    visible instead of mysterious. A start command the user chose
+    likewise stays in force over a changed launcher and over a systemd
+    unit the scan binds (ADR-0003 § Service-managed projects;
+    LWSM-1641). **An unknown is not a change**
     (LWSM-1131 § 4.1): a rescan that cannot tell a project's port
     keeps the stored port rather than erasing it. `port` is
     unknown when the launcher could not be read cleanly, and

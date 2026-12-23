@@ -177,7 +177,8 @@ stored and the confirmed port. A database's service raises no such doubt.
 
 ### 4.4 The command and the trust gate
 
-A record is **a Compose project** when it has no bound or adopted unit and its
+A record is **a Compose project** when no unit starts it (a bound or adopted one
+does, unless the user chose the start command; LWSM-1641) and its
 `effective_argv`, detected or typed, is `docker compose up` followed only by `-d`,
 `--detach` or `--build`. `compose.command(project, argv)` rewrites it, before the
 gate, to what is run:
@@ -402,8 +403,8 @@ does a Compose project's (LWSM-1633).
 
 **When Docker is asked.** Only while all of these hold, checked in this order:
 
-1. the start command runs a file whose name ends in `.sh`, and neither a unit nor a
-   socket path is set;
+1. the start command runs a file whose name ends in `.sh`, no bound unit starts the
+   project, and no socket path is set;
 2. its effective port, or else its declared one, answers `localhost`, and no process
    can be named as the holder; and
 3. its folder holds one of `COMPOSE_FILES`.

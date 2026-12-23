@@ -133,12 +133,12 @@ class StartCommandDialog(QDialog):
         layout.addLayout(form)
         layout.addWidget(explanation)
         if unit is not None:
-            # The service starts it, never the argv (ADR-0003's amendment).
+            # The service starts it until the user chooses a command (ADR-0005).
             self.unit_note = QLabel(
                 QCoreApplication.translate(
                     "StartCommandDialog",
-                    "This project runs as the service %1, which starts it. "
-                    "The command is used when the app starts the project itself.",
+                    "The service %1 starts this project. If you give a command "
+                    "here, the app runs your command instead.",
                 ).replace("%1", display_text(unit)),
                 self,
             )

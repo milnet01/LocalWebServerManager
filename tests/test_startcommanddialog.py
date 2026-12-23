@@ -168,7 +168,7 @@ def test_cancel_answers_nothing(qtbot) -> None:
 
 
 @pytest.mark.parametrize("unit", [None, "site.service"])
-def test_a_service_project_is_told_the_command_is_not_used_by_systemd(
+def test_a_service_project_is_told_that_the_command_replaces_the_service(
     qtbot, unit
 ) -> None:
     dialog = _dialog(qtbot, unit=unit)
@@ -178,7 +178,7 @@ def test_a_service_project_is_told_the_command_is_not_used_by_systemd(
         assert note is None
     else:
         assert "site.service" in note.text()
-        assert "when the app starts the project itself" in note.text()
+        assert "runs your command instead" in note.text()
 
 
 def test_every_control_is_named_and_reachable_by_tab(qtbot) -> None:

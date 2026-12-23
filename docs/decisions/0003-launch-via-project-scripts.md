@@ -247,9 +247,19 @@ holder when the holder can be named, and none when that process is
 in no unit; else a unit adopted earlier this session; else the
 bound unit. The user's service manager, which listens for a service
 that its own `.socket` unit starts, is a holder nobody can name. Start takes an adopted unit ahead of the bound unit and
-the launcher. Adoptions last for the session only. Every unit that
+the detected launcher, but the user's own start command ahead of all three
+(next paragraph). Adoptions last for the session only. Every unit that
 stop or restart drives, and an adopted unit that start drives, is
 first checked by the rule for adopted units below.
+
+**A start command the user chose wins over any unit** (amended 2026-12-23,
+LWSM-1641), whichever came first, a Rescan's binding included: a unit is a
+detected field, and ADR-0005 puts user intent first. Start and a login start run
+the command, through the trust gate. The unit stays the project's own for as
+long as it runs: its row reads `running`, and Stop stops it by `systemctl`.
+Restart then stops the unit and starts the command. The pre-flight check still
+refuses a start while the unit holds the port. Going back to the detected
+command goes back to the unit.
 
 **Before a unit's start** the port or socket is looked at, as before any start,
 but it is refused only where a process that can be named is in the way, is
