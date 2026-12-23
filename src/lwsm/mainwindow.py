@@ -2973,8 +2973,23 @@ class MainWindow(QMainWindow):
         self._hand_focus_over(
             [row for row in rows if not wanted[row]], [r for r in rows if wanted[r]]
         )
+        changed = any(row.isHidden() is visible for row, visible in wanted.items())
         for row, visible in wanted.items():
             row.setVisible(visible)
+        if changed:
+            # A turn later, when the rows are in their places.
+            QTimer.singleShot(0, self, self._reveal_focused_row)
+
+    def _reveal_focused_row(self) -> None:
+        """Keep the row the keyboard is on in view when rows come or go around
+        it: Enter acts on it wherever it is (LWSM-1666)."""
+        focused = self.focusWidget()
+        if focused is None:
+            return
+        for row in self._visible_rows():
+            if row is focused or row.isAncestorOf(focused):
+                self._reveal(row)
+                return
 
     def _hand_focus_over(
         self, leaving: list[ProjectRow], staying: list[ProjectRow]

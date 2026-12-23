@@ -9220,6 +9220,47 @@ def test_enter_in_the_filter_scrolls_the_first_match_into_view(qtbot, built) -> 
     )
 
 
+def test_clearing_the_filter_keeps_the_focused_row_in_view(qtbot, built) -> None:
+    """The rows that came back pushed it off the screen, and Enter then acted on
+    a server the user could not see (LWSM-1666)."""
+    window, _controller = keyboard_window(
+        qtbot, built, [f"p{i}" for i in range(9)], show=True
+    )
+    window.resize(window.width(), 260)
+    window._filter.setText("p8")
+    window._focus_first_match()
+    focused = window.focusWidget()
+    assert focused is window._ordered_rows()[8], "the fixture"
+    bar = window._scroll.verticalScrollBar()
+    qtbot.waitUntil(lambda: bar.maximum() == 0)
+
+    window._filter.clear()
+    # Until the rows are back in their places: before that, any place would pass.
+    qtbot.waitUntil(lambda: focused.y() > window._scroll.viewport().height())
+    qtbot.wait(50)
+
+    assert within_viewport(window._scroll, focused)
+
+
+def test_a_filter_that_changes_no_row_leaves_the_list_where_it_was_scrolled(
+    qtbot, built
+) -> None:
+    """It runs on a rescan too, while the user reads further down."""
+    window, _controller = keyboard_window(
+        qtbot, built, [f"p{i}" for i in range(9)], show=True
+    )
+    window.resize(window.width(), 260)
+    window._ordered_rows()[0].setFocus()
+    bar = window._scroll.verticalScrollBar()
+    qtbot.waitUntil(lambda: bar.maximum() > 0, timeout=2000)
+    bar.setValue(bar.maximum())
+
+    window._apply_filter()
+    qtbot.wait(50)
+
+    assert bar.value() == bar.maximum()
+
+
 # --- LWSM-1255: foreign text reaching the banner --------------------------
 
 
