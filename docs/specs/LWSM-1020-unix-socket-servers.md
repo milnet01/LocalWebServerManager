@@ -164,7 +164,8 @@ def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot: ...
    another only after a read has worked in between.
 9. **A path nobody can look at** is in `sockets_unanswered`: its folder does not
    answer in time, on a dead mount say, or opening it fails for any reason but
-   that nothing is there, and the other paths are as read (LWSM-1638).
+   that nothing is there, or reading what was opened fails (LWSM-1694). The
+   other paths are as read (LWSM-1638).
    `PortSnapshot.socket_unread(path)` is true for it, and for every path where
    `sockets_read` is False: such a project reads `unknown`.
 

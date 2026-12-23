@@ -1268,6 +1268,47 @@ def test_a_socket_nobody_may_look_at_is_not_a_stopped_one(
     assert not snapshot.socket_unread("/run/free.sock")
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize("fails", ["fstat", "mount"])
+def test_a_socket_that_fails_once_opened_costs_only_its_own_project(
+    monkeypatch, socket_dir, unix_sockets, fails
+) -> None:
+    """LWSM-1694. A share may fail between two calls, and the error reached the
+    snapshot: every project on a socket read `unknown` because of one."""
+    bad, good = str(socket_dir / "bad.sock"), str(socket_dir / "good.sock")
+    for path in (bad, good):
+        bound_unix(unix_sockets, path).listen(1)
+    real_fstat, real_mount = os.fstat, ports_module._mount_device
+
+    def is_bad(file: int) -> bool:
+        return os.readlink(f"/proc/self/fd/{file}") == bad
+
+    def fstat(file: int) -> os.stat_result:
+        if not is_bad(file):
+            return real_fstat(file)
+        if fails == "fstat":
+            raise OSError(errno.ESTALE, "Stale file handle")
+        # A device the kernel reports for no listener, so the mount is asked.
+        fields = list(real_fstat(file))
+        fields[2] = os.makedev(4000, 1)
+        return os.stat_result(fields)
+
+    def mount_device(file: int) -> int | None:
+        if is_bad(file):
+            raise OSError(errno.EIO, "Input/output error")
+        return real_mount(file)
+
+    monkeypatch.setattr(ports_module.os, "fstat", fstat)
+    monkeypatch.setattr(ports_module, "_mount_device", mount_device)
+
+    snapshot = PortProbe().snapshot((bad, good))
+
+    assert snapshot.sockets_read
+    assert snapshot.socket_unread(bad)
+    assert not snapshot.socket_unread(good)
+    assert snapshot.socket_holder(good) == os.getpid()
+
+
 def test_a_silent_socket_folder_is_logged_once(dead_mount, monkeypatch, caplog) -> None:
     """A poll comes every second."""
     monkeypatch.setattr(sockdiag, "unix_listeners", list)

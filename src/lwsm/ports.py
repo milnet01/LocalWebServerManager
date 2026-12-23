@@ -408,6 +408,9 @@ def _listening_at(path: str, listeners: Iterable[sockdiag.Listener]) -> set[int]
         if exact:
             return exact
         mounted = _mount_device(file)
+    except OSError:
+        # A share may fail between the two calls: this path alone is unread.
+        return None
     finally:
         os.close(file)
     if mounted == device:

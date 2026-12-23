@@ -88,6 +88,9 @@ signaling per
 - **A server whose workers each listen by themselves no longer reads "failed".** (LWSM-1694)
   A Bun server running as several processes is one. It now reads as running, and Open works.
 
+- **One unix socket that cannot be read no longer hides the state of the others.** (LWSM-1694)
+  Every project on a unix socket used to read "unknown" until it could be read again.
+
 - **The focus ring round a row stays in view.** (LWSM-1672)
   The message and buttons under the row used to cover part of it. Dismiss and What's new now sit at the top of a long notice.
 
