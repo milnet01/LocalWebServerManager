@@ -780,6 +780,26 @@ def test_the_language_is_chosen_by_keyboard(qtbot) -> None:
     assert dialog.language() == "de"
 
 
+def test_the_translations_are_said_to_be_a_machine_s(qtbot) -> None:
+    """Under the language box, with where to report a mistake (LWSM-1552)."""
+    from lwsm.settingsdialog import CORRECTIONS_URL
+
+    dialog = build(qtbot, languages=("en", "de"))
+    note = dialog._language_note
+
+    assert note.isVisibleTo(dialog)
+    assert "made by a machine" in note.text()
+    assert CORRECTIONS_URL in note.text()
+    assert dialog._language is not None
+    assert "made by a machine" in dialog._language.accessibleDescription()
+
+
+def test_nothing_is_said_of_translations_while_there_are_none(qtbot) -> None:
+    dialog = build(qtbot, languages=("en",))
+
+    assert not dialog._language_note.isVisibleTo(dialog)
+
+
 def test_a_screen_reader_is_told_what_the_language_box_is(qtbot) -> None:
     from PySide6.QtGui import QAccessible
 
@@ -793,7 +813,7 @@ def test_a_screen_reader_is_told_what_the_language_box_is(qtbot) -> None:
         label.text(QAccessible.Text.Name)
         for label, _ in told.relations(QAccessible.RelationFlag.Label)
     ] == ["Language:"]
-    assert told.text(QAccessible.Text.Description) == "Language of the app"
+    assert told.text(QAccessible.Text.Description).startswith("Language of the app. ")
 
 
 def test_leaving_counts_a_changed_language_as_a_change(qtbot) -> None:

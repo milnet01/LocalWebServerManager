@@ -3559,6 +3559,10 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>The translations were made by a machine and may have mistakes. Please report one at %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Language of the app</source>
         <translation type="unfinished"></translation>
     </message>

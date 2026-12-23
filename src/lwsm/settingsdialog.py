@@ -93,6 +93,9 @@ from lwsm.settings import (
 # time — the keyboard is a first-class way to drive this (`§ O8`).
 POLL_STEP_MS = 250
 
+# Where a mistake in a translation is reported.
+CORRECTIONS_URL = "https://github.com/milnet01/LocalWebServerManager/issues"
+
 # How many lines tall the error-markers box is, in lines rather than pixels
 # (`§ O7`): enough to see the default set without scrolling.
 MARKER_LINES = 5
@@ -247,6 +250,9 @@ class SettingsDialog(QDialog):
         self._buttons.rejected.connect(self.reject)
 
         self._language_label = QLabel()
+        # Selectable, so that the address can be copied.
+        self._language_note = WrappedLabel(selectable=True)
+        self._language_note.setTextFormat(Qt.TextFormat.PlainText)
         if self._language is not None:
             self._language_label.setBuddy(self._language)
         self._roots_label = QLabel()
@@ -272,7 +278,10 @@ class SettingsDialog(QDialog):
         form = QFormLayout(body)
         form.setContentsMargins(0, 0, 0, 0)
         if self._language is not None:
-            form.addRow(self._language_label, self._language)
+            language_column = QVBoxLayout()
+            language_column.addWidget(self._language)
+            language_column.addWidget(self._language_note)
+            form.addRow(self._language_label, language_column)
         form.addRow(self._roots_label, roots_column)
         form.addRow(self._poll_label, self._poll)
         form.addRow(self._log_label, self._log)
@@ -386,10 +395,16 @@ class SettingsDialog(QDialog):
         self._language_label.setText(
             QCoreApplication.translate("SettingsDialog", "La&nguage:")
         )
+        # No person has checked them, which the user decided to say (LWSM-1552).
+        note = QCoreApplication.translate(
+            "SettingsDialog",
+            "The translations were made by a machine and may have mistakes. "
+            "Please report one at %1",
+        ).replace("%1", _isolated(CORRECTIONS_URL))
+        self._language_note.setText(note)
         # The description: a combo box announces its current entry as its name.
-        box.setAccessibleDescription(
-            QCoreApplication.translate("SettingsDialog", "Language of the app")
-        )
+        described = QCoreApplication.translate("SettingsDialog", "Language of the app")
+        box.setAccessibleDescription(f"{described}. {note}")
         box.setItemText(
             0, QCoreApplication.translate("SettingsDialog", "Follow system")
         )
