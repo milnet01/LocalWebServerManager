@@ -45,6 +45,15 @@ signaling per
 
 ### Fixed
 
+- **Turning the mouse wheel over a browser list no longer moves the keyboard there.** (LWSM-1665)
+  The next arrow key could then change the browser of a project you did not choose. The keyboard also stays on its project when a button is switched off while you are in another window.
+
+- **The project the keyboard is on stays in view when you clear the filter.** (LWSM-1666)
+  It could end up off the screen, and Enter then started or stopped a server you could not see.
+
+- **A systemd service that takes more than 15 seconds to start is no longer reported as failed.** (LWSM-1667)
+  The row stays on "starting" until the service runs or systemd says that it ended.
+
 - **The buttons of a project stay where they are in every state.** (LWSM-1659)
   A long state, such as "running (wrong port)", now takes two or three lines instead of pushing the buttons aside. A project with **Check that the site answers** on keeps room for any answer, so its row is a little taller.
 
@@ -97,6 +106,9 @@ signaling per
   The window now grows to fit a long answer, large text or a narrow window. Before, the last line could be cut in half.
 
 ### Security
+
+- **The app asks again when a file named in your start command changes.** (LWSM-1664)
+  For a command such as `./node_modules/.bin/tsx server.ts`, your yes covered only the program, so `server.ts` could change and still be run. You may be asked once more about a command like this.
 
 - **The window showing what is new in an update never shows a picture.** (LWSM-1656)
   It could draw one already on your computer if the notes named it.

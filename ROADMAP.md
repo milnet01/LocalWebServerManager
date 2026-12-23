@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1663 -->
+<!-- ants-roadmap-id-high-water: LWSM=1673 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18141,6 +18141,46 @@ on it.
   Source: LWSM-1660 build, 2026-12-23.
   Lanes: interface.
 
+- ✅ [LWSM-1664] **A start command written with a path is asked about again when a project file it names changes.**
+  Review rows 22.1 and 05.2. argv[0] with a "/" binds that file alone;
+  the arguments that name project files are neither checked nor hashed,
+  and the program's settings files are looked up by the literal argv[0].
+  2026-12-23: trust.named_files; an earlier yes holds for a command that
+  names no source file. Not read: an option with the file attached.
+  **Layman:** If a start command runs a file of the project, the app now asks again when that file changes, however the command is written.
+  Kind: security.
+  Source: review-code-2026-12-23.
+  Lanes: trust.
+
+- ✅ [LWSM-1665] **Turning the mouse wheel over a browser list or a number box no longer moves the keyboard there.**
+  Review rows 14.1 and 14.2. The wheel-proof boxes keep Qt's WheelFocus
+  policy. Also: a button switched off while another window is active hands
+  the keyboard to a neighbour, because hasFocus() is false there.
+  2026-12-23: StrongFocus on both boxes, focusWidget() in the row.
+  **Layman:** Scrolling the window with the mouse no longer moves your keyboard position into a box you did not choose.
+  Kind: accessibility.
+  Source: review-code-2026-12-23.
+  Lanes: ui.
+
+- ✅ [LWSM-1666] **The project the keyboard is on stays in view when the filter changes.**
+  Review row 16.1. _apply_filter and _hand_focus_over never call _reveal.
+  2026-12-23: revealed once the rows are in place; proved in the app's
+  own window.
+  **Layman:** After you clear the filter, the project you were on is still on screen, so Enter never acts on one you cannot see.
+  Kind: accessibility.
+  Source: review-code-2026-12-23.
+  Lanes: ui.
+
+- ✅ [LWSM-1667] **A systemd service that takes longer than 15 seconds to start is shown as starting, not as failed.**
+  Review row 21.1. _on_service_done never reads outcome.timed_out for a
+  start or restart, against ADR-0004 (slowness is not failure).
+  2026-12-23: the unit is watched instead. Tested with a stand-in for
+  systemctl, not with a slow real unit.
+  **Layman:** A slow service is no longer reported as failed while it is still starting.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Lanes: core.
+
 ## 1.0.0 — In your language
 
 The app translated into the most widely used languages, right-to-left ones
@@ -18229,7 +18269,7 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Source: user-request-2026-11-14.
   Blocked-by: LWSM-1554, LWSM-1551.
 
-- 📋 [LWSM-1506] **Decide whether a text view's viewport reporting focused beside the view needs fixing.**
+- 🚫 [LWSM-1506] **Decide whether a text view's viewport reporting focused beside the view needs fixing.**
   Found by LWSM-1505 (2026-11-05), measured on a private AT-SPI bus.
   While the log panel's output view has focus, its nameless viewport
   (role filler) also reports FOCUSED, nested inside it. Cause: Qt makes a
@@ -18250,10 +18290,80 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   2026-12-23, user: "Please only run Orca headlessly as I do not use it. I ONLY
   use a screen magnifying lens." So: private display, private D-Bus and AT-SPI
   bus, speech off, never on the real session; do not enable it at login.
+  2026-12-23: checked with Orca 51.2 on a private display, sound off, Qt 6.12.1.
+  Orca speaks the output panel once and never its viewport, so nothing is
+  misled. No code changed: Qt's standard behaviour. Evidence:
+  docs/private/evidence/LWSM-1506/.
   **Layman:** The output panel tells a screen reader that both the text box and an invisible part inside it have focus; probably harmless, but unchecked with a real screen reader.
   Kind: accessibility.
   Source: in-session-2026-11-05.
   Lanes: ui.
+
+- 📋 [LWSM-1668] **Start, stop and restart faults from the review before 0.9.0.**
+  Medium rows, review of 2026-12-23: 08.1/21.2 (Restart stops before it
+  checks the start), 08.2 (a project with no port never starts at log-in
+  and nothing says so), 06.1/21.3 (unit_for_pid misses a sub-cgroup that
+  runs_in_unit accepts: share one function), 06.2 (a socket folder that
+  cannot be read counts as stopped), 09.2/21.4 (queued Compose stops lost
+  at quit), 10.1/09.4 (a failed Docker reading reported as "did not stay
+  up"), 01.1 (opening the app just after Quit can do nothing), 17.1 (Open
+  on the app's own server on another port warns of a stranger).
+  **Layman:** Restart checks that the server can start again before it stops it, and similar small faults in starting and stopping.
+  Kind: review-fix.
+  Source: review-code-2026-12-23.
+  Lanes: core.
+
+- 📋 [LWSM-1669] **Window and keyboard faults from the review before 0.9.0.**
+  Medium rows, review of 2026-12-23: 11.1 (notices in the output panel
+  hidden after its follower ends), 11.2 (new output pushes a found line
+  away), 16.2, 17.2 and 17.3 (message boxes that neither scroll nor wrap
+  at 200 % text), 17.4 (a row's own failure shown only in the banner),
+  18.2 and 18.3 (a size cut to fit is saved; a tall frame on Wayland).
+  18.1 (log-out with the tray in use) was not reproduced: try a real one.
+  **Layman:** Long questions scroll at large text sizes, and search results in the output are always shown.
+  Kind: accessibility.
+  Source: review-code-2026-12-23.
+  Lanes: ui.
+
+- 📋 [LWSM-1670] **Saved-settings faults from the review before 0.9.0.**
+  Medium rows, review of 2026-12-23: 23.1/15.2 and 23.2 (Preferences OK
+  writes every value, over an import or a hand edit), 19.1/22.2 (the Start
+  command window accepts what Start refuses: share one check with
+  check_launcher), 02.1 (an unwritable "added" value blocks every save),
+  05.1 (the start question cuts a long settings file short), 12.1 (the
+  updater trusts an inherited APPIMAGE).
+  **Layman:** Pressing OK in Preferences saves only what you changed.
+  Kind: review-fix.
+  Source: review-code-2026-12-23.
+  Lanes: core, ui.
+
+- 📋 [LWSM-1671] **A network folder that stops answering can hold up the whole app.**
+  Rows 03.1, 09.1 and 21.5 (medium), 06.3 and 10.4 (low), review of
+  2026-12-23. Use boundedpath.resolve in rotate_log_at, log_path_for and
+  the start path, and cap the scan's waiting per project. Prove it with a
+  stubbed slow resolve.
+  **Layman:** One dead network drive no longer stops the app from showing your other projects.
+  Kind: review-fix.
+  Source: review-code-2026-12-23.
+  Lanes: core.
+
+- 📋 [LWSM-1672] **Low findings from the review before 0.9.0.**
+  The low rows of the 2026-12-23 review (docs/private/reviews/, gitignored),
+  duplicates and refuted ones marked there. Includes two documents that are
+  wrong and not the code: LWSM-1007's launcher kinds (02.4/23.6) and
+  design.md (04.3). Also retire the false-positive entry about the service
+  drop-in race: _unit_lock is gone.
+  Refactoring look: split registry.load_projects first.
+  **Layman:** Many small faults, none of them urgent.
+  Kind: review-fix.
+  Source: review-code-2026-12-23.
+
+- 📋 [LWSM-1673] **Decide whether a project unticked on first run stays out of the list.**
+  Review row 23.3. Recommended: store it as hidden, so it stays away and
+  can be shown again. Waiting-on: user
+  **Layman:** Today a project you untick on first run comes back at the next Rescan.
+  Kind: ux.
+  Source: review-code-2026-12-23.
 
 ## After 1.0.0
 
