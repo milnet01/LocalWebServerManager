@@ -40,7 +40,7 @@
         <translation>열기: %1</translation>
     </message>
     <message>
-        <source>Opens %1 on the project's port</source>
+        <source>Opens %1 on the project&apos;s port</source>
         <translation>프로젝트 포트로 열기: %1</translation>
     </message>
     <message>
@@ -76,7 +76,7 @@
         <translation>웹 주소(&amp;A)</translation>
     </message>
     <message>
-        <source>Use the project's &amp;port</source>
+        <source>Use the project&apos;s &amp;port</source>
         <translation>프로젝트의 포트 사용(&amp;P)</translation>
     </message>
     <message>
@@ -187,7 +187,7 @@
         <translation>url에 사용자 이름이나 비밀번호가 있습니다</translation>
     </message>
     <message>
-        <source>url names a port, and the project's port was asked for</source>
+        <source>url names a port, and the project&apos;s port was asked for</source>
         <translation>프로젝트의 포트를 쓰도록 했는데 url에도 포트가 있습니다</translation>
     </message>
     <message>
@@ -235,7 +235,7 @@
         <translation>로그 파일의 소유자가 다른 사용자입니다</translation>
     </message>
     <message>
-        <source>the app's path holds a control character, which a login entry cannot name</source>
+        <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>앱 경로에 제어 문자가 있어 로그인 항목에 적을 수 없습니다</translation>
     </message>
     <message>
@@ -281,8 +281,8 @@
         <translation>Docker가 응답하지 않았습니다: %1</translation>
     </message>
     <message>
-        <source>Your account may not use Docker. An administrator can add it to the "docker" group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
-        <translation>이 계정에는 Docker를 사용할 권한이 없습니다. 관리자가 계정을 "docker" 그룹에 추가할 수 있습니다. 추가한 뒤 로그아웃했다가 다시 로그인하세요. 이 그룹의 사용자는 누구나 이 컴퓨터를 완전히 제어할 수 있습니다.</translation>
+        <source>Your account may not use Docker. An administrator can add it to the &quot;docker&quot; group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
+        <translation>이 계정에는 Docker를 사용할 권한이 없습니다. 관리자가 계정을 &quot;docker&quot; 그룹에 추가할 수 있습니다. 추가한 뒤 로그아웃했다가 다시 로그인하세요. 이 그룹의 사용자는 누구나 이 컴퓨터를 완전히 제어할 수 있습니다.</translation>
     </message>
     <message>
         <source>Docker is not running. Start it, then try again.</source>
@@ -305,21 +305,21 @@
         <translation>Docker는 설치되어 있지만 Compose 플러그인이 없습니다. 플러그인을 설치하세요. 패키지 이름은 대부분 docker-compose-plugin, docker-compose-v2, docker-compose 중 하나입니다.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>%1 프로젝트를 시작하지 않았습니다. 다른 폴더에서 만든 같은 이름의 컨테이너(%2)가 이미 Docker에 있어, 시작하면 그 컨테이너를 덮어씁니다. 이 프로젝트의 Compose 파일 맨 위에 name: my-site 같은 줄을 추가하거나 다른 컨테이너를 제거하세요.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>%1 프로젝트를 시작하지 않았습니다. %3에서 만든 같은 이름의 컨테이너(%2)가 이미 Docker에 있어, 시작하면 그 컨테이너를 덮어씁니다. 이 프로젝트의 Compose 파일 맨 위에 name: my-site 같은 줄을 추가하거나 다른 컨테이너를 제거하세요.</translation>
     </message>
     <message numerus="yes">
-        <source>Docker Compose did not finish reading %1's files within %2 seconds</source>
+        <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
         <translation>
             <numerusform>Docker Compose가 %1의 파일을 %2초 안에 다 읽지 못했습니다</numerusform>
         </translation>
     </message>
     <message>
-        <source>Docker Compose cannot read %1's files. To see why, run docker compose config in its folder.</source>
+        <source>Docker Compose cannot read %1&apos;s files. To see why, run docker compose config in its folder.</source>
         <translation>Docker Compose가 %1의 파일을 읽을 수 없습니다. 이유를 보려면 프로젝트 폴더에서 docker compose config를 실행하세요.</translation>
     </message>
     <message numerus="yes">
@@ -407,11 +407,11 @@
         <translation>%1: 중지할 수 없습니다. %2</translation>
     </message>
     <message>
-        <source>%1: port %2 is in use by %3 — free it, or change this project's port</source>
+        <source>%1: port %2 is in use by %3 — free it, or change this project&apos;s port</source>
         <translation>%1: 포트 %2을(를) %3에서 사용 중입니다 — 그 포트를 비우거나 이 프로젝트의 포트를 변경하세요</translation>
     </message>
     <message>
-        <source>%1: %2 is in use by %3 — free it, or change this project's socket</source>
+        <source>%1: %2 is in use by %3 — free it, or change this project&apos;s socket</source>
         <translation>%1: %2을(를) %3에서 사용 중입니다 — 그 소켓을 비우거나 이 프로젝트의 소켓을 변경하세요</translation>
     </message>
     <message>
@@ -535,19 +535,19 @@
         <translation>열린 승인 저장소가 없어 아무 승인도 취소하지 않았습니다</translation>
     </message>
     <message>
-        <source>the socket table cannot be read right now, so the server holding %1's socket could not be checked again — nothing was done; try again</source>
+        <source>the socket table cannot be read right now, so the server holding %1&apos;s socket could not be checked again — nothing was done; try again</source>
         <translation>지금은 소켓 목록을 읽을 수 없어 %1의 소켓을 사용하는 서버를 다시 확인하지 못했습니다 — 아무 작업도 하지 않았으니 다시 시도하세요</translation>
     </message>
     <message>
-        <source>the port table cannot be read right now, so the server holding %1's port could not be checked again — nothing was done; try again</source>
+        <source>the port table cannot be read right now, so the server holding %1&apos;s port could not be checked again — nothing was done; try again</source>
         <translation>지금은 포트 목록을 읽을 수 없어 %1의 포트를 사용하는 서버를 다시 확인하지 못했습니다 — 아무 작업도 하지 않았으니 다시 시도하세요</translation>
     </message>
     <message>
-        <source>the server holding %1's socket changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s socket changed while you were deciding — nothing was done; try again</source>
         <translation>답을 기다리는 동안 %1의 소켓을 사용하는 서버가 바뀌었습니다 — 아무 작업도 하지 않았으니 다시 시도하세요</translation>
     </message>
     <message>
-        <source>the server holding %1's port changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s port changed while you were deciding — nothing was done; try again</source>
         <translation>답을 기다리는 동안 %1의 포트를 사용하는 서버가 바뀌었습니다 — 아무 작업도 하지 않았으니 다시 시도하세요</translation>
     </message>
     <message>
@@ -595,7 +595,7 @@
         <translation>포트 상태를 알 수 없습니다: %1</translation>
     </message>
     <message>
-        <source>this manager's own processes cannot be inspected (%1)</source>
+        <source>this manager&apos;s own processes cannot be inspected (%1)</source>
         <translation>이 앱의 프로세스를 검사할 수 없습니다(%1)</translation>
     </message>
     <message>
@@ -710,7 +710,7 @@
     </message>
     <message>
         <source>the %1 unit</source>
-        <extracomment>Where a port number was read, as in "From the site.service unit".</extracomment>
+        <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>%1 유닛</translation>
     </message>
     <message>
@@ -777,34 +777,34 @@
     </message>
     <message>
         <source>is not an object holding exactly port, rule and source</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from is not an object holding exactly port, rule and source".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from is not an object holding exactly port, rule and source&quot;.</extracomment>
         <translation>port, rule, source만 있는 객체가 아닙니다</translation>
     </message>
     <message>
         <source>port %1 is not an integer %2-%3</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from port 0 is not an integer 1-65535".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from port 0 is not an integer 1-65535&quot;.</extracomment>
         <translation>port %1은(는) %2~%3 사이의 정수가 아닙니다</translation>
     </message>
     <message>
         <source>rule %1 is not a known rule</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from rule 'x' is not a known rule".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from rule &apos;x&apos; is not a known rule&quot;.</extracomment>
         <translation>rule %1은(는) 알 수 없는 규칙입니다</translation>
     </message>
     <message numerus="yes">
         <source>source %1 is not text of 1-%2 characters</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from source '' is not text of 1-120 characters".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from source &apos;&apos; is not text of 1-120 characters&quot;.</extracomment>
         <translation>
             <numerusform>source %1은(는) 1~%2자의 텍스트가 아닙니다</numerusform>
         </translation>
     </message>
     <message>
         <source>names port %1, not the stored port</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from names port 8000, not the stored port".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from names port 8000, not the stored port&quot;.</extracomment>
         <translation>저장된 포트가 아닌 포트 %1이(가) 적혀 있습니다</translation>
     </message>
     <message>
         <source>%1: port_from %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "names port 8000, not the stored port". port_from is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;names port 8000, not the stored port&quot;. port_from is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: port_from: %2</translation>
     </message>
     <message>
@@ -823,7 +823,7 @@
     </message>
     <message>
         <source>%1: port_conflicts entry %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "rule 'x' is not a known rule". port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;rule &apos;x&apos; is not a known rule&quot;. port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: port_conflicts 항목: %2</translation>
     </message>
     <message>
@@ -879,8 +879,8 @@
         <translation>%1: schema_version이 %3이(가) 아니라 %2입니다. 내용을 추측해서 읽지 않습니다</translation>
     </message>
     <message>
-        <source>%1: 'projects' is %2, not a list</source>
-        <translation>%1: 'projects'가 목록이 아니라 %2입니다</translation>
+        <source>%1: &apos;projects&apos; is %2, not a list</source>
+        <translation>%1: &apos;projects&apos;가 목록이 아니라 %2입니다</translation>
     </message>
     <message numerus="yes">
         <source>and %1 more problem(s) in this file, not shown</source>
@@ -899,8 +899,8 @@
         </translation>
     </message>
     <message>
-        <source>"projects" is in the file twice; only the last list was read</source>
-        <translation>파일에 "projects"가 두 번 있어 마지막 목록만 읽었습니다</translation>
+        <source>&quot;projects&quot; is in the file twice; only the last list was read</source>
+        <translation>파일에 &quot;projects&quot;가 두 번 있어 마지막 목록만 읽었습니다</translation>
     </message>
     <message>
         <source>duplicate key %1; the last value was used</source>
@@ -911,16 +911,16 @@
         <translation>projects[%1]: 객체가 아니어서 건너뛰었습니다</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' must be a non-empty string</source>
-        <translation>projects[%1]: 'name'은 비어 있지 않은 문자열이어야 합니다</translation>
+        <source>projects[%1]: &apos;name&apos; must be a non-empty string</source>
+        <translation>projects[%1]: &apos;name&apos;은 비어 있지 않은 문자열이어야 합니다</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' holds an unpaired surrogate</source>
-        <translation>projects[%1]: 'name'에 짝이 없는 서로게이트 문자가 있습니다</translation>
+        <source>projects[%1]: &apos;name&apos; holds an unpaired surrogate</source>
+        <translation>projects[%1]: &apos;name&apos;에 짝이 없는 서로게이트 문자가 있습니다</translation>
     </message>
     <message>
-        <source>%1: 'path' must be a non-empty string</source>
-        <translation>%1: 'path'는 비어 있지 않은 문자열이어야 합니다</translation>
+        <source>%1: &apos;path&apos; must be a non-empty string</source>
+        <translation>%1: &apos;path&apos;는 비어 있지 않은 문자열이어야 합니다</translation>
     </message>
     <message>
         <source>%1: path %2 holds an unpaired surrogate</source>
@@ -935,12 +935,12 @@
         <translation>%1: path %2은(는) 절대 경로가 아닙니다</translation>
     </message>
     <message>
-        <source>%1: path %2 must not begin with '//'</source>
-        <translation>%1: path %2은(는) '//'로 시작하면 안 됩니다</translation>
+        <source>%1: path %2 must not begin with &apos;//&apos;</source>
+        <translation>%1: path %2은(는) &apos;//&apos;로 시작하면 안 됩니다</translation>
     </message>
     <message>
-        <source>%1: path %2 must not contain '..'</source>
-        <translation>%1: path %2에 '..'이 있으면 안 됩니다</translation>
+        <source>%1: path %2 must not contain &apos;..&apos;</source>
+        <translation>%1: path %2에 &apos;..&apos;이 있으면 안 됩니다</translation>
     </message>
     <message>
         <source>%1: path %2 is already registered</source>
@@ -1107,7 +1107,7 @@
         <translation>systemctl에서 쓸 수 있는 JSON을 받지 못했습니다(%1)</translation>
     </message>
     <message>
-        <source>systemctl's unit list is not a list</source>
+        <source>systemctl&apos;s unit list is not a list</source>
         <translation>systemctl의 유닛 목록이 목록 형식이 아닙니다</translation>
     </message>
     <message>
@@ -1143,23 +1143,23 @@
         <translation>%1: %2을(를) 해석할 수 없습니다(%3)</translation>
     </message>
     <message>
-        <source>%1: %2's top level is not an object</source>
+        <source>%1: %2&apos;s top level is not an object</source>
         <translation>%1: %2의 최상위 값이 객체가 아닙니다</translation>
     </message>
     <message>
-        <source>%1: package.json has no 'scripts' object</source>
-        <translation>%1: package.json에 'scripts' 객체가 없습니다</translation>
+        <source>%1: package.json has no &apos;scripts&apos; object</source>
+        <translation>%1: package.json에 &apos;scripts&apos; 객체가 없습니다</translation>
     </message>
     <message>
-        <source>%1: package.json has no usable 'dev' or 'start' script</source>
-        <translation>%1: package.json에 쓸 수 있는 'dev'나 'start' 스크립트가 없습니다</translation>
+        <source>%1: package.json has no usable &apos;dev&apos; or &apos;start&apos; script</source>
+        <translation>%1: package.json에 쓸 수 있는 &apos;dev&apos;나 &apos;start&apos; 스크립트가 없습니다</translation>
     </message>
     <message>
-        <source>%1: package.json's %2 is not an object</source>
+        <source>%1: package.json&apos;s %2 is not an object</source>
         <translation>%1: package.json의 %2이(가) 객체가 아닙니다</translation>
     </message>
     <message numerus="yes">
-        <source>%1: package.json's %2 script is over %3 characters and was cut short</source>
+        <source>%1: package.json&apos;s %2 script is over %3 characters and was cut short</source>
         <translation>
             <numerusform>%1: package.json의 %2 스크립트가 %3자를 넘어 잘랐습니다</numerusform>
         </translation>
@@ -1189,7 +1189,7 @@
         </translation>
     </message>
     <message>
-        <source>%1: the project file's name cannot be used</source>
+        <source>%1: the project file&apos;s name cannot be used</source>
         <translation>%1: 프로젝트 파일의 이름을 사용할 수 없습니다</translation>
     </message>
     <message numerus="yes">
@@ -1203,7 +1203,7 @@
         <translation>%1: Go 파일이 너무 길어 전부 읽을 수 없습니다</translation>
     </message>
     <message>
-        <source>%1: composer.json's %2 script serves no regular file of the project</source>
+        <source>%1: composer.json&apos;s %2 script serves no regular file of the project</source>
         <translation>%1: composer.json의 %2 스크립트가 실행하는 일반 파일이 프로젝트에 없습니다</translation>
     </message>
     <message>
@@ -1215,7 +1215,7 @@
         <translation>%1: %2의 웹 서버에 profiles 키가 있어 docker compose up만으로는 시작되지 않습니다</translation>
     </message>
     <message>
-        <source>%1: %2 puts a service on this computer's own network (network_mode: host), so Docker does not say which port it uses</source>
+        <source>%1: %2 puts a service on this computer&apos;s own network (network_mode: host), so Docker does not say which port it uses</source>
         <translation>%1: %2에서 서비스 하나가 이 컴퓨터의 네트워크를 그대로 사용하므로(network_mode: host) Docker에서 어느 포트를 쓰는지 알려 주지 않습니다</translation>
     </message>
     <message>
@@ -1249,7 +1249,7 @@
         <translation>%1: 폴더가 아닙니다</translation>
     </message>
     <message>
-        <source>%1: is this application's own directory</source>
+        <source>%1: is this application&apos;s own directory</source>
         <translation>%1: 이 앱 자체의 폴더입니다</translation>
     </message>
     <message>
@@ -1307,7 +1307,7 @@
         <translation>systemd 드롭인 폴더가 없습니다: %1</translation>
     </message>
     <message>
-        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user's service manager</source>
+        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user&apos;s service manager</source>
         <translation>systemd가 %1에 저장된 포트 설정을 읽지 않았습니다. 이 앱과 사용자 서비스 관리자의 XDG_CONFIG_HOME이 서로 다를 수 있습니다</translation>
     </message>
     <message>
@@ -1443,8 +1443,8 @@
         <translation>이 파일의 승인은 모두 무시합니다</translation>
     </message>
     <message>
-        <source>%1: no "confirmed" object</source>
-        <translation>%1: "confirmed" 객체가 없습니다</translation>
+        <source>%1: no &quot;confirmed&quot; object</source>
+        <translation>%1: &quot;confirmed&quot; 객체가 없습니다</translation>
     </message>
     <message>
         <source>%1: not an absolute path; dropped</source>
@@ -1455,8 +1455,8 @@
         <translation>%1: 시작 파일 지문이 아니어서 뺐습니다</translation>
     </message>
     <message>
-        <source>%1: "commands" is not an object; dropped</source>
-        <translation>%1: "commands"가 객체가 아니어서 뺐습니다</translation>
+        <source>%1: &quot;commands&quot; is not an object; dropped</source>
+        <translation>%1: &quot;commands&quot;가 객체가 아니어서 뺐습니다</translation>
     </message>
     <message>
         <source>%1: not an absolute path; commands dropped</source>
@@ -1635,12 +1635,12 @@
         <translation>색 “%1”이(가) 없습니다.</translation>
     </message>
     <message>
-        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>색 “%1”의 값이 %2입니다. "#1b2a44"처럼 # 뒤에 숫자나 a~f 글자 여섯 개를 적고 따옴표로 묶으세요.</translation>
+        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>색 “%1”의 값이 %2입니다. &quot;#1b2a44&quot;처럼 # 뒤에 숫자나 a~f 글자 여섯 개를 적고 따옴표로 묶으세요.</translation>
     </message>
     <message>
-        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>색 “%1”의 값이 텍스트가 아닙니다. "#1b2a44"처럼 # 뒤에 숫자나 a~f 글자 여섯 개를 적고 따옴표로 묶으세요.</translation>
+        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>색 “%1”의 값이 텍스트가 아닙니다. &quot;#1b2a44&quot;처럼 # 뒤에 숫자나 a~f 글자 여섯 개를 적고 따옴표로 묶으세요.</translation>
     </message>
     <message>
         <source>The colour “%1” is missing, so “%2” is used.</source>
@@ -1685,7 +1685,7 @@
         <translation>%1: 삭제할 수 없습니다(%2)</translation>
     </message>
     <message>
-        <source>The desktop's bin did not take %1, so nothing was deleted.</source>
+        <source>The desktop&apos;s bin did not take %1, so nothing was deleted.</source>
         <translation>%1을(를) 휴지통으로 옮길 수 없어 아무것도 삭제하지 않았습니다.</translation>
     </message>
     <message>
@@ -1713,7 +1713,7 @@
         <translation>이 프로그램은 `..` 앞의 링크를 무시할 수 있어 `%1`이(가) 서로 다른 두 파일을 뜻할 수 있습니다. `..` 없이 경로를 적으세요</translation>
     </message>
     <message>
-        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks' own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
+        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks&apos; own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
         <translation>`%1`이(가) 무엇을 실행하는지 앱에서 확인할 수 없습니다. 확인할 수 있는 것은 프로젝트의 파일(./serve.sh, 옵션 가능), 파일을 실행하는 것으로 알려진 프로그램과 옵션 없는 파일 하나(python3 app.py), `npm start`, `npm run`과 스크립트 이름(또는 pnpm, yarn, bun), `make`와 옵션 없는 타깃, 그리고 일부 프레임워크의 자체 명령입니다. 그 밖의 명령은 start.sh 파일에 넣고 ./start.sh를 사용하세요</translation>
     </message>
     <message>
@@ -1847,11 +1847,11 @@
         <translation>이 출력에는 오류 줄이 없습니다.</translation>
     </message>
     <message>
-        <source>The system journal cannot be read here, so this service's output cannot be shown.</source>
+        <source>The system journal cannot be read here, so this service&apos;s output cannot be shown.</source>
         <translation>여기서는 시스템 저널을 읽을 수 없어 이 서비스의 출력을 표시할 수 없습니다.</translation>
     </message>
     <message>
-        <source>Docker cannot be run here, so this project's output cannot be shown.</source>
+        <source>Docker cannot be run here, so this project&apos;s output cannot be shown.</source>
         <translation>여기서는 Docker를 실행할 수 없어 이 프로젝트의 출력을 표시할 수 없습니다.</translation>
     </message>
     <message>
@@ -1871,7 +1871,7 @@
         <translation>Docker에서 더 받을 출력이 없습니다(종료 코드 %1). 컨테이너나 Docker가 중지되었습니다.</translation>
     </message>
     <message>
-        <source>Docker's output cannot be read: %1</source>
+        <source>Docker&apos;s output cannot be read: %1</source>
         <translation>Docker의 출력을 읽을 수 없습니다: %1</translation>
     </message>
     <message>
@@ -1970,7 +1970,7 @@
 <context>
     <name>PortLookupDialog</name>
     <message>
-        <source>What's using a port?</source>
+        <source>What&apos;s using a port?</source>
         <translation>포트를 사용하는 프로그램 확인</translation>
     </message>
     <message>
@@ -1997,7 +1997,7 @@
         <translation>현재 포트는 %1입니다. 추천: %2. 비어 있고 다른 프로젝트에서 쓰지 않는 포트입니다.</translation>
     </message>
     <message>
-        <source>Not started when you logged in: %1. Each one's row says why.</source>
+        <source>Not started when you logged in: %1. Each one&apos;s row says why.</source>
         <translation>로그인할 때 시작하지 않음: %1. 이유는 각 프로젝트의 행에 있습니다.</translation>
     </message>
     <message>
@@ -2062,27 +2062,27 @@
         <translation>가져오기: %1</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>답을 기다리는 동안 프로세스가 계속 바뀌고 있습니다. 지금 %1의 소켓을 사용하는 프로세스는 다음과 같습니다. 목록에 있는 프로세스를 중지할까요? 이후에 시작되는 프로세스는 중지하지 않습니다.</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>답을 기다리는 동안 프로세스가 계속 바뀌고 있습니다. 지금 %1의 포트를 사용하는 프로세스는 다음과 같습니다. 목록에 있는 프로세스를 중지할까요? 이후에 시작되는 프로세스는 중지하지 않습니다.</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's socket is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s socket is now held by these. Stop all of them?</source>
         <translation>답을 기다리는 동안 프로세스가 바뀌었습니다. 이제 %1의 소켓을 사용하는 프로세스는 다음과 같습니다. 모두 중지할까요?</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's port is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s port is now held by these. Stop all of them?</source>
         <translation>답을 기다리는 동안 프로세스가 바뀌었습니다. 이제 %1의 포트를 사용하는 프로세스는 다음과 같습니다. 모두 중지할까요?</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>이 앱에서 시작하지 않은 서버가 %1의 소켓을 사용하고 있습니다. 이 서버를 중지하면 다음 프로세스가 모두 중지됩니다:</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>이 앱에서 시작하지 않은 서버가 %1의 포트를 사용하고 있습니다. 이 서버를 중지하면 다음 프로세스가 모두 중지됩니다:</translation>
     </message>
     <message>
@@ -2134,7 +2134,7 @@
         <translation>화면 가운데로(이 데스크톱에서는 사용할 수 없음)(&amp;C)</translation>
     </message>
     <message>
-        <source>This desktop does not let an application place its own window, and KDE's window manager could not be reached.</source>
+        <source>This desktop does not let an application place its own window, and KDE&apos;s window manager could not be reached.</source>
         <translation>이 데스크톱에서는 앱이 자기 창의 위치를 정할 수 없고, KDE 창 관리자에도 연결할 수 없습니다.</translation>
     </message>
     <message>
@@ -2142,7 +2142,7 @@
         <translation>숨긴 프로젝트 표시(&amp;H)</translation>
     </message>
     <message>
-        <source>What's using a &amp;port...</source>
+        <source>What&apos;s using a &amp;port...</source>
         <translation>포트를 사용하는 프로그램 확인(&amp;P)...</translation>
     </message>
     <message>
@@ -2282,7 +2282,7 @@ Replace it?</source>
         <translation>질문이 열려 있는 동안 다시 검색이 시작되어 아무것도 가져오지 않았습니다</translation>
     </message>
     <message>
-        <source>The profile's preferences and scan folders were not applied.</source>
+        <source>The profile&apos;s preferences and scan folders were not applied.</source>
         <translation>프로필의 환경 설정과 검색 폴더를 적용하지 않았습니다.</translation>
     </message>
     <message>
@@ -2290,11 +2290,11 @@ Replace it?</source>
         <translation>프로필을 불러오지 않았습니다: %1</translation>
     </message>
     <message>
-        <source>The profile's preferences and folders could not be applied: an internal error, recorded in the log</source>
+        <source>The profile&apos;s preferences and folders could not be applied: an internal error, recorded in the log</source>
         <translation>프로필의 환경 설정과 폴더를 적용할 수 없습니다: 내부 오류(로그에 기록됨)</translation>
     </message>
     <message>
-        <source>Use the profile's preferences?</source>
+        <source>Use the profile&apos;s preferences?</source>
         <translation>프로필의 환경 설정을 사용할까요?</translation>
     </message>
     <message>
@@ -2334,11 +2334,11 @@ Replace it?</source>
         <translation>메시지 닫기</translation>
     </message>
     <message>
-        <source>What's &amp;new</source>
+        <source>What&apos;s &amp;new</source>
         <translation>새로운 기능(&amp;N)</translation>
     </message>
     <message>
-        <source>What's new in the update</source>
+        <source>What&apos;s new in the update</source>
         <translation>업데이트의 새로운 기능</translation>
     </message>
     <message>
@@ -2372,11 +2372,11 @@ Replace it?</source>
         <translation>설치할 준비가 된 업데이트가 없습니다.</translation>
     </message>
     <message>
-        <source>Couldn't read GitHub's reply.</source>
+        <source>Couldn&apos;t read GitHub&apos;s reply.</source>
         <translation>GitHub의 응답을 읽을 수 없습니다.</translation>
     </message>
     <message>
-        <source>Couldn't reach GitHub to check for updates.</source>
+        <source>Couldn&apos;t reach GitHub to check for updates.</source>
         <translation>GitHub에 연결할 수 없어 업데이트를 확인하지 못했습니다.</translation>
     </message>
     <message>
@@ -2392,11 +2392,11 @@ Replace it?</source>
         <translation>건너뛴 버전을 저장했지만, 시스템이 갑자기 멈추면 사라질 수 있습니다: %1</translation>
     </message>
     <message>
-        <source>The Update window's size could not be saved: %1</source>
+        <source>The Update window&apos;s size could not be saved: %1</source>
         <translation>업데이트 창의 크기를 저장할 수 없습니다: %1</translation>
     </message>
     <message>
-        <source>The Update window's size was saved, but may not survive a crash: %1</source>
+        <source>The Update window&apos;s size was saved, but may not survive a crash: %1</source>
         <translation>업데이트 창의 크기를 저장했지만, 시스템이 갑자기 멈추면 사라질 수 있습니다: %1</translation>
     </message>
     <message>
@@ -2430,7 +2430,7 @@ with arguments:
     <message>
         <source>
 
-which runs, from the project's own files:
+which runs, from the project&apos;s own files:
 %3</source>
         <translation>
 
@@ -2474,7 +2474,7 @@ in the folder:
     <message>
         <source>
 
-Docker will do what these files say. That can include downloading programs, building the project's Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
+Docker will do what these files say. That can include downloading programs, building the project&apos;s Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
         <translation>
 
 Docker는 이 파일에 적힌 대로 실행합니다. 프로그램을 다운로드하거나, 프로젝트의 Dockerfile을 빌드하거나, 컨테이너가 내 파일에 접근하게 할 수도 있습니다. 여기 나온 파일이 바뀌면 앱에서 다시 묻습니다. Dockerfile, 다운로드한 이미지, 이 파일들이 가리키는 다른 파일은 확인하지 않습니다.</translation>
@@ -2520,7 +2520,7 @@ The app asks again if what is shown here changes, or what the files named here s
     <message>
         <source>
 
-These keep running, because this app does not run them itself; use each one's own Stop:
+These keep running, because this app does not run them itself; use each one&apos;s own Stop:
 %1</source>
         <translation>
 
@@ -2528,7 +2528,7 @@ These keep running, because this app does not run them itself; use each one's ow
 %1</translation>
     </message>
     <message>
-        <source>Start last session's servers?</source>
+        <source>Start last session&apos;s servers?</source>
         <translation>지난번 서버를 시작할까요?</translation>
     </message>
     <message>
@@ -2558,7 +2558,7 @@ Start them again?</source>
         <translation>여기서 시작한 서버가 아닙니다</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start.
+        <source>%1&apos;s socket is held by a server this manager did not start.
 
 Service:
 %2
@@ -2596,7 +2596,7 @@ Continue?</source>
 계속할까요?</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start.
+        <source>%1&apos;s port is held by a server this manager did not start.
 
 Service:
 %2
@@ -2690,15 +2690,15 @@ Continue?</source>
         <translation>%1: 답을 기다리는 동안 상태가 바뀌었습니다 — 아무것도 열지 않았으니 다시 시도하세요</translation>
     </message>
     <message>
-        <source>%1's browser is installed but its desktop entry could not be read - opening in the default</source>
+        <source>%1&apos;s browser is installed but its desktop entry could not be read - opening in the default</source>
         <translation>%1: 선택한 브라우저가 설치되어 있지만 데스크톱 항목을 읽을 수 없습니다 - 기본 브라우저로 엽니다</translation>
     </message>
     <message>
-        <source>%1's browser was not found, but the browser list was cut short - opening in the default</source>
+        <source>%1&apos;s browser was not found, but the browser list was cut short - opening in the default</source>
         <translation>%1: 브라우저 목록이 중간에 잘려 선택한 브라우저를 찾지 못했습니다 - 기본 브라우저로 엽니다</translation>
     </message>
     <message>
-        <source>%1's chosen browser is not installed - opening in the default</source>
+        <source>%1&apos;s chosen browser is not installed - opening in the default</source>
         <translation>%1: 선택한 브라우저가 설치되어 있지 않습니다 - 기본 브라우저로 엽니다</translation>
     </message>
     <message>
@@ -2754,7 +2754,7 @@ Continue?</source>
         <translation>%1: 다음에 시작할 때부터 포트 %2을(를) 사용합니다</translation>
     </message>
     <message>
-        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project's own files give:</source>
+        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project&apos;s own files give:</source>
         <translation>%1의 포트(%2~%3). 프로젝트 파일에 적힌 포트를 사용하려면 비워 두세요:</translation>
     </message>
     <message>
@@ -2825,7 +2825,7 @@ Project:
 in the folder:
 %3
 
-The app asks when a command is new or has changed, and when one of the project's files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
+The app asks when a command is new or has changed, and when one of the project&apos;s files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
         <translation>다음을 실행합니다:
 %1
 
@@ -3304,7 +3304,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>트레이에서 계속 실행 중</translation>
     </message>
     <message>
-        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon's menu to close it.</source>
+        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon&apos;s menu to close it.</source>
         <translation>Local Web Server Manager가 계속 프로젝트를 지켜봅니다. 창을 다시 열려면 트레이 아이콘을 클릭하고, 앱을 닫으려면 아이콘 메뉴에서 끝내기를 선택하세요.</translation>
     </message>
     <message>
@@ -3393,7 +3393,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>이미 있는 “%1” 테마를 바꿉니다.</translation>
     </message>
     <message>
-        <source>It replaces the file “%1” in the app's themes folder. That file cannot be used as it is, and may be your only copy.</source>
+        <source>It replaces the file “%1” in the app&apos;s themes folder. That file cannot be used as it is, and may be your only copy.</source>
         <translation>앱의 테마 폴더에 있는 “%1” 파일을 바꿉니다. 그 파일은 지금 상태로는 쓸 수 없지만, 하나뿐인 사본일 수 있습니다.</translation>
     </message>
     <message>
@@ -3481,11 +3481,11 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>지금 사용 중인 테마입니다. 제거하면 Midnight 테마를 사용합니다.</translation>
     </message>
     <message>
-        <source>This file may be your only copy, so it goes to the desktop's bin, where you can get it back.</source>
+        <source>This file may be your only copy, so it goes to the desktop&apos;s bin, where you can get it back.</source>
         <translation>이 파일이 하나뿐인 사본일 수 있어 휴지통으로 옮깁니다. 휴지통에서 되돌릴 수 있습니다.</translation>
     </message>
     <message>
-        <source>This deletes the app's own copy. A file you imported it from stays where it is.</source>
+        <source>This deletes the app&apos;s own copy. A file you imported it from stays where it is.</source>
         <translation>앱에 있는 사본을 삭제합니다. 가져올 때 쓴 원본 파일은 그대로 남습니다.</translation>
     </message>
     <message>
@@ -3663,7 +3663,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>내 명령(&amp;Y)</translation>
     </message>
     <message>
-        <source>Run in the project's folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework's own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
+        <source>Run in the project&apos;s folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework&apos;s own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
         <translation>셸 없이 프로젝트 폴더에서 실행합니다. 터미널에서처럼 따옴표로 단어를 묶을 수 있습니다. 다음 중 하나여야 합니다. ./serve.sh나 python3 app.py처럼 폴더의 파일을 실행하는 명령, npm start, npm run과 스크립트 이름(또는 pnpm run, yarn run, bun run), make와 타깃, python3 manage.py runserver, hugo server, php -S localhost:8000 같은 웹 프레임워크의 자체 서버 명령. Docker Compose 파일이 있는 프로젝트는 docker compose up도 됩니다. 포트 변경…에서 정한 포트는 php -S 명령의 포트를 대신합니다.</translation>
     </message>
     <message>
@@ -3679,7 +3679,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>명령을 사용할 수 없습니다: %1.</translation>
     </message>
     <message>
-        <source>The app can only run a command that names a file in the project's folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework's own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
+        <source>The app can only run a command that names a file in the project&apos;s folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework&apos;s own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
         <translation>이 앱에서 실행할 수 있는 명령은 다음과 같습니다. ./serve.sh나 python3 app.py처럼 프로젝트 폴더의 파일을 지정한 명령, npm start, npm run, pnpm run, yarn run, bun run과 스크립트 이름, 폴더에 makefile이 있을 때 make와 타깃, python3 manage.py runserver 같은 웹 프레임워크의 자체 서버 명령, 폴더에 Compose 파일이 있을 때 docker compose up. python3 app.py, npm run dev, make serve 뒤에는 옵션을 더 붙일 수 없습니다. 그 밖의 명령은 폴더에 start.sh 파일을 만들어 넣고 여기에 ./start.sh를 입력하세요.</translation>
     </message>
     <message>
@@ -3779,7 +3779,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>버전 %1을(를) 사용할 수 있습니다. 현재 버전은 %2입니다.</translation>
     </message>
     <message>
-        <source>What's new</source>
+        <source>What&apos;s new</source>
         <translation>새로운 기능</translation>
     </message>
     <message>
@@ -3811,7 +3811,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>이 버전에는 공개된 변경 내용이 없습니다.</translation>
     </message>
     <message>
-        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app's releases page on GitHub.</source>
+        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>%1보다 새롭고 %2보다 오래된 버전은 여기에 나오지 않습니다. 변경 내용은 GitHub의 앱 릴리스 페이지에 있습니다.</translation>
     </message>
     <message>
@@ -3819,19 +3819,19 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>업데이트를 설치했습니다. 곧 앱이 다시 열립니다.</translation>
     </message>
     <message>
-        <source>This download couldn't be proved to come from the app's author, so it was not installed.</source>
+        <source>This download couldn&apos;t be proved to come from the app&apos;s author, so it was not installed.</source>
         <translation>다운로드한 파일이 앱 제작자가 만든 것인지 확인할 수 없어 설치하지 않았습니다.</translation>
     </message>
     <message>
-        <source>The app can't replace itself in %1.</source>
+        <source>The app can&apos;t replace itself in %1.</source>
         <translation>앱이 %1에서 자신을 교체할 수 없습니다.</translation>
     </message>
     <message>
-        <source>The update couldn't be written: %1</source>
+        <source>The update couldn&apos;t be written: %1</source>
         <translation>업데이트를 저장할 수 없습니다: %1</translation>
     </message>
     <message>
-        <source>The download didn't finish.</source>
+        <source>The download didn&apos;t finish.</source>
         <translation>다운로드를 끝내지 못했습니다.</translation>
     </message>
 </context>

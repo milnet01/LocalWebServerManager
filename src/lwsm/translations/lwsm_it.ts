@@ -40,7 +40,7 @@
         <translation>Apre %1</translation>
     </message>
     <message>
-        <source>Opens %1 on the project's port</source>
+        <source>Opens %1 on the project&apos;s port</source>
         <translation>Apre %1 sulla porta del progetto</translation>
     </message>
     <message>
@@ -76,7 +76,7 @@
         <translation>&amp;Indirizzo web</translation>
     </message>
     <message>
-        <source>Use the project's &amp;port</source>
+        <source>Use the project&apos;s &amp;port</source>
         <translation>Usa la &amp;porta del progetto</translation>
     </message>
     <message>
@@ -191,7 +191,7 @@
         <translation>url contiene un nome utente o una password</translation>
     </message>
     <message>
-        <source>url names a port, and the project's port was asked for</source>
+        <source>url names a port, and the project&apos;s port was asked for</source>
         <translation>url indica una porta, ma è stato chiesto di usare quella del progetto</translation>
     </message>
     <message>
@@ -239,8 +239,8 @@
         <translation>il file di log appartiene a un altro utente</translation>
     </message>
     <message>
-        <source>the app's path holds a control character, which a login entry cannot name</source>
-        <translation>il percorso dell'app contiene un carattere di controllo, non ammesso in una voce di avvio automatico</translation>
+        <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
+        <translation>il percorso dell&apos;app contiene un carattere di controllo, non ammesso in una voce di avvio automatico</translation>
     </message>
     <message>
         <source>%1: could not be removed (%2)</source>
@@ -286,7 +286,7 @@
         <translation>Docker non ha risposto: %1</translation>
     </message>
     <message>
-        <source>Your account may not use Docker. An administrator can add it to the "docker" group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
+        <source>Your account may not use Docker. An administrator can add it to the &quot;docker&quot; group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
         <translation>Il tuo account non può usare Docker. Un amministratore può aggiungerlo al gruppo «docker»; poi esci dalla sessione e accedi di nuovo. Chi fa parte di quel gruppo ha il pieno controllo di questo computer.</translation>
     </message>
     <message>
@@ -310,22 +310,22 @@
         <translation>Docker è installato, ma manca il suo plugin Compose. Installalo: nella maggior parte dei sistemi si chiama docker-compose-plugin, docker-compose-v2 o docker-compose.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
-        <translation>%1 non è stato avviato: Docker ha già dei container chiamati %2 di un'altra cartella, e l'avvio li sostituirebbe. Aggiungi una riga come name: my-site all'inizio del file Compose di questo progetto, oppure rimuovi gli altri container.</translation>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
+        <translation>%1 non è stato avviato: Docker ha già dei container chiamati %2 di un&apos;altra cartella, e l&apos;avvio li sostituirebbe. Aggiungi una riga come name: my-site all&apos;inizio del file Compose di questo progetto, oppure rimuovi gli altri container.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
-        <translation>%1 non è stato avviato: Docker ha già dei container chiamati %2 della cartella %3, e l'avvio li sostituirebbe. Aggiungi una riga come name: my-site all'inizio del file Compose di questo progetto, oppure rimuovi gli altri container.</translation>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
+        <translation>%1 non è stato avviato: Docker ha già dei container chiamati %2 della cartella %3, e l&apos;avvio li sostituirebbe. Aggiungi una riga come name: my-site all&apos;inizio del file Compose di questo progetto, oppure rimuovi gli altri container.</translation>
     </message>
     <message numerus="yes">
-        <source>Docker Compose did not finish reading %1's files within %2 seconds</source>
+        <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
         <translation>
             <numerusform>Docker Compose non ha finito di leggere i file di %1 entro %2 secondo</numerusform>
             <numerusform>Docker Compose non ha finito di leggere i file di %1 entro %2 secondi</numerusform>
         </translation>
     </message>
     <message>
-        <source>Docker Compose cannot read %1's files. To see why, run docker compose config in its folder.</source>
+        <source>Docker Compose cannot read %1&apos;s files. To see why, run docker compose config in its folder.</source>
         <translation>Docker Compose non riesce a leggere i file di %1. Per capire perché, esegui docker compose config nella sua cartella.</translation>
     </message>
     <message numerus="yes">
@@ -417,11 +417,11 @@
         <translation>impossibile fermare %1: %2</translation>
     </message>
     <message>
-        <source>%1: port %2 is in use by %3 — free it, or change this project's port</source>
+        <source>%1: port %2 is in use by %3 — free it, or change this project&apos;s port</source>
         <translation>%1: la porta %2 è usata da %3. Liberala o cambia la porta di questo progetto</translation>
     </message>
     <message>
-        <source>%1: %2 is in use by %3 — free it, or change this project's socket</source>
+        <source>%1: %2 is in use by %3 — free it, or change this project&apos;s socket</source>
         <translation>%1: %2 è usato da %3. Liberalo o cambia il socket di questo progetto</translation>
     </message>
     <message>
@@ -466,8 +466,8 @@
     <message numerus="yes">
         <source>process(es) %1 were still running afterwards</source>
         <translation>
-            <numerusform>il processo %1 era ancora in esecuzione dopo l'arresto</numerusform>
-            <numerusform>i processi %1 erano ancora in esecuzione dopo l'arresto</numerusform>
+            <numerusform>il processo %1 era ancora in esecuzione dopo l&apos;arresto</numerusform>
+            <numerusform>i processi %1 erano ancora in esecuzione dopo l&apos;arresto</numerusform>
         </translation>
     </message>
     <message>
@@ -504,7 +504,7 @@
     </message>
     <message>
         <source>cannot start %1: nothing to start it with</source>
-        <translation>impossibile avviare %1: non c'è nulla con cui avviarlo</translation>
+        <translation>impossibile avviare %1: non c&apos;è nulla con cui avviarlo</translation>
     </message>
     <message>
         <source>%1 %2</source>
@@ -512,7 +512,7 @@
     </message>
     <message>
         <source>%1 was not started at login: its launcher is new or has changed — press Start to see it</source>
-        <translation>%1 non è stato avviato all'accesso: il suo file di avvio è nuovo o è cambiato. Premi Avvia per vederlo</translation>
+        <translation>%1 non è stato avviato all&apos;accesso: il suo file di avvio è nuovo o è cambiato. Premi Avvia per vederlo</translation>
     </message>
     <message>
         <source>cannot stop %1: nothing is supervising it</source>
@@ -520,7 +520,7 @@
     </message>
     <message>
         <source>cannot stop %1: it is no longer listed</source>
-        <translation>impossibile fermare %1: non è più nell'elenco</translation>
+        <translation>impossibile fermare %1: non è più nell&apos;elenco</translation>
     </message>
     <message>
         <source>%1 was not stopped: it changed after Stop all asked</source>
@@ -547,19 +547,19 @@
         <translation>nessun archivio delle conferme è aperto, quindi nessuna conferma è stata revocata</translation>
     </message>
     <message>
-        <source>the socket table cannot be read right now, so the server holding %1's socket could not be checked again — nothing was done; try again</source>
+        <source>the socket table cannot be read right now, so the server holding %1&apos;s socket could not be checked again — nothing was done; try again</source>
         <translation>in questo momento non è possibile leggere la tabella dei socket, quindi non si è potuto ricontrollare il server che occupa il socket di %1. Non è stato fatto nulla; riprova</translation>
     </message>
     <message>
-        <source>the port table cannot be read right now, so the server holding %1's port could not be checked again — nothing was done; try again</source>
+        <source>the port table cannot be read right now, so the server holding %1&apos;s port could not be checked again — nothing was done; try again</source>
         <translation>in questo momento non è possibile leggere la tabella delle porte, quindi non si è potuto ricontrollare il server che occupa la porta di %1. Non è stato fatto nulla; riprova</translation>
     </message>
     <message>
-        <source>the server holding %1's socket changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s socket changed while you were deciding — nothing was done; try again</source>
         <translation>il server che occupa il socket di %1 è cambiato mentre decidevi. Non è stato fatto nulla; riprova</translation>
     </message>
     <message>
-        <source>the server holding %1's port changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s port changed while you were deciding — nothing was done; try again</source>
         <translation>il server che occupa la porta di %1 è cambiato mentre decidevi. Non è stato fatto nulla; riprova</translation>
     </message>
     <message>
@@ -607,7 +607,7 @@
         <translation>stato delle porte non disponibile: %1</translation>
     </message>
     <message>
-        <source>this manager's own processes cannot be inspected (%1)</source>
+        <source>this manager&apos;s own processes cannot be inspected (%1)</source>
         <translation>impossibile esaminare i processi di questa app (%1)</translation>
     </message>
     <message>
@@ -636,11 +636,11 @@
     </message>
     <message>
         <source>the project list could not be read, so its backup was restored; the file that could not be read was kept beside it</source>
-        <translation>non è stato possibile leggere l'elenco dei progetti, quindi è stata ripristinata la sua copia di riserva; il file illeggibile è stato conservato accanto</translation>
+        <translation>non è stato possibile leggere l&apos;elenco dei progetti, quindi è stata ripristinata la sua copia di riserva; il file illeggibile è stato conservato accanto</translation>
     </message>
     <message>
         <source>there is no writable configuration directory</source>
-        <translation>non c'è una cartella di configurazione scrivibile</translation>
+        <translation>non c&apos;è una cartella di configurazione scrivibile</translation>
     </message>
     <message>
         <source>refusing to overwrite the settings file with defaults: %1</source>
@@ -669,13 +669,13 @@
     <message numerus="yes">
         <source>There are %1 theme files, and the app reads only %2. Remove some under Settings &gt; Theme &gt; Remove a theme, then start the app again.</source>
         <translation>
-            <numerusform>C'è %1 file di tema, e l'app ne legge solo %2. Rimuovine qualcuno da Impostazioni &gt; Tema &gt; Rimuovi un tema, poi riavvia l'app.</numerusform>
-            <numerusform>Ci sono %1 file di tema, e l'app ne legge solo %2. Rimuovine qualcuno da Impostazioni &gt; Tema &gt; Rimuovi un tema, poi riavvia l'app.</numerusform>
+            <numerusform>C&apos;è %1 file di tema, e l&apos;app ne legge solo %2. Rimuovine qualcuno da Impostazioni &gt; Tema &gt; Rimuovi un tema, poi riavvia l&apos;app.</numerusform>
+            <numerusform>Ci sono %1 file di tema, e l&apos;app ne legge solo %2. Rimuovine qualcuno da Impostazioni &gt; Tema &gt; Rimuovi un tema, poi riavvia l&apos;app.</numerusform>
         </translation>
     </message>
     <message>
         <source>there is no folder to keep it in</source>
-        <translation>non c'è una cartella in cui conservarlo</translation>
+        <translation>non c&apos;è una cartella in cui conservarlo</translation>
     </message>
     <message>
         <source>[Errno %1] %2</source>
@@ -725,7 +725,7 @@
     </message>
     <message>
         <source>the %1 unit</source>
-        <extracomment>Where a port number was read, as in "From the site.service unit".</extracomment>
+        <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>unità %1</translation>
     </message>
     <message>
@@ -793,22 +793,22 @@
     </message>
     <message>
         <source>is not an object holding exactly port, rule and source</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from is not an object holding exactly port, rule and source".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from is not an object holding exactly port, rule and source&quot;.</extracomment>
         <translation>non è un oggetto che contiene esattamente port, rule e source</translation>
     </message>
     <message>
         <source>port %1 is not an integer %2-%3</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from port 0 is not an integer 1-65535".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from port 0 is not an integer 1-65535&quot;.</extracomment>
         <translation>port %1 non è un numero intero tra %2 e %3</translation>
     </message>
     <message>
         <source>rule %1 is not a known rule</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from rule 'x' is not a known rule".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from rule &apos;x&apos; is not a known rule&quot;.</extracomment>
         <translation>rule %1 non è una regola nota</translation>
     </message>
     <message numerus="yes">
         <source>source %1 is not text of 1-%2 characters</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from source '' is not text of 1-120 characters".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from source &apos;&apos; is not text of 1-120 characters&quot;.</extracomment>
         <translation>
             <numerusform>source %1 non è un testo di %2 carattere</numerusform>
             <numerusform>source %1 non è un testo da 1 a %2 caratteri</numerusform>
@@ -816,12 +816,12 @@
     </message>
     <message>
         <source>names port %1, not the stored port</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from names port 8000, not the stored port".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from names port 8000, not the stored port&quot;.</extracomment>
         <translation>indica la porta %1, non quella salvata</translation>
     </message>
     <message>
         <source>%1: port_from %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "names port 8000, not the stored port". port_from is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;names port 8000, not the stored port&quot;. port_from is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: port_from %2</translation>
     </message>
     <message>
@@ -841,7 +841,7 @@
     </message>
     <message>
         <source>%1: port_conflicts entry %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "rule 'x' is not a known rule". port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;rule &apos;x&apos; is not a known rule&quot;. port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: voce di port_conflicts: %2</translation>
     </message>
     <message>
@@ -894,10 +894,10 @@
     </message>
     <message>
         <source>%1: schema_version %2 is not %3; refusing to guess at its contents</source>
-        <translation>%1: schema_version %2 non è %3; l'app non prova a indovinarne il contenuto</translation>
+        <translation>%1: schema_version %2 non è %3; l&apos;app non prova a indovinarne il contenuto</translation>
     </message>
     <message>
-        <source>%1: 'projects' is %2, not a list</source>
+        <source>%1: &apos;projects&apos; is %2, not a list</source>
         <translation>%1: «projects» è %2, non una lista</translation>
     </message>
     <message numerus="yes">
@@ -919,27 +919,27 @@
         </translation>
     </message>
     <message>
-        <source>"projects" is in the file twice; only the last list was read</source>
-        <translation>«projects» compare due volte nel file; è stata letta solo l'ultima lista</translation>
+        <source>&quot;projects&quot; is in the file twice; only the last list was read</source>
+        <translation>«projects» compare due volte nel file; è stata letta solo l&apos;ultima lista</translation>
     </message>
     <message>
         <source>duplicate key %1; the last value was used</source>
-        <translation>chiave doppia %1; è stato usato l'ultimo valore</translation>
+        <translation>chiave doppia %1; è stato usato l&apos;ultimo valore</translation>
     </message>
     <message>
         <source>projects[%1]: not an object, skipped</source>
         <translation>projects[%1]: non è un oggetto, ignorato</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' must be a non-empty string</source>
+        <source>projects[%1]: &apos;name&apos; must be a non-empty string</source>
         <translation>projects[%1]: «name» deve essere una stringa non vuota</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' holds an unpaired surrogate</source>
+        <source>projects[%1]: &apos;name&apos; holds an unpaired surrogate</source>
         <translation>projects[%1]: «name» contiene un surrogato spaiato</translation>
     </message>
     <message>
-        <source>%1: 'path' must be a non-empty string</source>
+        <source>%1: &apos;path&apos; must be a non-empty string</source>
         <translation>%1: «path» deve essere una stringa non vuota</translation>
     </message>
     <message>
@@ -955,11 +955,11 @@
         <translation>%1: path %2 non è assoluto</translation>
     </message>
     <message>
-        <source>%1: path %2 must not begin with '//'</source>
+        <source>%1: path %2 must not begin with &apos;//&apos;</source>
         <translation>%1: path %2 non deve iniziare con «//»</translation>
     </message>
     <message>
-        <source>%1: path %2 must not contain '..'</source>
+        <source>%1: path %2 must not contain &apos;..&apos;</source>
         <translation>%1: path %2 non deve contenere «..»</translation>
     </message>
     <message>
@@ -990,7 +990,7 @@
     </message>
     <message>
         <source>%1: not writing; the load that would license it was read from %2</source>
-        <translation>%1: non scritto; l'elenco era stato caricato da %2</translation>
+        <translation>%1: non scritto; l&apos;elenco era stato caricato da %2</translation>
     </message>
     <message numerus="yes">
         <source>%1: not writing; %2 row(s) were refused at load and would be deleted by a write</source>
@@ -1001,15 +1001,15 @@
     </message>
     <message>
         <source>the list was changed outside the app since it was read; that version is kept as %1</source>
-        <translation>l'elenco è stato modificato fuori dall'app dopo l'ultima lettura; quella versione è conservata come %1</translation>
+        <translation>l&apos;elenco è stato modificato fuori dall&apos;app dopo l&apos;ultima lettura; quella versione è conservata come %1</translation>
     </message>
     <message>
         <source>%1: not writing; could not check whether it was changed outside the app (%2)</source>
-        <translation>%1: non scritto; impossibile verificare se è stato modificato fuori dall'app (%2)</translation>
+        <translation>%1: non scritto; impossibile verificare se è stato modificato fuori dall&apos;app (%2)</translation>
     </message>
     <message>
         <source>%1: not writing; it was changed outside the app and that version could not be kept (%2)</source>
-        <translation>%1: non scritto; è stato modificato fuori dall'app e non si è potuta conservare quella versione (%2)</translation>
+        <translation>%1: non scritto; è stato modificato fuori dall&apos;app e non si è potuta conservare quella versione (%2)</translation>
     </message>
     <message>
         <source>%1: not writing; its backup could not be saved (%2)</source>
@@ -1029,13 +1029,13 @@
     </message>
     <message>
         <source>the restored list was written, but its safety on disk could not be confirmed</source>
-        <translation>l'elenco ripristinato è stato scritto, ma non si è potuto confermare che sia al sicuro sul disco</translation>
+        <translation>l&apos;elenco ripristinato è stato scritto, ma non si è potuto confermare che sia al sicuro sul disco</translation>
     </message>
     <message numerus="yes">
         <source>and %1 more merge note(s), not shown</source>
         <translation>
-            <numerusform>e %1 altra nota sull'unione, non mostrata</numerusform>
-            <numerusform>e altre %1 note sull'unione, non mostrate</numerusform>
+            <numerusform>e %1 altra nota sull&apos;unione, non mostrata</numerusform>
+            <numerusform>e altre %1 note sull&apos;unione, non mostrate</numerusform>
         </translation>
     </message>
     <message>
@@ -1044,11 +1044,11 @@
     </message>
     <message>
         <source>%1: not exporting a profile from a registry that could not be loaded (%2)</source>
-        <translation>%1: profilo non esportato, perché l'elenco dei progetti non si è potuto caricare (%2)</translation>
+        <translation>%1: profilo non esportato, perché l&apos;elenco dei progetti non si è potuto caricare (%2)</translation>
     </message>
     <message>
         <source>%1: not exporting over the project list or its backup; choose another file</source>
-        <translation>%1: non si può esportare sopra l'elenco dei progetti o la sua copia di riserva; scegli un altro file</translation>
+        <translation>%1: non si può esportare sopra l&apos;elenco dei progetti o la sua copia di riserva; scegli un altro file</translation>
     </message>
     <message>
         <source>%1: not exporting; the stored value of %2 was refused at load, and a profile carrying it would erase a good one when imported</source>
@@ -1137,8 +1137,8 @@
         <translation>systemctl non ha prodotto JSON utilizzabile (%1)</translation>
     </message>
     <message>
-        <source>systemctl's unit list is not a list</source>
-        <translation>l'elenco delle unità di systemctl non è una lista</translation>
+        <source>systemctl&apos;s unit list is not a list</source>
+        <translation>l&apos;elenco delle unità di systemctl non è una lista</translation>
     </message>
     <message>
         <source>systemctl failed (%1: %2)</source>
@@ -1154,11 +1154,11 @@
     </message>
     <message>
         <source>%1: unit %2 is masked</source>
-        <translation>%1: l'unità %2 è mascherata</translation>
+        <translation>%1: l&apos;unità %2 è mascherata</translation>
     </message>
     <message>
         <source>%1: unit %2 is not bound to this directory</source>
-        <translation>%1: l'unità %2 non è legata a questa cartella</translation>
+        <translation>%1: l&apos;unità %2 non è legata a questa cartella</translation>
     </message>
     <message>
         <source>%1: %2 cannot be read (%3)</source>
@@ -1173,23 +1173,23 @@
         <translation>%1: impossibile interpretare %2 (%3)</translation>
     </message>
     <message>
-        <source>%1: %2's top level is not an object</source>
+        <source>%1: %2&apos;s top level is not an object</source>
         <translation>%1: il livello principale di %2 non è un oggetto</translation>
     </message>
     <message>
-        <source>%1: package.json has no 'scripts' object</source>
+        <source>%1: package.json has no &apos;scripts&apos; object</source>
         <translation>%1: package.json non ha un oggetto «scripts»</translation>
     </message>
     <message>
-        <source>%1: package.json has no usable 'dev' or 'start' script</source>
+        <source>%1: package.json has no usable &apos;dev&apos; or &apos;start&apos; script</source>
         <translation>%1: package.json non ha uno script «dev» o «start» utilizzabile</translation>
     </message>
     <message>
-        <source>%1: package.json's %2 is not an object</source>
+        <source>%1: package.json&apos;s %2 is not an object</source>
         <translation>%1: %2 in package.json non è un oggetto</translation>
     </message>
     <message numerus="yes">
-        <source>%1: package.json's %2 script is over %3 characters and was cut short</source>
+        <source>%1: package.json&apos;s %2 script is over %3 characters and was cut short</source>
         <translation>
             <numerusform>%1: lo script %2 di package.json supera %3 carattere ed è stato troncato</numerusform>
             <numerusform>%1: lo script %2 di package.json supera %3 caratteri ed è stato troncato</numerusform>
@@ -1222,7 +1222,7 @@
         </translation>
     </message>
     <message>
-        <source>%1: the project file's name cannot be used</source>
+        <source>%1: the project file&apos;s name cannot be used</source>
         <translation>%1: il nome del file di progetto non si può usare</translation>
     </message>
     <message numerus="yes">
@@ -1237,7 +1237,7 @@
         <translation>%1: i suoi file Go sono troppo lunghi per leggerli per intero</translation>
     </message>
     <message>
-        <source>%1: composer.json's %2 script serves no regular file of the project</source>
+        <source>%1: composer.json&apos;s %2 script serves no regular file of the project</source>
         <translation>%1: lo script %2 di composer.json non rimanda ad alcun file normale del progetto</translation>
     </message>
     <message>
@@ -1249,7 +1249,7 @@
         <translation>%1: il server web in %2 ha una chiave profiles, quindi docker compose up da solo non lo avvia</translation>
     </message>
     <message>
-        <source>%1: %2 puts a service on this computer's own network (network_mode: host), so Docker does not say which port it uses</source>
+        <source>%1: %2 puts a service on this computer&apos;s own network (network_mode: host), so Docker does not say which port it uses</source>
         <translation>%1: %2 mette un servizio sulla rete di questo computer (network_mode: host), quindi Docker non dice quale porta usa</translation>
     </message>
     <message>
@@ -1284,12 +1284,12 @@
         <translation>%1: non è una cartella</translation>
     </message>
     <message>
-        <source>%1: is this application's own directory</source>
+        <source>%1: is this application&apos;s own directory</source>
         <translation>%1: è la cartella di questa stessa app</translation>
     </message>
     <message>
         <source>%1: already scanned under another root</source>
-        <translation>%1: già scansionata da un'altra cartella di partenza</translation>
+        <translation>%1: già scansionata da un&apos;altra cartella di partenza</translation>
     </message>
     <message>
         <source>%1: cannot be examined (no answer in time)</source>
@@ -1301,7 +1301,7 @@
     </message>
     <message>
         <source>a scan root cannot start or end with whitespace, or contain a line break</source>
-        <translation>una cartella da scansionare non può iniziare o finire con uno spazio, né contenere un'interruzione di riga</translation>
+        <translation>una cartella da scansionare non può iniziare o finire con uno spazio, né contenere un&apos;interruzione di riga</translation>
     </message>
     <message>
         <source>a scan root cannot hold a NUL or text that is not UTF-8</source>
@@ -1317,7 +1317,7 @@
     </message>
     <message>
         <source>refusing to drive %1: not a drivable unit name</source>
-        <translation>%1 non viene gestita: non è il nome di un'unità gestibile</translation>
+        <translation>%1 non viene gestita: non è il nome di un&apos;unità gestibile</translation>
     </message>
     <message>
         <source>systemctl is not installed</source>
@@ -1336,15 +1336,15 @@
     </message>
     <message>
         <source>refusing %1: not a drivable unit name</source>
-        <translation>%1 rifiutata: non è il nome di un'unità gestibile</translation>
+        <translation>%1 rifiutata: non è il nome di un&apos;unità gestibile</translation>
     </message>
     <message>
         <source>no folder for systemd drop-ins: %1</source>
         <translation>nessuna cartella per i file aggiuntivi di systemd: %1</translation>
     </message>
     <message>
-        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user's service manager</source>
-        <translation>systemd non ha letto l'impostazione della porta scritta in %1; XDG_CONFIG_HOME potrebbe essere diverso tra questa app e il gestore dei servizi del tuo utente</translation>
+        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user&apos;s service manager</source>
+        <translation>systemd non ha letto l&apos;impostazione della porta scritta in %1; XDG_CONFIG_HOME potrebbe essere diverso tra questa app e il gestore dei servizi del tuo utente</translation>
     </message>
     <message>
         <source>could not remove %1 (%2)</source>
@@ -1481,8 +1481,8 @@
         <translation>nulla del suo contenuto viene considerato confermato</translation>
     </message>
     <message>
-        <source>%1: no "confirmed" object</source>
-        <translation>%1: manca l'oggetto «confirmed»</translation>
+        <source>%1: no &quot;confirmed&quot; object</source>
+        <translation>%1: manca l&apos;oggetto «confirmed»</translation>
     </message>
     <message>
         <source>%1: not an absolute path; dropped</source>
@@ -1490,10 +1490,10 @@
     </message>
     <message>
         <source>%1: not a launcher fingerprint; dropped</source>
-        <translation>%1: non è l'impronta di un file di avvio; scartata</translation>
+        <translation>%1: non è l&apos;impronta di un file di avvio; scartata</translation>
     </message>
     <message>
-        <source>%1: "commands" is not an object; dropped</source>
+        <source>%1: &quot;commands&quot; is not an object; dropped</source>
         <translation>%1: «commands» non è un oggetto; scartato</translation>
     </message>
     <message>
@@ -1506,11 +1506,11 @@
     </message>
     <message>
         <source>%1: not a command fingerprint; dropped</source>
-        <translation>%1: non è l'impronta di un comando; scartata</translation>
+        <translation>%1: non è l&apos;impronta di un comando; scartata</translation>
     </message>
     <message>
         <source>not saved, so this lasts until the app closes: %1</source>
-        <translation>non salvato, quindi vale solo fino alla chiusura dell'app: %1</translation>
+        <translation>non salvato, quindi vale solo fino alla chiusura dell&apos;app: %1</translation>
     </message>
     <message>
         <source>port %1 is already bound</source>
@@ -1531,8 +1531,8 @@
     <message numerus="yes">
         <source>%1: %2 process(es) survived the last stop and are still running: %3</source>
         <translation>
-            <numerusform>%1: %2 processo è sopravvissuto all'ultimo arresto ed è ancora in esecuzione: %3</numerusform>
-            <numerusform>%1: %2 processi sono sopravvissuti all'ultimo arresto e sono ancora in esecuzione: %3</numerusform>
+            <numerusform>%1: %2 processo è sopravvissuto all&apos;ultimo arresto ed è ancora in esecuzione: %3</numerusform>
+            <numerusform>%1: %2 processi sono sopravvissuti all&apos;ultimo arresto e sono ancora in esecuzione: %3</numerusform>
         </translation>
     </message>
     <message>
@@ -1541,7 +1541,7 @@
     </message>
     <message>
         <source>the app is closing</source>
-        <translation>l'app si sta chiudendo</translation>
+        <translation>l&apos;app si sta chiudendo</translation>
     </message>
     <message numerus="yes">
         <source>%1 stopped, but %2 process(es) could not be signalled: %3</source>
@@ -1553,13 +1553,13 @@
     <message numerus="yes">
         <source>%1 stopped, but %2 process(es) in its group were still running afterwards: %3</source>
         <translation>
-            <numerusform>%1 è fermo, ma %2 processo del suo gruppo era ancora in esecuzione dopo l'arresto: %3</numerusform>
-            <numerusform>%1 è fermo, ma %2 processi del suo gruppo erano ancora in esecuzione dopo l'arresto: %3</numerusform>
+            <numerusform>%1 è fermo, ma %2 processo del suo gruppo era ancora in esecuzione dopo l&apos;arresto: %3</numerusform>
+            <numerusform>%1 è fermo, ma %2 processi del suo gruppo erano ancora in esecuzione dopo l&apos;arresto: %3</numerusform>
         </translation>
     </message>
     <message>
         <source>could not check port %1 after stopping: %2</source>
-        <translation>impossibile controllare la porta %1 dopo l'arresto: %2</translation>
+        <translation>impossibile controllare la porta %1 dopo l&apos;arresto: %2</translation>
     </message>
     <message>
         <source>%1 stopped, but port %2 is still bound; nothing was signalled for whatever holds it</source>
@@ -1567,11 +1567,11 @@
     </message>
     <message>
         <source>could not check %1 after stopping: %2</source>
-        <translation>impossibile controllare %1 dopo l'arresto: %2</translation>
+        <translation>impossibile controllare %1 dopo l&apos;arresto: %2</translation>
     </message>
     <message>
         <source>could not check %1 after stopping</source>
-        <translation>impossibile controllare %1 dopo l'arresto</translation>
+        <translation>impossibile controllare %1 dopo l&apos;arresto</translation>
     </message>
     <message>
         <source>%1 stopped, but %2 is still in use</source>
@@ -1603,7 +1603,7 @@
     </message>
     <message>
         <source>This theme was made for a newer version of this app.</source>
-        <translation>Questo tema è stato creato per una versione più recente dell'app.</translation>
+        <translation>Questo tema è stato creato per una versione più recente dell&apos;app.</translation>
     </message>
     <message numerus="yes">
         <source>And %1 more problem(s).</source>
@@ -1679,12 +1679,12 @@
         <translation>Manca il colore «%1».</translation>
     </message>
     <message>
-        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>Il colore «%1» è %2; scrivilo come # e sei cifre o lettere dalla a alla f, tra virgolette, per esempio "#1b2a44".</translation>
+        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>Il colore «%1» è %2; scrivilo come # e sei cifre o lettere dalla a alla f, tra virgolette, per esempio &quot;#1b2a44&quot;.</translation>
     </message>
     <message>
-        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>Il colore «%1» non è un testo; scrivilo come # e sei cifre o lettere dalla a alla f, tra virgolette, per esempio "#1b2a44".</translation>
+        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>Il colore «%1» non è un testo; scrivilo come # e sei cifre o lettere dalla a alla f, tra virgolette, per esempio &quot;#1b2a44&quot;.</translation>
     </message>
     <message>
         <source>The colour “%1” is missing, so “%2” is used.</source>
@@ -1696,13 +1696,13 @@
     </message>
     <message>
         <source>The folder of your own themes, %1, could not be read, so they are not in the list: %2</source>
-        <translation>Impossibile leggere la cartella dei tuoi temi, %1, quindi non compaiono nell'elenco: %2</translation>
+        <translation>Impossibile leggere la cartella dei tuoi temi, %1, quindi non compaiono nell&apos;elenco: %2</translation>
     </message>
     <message numerus="yes">
         <source>It was not read: the app reads only %1 theme files.</source>
         <translation>
-            <numerusform>Non è stato letto: l'app legge solo %1 file di tema.</numerusform>
-            <numerusform>Non è stato letto: l'app legge solo %1 file di tema.</numerusform>
+            <numerusform>Non è stato letto: l&apos;app legge solo %1 file di tema.</numerusform>
+            <numerusform>Non è stato letto: l&apos;app legge solo %1 file di tema.</numerusform>
         </translation>
     </message>
     <message>
@@ -1712,15 +1712,15 @@
     <message numerus="yes">
         <source>The app keeps at most %1 theme files, and there are %2. Remove one first, under Settings &gt; Theme &gt; Remove a theme.</source>
         <translation>
-            <numerusform>L'app conserva al massimo %1 file di tema, e ce ne sono %2. Prima rimuovine uno da Impostazioni &gt; Tema &gt; Rimuovi un tema.</numerusform>
-            <numerusform>L'app conserva al massimo %1 file di tema, e ce ne sono %2. Prima rimuovine uno da Impostazioni &gt; Tema &gt; Rimuovi un tema.</numerusform>
+            <numerusform>L&apos;app conserva al massimo %1 file di tema, e ce ne sono %2. Prima rimuovine uno da Impostazioni &gt; Tema &gt; Rimuovi un tema.</numerusform>
+            <numerusform>L&apos;app conserva al massimo %1 file di tema, e ce ne sono %2. Prima rimuovine uno da Impostazioni &gt; Tema &gt; Rimuovi un tema.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>The app keeps at most %1 theme files, and there are %2. Remove %3 first, under Settings &gt; Theme &gt; Remove a theme.</source>
         <translation>
-            <numerusform>L'app conserva al massimo %1 file di tema, e ce ne sono %2. Prima rimuovine %3 da Impostazioni &gt; Tema &gt; Rimuovi un tema.</numerusform>
-            <numerusform>L'app conserva al massimo %1 file di tema, e ce ne sono %2. Prima rimuovine %3 da Impostazioni &gt; Tema &gt; Rimuovi un tema.</numerusform>
+            <numerusform>L&apos;app conserva al massimo %1 file di tema, e ce ne sono %2. Prima rimuovine %3 da Impostazioni &gt; Tema &gt; Rimuovi un tema.</numerusform>
+            <numerusform>L&apos;app conserva al massimo %1 file di tema, e ce ne sono %2. Prima rimuovine %3 da Impostazioni &gt; Tema &gt; Rimuovi un tema.</numerusform>
         </translation>
     </message>
     <message>
@@ -1732,7 +1732,7 @@
         <translation>%1: impossibile eliminare (%2)</translation>
     </message>
     <message>
-        <source>The desktop's bin did not take %1, so nothing was deleted.</source>
+        <source>The desktop&apos;s bin did not take %1, so nothing was deleted.</source>
         <translation>Non è stato possibile spostare %1 nel cestino, quindi non è stato eliminato nulla.</translation>
     </message>
     <message>
@@ -1760,8 +1760,8 @@
         <translation>`%1` può indicare due file diversi, perché questo programma potrebbe ignorare un collegamento prima di `..`. Scrivi il percorso senza `..`</translation>
     </message>
     <message>
-        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks' own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
-        <translation>l'app non può controllare che cosa esegue `%1`. Può controllare un file del progetto (./serve.sh, con qualsiasi opzione), un file senza opzioni dopo un programma noto per eseguirlo (python3 app.py), `npm start`, `npm run` e il nome di uno script (o pnpm, yarn, bun), `make` e un target senza opzioni, e i comandi propri di alcuni framework. Per tutto il resto, scrivi il comando in un file chiamato start.sh e usa ./start.sh</translation>
+        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks&apos; own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
+        <translation>l&apos;app non può controllare che cosa esegue `%1`. Può controllare un file del progetto (./serve.sh, con qualsiasi opzione), un file senza opzioni dopo un programma noto per eseguirlo (python3 app.py), `npm start`, `npm run` e il nome di uno script (o pnpm, yarn, bun), `make` e un target senza opzioni, e i comandi propri di alcuni framework. Per tutto il resto, scrivi il comando in un file chiamato start.sh e usa ./start.sh</translation>
     </message>
     <message>
         <source>cannot resolve %1: %2</source>
@@ -1788,7 +1788,7 @@
     </message>
     <message>
         <source>%1 is owned by uid %2, who can rewrite it after it is confirmed</source>
-        <translation>%1 appartiene all'uid %2, che può riscriverlo dopo la conferma</translation>
+        <translation>%1 appartiene all&apos;uid %2, che può riscriverlo dopo la conferma</translation>
     </message>
     <message>
         <source>cannot read %1: %2</source>
@@ -1800,7 +1800,7 @@
     </message>
     <message>
         <source>%1 is owned by uid %2, who can replace the launcher after it is confirmed</source>
-        <translation>%1 appartiene all'uid %2, che può sostituire il file di avvio dopo la conferma</translation>
+        <translation>%1 appartiene all&apos;uid %2, che può sostituire il file di avvio dopo la conferma</translation>
     </message>
     <message>
         <source>%1 is group- or other-writable without the sticky bit: another account could replace a file in it after you confirm it. To fix this, run: %2</source>
@@ -1889,19 +1889,19 @@
     </message>
     <message>
         <source>Searched from the top again. Found: %1</source>
-        <translation>Ricerca ripresa dall'inizio. Trovato: %1</translation>
+        <translation>Ricerca ripresa dall&apos;inizio. Trovato: %1</translation>
     </message>
     <message>
         <source>No error lines in this output.</source>
         <translation>Nessuna riga di errore in questo output.</translation>
     </message>
     <message>
-        <source>The system journal cannot be read here, so this service's output cannot be shown.</source>
-        <translation>Il journal di sistema non si può leggere da qui, quindi l'output di questo servizio non può essere mostrato.</translation>
+        <source>The system journal cannot be read here, so this service&apos;s output cannot be shown.</source>
+        <translation>Il journal di sistema non si può leggere da qui, quindi l&apos;output di questo servizio non può essere mostrato.</translation>
     </message>
     <message>
-        <source>Docker cannot be run here, so this project's output cannot be shown.</source>
-        <translation>Docker non si può eseguire da qui, quindi l'output di questo progetto non può essere mostrato.</translation>
+        <source>Docker cannot be run here, so this project&apos;s output cannot be shown.</source>
+        <translation>Docker non si può eseguire da qui, quindi l&apos;output di questo progetto non può essere mostrato.</translation>
     </message>
     <message>
         <source>%1 is not a valid unit name, so its output cannot be shown.</source>
@@ -1920,8 +1920,8 @@
         <translation>Docker non ha altro output da mostrare (codice di uscita %1). Si sono fermati i suoi container, oppure Docker stesso.</translation>
     </message>
     <message>
-        <source>Docker's output cannot be read: %1</source>
-        <translation>Impossibile leggere l'output di Docker: %1</translation>
+        <source>Docker&apos;s output cannot be read: %1</source>
+        <translation>Impossibile leggere l&apos;output di Docker: %1</translation>
     </message>
     <message>
         <source>The log file cannot be read: %1</source>
@@ -1929,11 +1929,11 @@
     </message>
     <message>
         <source>There is no output to show for this project.</source>
-        <translation>Non c'è output da mostrare per questo progetto.</translation>
+        <translation>Non c&apos;è output da mostrare per questo progetto.</translation>
     </message>
     <message>
         <source>This server was not started by this app, so its output is not available here. Anything below is from earlier runs this app started.</source>
-        <translation>Questo server non è stato avviato da questa app, quindi il suo output non è disponibile qui. Quello che vedi sotto viene da avvii precedenti fatti dall'app.</translation>
+        <translation>Questo server non è stato avviato da questa app, quindi il suo output non è disponibile qui. Quello che vedi sotto viene da avvii precedenti fatti dall&apos;app.</translation>
     </message>
     <message>
         <source>Following new output.</source>
@@ -1941,7 +1941,7 @@
     </message>
     <message>
         <source>Paused while you read earlier output. Press Ctrl+End to follow new output again.</source>
-        <translation>In pausa mentre leggi l'output precedente. Premi Ctrl+Fine per tornare a seguire il nuovo output.</translation>
+        <translation>In pausa mentre leggi l&apos;output precedente. Premi Ctrl+Fine per tornare a seguire il nuovo output.</translation>
     </message>
     <message>
         <source>Showing only the lines that look like errors.</source>
@@ -1957,15 +1957,15 @@
     </message>
     <message>
         <source>Close the output of %1</source>
-        <translation>Chiudi l'output di %1</translation>
+        <translation>Chiudi l&apos;output di %1</translation>
     </message>
     <message>
         <source>Jump to last &amp;error</source>
-        <translation>Vai all'ultimo &amp;errore</translation>
+        <translation>Vai all&apos;ultimo &amp;errore</translation>
     </message>
     <message>
         <source>Jump to the last error in the output of %1</source>
-        <translation>Vai all'ultimo errore nell'output di %1</translation>
+        <translation>Vai all&apos;ultimo errore nell&apos;output di %1</translation>
     </message>
     <message>
         <source>&amp;Copy last error</source>
@@ -1973,7 +1973,7 @@
     </message>
     <message>
         <source>Copy the last error in the output of %1</source>
-        <translation>Copia l'ultimo errore nell'output di %1</translation>
+        <translation>Copia l&apos;ultimo errore nell&apos;output di %1</translation>
     </message>
     <message>
         <source>F&amp;ind:</source>
@@ -1981,7 +1981,7 @@
     </message>
     <message>
         <source>Find in the output of %1</source>
-        <translation>Trova nell'output di %1</translation>
+        <translation>Trova nell&apos;output di %1</translation>
     </message>
     <message>
         <source>Find &amp;next</source>
@@ -2019,7 +2019,7 @@
 <context>
     <name>PortLookupDialog</name>
     <message>
-        <source>What's using a port?</source>
+        <source>What&apos;s using a port?</source>
         <translation>Chi usa una porta?</translation>
     </message>
     <message>
@@ -2046,7 +2046,7 @@
         <translation>Ora è la porta %1. Suggerita: %2, libera e non usata da altri progetti.</translation>
     </message>
     <message>
-        <source>Not started when you logged in: %1. Each one's row says why.</source>
+        <source>Not started when you logged in: %1. Each one&apos;s row says why.</source>
         <translation>Non avviati al tuo accesso: %1. Il motivo è nella riga di ciascuno.</translation>
     </message>
     <message>
@@ -2117,27 +2117,27 @@
         <translation>Importazione: %1</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>I processi continuano a cambiare mentre decidi. In questo momento il socket di %1 è occupato da questi. Fermare quelli elencati? Un processo che si avvia dopo non viene fermato.</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>I processi continuano a cambiare mentre decidi. In questo momento la porta di %1 è occupata da questi. Fermare quelli elencati? Un processo che si avvia dopo non viene fermato.</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's socket is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s socket is now held by these. Stop all of them?</source>
         <translation>I processi sono cambiati mentre decidevi. Ora il socket di %1 è occupato da questi. Fermarli tutti?</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's port is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s port is now held by these. Stop all of them?</source>
         <translation>I processi sono cambiati mentre decidevi. Ora la porta di %1 è occupata da questi. Fermarli tutti?</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>Il socket di %1 è occupato da un server che questa app non ha avviato. Fermandolo si fermano tutti questi processi:</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>La porta di %1 è occupata da un server che questa app non ha avviato. Fermandolo si fermano tutti questi processi:</translation>
     </message>
     <message>
@@ -2189,15 +2189,15 @@
         <translation>&amp;Centra sullo schermo (non disponibile su questo desktop)</translation>
     </message>
     <message>
-        <source>This desktop does not let an application place its own window, and KDE's window manager could not be reached.</source>
-        <translation>Questo desktop non permette a un'applicazione di posizionare la propria finestra, e non è stato possibile contattare il gestore delle finestre di KDE.</translation>
+        <source>This desktop does not let an application place its own window, and KDE&apos;s window manager could not be reached.</source>
+        <translation>Questo desktop non permette a un&apos;applicazione di posizionare la propria finestra, e non è stato possibile contattare il gestore delle finestre di KDE.</translation>
     </message>
     <message>
         <source>Show &amp;hidden projects</source>
         <translation>Mostra progetti &amp;nascosti</translation>
     </message>
     <message>
-        <source>What's using a &amp;port...</source>
+        <source>What&apos;s using a &amp;port...</source>
         <translation>Chi usa una &amp;porta...</translation>
     </message>
     <message>
@@ -2258,7 +2258,7 @@
     </message>
     <message>
         <source>The theme action failed: %1</source>
-        <translation>L'operazione sul tema non è riuscita: %1</translation>
+        <translation>L&apos;operazione sul tema non è riuscita: %1</translation>
     </message>
     <message>
         <source>The theme “%1” is now in use. Ctrl+Shift+T goes back to %2.</source>
@@ -2337,7 +2337,7 @@ Sostituirlo?</translation>
         <translation>è iniziata una nuova scansione mentre la domanda era aperta; non è stato importato nulla</translation>
     </message>
     <message>
-        <source>The profile's preferences and scan folders were not applied.</source>
+        <source>The profile&apos;s preferences and scan folders were not applied.</source>
         <translation>Le preferenze e le cartelle da scansionare del profilo non sono state applicate.</translation>
     </message>
     <message>
@@ -2345,11 +2345,11 @@ Sostituirlo?</translation>
         <translation>Profilo non caricato: %1</translation>
     </message>
     <message>
-        <source>The profile's preferences and folders could not be applied: an internal error, recorded in the log</source>
+        <source>The profile&apos;s preferences and folders could not be applied: an internal error, recorded in the log</source>
         <translation>Impossibile applicare le preferenze e le cartelle del profilo: errore interno, registrato nel log</translation>
     </message>
     <message>
-        <source>Use the profile's preferences?</source>
+        <source>Use the profile&apos;s preferences?</source>
         <translation>Usare le preferenze del profilo?</translation>
     </message>
     <message>
@@ -2389,12 +2389,12 @@ Sostituirlo?</translation>
         <translation>Chiudi messaggio</translation>
     </message>
     <message>
-        <source>What's &amp;new</source>
+        <source>What&apos;s &amp;new</source>
         <translation>N&amp;ovità</translation>
     </message>
     <message>
-        <source>What's new in the update</source>
-        <translation>Novità dell'aggiornamento</translation>
+        <source>What&apos;s new in the update</source>
+        <translation>Novità dell&apos;aggiornamento</translation>
     </message>
     <message>
         <source>Local Web Server Manager %1</source>
@@ -2428,11 +2428,11 @@ Sostituirlo?</translation>
         <translation>Nessun aggiornamento pronto da installare.</translation>
     </message>
     <message>
-        <source>Couldn't read GitHub's reply.</source>
+        <source>Couldn&apos;t read GitHub&apos;s reply.</source>
         <translation>Impossibile leggere la risposta di GitHub.</translation>
     </message>
     <message>
-        <source>Couldn't reach GitHub to check for updates.</source>
+        <source>Couldn&apos;t reach GitHub to check for updates.</source>
         <translation>Impossibile raggiungere GitHub per cercare aggiornamenti.</translation>
     </message>
     <message>
@@ -2448,20 +2448,20 @@ Sostituirlo?</translation>
         <translation>La versione saltata è stata salvata, ma potrebbe andare persa in caso di arresto anomalo: %1</translation>
     </message>
     <message>
-        <source>The Update window's size could not be saved: %1</source>
+        <source>The Update window&apos;s size could not be saved: %1</source>
         <translation>Impossibile salvare le dimensioni della finestra Aggiornamento: %1</translation>
     </message>
     <message>
-        <source>The Update window's size was saved, but may not survive a crash: %1</source>
+        <source>The Update window&apos;s size was saved, but may not survive a crash: %1</source>
         <translation>Le dimensioni della finestra Aggiornamento sono state salvate, ma potrebbero andare perse in caso di arresto anomalo: %1</translation>
     </message>
     <message>
         <source>The update is installed. The app is about to reopen.</source>
-        <translation>L'aggiornamento è installato. L'app sta per riaprirsi.</translation>
+        <translation>L&apos;aggiornamento è installato. L&apos;app sta per riaprirsi.</translation>
     </message>
     <message>
         <source>The update is installed. The app uses it the next time it starts.</source>
-        <translation>L'aggiornamento è installato. L'app lo userà dal prossimo avvio.</translation>
+        <translation>L&apos;aggiornamento è installato. L&apos;app lo userà dal prossimo avvio.</translation>
     </message>
     <message>
         <source>Update installed</source>
@@ -2469,7 +2469,7 @@ Sostituirlo?</translation>
     </message>
     <message>
         <source>The update is installed, but the app may not reopen by itself. It will close now. Open Local Web Server Manager again to use the new version.</source>
-        <translation>L'aggiornamento è installato, ma l'app potrebbe non riaprirsi da sola. Ora si chiuderà. Apri di nuovo Local Web Server Manager per usare la nuova versione.</translation>
+        <translation>L&apos;aggiornamento è installato, ma l&apos;app potrebbe non riaprirsi da sola. Ora si chiuderà. Apri di nuovo Local Web Server Manager per usare la nuova versione.</translation>
     </message>
     <message>
         <source>This will execute:
@@ -2486,7 +2486,7 @@ con gli argomenti:
     <message>
         <source>
 
-which runs, from the project's own files:
+which runs, from the project&apos;s own files:
 %3</source>
         <translation>
 
@@ -2530,10 +2530,10 @@ nella cartella:
     <message>
         <source>
 
-Docker will do what these files say. That can include downloading programs, building the project's Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
+Docker will do what these files say. That can include downloading programs, building the project&apos;s Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
         <translation>
 
-Docker farà quello che dicono questi file. Può voler dire scaricare programmi, creare l'immagine dal Dockerfile del progetto e dare ai container accesso ai tuoi file. L'app chiede di nuovo se cambia uno dei file elencati qui. Non controlla il Dockerfile, le immagini scaricate o gli altri file a cui questi rimandano.</translation>
+Docker farà quello che dicono questi file. Può voler dire scaricare programmi, creare l&apos;immagine dal Dockerfile del progetto e dare ai container accesso ai tuoi file. L&apos;app chiede di nuovo se cambia uno dei file elencati qui. Non controlla il Dockerfile, le immagini scaricate o gli altri file a cui questi rimandano.</translation>
     </message>
     <message>
         <source>
@@ -2541,7 +2541,7 @@ Docker farà quello che dicono questi file. Può voler dire scaricare programmi,
 The app asks again if what is shown here changes, or what the files named here say. It cannot know every file that a program reads.</source>
         <translation>
 
-L'app chiede di nuovo se cambia quello che è mostrato qui, o il contenuto dei file indicati. Non può conoscere tutti i file che un programma legge.</translation>
+L&apos;app chiede di nuovo se cambia quello che è mostrato qui, o il contenuto dei file indicati. Non può conoscere tutti i file che un programma legge.</translation>
     </message>
     <message>
         <source>What this project runs has changed since you last said yes.</source>
@@ -2549,7 +2549,7 @@ L'app chiede di nuovo se cambia quello che è mostrato qui, o il contenuto dei f
     </message>
     <message>
         <source>This project needs your yes before the app runs it.</source>
-        <translation>Questo progetto richiede la tua conferma prima che l'app lo esegua.</translation>
+        <translation>Questo progetto richiede la tua conferma prima che l&apos;app lo esegua.</translation>
     </message>
     <message>
         <source>Run this launcher?</source>
@@ -2576,30 +2576,30 @@ L'app chiede di nuovo se cambia quello che è mostrato qui, o il contenuto dei f
     <message>
         <source>
 
-These keep running, because this app does not run them itself; use each one's own Stop:
+These keep running, because this app does not run them itself; use each one&apos;s own Stop:
 %1</source>
         <translation>
 
-Questi restano in esecuzione, perché non è l'app a eseguirli; usa il pulsante Ferma di ciascuno:
+Questi restano in esecuzione, perché non è l&apos;app a eseguirli; usa il pulsante Ferma di ciascuno:
 %1</translation>
     </message>
     <message>
-        <source>Start last session's servers?</source>
-        <translation>Avviare i server dell'ultima sessione?</translation>
+        <source>Start last session&apos;s servers?</source>
+        <translation>Avviare i server dell&apos;ultima sessione?</translation>
     </message>
     <message>
         <source>These were running when the app last closed, and are stopped now:
 %1
 
 Start them again?</source>
-        <translation>Questi erano in esecuzione all'ultima chiusura dell'app e ora sono fermi:
+        <translation>Questi erano in esecuzione all&apos;ultima chiusura dell&apos;app e ora sono fermi:
 %1
 
 Avviarli di nuovo?</translation>
     </message>
     <message>
         <source>%1 was not started: there is no launcher to show you</source>
-        <translation>%1 non è stato avviato: non c'è un file di avvio da mostrarti</translation>
+        <translation>%1 non è stato avviato: non c&apos;è un file di avvio da mostrarti</translation>
     </message>
     <message>
         <source>%1 was not started</source>
@@ -2614,7 +2614,7 @@ Avviarli di nuovo?</translation>
         <translation>Questo server non è stato avviato da qui</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start.
+        <source>%1&apos;s socket is held by a server this manager did not start.
 
 Service:
 %2
@@ -2652,7 +2652,7 @@ Avviato:
 Continuare?</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start.
+        <source>%1&apos;s port is held by a server this manager did not start.
 
 Service:
 %2
@@ -2746,15 +2746,15 @@ Continuare?</translation>
         <translation>%1 è cambiato mentre decidevi. Non è stato aperto nulla; riprova</translation>
     </message>
     <message>
-        <source>%1's browser is installed but its desktop entry could not be read - opening in the default</source>
+        <source>%1&apos;s browser is installed but its desktop entry could not be read - opening in the default</source>
         <translation>Il browser di %1 è installato, ma non si è potuto leggere il suo file .desktop: apertura in quello predefinito</translation>
     </message>
     <message>
-        <source>%1's browser was not found, but the browser list was cut short - opening in the default</source>
-        <translation>Il browser di %1 non è stato trovato, ma l'elenco dei browser è incompleto: apertura in quello predefinito</translation>
+        <source>%1&apos;s browser was not found, but the browser list was cut short - opening in the default</source>
+        <translation>Il browser di %1 non è stato trovato, ma l&apos;elenco dei browser è incompleto: apertura in quello predefinito</translation>
     </message>
     <message>
-        <source>%1's chosen browser is not installed - opening in the default</source>
+        <source>%1&apos;s chosen browser is not installed - opening in the default</source>
         <translation>Il browser scelto per %1 non è installato: apertura in quello predefinito</translation>
     </message>
     <message>
@@ -2810,7 +2810,7 @@ Continuare?</translation>
         <translation>%1 userà la porta %2 dal prossimo avvio</translation>
     </message>
     <message>
-        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project's own files give:</source>
+        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project&apos;s own files give:</source>
         <translation>Porta per %1, da %2 a %3. Lasciala vuota per usare quella indicata dai file del progetto:</translation>
     </message>
     <message>
@@ -2869,7 +2869,7 @@ Continuare?</translation>
     </message>
     <message>
         <source>%1 will ask again after the app restarts: your answer could not be saved (%2)</source>
-        <translation>%1 chiederà di nuovo dopo il riavvio dell'app: impossibile salvare la tua risposta (%2)</translation>
+        <translation>%1 chiederà di nuovo dopo il riavvio dell&apos;app: impossibile salvare la tua risposta (%2)</translation>
     </message>
     <message>
         <source>This will run:
@@ -2881,7 +2881,7 @@ Project:
 in the folder:
 %3
 
-The app asks when a command is new or has changed, and when one of the project's files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
+The app asks when a command is new or has changed, and when one of the project&apos;s files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
         <translation>Verrà eseguito:
 %1
 
@@ -2891,7 +2891,7 @@ Progetto:
 nella cartella:
 %3
 
-L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno dei file del progetto che l'app sa di eseguire. Non può conoscere tutti i file che un programma legge.</translation>
+L&apos;app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno dei file del progetto che l&apos;app sa di eseguire. Non può conoscere tutti i file che un programma legge.</translation>
     </message>
     <message>
         <source>Run this command?</source>
@@ -2899,7 +2899,7 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>This command needs your yes before the app runs it.</source>
-        <translation>Questo comando richiede la tua conferma prima che l'app lo esegua.</translation>
+        <translation>Questo comando richiede la tua conferma prima che l&apos;app lo esegua.</translation>
     </message>
     <message>
         <source>&amp;Run</source>
@@ -2938,11 +2938,11 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>%1 may still start without asking: its folder does not answer, so the app cannot tell. Try again when it does.</source>
-        <translation>%1 potrebbe ancora avviarsi senza chiedere: la sua cartella non risponde, quindi l'app non può saperlo. Riprova quando risponde.</translation>
+        <translation>%1 potrebbe ancora avviarsi senza chiedere: la sua cartella non risponde, quindi l&apos;app non può saperlo. Riprova quando risponde.</translation>
     </message>
     <message>
         <source>%1 will ask before it starts again only until the app closes: the change could not be saved (%2)</source>
-        <translation>%1 chiederà conferma al prossimo avvio, ma solo fino alla chiusura dell'app: impossibile salvare la modifica (%2)</translation>
+        <translation>%1 chiederà conferma al prossimo avvio, ma solo fino alla chiusura dell&apos;app: impossibile salvare la modifica (%2)</translation>
     </message>
     <message>
         <source>%1 will ask before it starts again</source>
@@ -2962,11 +2962,11 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>Rescan gave up: a folder it reads stopped answering, perhaps a network drive. Try again once it is back.</source>
-        <translation>Scansione interrotta: una cartella da leggere non risponde più, forse un'unità di rete. Riprova quando è di nuovo disponibile.</translation>
+        <translation>Scansione interrotta: una cartella da leggere non risponde più, forse un&apos;unità di rete. Riprova quando è di nuovo disponibile.</translation>
     </message>
     <message>
         <source>Profile not loaded: a project folder stopped answering, perhaps a network drive. Try again once it is back.</source>
-        <translation>Profilo non caricato: la cartella di un progetto non risponde più, forse un'unità di rete. Riprova quando è di nuovo disponibile.</translation>
+        <translation>Profilo non caricato: la cartella di un progetto non risponde più, forse un&apos;unità di rete. Riprova quando è di nuovo disponibile.</translation>
     </message>
     <message>
         <source>Rescan failed: %1</source>
@@ -2974,7 +2974,7 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>Nothing saved. Press Rescan, or restart, to choose again.</source>
-        <translation>Non è stato salvato nulla. Premi Nuova scansione, o riavvia l'app, per scegliere di nuovo.</translation>
+        <translation>Non è stato salvato nulla. Premi Nuova scansione, o riavvia l&apos;app, per scegliere di nuovo.</translation>
     </message>
     <message numerus="yes">
         <source>Saved %1 of %2 projects</source>
@@ -2993,7 +2993,7 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>The project list was changed outside the app since it was read; that version is kept as %1</source>
-        <translation>L'elenco dei progetti è stato modificato fuori dall'app dopo l'ultima lettura; quella versione è conservata come %1</translation>
+        <translation>L&apos;elenco dei progetti è stato modificato fuori dall&apos;app dopo l&apos;ultima lettura; quella versione è conservata come %1</translation>
     </message>
     <message>
         <source>A maximised window fills the screen. Restore it to centre it.</source>
@@ -3005,11 +3005,11 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>Whether the tray notice was shown could not be saved: %1</source>
-        <translation>Impossibile salvare se l'avviso del vassoio è stato mostrato: %1</translation>
+        <translation>Impossibile salvare se l&apos;avviso del vassoio è stato mostrato: %1</translation>
     </message>
     <message>
         <source>Whether the tray notice was shown was saved, but may not survive a crash: %1</source>
-        <translation>È stato salvato se l'avviso del vassoio è stato mostrato, ma potrebbe andare perso in caso di arresto anomalo: %1</translation>
+        <translation>È stato salvato se l&apos;avviso del vassoio è stato mostrato, ma potrebbe andare perso in caso di arresto anomalo: %1</translation>
     </message>
     <message>
         <source>Auto</source>
@@ -3160,7 +3160,7 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>an explicit port setting</source>
-        <translation>un'impostazione esplicita della porta</translation>
+        <translation>un&apos;impostazione esplicita della porta</translation>
     </message>
     <message>
         <source>a port assignment</source>
@@ -3172,7 +3172,7 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>a PORT setting in an env file</source>
-        <translation>un'impostazione PORT in un file env</translation>
+        <translation>un&apos;impostazione PORT in un file env</translation>
     </message>
     <message>
         <source>a docker-compose port mapping</source>
@@ -3192,7 +3192,7 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>Last seen running on port %1.</source>
-        <translation>Visto l'ultima volta in esecuzione sulla porta %1.</translation>
+        <translation>Visto l&apos;ultima volta in esecuzione sulla porta %1.</translation>
     </message>
     <message>
         <source>Seen running on this port.</source>
@@ -3232,7 +3232,7 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>View the output of %1</source>
-        <translation>Mostra l'output di %1</translation>
+        <translation>Mostra l&apos;output di %1</translation>
     </message>
     <message>
         <source>Change port…</source>
@@ -3363,8 +3363,8 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
         <translation>Ancora in esecuzione nel vassoio</translation>
     </message>
     <message>
-        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon's menu to close it.</source>
-        <translation>Local Web Server Manager continua a tenere d'occhio i tuoi progetti. Fai clic sulla sua icona nel vassoio di sistema per riaprire la finestra, oppure scegli Esci dal menu dell'icona per chiuderlo.</translation>
+        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon&apos;s menu to close it.</source>
+        <translation>Local Web Server Manager continua a tenere d&apos;occhio i tuoi progetti. Fai clic sulla sua icona nel vassoio di sistema per riaprire la finestra, oppure scegli Esci dal menu dell&apos;icona per chiuderlo.</translation>
     </message>
     <message>
         <source>Some projects did not start</source>
@@ -3442,7 +3442,7 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>the focus outline</source>
-        <translation>contorno dell'elemento attivo</translation>
+        <translation>contorno dell&apos;elemento attivo</translation>
     </message>
     <message>
         <source>%1 on %2: %3 to 1, needs %4 to 1</source>
@@ -3453,8 +3453,8 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
         <translation>Sostituisce il tema «%1» che hai già.</translation>
     </message>
     <message>
-        <source>It replaces the file “%1” in the app's themes folder. That file cannot be used as it is, and may be your only copy.</source>
-        <translation>Sostituisce il file «%1» nella cartella dei temi dell'app. Quel file non si può usare così com'è, e potrebbe essere la tua unica copia.</translation>
+        <source>It replaces the file “%1” in the app&apos;s themes folder. That file cannot be used as it is, and may be your only copy.</source>
+        <translation>Sostituisce il file «%1» nella cartella dei temi dell&apos;app. Quel file non si può usare così com&apos;è, e potrebbe essere la tua unica copia.</translation>
     </message>
     <message>
         <source>Some of its colours are hard to read together:</source>
@@ -3534,19 +3534,19 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
-        <translation>«%1» è il nome di un tema incluso nell'app. Dai un altro nome al tuo.</translation>
+        <translation>«%1» è il nome di un tema incluso nell&apos;app. Dai un altro nome al tuo.</translation>
     </message>
     <message>
         <source>You are using it now. Midnight will be used instead.</source>
         <translation>Lo stai usando ora. Al suo posto verrà usato Midnight.</translation>
     </message>
     <message>
-        <source>This file may be your only copy, so it goes to the desktop's bin, where you can get it back.</source>
+        <source>This file may be your only copy, so it goes to the desktop&apos;s bin, where you can get it back.</source>
         <translation>Questo file potrebbe essere la tua unica copia, quindi va nel cestino, da cui puoi recuperarlo.</translation>
     </message>
     <message>
-        <source>This deletes the app's own copy. A file you imported it from stays where it is.</source>
-        <translation>Viene eliminata la copia dell'app. Il file da cui l'hai importato resta dov'è.</translation>
+        <source>This deletes the app&apos;s own copy. A file you imported it from stays where it is.</source>
+        <translation>Viene eliminata la copia dell&apos;app. Il file da cui l&apos;hai importato resta dov&apos;è.</translation>
     </message>
     <message>
         <source>Remove a theme</source>
@@ -3566,7 +3566,7 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>There is more below. Scroll down to read it.</source>
-        <translation>C'è altro testo sotto. Scorri in basso per leggerlo.</translation>
+        <translation>C&apos;è altro testo sotto. Scorri in basso per leggerlo.</translation>
     </message>
     <message>
         <source>Unsaved changes</source>
@@ -3621,7 +3621,7 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>Check for &amp;updates when the app starts</source>
-        <translation>Cerca a&amp;ggiornamenti all'avvio dell'app</translation>
+        <translation>Cerca a&amp;ggiornamenti all&apos;avvio dell&apos;app</translation>
     </message>
     <message>
         <source>Start &amp;when I log in, waiting in the tray</source>
@@ -3641,7 +3641,7 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>Lines in the output that count as &amp;errors:</source>
-        <translation>Righe dell'output da contare come &amp;errori:</translation>
+        <translation>Righe dell&apos;output da contare come &amp;errori:</translation>
     </message>
     <message>
         <source>Error markers</source>
@@ -3657,7 +3657,7 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>Language of the app</source>
-        <translation>Lingua dell'app</translation>
+        <translation>Lingua dell&apos;app</translation>
     </message>
     <message>
         <source>Follow system</source>
@@ -3725,12 +3725,12 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
         <translation>&amp;Il tuo comando</translation>
     </message>
     <message>
-        <source>Run in the project's folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework's own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
+        <source>Run in the project&apos;s folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework&apos;s own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
         <translation>Viene eseguito nella cartella del progetto, senza shell; le virgolette raggruppano le parole, come in un terminale. Deve eseguire un file della cartella, come ./serve.sh o python3 app.py, oppure essere npm start, npm run con il nome di uno script (o pnpm run, yarn run o bun run), make con un target, o il comando di avvio proprio di un framework web, come python3 manage.py runserver, hugo server o php -S localhost:8000. Per un progetto con un file Docker Compose può essere docker compose up. Una porta impostata con Cambia porta… sostituisce quella di un comando php -S.</translation>
     </message>
     <message>
         <source>The service %1 starts this project. If you give a command here, the app runs your command instead.</source>
-        <translation>Il servizio %1 avvia questo progetto. Se scrivi un comando qui, l'app esegue il tuo comando al suo posto.</translation>
+        <translation>Il servizio %1 avvia questo progetto. Se scrivi un comando qui, l&apos;app esegue il tuo comando al suo posto.</translation>
     </message>
     <message>
         <source>Type a command, or choose Use the detected command.</source>
@@ -3741,8 +3741,8 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
         <translation>Il comando non si può usare: %1.</translation>
     </message>
     <message>
-        <source>The app can only run a command that names a file in the project's folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework's own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
-        <translation>L'app può eseguire solo un comando che indica un file nella cartella del progetto, come ./serve.sh o python3 app.py, npm start, npm run, pnpm run, yarn run o bun run con il nome di uno script, make con un target se la cartella contiene un makefile, il comando di avvio proprio di un framework web, come python3 manage.py runserver, oppure docker compose up se la cartella contiene un file Compose. Dopo python3 app.py, npm run dev o make serve non accetta altre opzioni. Per tutto il resto, scrivi il comando in un file chiamato start.sh nella cartella e qui scrivi ./start.sh.</translation>
+        <source>The app can only run a command that names a file in the project&apos;s folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework&apos;s own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
+        <translation>L&apos;app può eseguire solo un comando che indica un file nella cartella del progetto, come ./serve.sh o python3 app.py, npm start, npm run, pnpm run, yarn run o bun run con il nome di uno script, make con un target se la cartella contiene un makefile, il comando di avvio proprio di un framework web, come python3 manage.py runserver, oppure docker compose up se la cartella contiene un file Compose. Dopo python3 app.py, npm run dev o make serve non accetta altre opzioni. Per tutto il resto, scrivi il comando in un file chiamato start.sh nella cartella e qui scrivi ./start.sh.</translation>
     </message>
     <message>
         <source>The command cannot be used: %1</source>
@@ -3761,11 +3761,11 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>Kept in the folder list, where they were added by hand: %1.</source>
-        <translation>Mantenute nell'elenco delle cartelle, perché aggiunte a mano: %1.</translation>
+        <translation>Mantenute nell&apos;elenco delle cartelle, perché aggiunte a mano: %1.</translation>
     </message>
     <message>
         <source>Left out of the folder list, where they were removed by hand: %1.</source>
-        <translation>Escluse dall'elenco delle cartelle, perché rimosse a mano: %1.</translation>
+        <translation>Escluse dall&apos;elenco delle cartelle, perché rimosse a mano: %1.</translation>
     </message>
     <message>
         <source>Settings could not be saved: %1</source>
@@ -3824,11 +3824,11 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
     </message>
     <message>
         <source>Restore the project list?</source>
-        <translation>Ripristinare l'elenco dei progetti?</translation>
+        <translation>Ripristinare l&apos;elenco dei progetti?</translation>
     </message>
     <message>
         <source>Your project list could not be read. A backup saved on %1 is available. Restore it? The file that could not be read will be kept beside it.</source>
-        <translation>Impossibile leggere l'elenco dei progetti. È disponibile una copia di riserva salvata il %1. Ripristinarla? Il file illeggibile verrà conservato accanto.</translation>
+        <translation>Impossibile leggere l&apos;elenco dei progetti. È disponibile una copia di riserva salvata il %1. Ripristinarla? Il file illeggibile verrà conservato accanto.</translation>
     </message>
 </context>
 <context>
@@ -3842,7 +3842,7 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
         <translation>È disponibile la versione %1. Tu hai la %2.</translation>
     </message>
     <message>
-        <source>What's new</source>
+        <source>What&apos;s new</source>
         <translation>Novità</translation>
     </message>
     <message>
@@ -3874,27 +3874,27 @@ L'app chiede quando un comando è nuovo o è cambiato, e quando è cambiato uno 
         <translation>Per questa versione non sono state pubblicate note.</translation>
     </message>
     <message>
-        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app's releases page on GitHub.</source>
-        <translation>Le versioni successive alla %1 e precedenti alla %2 non sono elencate qui. Le loro note sono nella pagina delle versioni dell'app su GitHub.</translation>
+        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
+        <translation>Le versioni successive alla %1 e precedenti alla %2 non sono elencate qui. Le loro note sono nella pagina delle versioni dell&apos;app su GitHub.</translation>
     </message>
     <message>
         <source>The update is installed. The app is about to reopen.</source>
-        <translation>L'aggiornamento è installato. L'app sta per riaprirsi.</translation>
+        <translation>L&apos;aggiornamento è installato. L&apos;app sta per riaprirsi.</translation>
     </message>
     <message>
-        <source>This download couldn't be proved to come from the app's author, so it was not installed.</source>
-        <translation>Non è stato possibile verificare che questo file scaricato provenga dall'autore dell'app, quindi non è stato installato.</translation>
+        <source>This download couldn&apos;t be proved to come from the app&apos;s author, so it was not installed.</source>
+        <translation>Non è stato possibile verificare che questo file scaricato provenga dall&apos;autore dell&apos;app, quindi non è stato installato.</translation>
     </message>
     <message>
-        <source>The app can't replace itself in %1.</source>
-        <translation>L'app non può sostituire sé stessa in %1.</translation>
+        <source>The app can&apos;t replace itself in %1.</source>
+        <translation>L&apos;app non può sostituire sé stessa in %1.</translation>
     </message>
     <message>
-        <source>The update couldn't be written: %1</source>
-        <translation>Impossibile scrivere l'aggiornamento: %1</translation>
+        <source>The update couldn&apos;t be written: %1</source>
+        <translation>Impossibile scrivere l&apos;aggiornamento: %1</translation>
     </message>
     <message>
-        <source>The download didn't finish.</source>
+        <source>The download didn&apos;t finish.</source>
         <translation>Il download non è stato completato.</translation>
     </message>
 </context>

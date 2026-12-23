@@ -40,7 +40,7 @@
         <translation>%1 を開く</translation>
     </message>
     <message>
-        <source>Opens %1 on the project's port</source>
+        <source>Opens %1 on the project&apos;s port</source>
         <translation>プロジェクトのポートで %1 を開く</translation>
     </message>
     <message>
@@ -76,7 +76,7 @@
         <translation>Web アドレス(&amp;A)</translation>
     </message>
     <message>
-        <source>Use the project's &amp;port</source>
+        <source>Use the project&apos;s &amp;port</source>
         <translation>プロジェクトのポートを使う(&amp;P)</translation>
     </message>
     <message>
@@ -187,7 +187,7 @@
         <translation>url にユーザー名またはパスワードが含まれています</translation>
     </message>
     <message>
-        <source>url names a port, and the project's port was asked for</source>
+        <source>url names a port, and the project&apos;s port was asked for</source>
         <translation>プロジェクトのポートを使う設定なのに、url にもポートが指定されています</translation>
     </message>
     <message>
@@ -235,7 +235,7 @@
         <translation>ログのパスの所有者が別のユーザーです</translation>
     </message>
     <message>
-        <source>the app's path holds a control character, which a login entry cannot name</source>
+        <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>アプリのパスに制御文字が含まれているため、ログイン時の自動起動に登録できません</translation>
     </message>
     <message>
@@ -281,8 +281,8 @@
         <translation>Docker が応答しません: %1</translation>
     </message>
     <message>
-        <source>Your account may not use Docker. An administrator can add it to the "docker" group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
-        <translation>お使いのアカウントには Docker を使う権限がありません。管理者に頼んで "docker" グループに追加してもらい、ログアウトしてからログインし直してください。このグループのメンバーは、このコンピューターを完全に制御できます。</translation>
+        <source>Your account may not use Docker. An administrator can add it to the &quot;docker&quot; group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
+        <translation>お使いのアカウントには Docker を使う権限がありません。管理者に頼んで &quot;docker&quot; グループに追加してもらい、ログアウトしてからログインし直してください。このグループのメンバーは、このコンピューターを完全に制御できます。</translation>
     </message>
     <message>
         <source>Docker is not running. Start it, then try again.</source>
@@ -305,21 +305,21 @@
         <translation>Docker はインストールされていますが、Compose プラグインがありません。プラグインをインストールしてください。パッケージ名は、多くのシステムで docker-compose-plugin、docker-compose-v2、docker-compose のいずれかです。</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>%1 を起動しませんでした。Docker には別のフォルダーから作られた %2 という名前のコンテナがすでにあり、起動すると置き換えられてしまいます。このプロジェクトの Compose ファイルの先頭に name: my-site のような行を追加するか、既存のコンテナを削除してください。</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>%1 を起動しませんでした。Docker には %3 から作られた %2 という名前のコンテナがすでにあり、起動すると置き換えられてしまいます。このプロジェクトの Compose ファイルの先頭に name: my-site のような行を追加するか、既存のコンテナを削除してください。</translation>
     </message>
     <message numerus="yes">
-        <source>Docker Compose did not finish reading %1's files within %2 seconds</source>
+        <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
         <translation>
             <numerusform>Docker Compose が %2 秒以内に %1 のファイルを読み終えませんでした</numerusform>
         </translation>
     </message>
     <message>
-        <source>Docker Compose cannot read %1's files. To see why, run docker compose config in its folder.</source>
+        <source>Docker Compose cannot read %1&apos;s files. To see why, run docker compose config in its folder.</source>
         <translation>Docker Compose が %1 のファイルを読み取れません。原因を調べるには、プロジェクトのフォルダーで docker compose config を実行してください。</translation>
     </message>
     <message numerus="yes">
@@ -407,11 +407,11 @@
         <translation>%1 を停止できませんでした: %2</translation>
     </message>
     <message>
-        <source>%1: port %2 is in use by %3 — free it, or change this project's port</source>
+        <source>%1: port %2 is in use by %3 — free it, or change this project&apos;s port</source>
         <translation>%1: ポート %2 は %3 が使用中です。ポートを空けるか、このプロジェクトのポートを変更してください</translation>
     </message>
     <message>
-        <source>%1: %2 is in use by %3 — free it, or change this project's socket</source>
+        <source>%1: %2 is in use by %3 — free it, or change this project&apos;s socket</source>
         <translation>%1: %2 は %3 が使用中です。ソケットを空けるか、このプロジェクトのソケットを変更してください</translation>
     </message>
     <message>
@@ -535,19 +535,19 @@
         <translation>許可の記録が開かれていないため、何も取り消しませんでした</translation>
     </message>
     <message>
-        <source>the socket table cannot be read right now, so the server holding %1's socket could not be checked again — nothing was done; try again</source>
+        <source>the socket table cannot be read right now, so the server holding %1&apos;s socket could not be checked again — nothing was done; try again</source>
         <translation>現在ソケットの一覧を読み取れず、%1 のソケットを使用しているサーバーを再確認できませんでした。何も行っていません。もう一度お試しください</translation>
     </message>
     <message>
-        <source>the port table cannot be read right now, so the server holding %1's port could not be checked again — nothing was done; try again</source>
+        <source>the port table cannot be read right now, so the server holding %1&apos;s port could not be checked again — nothing was done; try again</source>
         <translation>現在ポートの一覧を読み取れず、%1 のポートを使用しているサーバーを再確認できませんでした。何も行っていません。もう一度お試しください</translation>
     </message>
     <message>
-        <source>the server holding %1's socket changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s socket changed while you were deciding — nothing was done; try again</source>
         <translation>確認している間に、%1 のソケットを使用しているサーバーが変わりました。何も行っていません。もう一度お試しください</translation>
     </message>
     <message>
-        <source>the server holding %1's port changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s port changed while you were deciding — nothing was done; try again</source>
         <translation>確認している間に、%1 のポートを使用しているサーバーが変わりました。何も行っていません。もう一度お試しください</translation>
     </message>
     <message>
@@ -595,7 +595,7 @@
         <translation>ポートの状態を取得できません: %1</translation>
     </message>
     <message>
-        <source>this manager's own processes cannot be inspected (%1)</source>
+        <source>this manager&apos;s own processes cannot be inspected (%1)</source>
         <translation>このアプリ自身のプロセスを調べられません (%1)</translation>
     </message>
     <message>
@@ -710,7 +710,7 @@
     </message>
     <message>
         <source>the %1 unit</source>
-        <extracomment>Where a port number was read, as in "From the site.service unit".</extracomment>
+        <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>ユニット %1</translation>
     </message>
     <message>
@@ -777,34 +777,34 @@
     </message>
     <message>
         <source>is not an object holding exactly port, rule and source</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from is not an object holding exactly port, rule and source".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from is not an object holding exactly port, rule and source&quot;.</extracomment>
         <translation>は、port、rule、source だけを持つオブジェクトではありません</translation>
     </message>
     <message>
         <source>port %1 is not an integer %2-%3</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from port 0 is not an integer 1-65535".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from port 0 is not an integer 1-65535&quot;.</extracomment>
         <translation>の port %1 は %2～%3 の整数ではありません</translation>
     </message>
     <message>
         <source>rule %1 is not a known rule</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from rule 'x' is not a known rule".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from rule &apos;x&apos; is not a known rule&quot;.</extracomment>
         <translation>の rule %1 は不明な規則です</translation>
     </message>
     <message numerus="yes">
         <source>source %1 is not text of 1-%2 characters</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from source '' is not text of 1-120 characters".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from source &apos;&apos; is not text of 1-120 characters&quot;.</extracomment>
         <translation>
             <numerusform>の source %1 は 1～%2 文字の文字列ではありません</numerusform>
         </translation>
     </message>
     <message>
         <source>names port %1, not the stored port</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from names port 8000, not the stored port".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from names port 8000, not the stored port&quot;.</extracomment>
         <translation>のポート %1 は、保存されているポートと異なります</translation>
     </message>
     <message>
         <source>%1: port_from %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "names port 8000, not the stored port". port_from is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;names port 8000, not the stored port&quot;. port_from is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: port_from %2</translation>
     </message>
     <message>
@@ -823,7 +823,7 @@
     </message>
     <message>
         <source>%1: port_conflicts entry %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "rule 'x' is not a known rule". port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;rule &apos;x&apos; is not a known rule&quot;. port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: port_conflicts の項目%2</translation>
     </message>
     <message>
@@ -879,8 +879,8 @@
         <translation>%1: schema_version %2 は %3 ではありません。内容を推測して読み取ることはしません</translation>
     </message>
     <message>
-        <source>%1: 'projects' is %2, not a list</source>
-        <translation>%1: 'projects' がリストではなく %2 です</translation>
+        <source>%1: &apos;projects&apos; is %2, not a list</source>
+        <translation>%1: &apos;projects&apos; がリストではなく %2 です</translation>
     </message>
     <message numerus="yes">
         <source>and %1 more problem(s) in this file, not shown</source>
@@ -899,8 +899,8 @@
         </translation>
     </message>
     <message>
-        <source>"projects" is in the file twice; only the last list was read</source>
-        <translation>"projects" がファイルに 2 回あります。最後のリストだけを読み取りました</translation>
+        <source>&quot;projects&quot; is in the file twice; only the last list was read</source>
+        <translation>&quot;projects&quot; がファイルに 2 回あります。最後のリストだけを読み取りました</translation>
     </message>
     <message>
         <source>duplicate key %1; the last value was used</source>
@@ -911,16 +911,16 @@
         <translation>projects[%1]: オブジェクトではないため、スキップしました</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' must be a non-empty string</source>
-        <translation>projects[%1]: 'name' は空でない文字列にしてください</translation>
+        <source>projects[%1]: &apos;name&apos; must be a non-empty string</source>
+        <translation>projects[%1]: &apos;name&apos; は空でない文字列にしてください</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' holds an unpaired surrogate</source>
-        <translation>projects[%1]: 'name' に不正なサロゲート文字が含まれています</translation>
+        <source>projects[%1]: &apos;name&apos; holds an unpaired surrogate</source>
+        <translation>projects[%1]: &apos;name&apos; に不正なサロゲート文字が含まれています</translation>
     </message>
     <message>
-        <source>%1: 'path' must be a non-empty string</source>
-        <translation>%1: 'path' は空でない文字列にしてください</translation>
+        <source>%1: &apos;path&apos; must be a non-empty string</source>
+        <translation>%1: &apos;path&apos; は空でない文字列にしてください</translation>
     </message>
     <message>
         <source>%1: path %2 holds an unpaired surrogate</source>
@@ -935,12 +935,12 @@
         <translation>%1: パス %2 は絶対パスではありません</translation>
     </message>
     <message>
-        <source>%1: path %2 must not begin with '//'</source>
-        <translation>%1: パス %2 は '//' で始めることができません</translation>
+        <source>%1: path %2 must not begin with &apos;//&apos;</source>
+        <translation>%1: パス %2 は &apos;//&apos; で始めることができません</translation>
     </message>
     <message>
-        <source>%1: path %2 must not contain '..'</source>
-        <translation>%1: パス %2 に '..' を含めることはできません</translation>
+        <source>%1: path %2 must not contain &apos;..&apos;</source>
+        <translation>%1: パス %2 に &apos;..&apos; を含めることはできません</translation>
     </message>
     <message>
         <source>%1: path %2 is already registered</source>
@@ -1107,7 +1107,7 @@
         <translation>systemctl から使用できる JSON が得られませんでした (%1)</translation>
     </message>
     <message>
-        <source>systemctl's unit list is not a list</source>
+        <source>systemctl&apos;s unit list is not a list</source>
         <translation>systemctl のユニット一覧がリストではありません</translation>
     </message>
     <message>
@@ -1143,23 +1143,23 @@
         <translation>%1: %2 を解析できません (%3)</translation>
     </message>
     <message>
-        <source>%1: %2's top level is not an object</source>
+        <source>%1: %2&apos;s top level is not an object</source>
         <translation>%1: %2 の最上位がオブジェクトではありません</translation>
     </message>
     <message>
-        <source>%1: package.json has no 'scripts' object</source>
-        <translation>%1: package.json に 'scripts' オブジェクトがありません</translation>
+        <source>%1: package.json has no &apos;scripts&apos; object</source>
+        <translation>%1: package.json に &apos;scripts&apos; オブジェクトがありません</translation>
     </message>
     <message>
-        <source>%1: package.json has no usable 'dev' or 'start' script</source>
-        <translation>%1: package.json に使用できる 'dev' または 'start' スクリプトがありません</translation>
+        <source>%1: package.json has no usable &apos;dev&apos; or &apos;start&apos; script</source>
+        <translation>%1: package.json に使用できる &apos;dev&apos; または &apos;start&apos; スクリプトがありません</translation>
     </message>
     <message>
-        <source>%1: package.json's %2 is not an object</source>
+        <source>%1: package.json&apos;s %2 is not an object</source>
         <translation>%1: package.json の %2 がオブジェクトではありません</translation>
     </message>
     <message numerus="yes">
-        <source>%1: package.json's %2 script is over %3 characters and was cut short</source>
+        <source>%1: package.json&apos;s %2 script is over %3 characters and was cut short</source>
         <translation>
             <numerusform>%1: package.json の %2 スクリプトが %3 文字を超えているため、途中で切り詰めました</numerusform>
         </translation>
@@ -1189,7 +1189,7 @@
         </translation>
     </message>
     <message>
-        <source>%1: the project file's name cannot be used</source>
+        <source>%1: the project file&apos;s name cannot be used</source>
         <translation>%1: プロジェクトファイルの名前を使用できません</translation>
     </message>
     <message numerus="yes">
@@ -1203,7 +1203,7 @@
         <translation>%1: Go ファイルが長すぎるため、最後まで読み取れません</translation>
     </message>
     <message>
-        <source>%1: composer.json's %2 script serves no regular file of the project</source>
+        <source>%1: composer.json&apos;s %2 script serves no regular file of the project</source>
         <translation>%1: composer.json の %2 スクリプトは、プロジェクト内の通常のファイルを使っていません</translation>
     </message>
     <message>
@@ -1215,7 +1215,7 @@
         <translation>%1: %2 の Web サーバーに profiles キーがあるため、docker compose up だけでは起動しません</translation>
     </message>
     <message>
-        <source>%1: %2 puts a service on this computer's own network (network_mode: host), so Docker does not say which port it uses</source>
+        <source>%1: %2 puts a service on this computer&apos;s own network (network_mode: host), so Docker does not say which port it uses</source>
         <translation>%1: %2 のサービスがこのコンピューターのネットワークを直接使う設定 (network_mode: host) のため、Docker からは使用ポートがわかりません</translation>
     </message>
     <message>
@@ -1249,7 +1249,7 @@
         <translation>%1: フォルダーではありません</translation>
     </message>
     <message>
-        <source>%1: is this application's own directory</source>
+        <source>%1: is this application&apos;s own directory</source>
         <translation>%1: このアプリ自身のフォルダーです</translation>
     </message>
     <message>
@@ -1307,7 +1307,7 @@
         <translation>systemd のドロップインを置くフォルダーがありません: %1</translation>
     </message>
     <message>
-        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user's service manager</source>
+        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user&apos;s service manager</source>
         <translation>%1 に書き込んだポート設定を systemd が読み取りませんでした。このアプリとユーザーのサービスマネージャーで XDG_CONFIG_HOME が異なる可能性があります</translation>
     </message>
     <message>
@@ -1443,8 +1443,8 @@
         <translation>このファイルの許可はすべて無効として扱います</translation>
     </message>
     <message>
-        <source>%1: no "confirmed" object</source>
-        <translation>%1: "confirmed" オブジェクトがありません</translation>
+        <source>%1: no &quot;confirmed&quot; object</source>
+        <translation>%1: &quot;confirmed&quot; オブジェクトがありません</translation>
     </message>
     <message>
         <source>%1: not an absolute path; dropped</source>
@@ -1455,8 +1455,8 @@
         <translation>%1: 起動ファイルのフィンガープリントではないため、除外しました</translation>
     </message>
     <message>
-        <source>%1: "commands" is not an object; dropped</source>
-        <translation>%1: "commands" がオブジェクトではないため、除外しました</translation>
+        <source>%1: &quot;commands&quot; is not an object; dropped</source>
+        <translation>%1: &quot;commands&quot; がオブジェクトではないため、除外しました</translation>
     </message>
     <message>
         <source>%1: not an absolute path; commands dropped</source>
@@ -1635,12 +1635,12 @@
         <translation>色「%1」がありません。</translation>
     </message>
     <message>
-        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>色「%1」が %2 になっています。"#1b2a44" のように、# の後に 0～9 または a～f を 6 文字続け、引用符で囲んでください。</translation>
+        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>色「%1」が %2 になっています。&quot;#1b2a44&quot; のように、# の後に 0～9 または a～f を 6 文字続け、引用符で囲んでください。</translation>
     </message>
     <message>
-        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>色「%1」が文字列ではありません。"#1b2a44" のように、# の後に 0～9 または a～f を 6 文字続け、引用符で囲んでください。</translation>
+        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>色「%1」が文字列ではありません。&quot;#1b2a44&quot; のように、# の後に 0～9 または a～f を 6 文字続け、引用符で囲んでください。</translation>
     </message>
     <message>
         <source>The colour “%1” is missing, so “%2” is used.</source>
@@ -1685,7 +1685,7 @@
         <translation>%1: 削除できませんでした (%2)</translation>
     </message>
     <message>
-        <source>The desktop's bin did not take %1, so nothing was deleted.</source>
+        <source>The desktop&apos;s bin did not take %1, so nothing was deleted.</source>
         <translation>%1 をデスクトップのゴミ箱に移動できなかったため、何も削除しませんでした。</translation>
     </message>
     <message>
@@ -1713,7 +1713,7 @@
         <translation>`%1` は 2 つの異なるファイルを指す可能性があります。このプログラムは `..` の前のリンクを無視することがあるためです。`..` を使わずにパスを書いてください</translation>
     </message>
     <message>
-        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks' own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
+        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks&apos; own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
         <translation>`%1` が何を実行するのか、このアプリでは確認できません。確認できるのは、プロジェクト内のファイル (./serve.sh など。オプションも可)、ファイルを実行することがわかっているプログラムとオプションなしのファイル 1 つ (python3 app.py)、`npm start`、`npm run` とスクリプト名 (pnpm、yarn、bun も可)、`make` とオプションなしのターゲット、一部のフレームワーク独自のコマンドです。それ以外の場合は、コマンドを start.sh というファイルに書き、./start.sh を使ってください</translation>
     </message>
     <message>
@@ -1847,11 +1847,11 @@
         <translation>この出力にエラーの行はありません。</translation>
     </message>
     <message>
-        <source>The system journal cannot be read here, so this service's output cannot be shown.</source>
+        <source>The system journal cannot be read here, so this service&apos;s output cannot be shown.</source>
         <translation>ここではシステムジャーナルを読み取れないため、このサービスの出力を表示できません。</translation>
     </message>
     <message>
-        <source>Docker cannot be run here, so this project's output cannot be shown.</source>
+        <source>Docker cannot be run here, so this project&apos;s output cannot be shown.</source>
         <translation>ここでは Docker を実行できないため、このプロジェクトの出力を表示できません。</translation>
     </message>
     <message>
@@ -1871,7 +1871,7 @@
         <translation>Docker からの出力は終わりました (終了コード %1)。コンテナまたは Docker が停止しています。</translation>
     </message>
     <message>
-        <source>Docker's output cannot be read: %1</source>
+        <source>Docker&apos;s output cannot be read: %1</source>
         <translation>Docker の出力を読み取れません: %1</translation>
     </message>
     <message>
@@ -1970,7 +1970,7 @@
 <context>
     <name>PortLookupDialog</name>
     <message>
-        <source>What's using a port?</source>
+        <source>What&apos;s using a port?</source>
         <translation>ポートの使用状況</translation>
     </message>
     <message>
@@ -1997,7 +1997,7 @@
         <translation>現在のポートは %1 です。おすすめ: %2 (空いていて、ほかのプロジェクトも使っていません)。</translation>
     </message>
     <message>
-        <source>Not started when you logged in: %1. Each one's row says why.</source>
+        <source>Not started when you logged in: %1. Each one&apos;s row says why.</source>
         <translation>ログイン時に起動しなかったプロジェクト: %1。理由はそれぞれの行に表示しています。</translation>
     </message>
     <message>
@@ -2062,27 +2062,27 @@
         <translation>インポート: %1</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>確認している間にもプロセスが変わり続けています。現在 %1 のソケットを使用しているのは次のプロセスです。これらを停止しますか? この後に開始したプロセスは停止しません。</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>確認している間にもプロセスが変わり続けています。現在 %1 のポートを使用しているのは次のプロセスです。これらを停止しますか? この後に開始したプロセスは停止しません。</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's socket is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s socket is now held by these. Stop all of them?</source>
         <translation>確認している間にプロセスが変わりました。現在 %1 のソケットを使用しているのは次のプロセスです。すべて停止しますか?</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's port is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s port is now held by these. Stop all of them?</source>
         <translation>確認している間にプロセスが変わりました。現在 %1 のポートを使用しているのは次のプロセスです。すべて停止しますか?</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>%1 のソケットは、このアプリが起動していないサーバーが使用しています。停止すると、次のプロセスがすべて停止します:</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>%1 のポートは、このアプリが起動していないサーバーが使用しています。停止すると、次のプロセスがすべて停止します:</translation>
     </message>
     <message>
@@ -2134,7 +2134,7 @@
         <translation>画面の中央に移動(&amp;C) (このデスクトップでは使えません)</translation>
     </message>
     <message>
-        <source>This desktop does not let an application place its own window, and KDE's window manager could not be reached.</source>
+        <source>This desktop does not let an application place its own window, and KDE&apos;s window manager could not be reached.</source>
         <translation>このデスクトップではアプリが自分のウィンドウの位置を決められず、KDE のウィンドウマネージャーにも接続できませんでした。</translation>
     </message>
     <message>
@@ -2142,7 +2142,7 @@
         <translation>非表示のプロジェクトを表示(&amp;H)</translation>
     </message>
     <message>
-        <source>What's using a &amp;port...</source>
+        <source>What&apos;s using a &amp;port...</source>
         <translation>ポートの使用状況(&amp;P)...</translation>
     </message>
     <message>
@@ -2282,7 +2282,7 @@ Replace it?</source>
         <translation>確認画面を開いている間に再スキャンが始まったため、何もインポートしませんでした</translation>
     </message>
     <message>
-        <source>The profile's preferences and scan folders were not applied.</source>
+        <source>The profile&apos;s preferences and scan folders were not applied.</source>
         <translation>プロファイルの環境設定とスキャンするフォルダーは適用しませんでした。</translation>
     </message>
     <message>
@@ -2290,11 +2290,11 @@ Replace it?</source>
         <translation>プロファイルを読み込んでいません: %1</translation>
     </message>
     <message>
-        <source>The profile's preferences and folders could not be applied: an internal error, recorded in the log</source>
+        <source>The profile&apos;s preferences and folders could not be applied: an internal error, recorded in the log</source>
         <translation>プロファイルの環境設定とフォルダーを適用できませんでした: 内部エラー (ログに記録しました)</translation>
     </message>
     <message>
-        <source>Use the profile's preferences?</source>
+        <source>Use the profile&apos;s preferences?</source>
         <translation>プロファイルの環境設定を使いますか?</translation>
     </message>
     <message>
@@ -2334,11 +2334,11 @@ Replace it?</source>
         <translation>メッセージを閉じる</translation>
     </message>
     <message>
-        <source>What's &amp;new</source>
+        <source>What&apos;s &amp;new</source>
         <translation>新機能(&amp;N)</translation>
     </message>
     <message>
-        <source>What's new in the update</source>
+        <source>What&apos;s new in the update</source>
         <translation>この更新の新機能</translation>
     </message>
     <message>
@@ -2372,11 +2372,11 @@ Replace it?</source>
         <translation>インストールできる更新はありません。</translation>
     </message>
     <message>
-        <source>Couldn't read GitHub's reply.</source>
+        <source>Couldn&apos;t read GitHub&apos;s reply.</source>
         <translation>GitHub の応答を読み取れませんでした。</translation>
     </message>
     <message>
-        <source>Couldn't reach GitHub to check for updates.</source>
+        <source>Couldn&apos;t reach GitHub to check for updates.</source>
         <translation>GitHub に接続できず、更新を確認できませんでした。</translation>
     </message>
     <message>
@@ -2392,11 +2392,11 @@ Replace it?</source>
         <translation>スキップするバージョンを保存しましたが、クラッシュすると失われる可能性があります: %1</translation>
     </message>
     <message>
-        <source>The Update window's size could not be saved: %1</source>
+        <source>The Update window&apos;s size could not be saved: %1</source>
         <translation>更新ウィンドウのサイズを保存できませんでした: %1</translation>
     </message>
     <message>
-        <source>The Update window's size was saved, but may not survive a crash: %1</source>
+        <source>The Update window&apos;s size was saved, but may not survive a crash: %1</source>
         <translation>更新ウィンドウのサイズを保存しましたが、クラッシュすると失われる可能性があります: %1</translation>
     </message>
     <message>
@@ -2430,7 +2430,7 @@ with arguments:
     <message>
         <source>
 
-which runs, from the project's own files:
+which runs, from the project&apos;s own files:
 %3</source>
         <translation>
 
@@ -2474,7 +2474,7 @@ in the folder:
     <message>
         <source>
 
-Docker will do what these files say. That can include downloading programs, building the project's Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
+Docker will do what these files say. That can include downloading programs, building the project&apos;s Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
         <translation>
 
 Docker はこれらのファイルの内容どおりに動作します。プログラムのダウンロード、プロジェクトの Dockerfile のビルド、コンテナからあなたのファイルへのアクセスが行われることがあります。ここに表示しているファイルが変更されると、もう一度確認します。Dockerfile、ダウンロードしたイメージ、これらのファイルが参照するほかのファイルは確認しません。</translation>
@@ -2520,7 +2520,7 @@ The app asks again if what is shown here changes, or what the files named here s
     <message>
         <source>
 
-These keep running, because this app does not run them itself; use each one's own Stop:
+These keep running, because this app does not run them itself; use each one&apos;s own Stop:
 %1</source>
         <translation>
 
@@ -2528,7 +2528,7 @@ These keep running, because this app does not run them itself; use each one's ow
 %1</translation>
     </message>
     <message>
-        <source>Start last session's servers?</source>
+        <source>Start last session&apos;s servers?</source>
         <translation>前回のサーバーを起動しますか?</translation>
     </message>
     <message>
@@ -2558,7 +2558,7 @@ Start them again?</source>
         <translation>このアプリが起動したサーバーではありません</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start.
+        <source>%1&apos;s socket is held by a server this manager did not start.
 
 Service:
 %2
@@ -2596,7 +2596,7 @@ Continue?</source>
 続けますか?</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start.
+        <source>%1&apos;s port is held by a server this manager did not start.
 
 Service:
 %2
@@ -2690,15 +2690,15 @@ Continue?</source>
         <translation>確認している間に %1 の状態が変わりました。何も開いていません。もう一度お試しください</translation>
     </message>
     <message>
-        <source>%1's browser is installed but its desktop entry could not be read - opening in the default</source>
+        <source>%1&apos;s browser is installed but its desktop entry could not be read - opening in the default</source>
         <translation>%1 用のブラウザーはインストールされていますが、デスクトップエントリーを読み取れませんでした。デフォルトのブラウザーで開きます</translation>
     </message>
     <message>
-        <source>%1's browser was not found, but the browser list was cut short - opening in the default</source>
+        <source>%1&apos;s browser was not found, but the browser list was cut short - opening in the default</source>
         <translation>%1 用のブラウザーが見つかりませんでした (ブラウザーの一覧は途中までしか読み取れていません)。デフォルトのブラウザーで開きます</translation>
     </message>
     <message>
-        <source>%1's chosen browser is not installed - opening in the default</source>
+        <source>%1&apos;s chosen browser is not installed - opening in the default</source>
         <translation>%1 用に選んだブラウザーがインストールされていません。デフォルトのブラウザーで開きます</translation>
     </message>
     <message>
@@ -2754,7 +2754,7 @@ Continue?</source>
         <translation>%1 は、次回の起動からポート %2 を使います</translation>
     </message>
     <message>
-        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project's own files give:</source>
+        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project&apos;s own files give:</source>
         <translation>%1 のポート (%2～%3)。プロジェクトのファイルで指定されたポートを使うには、空のままにしてください:</translation>
     </message>
     <message>
@@ -2825,7 +2825,7 @@ Project:
 in the folder:
 %3
 
-The app asks when a command is new or has changed, and when one of the project's files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
+The app asks when a command is new or has changed, and when one of the project&apos;s files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
         <translation>次を実行します:
 %1
 
@@ -3304,7 +3304,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>トレイで動作を続けています</translation>
     </message>
     <message>
-        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon's menu to close it.</source>
+        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon&apos;s menu to close it.</source>
         <translation>Local Web Server Manager は引き続きプロジェクトを見守ります。トレイアイコンをクリックするとウィンドウが再び開きます。終了するには、アイコンのメニューから「終了」を選んでください。</translation>
     </message>
     <message>
@@ -3393,7 +3393,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>すでにあるテーマ「%1」を置き換えます。</translation>
     </message>
     <message>
-        <source>It replaces the file “%1” in the app's themes folder. That file cannot be used as it is, and may be your only copy.</source>
+        <source>It replaces the file “%1” in the app&apos;s themes folder. That file cannot be used as it is, and may be your only copy.</source>
         <translation>アプリのテーマフォルダーにあるファイル「%1」を置き換えます。そのファイルは今のままでは使用できませんが、唯一のコピーかもしれません。</translation>
     </message>
     <message>
@@ -3481,11 +3481,11 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>現在使用中のテーマです。代わりに Midnight を使用します。</translation>
     </message>
     <message>
-        <source>This file may be your only copy, so it goes to the desktop's bin, where you can get it back.</source>
+        <source>This file may be your only copy, so it goes to the desktop&apos;s bin, where you can get it back.</source>
         <translation>このファイルは唯一のコピーかもしれないため、デスクトップのゴミ箱に移動します。必要なら元に戻せます。</translation>
     </message>
     <message>
-        <source>This deletes the app's own copy. A file you imported it from stays where it is.</source>
+        <source>This deletes the app&apos;s own copy. A file you imported it from stays where it is.</source>
         <translation>アプリ内のコピーを削除します。インポート元のファイルはそのまま残ります。</translation>
     </message>
     <message>
@@ -3663,7 +3663,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>指定するコマンド(&amp;Y)</translation>
     </message>
     <message>
-        <source>Run in the project's folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework's own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
+        <source>Run in the project&apos;s folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework&apos;s own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
         <translation>プロジェクトのフォルダーで、シェルを介さずに実行します。ターミナルと同じように、引用符で語をまとめられます。使えるのは、./serve.sh や python3 app.py のようにフォルダー内のファイルを実行するもの、npm start、npm run とスクリプト名 (pnpm run、yarn run、bun run も可)、make とターゲット、または python3 manage.py runserver、hugo server、php -S localhost:8000 のような Web フレームワーク独自のサーバー起動コマンドです。Docker Compose ファイルがあるプロジェクトでは docker compose up も使えます。php -S コマンドのポートは、「ポートを変更…」で設定したポートに置き換えられます。</translation>
     </message>
     <message>
@@ -3679,7 +3679,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>このコマンドは使用できません: %1。</translation>
     </message>
     <message>
-        <source>The app can only run a command that names a file in the project's folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework's own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
+        <source>The app can only run a command that names a file in the project&apos;s folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework&apos;s own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
         <translation>実行できるのは、./serve.sh や python3 app.py のようにプロジェクトのフォルダー内のファイルを指定したコマンド、npm start、スクリプト名を付けた npm run、pnpm run、yarn run、bun run、makefile があるフォルダーでの make とターゲット、python3 manage.py runserver のような Web フレームワーク独自のサーバー起動コマンド、Compose ファイルがあるフォルダーでの docker compose up だけです。python3 app.py、npm run dev、make serve の後にオプションは付けられません。それ以外の場合は、フォルダー内の start.sh というファイルにコマンドを書き、ここに ./start.sh と入力してください。</translation>
     </message>
     <message>
@@ -3779,7 +3779,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>バージョン %1 を利用できます。現在のバージョンは %2 です。</translation>
     </message>
     <message>
-        <source>What's new</source>
+        <source>What&apos;s new</source>
         <translation>新機能</translation>
     </message>
     <message>
@@ -3811,7 +3811,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>このバージョンの変更内容は公開されていません。</translation>
     </message>
     <message>
-        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app's releases page on GitHub.</source>
+        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>%1 より後で %2 より前のバージョンは、ここには表示していません。変更内容は GitHub にあるこのアプリのリリースページで確認できます。</translation>
     </message>
     <message>
@@ -3819,19 +3819,19 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>更新をインストールしました。まもなくアプリを開き直します。</translation>
     </message>
     <message>
-        <source>This download couldn't be proved to come from the app's author, so it was not installed.</source>
+        <source>This download couldn&apos;t be proved to come from the app&apos;s author, so it was not installed.</source>
         <translation>ダウンロードしたファイルがアプリの作者によるものと証明できなかったため、インストールしませんでした。</translation>
     </message>
     <message>
-        <source>The app can't replace itself in %1.</source>
+        <source>The app can&apos;t replace itself in %1.</source>
         <translation>%1 にあるアプリを新しいものに置き換えられません。</translation>
     </message>
     <message>
-        <source>The update couldn't be written: %1</source>
+        <source>The update couldn&apos;t be written: %1</source>
         <translation>更新を書き込めませんでした: %1</translation>
     </message>
     <message>
-        <source>The download didn't finish.</source>
+        <source>The download didn&apos;t finish.</source>
         <translation>ダウンロードが完了しませんでした。</translation>
     </message>
 </context>

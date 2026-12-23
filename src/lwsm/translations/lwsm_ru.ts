@@ -40,7 +40,7 @@
         <translation>Открывает %1</translation>
     </message>
     <message>
-        <source>Opens %1 on the project's port</source>
+        <source>Opens %1 on the project&apos;s port</source>
         <translation>Открывает %1 на порту проекта</translation>
     </message>
     <message>
@@ -76,7 +76,7 @@
         <translation>&amp;Веб-адрес</translation>
     </message>
     <message>
-        <source>Use the project's &amp;port</source>
+        <source>Use the project&apos;s &amp;port</source>
         <translation>Использовать порт &amp;проекта</translation>
     </message>
     <message>
@@ -195,7 +195,7 @@
         <translation>в url есть имя пользователя или пароль</translation>
     </message>
     <message>
-        <source>url names a port, and the project's port was asked for</source>
+        <source>url names a port, and the project&apos;s port was asked for</source>
         <translation>в url указан порт, хотя выбран порт проекта</translation>
     </message>
     <message>
@@ -243,7 +243,7 @@
         <translation>файл журнала принадлежит другому пользователю</translation>
     </message>
     <message>
-        <source>the app's path holds a control character, which a login entry cannot name</source>
+        <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>в пути к приложению есть управляющий символ, такой путь нельзя записать в автозапуск</translation>
     </message>
     <message>
@@ -291,7 +291,7 @@
         <translation>Docker не ответил: %1</translation>
     </message>
     <message>
-        <source>Your account may not use Docker. An administrator can add it to the "docker" group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
+        <source>Your account may not use Docker. An administrator can add it to the &quot;docker&quot; group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
         <translation>Вашей учётной записи нельзя пользоваться Docker. Администратор может добавить её в группу «docker»; после этого выйдите из системы и войдите снова. Участники этой группы получают полный контроль над компьютером.</translation>
     </message>
     <message>
@@ -315,15 +315,15 @@
         <translation>Docker установлен, но без модуля Compose. Установите этот модуль; обычно его пакет называется docker-compose-plugin, docker-compose-v2 или docker-compose.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>%1 не запущен: в Docker уже есть контейнеры с именем %2 из другой папки, и запуск заменил бы их. Добавьте в начало файла Compose этого проекта строку вида name: my-site или удалите те контейнеры.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>%1 не запущен: в Docker уже есть контейнеры с именем %2 из %3, и запуск заменил бы их. Добавьте в начало файла Compose этого проекта строку вида name: my-site или удалите те контейнеры.</translation>
     </message>
     <message numerus="yes">
-        <source>Docker Compose did not finish reading %1's files within %2 seconds</source>
+        <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
         <translation>
             <numerusform>Docker Compose не успел прочитать файлы проекта %1 за %2 секунду</numerusform>
             <numerusform>Docker Compose не успел прочитать файлы проекта %1 за %2 секунды</numerusform>
@@ -331,7 +331,7 @@
         </translation>
     </message>
     <message>
-        <source>Docker Compose cannot read %1's files. To see why, run docker compose config in its folder.</source>
+        <source>Docker Compose cannot read %1&apos;s files. To see why, run docker compose config in its folder.</source>
         <translation>Docker Compose не может прочитать файлы проекта %1. Чтобы узнать причину, выполните docker compose config в его папке.</translation>
     </message>
     <message numerus="yes">
@@ -427,11 +427,11 @@
         <translation>не удалось остановить %1: %2</translation>
     </message>
     <message>
-        <source>%1: port %2 is in use by %3 — free it, or change this project's port</source>
+        <source>%1: port %2 is in use by %3 — free it, or change this project&apos;s port</source>
         <translation>%1: порт %2 занят: %3 — освободите его или измените порт проекта</translation>
     </message>
     <message>
-        <source>%1: %2 is in use by %3 — free it, or change this project's socket</source>
+        <source>%1: %2 is in use by %3 — free it, or change this project&apos;s socket</source>
         <translation>%1: сокет %2 занят: %3 — освободите его или измените сокет проекта</translation>
     </message>
     <message>
@@ -559,19 +559,19 @@
         <translation>список согласий не открыт, поэтому ничего не отозвано</translation>
     </message>
     <message>
-        <source>the socket table cannot be read right now, so the server holding %1's socket could not be checked again — nothing was done; try again</source>
+        <source>the socket table cannot be read right now, so the server holding %1&apos;s socket could not be checked again — nothing was done; try again</source>
         <translation>сейчас не удаётся прочитать список сокетов и ещё раз проверить, какой сервер занимает сокет %1, — ничего не сделано; попробуйте снова</translation>
     </message>
     <message>
-        <source>the port table cannot be read right now, so the server holding %1's port could not be checked again — nothing was done; try again</source>
+        <source>the port table cannot be read right now, so the server holding %1&apos;s port could not be checked again — nothing was done; try again</source>
         <translation>сейчас не удаётся прочитать список портов и ещё раз проверить, какой сервер занимает порт %1, — ничего не сделано; попробуйте снова</translation>
     </message>
     <message>
-        <source>the server holding %1's socket changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s socket changed while you were deciding — nothing was done; try again</source>
         <translation>пока вы решали, сокет %1 занял другой сервер — ничего не сделано; попробуйте снова</translation>
     </message>
     <message>
-        <source>the server holding %1's port changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s port changed while you were deciding — nothing was done; try again</source>
         <translation>пока вы решали, порт %1 занял другой сервер — ничего не сделано; попробуйте снова</translation>
     </message>
     <message>
@@ -619,7 +619,7 @@
         <translation>состояние портов недоступно: %1</translation>
     </message>
     <message>
-        <source>this manager's own processes cannot be inspected (%1)</source>
+        <source>this manager&apos;s own processes cannot be inspected (%1)</source>
         <translation>не удаётся проверить собственные процессы приложения (%1)</translation>
     </message>
     <message>
@@ -740,7 +740,7 @@
     </message>
     <message>
         <source>the %1 unit</source>
-        <extracomment>Where a port number was read, as in "From the site.service unit".</extracomment>
+        <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>юнит %1</translation>
     </message>
     <message>
@@ -809,22 +809,22 @@
     </message>
     <message>
         <source>is not an object holding exactly port, rule and source</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from is not an object holding exactly port, rule and source".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from is not an object holding exactly port, rule and source&quot;.</extracomment>
         <translation>— не объект, в котором только port, rule и source</translation>
     </message>
     <message>
         <source>port %1 is not an integer %2-%3</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from port 0 is not an integer 1-65535".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from port 0 is not an integer 1-65535&quot;.</extracomment>
         <translation>порт %1 — не целое число от %2 до %3</translation>
     </message>
     <message>
         <source>rule %1 is not a known rule</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from rule 'x' is not a known rule".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from rule &apos;x&apos; is not a known rule&quot;.</extracomment>
         <translation>rule %1 — неизвестное правило</translation>
     </message>
     <message numerus="yes">
         <source>source %1 is not text of 1-%2 characters</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from source '' is not text of 1-120 characters".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from source &apos;&apos; is not text of 1-120 characters&quot;.</extracomment>
         <translation>
             <numerusform>source %1 — не текст от 1 до %2 символа</numerusform>
             <numerusform>source %1 — не текст от 1 до %2 символов</numerusform>
@@ -833,12 +833,12 @@
     </message>
     <message>
         <source>names port %1, not the stored port</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from names port 8000, not the stored port".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from names port 8000, not the stored port&quot;.</extracomment>
         <translation>указывает порт %1, а не сохранённый</translation>
     </message>
     <message>
         <source>%1: port_from %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "names port 8000, not the stored port". port_from is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;names port 8000, not the stored port&quot;. port_from is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: port_from %2</translation>
     </message>
     <message>
@@ -859,7 +859,7 @@
     </message>
     <message>
         <source>%1: port_conflicts entry %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "rule 'x' is not a known rule". port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;rule &apos;x&apos; is not a known rule&quot;. port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: запись port_conflicts %2</translation>
     </message>
     <message>
@@ -915,8 +915,8 @@
         <translation>%1: schema_version %2, а не %3; содержимое непонятно, файл не прочитан</translation>
     </message>
     <message>
-        <source>%1: 'projects' is %2, not a list</source>
-        <translation>%1: 'projects' — %2, а не список</translation>
+        <source>%1: &apos;projects&apos; is %2, not a list</source>
+        <translation>%1: &apos;projects&apos; — %2, а не список</translation>
     </message>
     <message numerus="yes">
         <source>and %1 more problem(s) in this file, not shown</source>
@@ -939,8 +939,8 @@
         </translation>
     </message>
     <message>
-        <source>"projects" is in the file twice; only the last list was read</source>
-        <translation>"projects" есть в файле дважды; прочитан только последний список</translation>
+        <source>&quot;projects&quot; is in the file twice; only the last list was read</source>
+        <translation>&quot;projects&quot; есть в файле дважды; прочитан только последний список</translation>
     </message>
     <message>
         <source>duplicate key %1; the last value was used</source>
@@ -951,16 +951,16 @@
         <translation>projects[%1]: не объект, пропущено</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' must be a non-empty string</source>
-        <translation>projects[%1]: 'name' должно быть непустой строкой</translation>
+        <source>projects[%1]: &apos;name&apos; must be a non-empty string</source>
+        <translation>projects[%1]: &apos;name&apos; должно быть непустой строкой</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' holds an unpaired surrogate</source>
-        <translation>projects[%1]: в 'name' есть непарный суррогат</translation>
+        <source>projects[%1]: &apos;name&apos; holds an unpaired surrogate</source>
+        <translation>projects[%1]: в &apos;name&apos; есть непарный суррогат</translation>
     </message>
     <message>
-        <source>%1: 'path' must be a non-empty string</source>
-        <translation>%1: 'path' должно быть непустой строкой</translation>
+        <source>%1: &apos;path&apos; must be a non-empty string</source>
+        <translation>%1: &apos;path&apos; должно быть непустой строкой</translation>
     </message>
     <message>
         <source>%1: path %2 holds an unpaired surrogate</source>
@@ -975,12 +975,12 @@
         <translation>%1: путь %2 не абсолютный</translation>
     </message>
     <message>
-        <source>%1: path %2 must not begin with '//'</source>
-        <translation>%1: путь %2 не должен начинаться с '//'</translation>
+        <source>%1: path %2 must not begin with &apos;//&apos;</source>
+        <translation>%1: путь %2 не должен начинаться с &apos;//&apos;</translation>
     </message>
     <message>
-        <source>%1: path %2 must not contain '..'</source>
-        <translation>%1: в пути %2 не должно быть '..'</translation>
+        <source>%1: path %2 must not contain &apos;..&apos;</source>
+        <translation>%1: в пути %2 не должно быть &apos;..&apos;</translation>
     </message>
     <message>
         <source>%1: path %2 is already registered</source>
@@ -1167,7 +1167,7 @@
         <translation>systemctl не выдал пригодный JSON (%1)</translation>
     </message>
     <message>
-        <source>systemctl's unit list is not a list</source>
+        <source>systemctl&apos;s unit list is not a list</source>
         <translation>список юнитов от systemctl — не список</translation>
     </message>
     <message>
@@ -1203,23 +1203,23 @@
         <translation>%1: не удалось разобрать %2 (%3)</translation>
     </message>
     <message>
-        <source>%1: %2's top level is not an object</source>
+        <source>%1: %2&apos;s top level is not an object</source>
         <translation>%1: на верхнем уровне %2 — не объект</translation>
     </message>
     <message>
-        <source>%1: package.json has no 'scripts' object</source>
-        <translation>%1: в package.json нет объекта 'scripts'</translation>
+        <source>%1: package.json has no &apos;scripts&apos; object</source>
+        <translation>%1: в package.json нет объекта &apos;scripts&apos;</translation>
     </message>
     <message>
-        <source>%1: package.json has no usable 'dev' or 'start' script</source>
-        <translation>%1: в package.json нет пригодного сценария 'dev' или 'start'</translation>
+        <source>%1: package.json has no usable &apos;dev&apos; or &apos;start&apos; script</source>
+        <translation>%1: в package.json нет пригодного сценария &apos;dev&apos; или &apos;start&apos;</translation>
     </message>
     <message>
-        <source>%1: package.json's %2 is not an object</source>
+        <source>%1: package.json&apos;s %2 is not an object</source>
         <translation>%1: в package.json %2 — не объект</translation>
     </message>
     <message numerus="yes">
-        <source>%1: package.json's %2 script is over %3 characters and was cut short</source>
+        <source>%1: package.json&apos;s %2 script is over %3 characters and was cut short</source>
         <translation>
             <numerusform>%1: в package.json сценарий %2 длиннее %3 символа и обрезан</numerusform>
             <numerusform>%1: в package.json сценарий %2 длиннее %3 символов и обрезан</numerusform>
@@ -1255,7 +1255,7 @@
         </translation>
     </message>
     <message>
-        <source>%1: the project file's name cannot be used</source>
+        <source>%1: the project file&apos;s name cannot be used</source>
         <translation>%1: имя файла проекта нельзя использовать</translation>
     </message>
     <message numerus="yes">
@@ -1271,7 +1271,7 @@
         <translation>%1: файлы Go слишком длинные, прочитаны не полностью</translation>
     </message>
     <message>
-        <source>%1: composer.json's %2 script serves no regular file of the project</source>
+        <source>%1: composer.json&apos;s %2 script serves no regular file of the project</source>
         <translation>%1: сценарий %2 в composer.json не запускает ни один обычный файл проекта</translation>
     </message>
     <message>
@@ -1283,7 +1283,7 @@
         <translation>%1: у веб-сервера в %2 есть ключ profiles, поэтому просто docker compose up его не запускает</translation>
     </message>
     <message>
-        <source>%1: %2 puts a service on this computer's own network (network_mode: host), so Docker does not say which port it uses</source>
+        <source>%1: %2 puts a service on this computer&apos;s own network (network_mode: host), so Docker does not say which port it uses</source>
         <translation>%1: %2 подключает службу прямо к сети компьютера (network_mode: host), поэтому Docker не сообщает её порт</translation>
     </message>
     <message>
@@ -1319,7 +1319,7 @@
         <translation>%1: это не папка</translation>
     </message>
     <message>
-        <source>%1: is this application's own directory</source>
+        <source>%1: is this application&apos;s own directory</source>
         <translation>%1: это папка самого приложения</translation>
     </message>
     <message>
@@ -1379,7 +1379,7 @@
         <translation>нет папки для дополнений systemd: %1</translation>
     </message>
     <message>
-        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user's service manager</source>
+        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user&apos;s service manager</source>
         <translation>systemd не прочитал порт, записанный в %1; возможно, XDG_CONFIG_HOME у приложения и у вашего диспетчера служб различается</translation>
     </message>
     <message>
@@ -1519,8 +1519,8 @@
         <translation>ни одно согласие из этого файла не учитывается</translation>
     </message>
     <message>
-        <source>%1: no "confirmed" object</source>
-        <translation>%1: нет объекта "confirmed"</translation>
+        <source>%1: no &quot;confirmed&quot; object</source>
+        <translation>%1: нет объекта &quot;confirmed&quot;</translation>
     </message>
     <message>
         <source>%1: not an absolute path; dropped</source>
@@ -1531,8 +1531,8 @@
         <translation>%1: не отпечаток файла запуска; отброшено</translation>
     </message>
     <message>
-        <source>%1: "commands" is not an object; dropped</source>
-        <translation>%1: "commands" — не объект; отброшено</translation>
+        <source>%1: &quot;commands&quot; is not an object; dropped</source>
+        <translation>%1: &quot;commands&quot; — не объект; отброшено</translation>
     </message>
     <message>
         <source>%1: not an absolute path; commands dropped</source>
@@ -1723,12 +1723,12 @@
         <translation>Нет цвета «%1».</translation>
     </message>
     <message>
-        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>Цвет «%1» указан как %2; запишите его в кавычках: # и шесть цифр или букв от a до f, например "#1b2a44".</translation>
+        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>Цвет «%1» указан как %2; запишите его в кавычках: # и шесть цифр или букв от a до f, например &quot;#1b2a44&quot;.</translation>
     </message>
     <message>
-        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>Цвет «%1» — не текст; запишите его в кавычках: # и шесть цифр или букв от a до f, например "#1b2a44".</translation>
+        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>Цвет «%1» — не текст; запишите его в кавычках: # и шесть цифр или букв от a до f, например &quot;#1b2a44&quot;.</translation>
     </message>
     <message>
         <source>The colour “%1” is missing, so “%2” is used.</source>
@@ -1779,7 +1779,7 @@
         <translation>%1: не удалось удалить (%2)</translation>
     </message>
     <message>
-        <source>The desktop's bin did not take %1, so nothing was deleted.</source>
+        <source>The desktop&apos;s bin did not take %1, so nothing was deleted.</source>
         <translation>%1 не удалось переместить в корзину, поэтому ничего не удалено.</translation>
     </message>
     <message>
@@ -1807,7 +1807,7 @@
         <translation>`%1` может означать два разных файла, потому что программа может не учесть ссылку перед `..`. Запишите путь без `..`</translation>
     </message>
     <message>
-        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks' own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
+        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks&apos; own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
         <translation>приложение не может проверить, что запускает `%1`. Оно может проверить файл проекта (./serve.sh, с любыми параметрами), один файл без параметров после программы, которая, как ему известно, его запускает (python3 app.py), `npm start`, `npm run` с именем сценария (или pnpm, yarn, bun), `make` с целью без параметров и собственные команды некоторых фреймворков. Для всего остального поместите команду в файл start.sh и используйте ./start.sh</translation>
     </message>
     <message>
@@ -1945,11 +1945,11 @@
         <translation>В этом выводе нет строк с ошибками.</translation>
     </message>
     <message>
-        <source>The system journal cannot be read here, so this service's output cannot be shown.</source>
+        <source>The system journal cannot be read here, so this service&apos;s output cannot be shown.</source>
         <translation>Системный журнал здесь прочитать нельзя, поэтому вывод этой службы не показать.</translation>
     </message>
     <message>
-        <source>Docker cannot be run here, so this project's output cannot be shown.</source>
+        <source>Docker cannot be run here, so this project&apos;s output cannot be shown.</source>
         <translation>Docker здесь запустить нельзя, поэтому вывод этого проекта не показать.</translation>
     </message>
     <message>
@@ -1969,7 +1969,7 @@
         <translation>От Docker больше нет вывода (код выхода %1). Остановились контейнеры проекта или сам Docker.</translation>
     </message>
     <message>
-        <source>Docker's output cannot be read: %1</source>
+        <source>Docker&apos;s output cannot be read: %1</source>
         <translation>Не удалось прочитать вывод Docker: %1</translation>
     </message>
     <message>
@@ -2068,7 +2068,7 @@
 <context>
     <name>PortLookupDialog</name>
     <message>
-        <source>What's using a port?</source>
+        <source>What&apos;s using a port?</source>
         <translation>Чем занят порт?</translation>
     </message>
     <message>
@@ -2095,7 +2095,7 @@
         <translation>Сейчас порт %1. Можно взять %2: он свободен и не указан у других проектов.</translation>
     </message>
     <message>
-        <source>Not started when you logged in: %1. Each one's row says why.</source>
+        <source>Not started when you logged in: %1. Each one&apos;s row says why.</source>
         <translation>Не запущены при входе в систему: %1. Причина — в строке каждого проекта.</translation>
     </message>
     <message>
@@ -2172,27 +2172,27 @@
         <translation>Импорт: %1</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>Пока вы решаете, процессы продолжают меняться. Сейчас сокет проекта %1 занимают процессы из списка. Остановить их? Процесс, который запустится позже, остановлен не будет.</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>Пока вы решаете, процессы продолжают меняться. Сейчас порт проекта %1 занимают процессы из списка. Остановить их? Процесс, который запустится позже, остановлен не будет.</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's socket is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s socket is now held by these. Stop all of them?</source>
         <translation>Пока вы решали, процессы изменились. Теперь сокет проекта %1 занимают процессы из списка. Остановить их все?</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's port is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s port is now held by these. Stop all of them?</source>
         <translation>Пока вы решали, процессы изменились. Теперь порт проекта %1 занимают процессы из списка. Остановить их все?</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>Сокет проекта %1 занимает сервер, запущенный не этим приложением. Если его остановить, остановятся все эти процессы:</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>Порт проекта %1 занимает сервер, запущенный не этим приложением. Если его остановить, остановятся все эти процессы:</translation>
     </message>
     <message>
@@ -2244,7 +2244,7 @@
         <translation>По &amp;центру экрана (недоступно на этом рабочем столе)</translation>
     </message>
     <message>
-        <source>This desktop does not let an application place its own window, and KDE's window manager could not be reached.</source>
+        <source>This desktop does not let an application place its own window, and KDE&apos;s window manager could not be reached.</source>
         <translation>Этот рабочий стол не позволяет приложению самому разместить своё окно, а связаться с диспетчером окон KDE не удалось.</translation>
     </message>
     <message>
@@ -2252,7 +2252,7 @@
         <translation>Показывать &amp;скрытые проекты</translation>
     </message>
     <message>
-        <source>What's using a &amp;port...</source>
+        <source>What&apos;s using a &amp;port...</source>
         <translation>Чем &amp;занят порт...</translation>
     </message>
     <message>
@@ -2392,7 +2392,7 @@ Replace it?</source>
         <translation>пока вопрос был открыт, начался новый поиск; ничего не импортировано</translation>
     </message>
     <message>
-        <source>The profile's preferences and scan folders were not applied.</source>
+        <source>The profile&apos;s preferences and scan folders were not applied.</source>
         <translation>Параметры и папки для поиска из профиля не применены.</translation>
     </message>
     <message>
@@ -2400,11 +2400,11 @@ Replace it?</source>
         <translation>Профиль не загружен: %1</translation>
     </message>
     <message>
-        <source>The profile's preferences and folders could not be applied: an internal error, recorded in the log</source>
+        <source>The profile&apos;s preferences and folders could not be applied: an internal error, recorded in the log</source>
         <translation>Не удалось применить параметры и папки из профиля: внутренняя ошибка, записана в журнал</translation>
     </message>
     <message>
-        <source>Use the profile's preferences?</source>
+        <source>Use the profile&apos;s preferences?</source>
         <translation>Использовать параметры из профиля?</translation>
     </message>
     <message>
@@ -2444,11 +2444,11 @@ Replace it?</source>
         <translation>Скрыть сообщение</translation>
     </message>
     <message>
-        <source>What's &amp;new</source>
+        <source>What&apos;s &amp;new</source>
         <translation>&amp;Что нового</translation>
     </message>
     <message>
-        <source>What's new in the update</source>
+        <source>What&apos;s new in the update</source>
         <translation>Что нового в обновлении</translation>
     </message>
     <message>
@@ -2484,11 +2484,11 @@ Replace it?</source>
         <translation>Нет обновления, готового к установке.</translation>
     </message>
     <message>
-        <source>Couldn't read GitHub's reply.</source>
+        <source>Couldn&apos;t read GitHub&apos;s reply.</source>
         <translation>Не удалось разобрать ответ GitHub.</translation>
     </message>
     <message>
-        <source>Couldn't reach GitHub to check for updates.</source>
+        <source>Couldn&apos;t reach GitHub to check for updates.</source>
         <translation>Не удалось связаться с GitHub, чтобы проверить обновления.</translation>
     </message>
     <message>
@@ -2504,11 +2504,11 @@ Replace it?</source>
         <translation>Пропущенная версия сохранена, но при сбое может пропасть: %1</translation>
     </message>
     <message>
-        <source>The Update window's size could not be saved: %1</source>
+        <source>The Update window&apos;s size could not be saved: %1</source>
         <translation>Не удалось сохранить размер окна обновления: %1</translation>
     </message>
     <message>
-        <source>The Update window's size was saved, but may not survive a crash: %1</source>
+        <source>The Update window&apos;s size was saved, but may not survive a crash: %1</source>
         <translation>Размер окна обновления сохранён, но при сбое может пропасть: %1</translation>
     </message>
     <message>
@@ -2542,7 +2542,7 @@ with arguments:
     <message>
         <source>
 
-which runs, from the project's own files:
+which runs, from the project&apos;s own files:
 %3</source>
         <translation>
 
@@ -2586,7 +2586,7 @@ in the folder:
     <message>
         <source>
 
-Docker will do what these files say. That can include downloading programs, building the project's Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
+Docker will do what these files say. That can include downloading programs, building the project&apos;s Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
         <translation>
 
 Docker сделает то, что указано в этих файлах. Он может, например, скачать программы, выполнить сборку по Dockerfile проекта и дать контейнерам доступ к вашим файлам. Приложение спросит снова, если изменится один из перечисленных здесь файлов. Dockerfile, скачанные образы и другие файлы, на которые они ссылаются, оно не проверяет.</translation>
@@ -2632,7 +2632,7 @@ The app asks again if what is shown here changes, or what the files named here s
     <message>
         <source>
 
-These keep running, because this app does not run them itself; use each one's own Stop:
+These keep running, because this app does not run them itself; use each one&apos;s own Stop:
 %1</source>
         <translation>
 
@@ -2640,7 +2640,7 @@ These keep running, because this app does not run them itself; use each one's ow
 %1</translation>
     </message>
     <message>
-        <source>Start last session's servers?</source>
+        <source>Start last session&apos;s servers?</source>
         <translation>Запустить серверы прошлого сеанса?</translation>
     </message>
     <message>
@@ -2670,7 +2670,7 @@ Start them again?</source>
         <translation>Этот сервер запущен не здесь</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start.
+        <source>%1&apos;s socket is held by a server this manager did not start.
 
 Service:
 %2
@@ -2708,7 +2708,7 @@ Continue?</source>
 Продолжить?</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start.
+        <source>%1&apos;s port is held by a server this manager did not start.
 
 Service:
 %2
@@ -2802,15 +2802,15 @@ Continue?</source>
         <translation>Пока вы решали, %1 изменился — ничего не открыто; попробуйте снова</translation>
     </message>
     <message>
-        <source>%1's browser is installed but its desktop entry could not be read - opening in the default</source>
+        <source>%1&apos;s browser is installed but its desktop entry could not be read - opening in the default</source>
         <translation>Браузер для %1 установлен, но его ярлык не удалось прочитать — открывается браузер по умолчанию</translation>
     </message>
     <message>
-        <source>%1's browser was not found, but the browser list was cut short - opening in the default</source>
+        <source>%1&apos;s browser was not found, but the browser list was cut short - opening in the default</source>
         <translation>Браузер для %1 не найден, но список браузеров был неполным — открывается браузер по умолчанию</translation>
     </message>
     <message>
-        <source>%1's chosen browser is not installed - opening in the default</source>
+        <source>%1&apos;s chosen browser is not installed - opening in the default</source>
         <translation>Браузер, выбранный для %1, не установлен — открывается браузер по умолчанию</translation>
     </message>
     <message>
@@ -2866,7 +2866,7 @@ Continue?</source>
         <translation>%1 со следующего запуска использует порт %2</translation>
     </message>
     <message>
-        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project's own files give:</source>
+        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project&apos;s own files give:</source>
         <translation>Порт для %1, от %2 до %3. Оставьте поле пустым, чтобы использовать порт из файлов самого проекта:</translation>
     </message>
     <message>
@@ -2937,7 +2937,7 @@ Project:
 in the folder:
 %3
 
-The app asks when a command is new or has changed, and when one of the project's files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
+The app asks when a command is new or has changed, and when one of the project&apos;s files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
         <translation>Будет выполнено:
 %1
 
@@ -3422,7 +3422,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>Приложение осталось в лотке</translation>
     </message>
     <message>
-        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon's menu to close it.</source>
+        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon&apos;s menu to close it.</source>
         <translation>Local Web Server Manager продолжает следить за вашими проектами. Чтобы вернуть окно, щёлкните по значку в системном лотке; чтобы закрыть приложение, выберите «Выход» в меню значка.</translation>
     </message>
     <message>
@@ -3513,7 +3513,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>Она заменит тему «%1», которая у вас уже есть.</translation>
     </message>
     <message>
-        <source>It replaces the file “%1” in the app's themes folder. That file cannot be used as it is, and may be your only copy.</source>
+        <source>It replaces the file “%1” in the app&apos;s themes folder. That file cannot be used as it is, and may be your only copy.</source>
         <translation>Она заменит файл «%1» в папке тем приложения. Сейчас этот файл использовать нельзя, но, возможно, другой копии у вас нет.</translation>
     </message>
     <message>
@@ -3601,11 +3601,11 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>Сейчас вы используете её. Вместо неё будет включена тема Midnight.</translation>
     </message>
     <message>
-        <source>This file may be your only copy, so it goes to the desktop's bin, where you can get it back.</source>
+        <source>This file may be your only copy, so it goes to the desktop&apos;s bin, where you can get it back.</source>
         <translation>Возможно, это ваш единственный экземпляр, поэтому файл отправится в корзину, откуда его можно вернуть.</translation>
     </message>
     <message>
-        <source>This deletes the app's own copy. A file you imported it from stays where it is.</source>
+        <source>This deletes the app&apos;s own copy. A file you imported it from stays where it is.</source>
         <translation>Будет удалена копия, которую хранит приложение. Файл, из которого вы её импортировали, останется на месте.</translation>
     </message>
     <message>
@@ -3787,7 +3787,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>&amp;Своя команда</translation>
     </message>
     <message>
-        <source>Run in the project's folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework's own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
+        <source>Run in the project&apos;s folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework&apos;s own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
         <translation>Выполняется в папке проекта без командной оболочки; кавычки объединяют слова, как в терминале. Команда должна запускать файл из этой папки, например ./serve.sh или python3 app.py; либо это npm start, npm run с именем сценария (или pnpm run, yarn run, bun run), make с указанием цели или собственная команда веб-фреймворка, например python3 manage.py runserver, hugo server или php -S localhost:8000. Для проекта с файлом Docker Compose подойдёт docker compose up. Порт, заданный через «Изменить порт…», заменяет порт в команде php -S.</translation>
     </message>
     <message>
@@ -3803,7 +3803,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>Эту команду нельзя использовать: %1.</translation>
     </message>
     <message>
-        <source>The app can only run a command that names a file in the project's folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework's own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
+        <source>The app can only run a command that names a file in the project&apos;s folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework&apos;s own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
         <translation>Приложение может выполнить только команду, в которой назван файл из папки проекта, например ./serve.sh или python3 app.py; npm start; npm run, pnpm run, yarn run или bun run с именем сценария; make с указанием цели, если в папке есть makefile; собственную команду веб-фреймворка, например python3 manage.py runserver; или docker compose up, если в папке есть файл Compose. После python3 app.py, npm run dev или make serve других параметров быть не должно. Для всего остального поместите команду в файл start.sh в этой папке и введите здесь ./start.sh.</translation>
     </message>
     <message>
@@ -3905,7 +3905,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>Доступна версия %1. У вас %2.</translation>
     </message>
     <message>
-        <source>What's new</source>
+        <source>What&apos;s new</source>
         <translation>Что нового</translation>
     </message>
     <message>
@@ -3937,7 +3937,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>Описание изменений для этой версии не опубликовано.</translation>
     </message>
     <message>
-        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app's releases page on GitHub.</source>
+        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>Версии после %1 и до %2 здесь не показаны. Их описания есть на странице выпусков приложения на GitHub.</translation>
     </message>
     <message>
@@ -3945,19 +3945,19 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>Обновление установлено. Приложение сейчас перезапустится.</translation>
     </message>
     <message>
-        <source>This download couldn't be proved to come from the app's author, so it was not installed.</source>
+        <source>This download couldn&apos;t be proved to come from the app&apos;s author, so it was not installed.</source>
         <translation>Не удалось подтвердить, что загруженный файл создан автором приложения, поэтому он не установлен.</translation>
     </message>
     <message>
-        <source>The app can't replace itself in %1.</source>
+        <source>The app can&apos;t replace itself in %1.</source>
         <translation>Приложение не может заменить себя в %1.</translation>
     </message>
     <message>
-        <source>The update couldn't be written: %1</source>
+        <source>The update couldn&apos;t be written: %1</source>
         <translation>Не удалось записать обновление: %1</translation>
     </message>
     <message>
-        <source>The download didn't finish.</source>
+        <source>The download didn&apos;t finish.</source>
         <translation>Загрузка не завершилась.</translation>
     </message>
 </context>

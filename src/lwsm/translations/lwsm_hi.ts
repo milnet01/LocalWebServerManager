@@ -40,7 +40,7 @@
         <translation>%1 खोलती है</translation>
     </message>
     <message>
-        <source>Opens %1 on the project's port</source>
+        <source>Opens %1 on the project&apos;s port</source>
         <translation>प्रोजेक्ट के पोर्ट पर %1 खोलती है</translation>
     </message>
     <message>
@@ -76,7 +76,7 @@
         <translation>वेब पता (&amp;A)</translation>
     </message>
     <message>
-        <source>Use the project's &amp;port</source>
+        <source>Use the project&apos;s &amp;port</source>
         <translation>प्रोजेक्ट का पोर्ट इस्तेमाल करें (&amp;P)</translation>
     </message>
     <message>
@@ -191,7 +191,7 @@
         <translation>url में उपयोगकर्ता नाम या पासवर्ड है</translation>
     </message>
     <message>
-        <source>url names a port, and the project's port was asked for</source>
+        <source>url names a port, and the project&apos;s port was asked for</source>
         <translation>url में पोर्ट दिया है, जबकि प्रोजेक्ट का पोर्ट माँगा गया था</translation>
     </message>
     <message>
@@ -239,7 +239,7 @@
         <translation>लॉग का पथ किसी और उपयोगकर्ता का है</translation>
     </message>
     <message>
-        <source>the app's path holds a control character, which a login entry cannot name</source>
+        <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>ऐप के पथ में कंट्रोल वर्ण है, जो लॉग इन एंट्री में नहीं लिखा जा सकता</translation>
     </message>
     <message>
@@ -286,7 +286,7 @@
         <translation>Docker ने जवाब नहीं दिया: %1</translation>
     </message>
     <message>
-        <source>Your account may not use Docker. An administrator can add it to the "docker" group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
+        <source>Your account may not use Docker. An administrator can add it to the &quot;docker&quot; group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
         <translation>आपके खाते को Docker इस्तेमाल करने की अनुमति नहीं है। व्यवस्थापक इसे “docker” समूह में जोड़ सकता है; उसके बाद लॉग आउट करके फिर लॉग इन करें। उस समूह के हर सदस्य का इस कंप्यूटर पर पूरा नियंत्रण होता है।</translation>
     </message>
     <message>
@@ -310,22 +310,22 @@
         <translation>Docker इंस्टॉल है, पर उसका Compose प्लगइन नहीं। प्लगइन इंस्टॉल करें; ज़्यादातर सिस्टम में उसका नाम docker-compose-plugin, docker-compose-v2 या docker-compose होता है।</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>%1 शुरू नहीं किया गया: Docker में किसी और फ़ोल्डर के %2 नाम के कंटेनर पहले से हैं, और शुरू करने पर उनकी जगह नए बन जाते। इस प्रोजेक्ट की Compose फ़ाइल में सबसे ऊपर name: my-site जैसी पंक्ति जोड़ें, या दूसरे कंटेनर हटाएँ।</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>%1 शुरू नहीं किया गया: Docker में %3 के %2 नाम के कंटेनर पहले से हैं, और शुरू करने पर उनकी जगह नए बन जाते। इस प्रोजेक्ट की Compose फ़ाइल में सबसे ऊपर name: my-site जैसी पंक्ति जोड़ें, या दूसरे कंटेनर हटाएँ।</translation>
     </message>
     <message numerus="yes">
-        <source>Docker Compose did not finish reading %1's files within %2 seconds</source>
+        <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
         <translation>
             <numerusform>Docker Compose %2 सेकंड में %1 की फ़ाइलें पूरी नहीं पढ़ सका</numerusform>
             <numerusform>Docker Compose %2 सेकंड में %1 की फ़ाइलें पूरी नहीं पढ़ सका</numerusform>
         </translation>
     </message>
     <message>
-        <source>Docker Compose cannot read %1's files. To see why, run docker compose config in its folder.</source>
+        <source>Docker Compose cannot read %1&apos;s files. To see why, run docker compose config in its folder.</source>
         <translation>Docker Compose %1 की फ़ाइलें नहीं पढ़ सकता। कारण जानने के लिए उसके फ़ोल्डर में docker compose config चलाएँ।</translation>
     </message>
     <message numerus="yes">
@@ -417,11 +417,11 @@
         <translation>%1 रोका नहीं जा सका: %2</translation>
     </message>
     <message>
-        <source>%1: port %2 is in use by %3 — free it, or change this project's port</source>
+        <source>%1: port %2 is in use by %3 — free it, or change this project&apos;s port</source>
         <translation>%1: पोर्ट %2 पहले से इसके उपयोग में है: %3 — उसे खाली करें, या इस प्रोजेक्ट का पोर्ट बदलें</translation>
     </message>
     <message>
-        <source>%1: %2 is in use by %3 — free it, or change this project's socket</source>
+        <source>%1: %2 is in use by %3 — free it, or change this project&apos;s socket</source>
         <translation>%1: %2 पहले से इसके उपयोग में है: %3 — उसे खाली करें, या इस प्रोजेक्ट का सॉकेट बदलें</translation>
     </message>
     <message>
@@ -547,19 +547,19 @@
         <translation>पुष्टियों की कोई फ़ाइल खुली नहीं है, इसलिए कुछ वापस नहीं लिया गया</translation>
     </message>
     <message>
-        <source>the socket table cannot be read right now, so the server holding %1's socket could not be checked again — nothing was done; try again</source>
+        <source>the socket table cannot be read right now, so the server holding %1&apos;s socket could not be checked again — nothing was done; try again</source>
         <translation>सॉकेट तालिका अभी पढ़ी नहीं जा सकती, इसलिए %1 के सॉकेट वाले सर्वर की दोबारा जाँच नहीं हो सकी — कुछ नहीं किया गया; फिर कोशिश करें</translation>
     </message>
     <message>
-        <source>the port table cannot be read right now, so the server holding %1's port could not be checked again — nothing was done; try again</source>
+        <source>the port table cannot be read right now, so the server holding %1&apos;s port could not be checked again — nothing was done; try again</source>
         <translation>पोर्ट तालिका अभी पढ़ी नहीं जा सकती, इसलिए %1 के पोर्ट वाले सर्वर की दोबारा जाँच नहीं हो सकी — कुछ नहीं किया गया; फिर कोशिश करें</translation>
     </message>
     <message>
-        <source>the server holding %1's socket changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s socket changed while you were deciding — nothing was done; try again</source>
         <translation>जब आप तय कर रहे थे, तब %1 के सॉकेट वाला सर्वर बदल गया — कुछ नहीं किया गया; फिर कोशिश करें</translation>
     </message>
     <message>
-        <source>the server holding %1's port changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s port changed while you were deciding — nothing was done; try again</source>
         <translation>जब आप तय कर रहे थे, तब %1 के पोर्ट वाला सर्वर बदल गया — कुछ नहीं किया गया; फिर कोशिश करें</translation>
     </message>
     <message>
@@ -607,7 +607,7 @@
         <translation>पोर्ट की स्थिति उपलब्ध नहीं: %1</translation>
     </message>
     <message>
-        <source>this manager's own processes cannot be inspected (%1)</source>
+        <source>this manager&apos;s own processes cannot be inspected (%1)</source>
         <translation>इस ऐप की अपनी प्रोसेस की जाँच नहीं हो सकती (%1)</translation>
     </message>
     <message>
@@ -725,7 +725,7 @@
     </message>
     <message>
         <source>the %1 unit</source>
-        <extracomment>Where a port number was read, as in "From the site.service unit".</extracomment>
+        <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>%1 यूनिट</translation>
     </message>
     <message>
@@ -793,22 +793,22 @@
     </message>
     <message>
         <source>is not an object holding exactly port, rule and source</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from is not an object holding exactly port, rule and source".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from is not an object holding exactly port, rule and source&quot;.</extracomment>
         <translation>ऐसा ऑब्जेक्ट नहीं है जिसमें केवल port, rule और source हों</translation>
     </message>
     <message>
         <source>port %1 is not an integer %2-%3</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from port 0 is not an integer 1-65535".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from port 0 is not an integer 1-65535&quot;.</extracomment>
         <translation>port %1, %2 से %3 तक का पूर्णांक नहीं है</translation>
     </message>
     <message>
         <source>rule %1 is not a known rule</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from rule 'x' is not a known rule".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from rule &apos;x&apos; is not a known rule&quot;.</extracomment>
         <translation>rule %1 जाना-पहचाना नियम नहीं है</translation>
     </message>
     <message numerus="yes">
         <source>source %1 is not text of 1-%2 characters</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from source '' is not text of 1-120 characters".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from source &apos;&apos; is not text of 1-120 characters&quot;.</extracomment>
         <translation>
             <numerusform>source %1, 1 से %2 अक्षर का टेक्स्ट नहीं है</numerusform>
             <numerusform>source %1, 1 से %2 अक्षरों का टेक्स्ट नहीं है</numerusform>
@@ -816,12 +816,12 @@
     </message>
     <message>
         <source>names port %1, not the stored port</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from names port 8000, not the stored port".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from names port 8000, not the stored port&quot;.</extracomment>
         <translation>पोर्ट %1 बताता है, जो सहेजा हुआ पोर्ट नहीं है</translation>
     </message>
     <message>
         <source>%1: port_from %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "names port 8000, not the stored port". port_from is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;names port 8000, not the stored port&quot;. port_from is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: port_from %2</translation>
     </message>
     <message>
@@ -841,7 +841,7 @@
     </message>
     <message>
         <source>%1: port_conflicts entry %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "rule 'x' is not a known rule". port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;rule &apos;x&apos; is not a known rule&quot;. port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: port_conflicts की एंट्री %2</translation>
     </message>
     <message>
@@ -897,7 +897,7 @@
         <translation>%1: schema_version %2 है, %3 नहीं; इसकी सामग्री का अंदाज़ा नहीं लगाया जाएगा</translation>
     </message>
     <message>
-        <source>%1: 'projects' is %2, not a list</source>
+        <source>%1: &apos;projects&apos; is %2, not a list</source>
         <translation>%1: “projects” %2 है, सूची नहीं</translation>
     </message>
     <message numerus="yes">
@@ -919,7 +919,7 @@
         </translation>
     </message>
     <message>
-        <source>"projects" is in the file twice; only the last list was read</source>
+        <source>&quot;projects&quot; is in the file twice; only the last list was read</source>
         <translation>फ़ाइल में “projects” दो बार है; केवल आखिरी सूची पढ़ी गई</translation>
     </message>
     <message>
@@ -931,15 +931,15 @@
         <translation>projects[%1]: ऑब्जेक्ट नहीं है, छोड़ दिया गया</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' must be a non-empty string</source>
+        <source>projects[%1]: &apos;name&apos; must be a non-empty string</source>
         <translation>projects[%1]: “name” ऐसी स्ट्रिंग होनी चाहिए जो खाली न हो</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' holds an unpaired surrogate</source>
+        <source>projects[%1]: &apos;name&apos; holds an unpaired surrogate</source>
         <translation>projects[%1]: “name” में अधूरा सरोगेट वर्ण है</translation>
     </message>
     <message>
-        <source>%1: 'path' must be a non-empty string</source>
+        <source>%1: &apos;path&apos; must be a non-empty string</source>
         <translation>%1: “path” ऐसी स्ट्रिंग होनी चाहिए जो खाली न हो</translation>
     </message>
     <message>
@@ -955,11 +955,11 @@
         <translation>%1: पथ %2 पूरा पथ नहीं है</translation>
     </message>
     <message>
-        <source>%1: path %2 must not begin with '//'</source>
+        <source>%1: path %2 must not begin with &apos;//&apos;</source>
         <translation>%1: पथ %2 की शुरुआत “//” से नहीं होनी चाहिए</translation>
     </message>
     <message>
-        <source>%1: path %2 must not contain '..'</source>
+        <source>%1: path %2 must not contain &apos;..&apos;</source>
         <translation>%1: पथ %2 में “..” नहीं होना चाहिए</translation>
     </message>
     <message>
@@ -1137,7 +1137,7 @@
         <translation>systemctl से इस्तेमाल लायक JSON नहीं मिला (%1)</translation>
     </message>
     <message>
-        <source>systemctl's unit list is not a list</source>
+        <source>systemctl&apos;s unit list is not a list</source>
         <translation>systemctl की यूनिट सूची, सूची के रूप में नहीं है</translation>
     </message>
     <message>
@@ -1173,23 +1173,23 @@
         <translation>%1: %2 को समझा नहीं जा सका (%3)</translation>
     </message>
     <message>
-        <source>%1: %2's top level is not an object</source>
+        <source>%1: %2&apos;s top level is not an object</source>
         <translation>%1: %2 का सबसे ऊपर का स्तर ऑब्जेक्ट नहीं है</translation>
     </message>
     <message>
-        <source>%1: package.json has no 'scripts' object</source>
+        <source>%1: package.json has no &apos;scripts&apos; object</source>
         <translation>%1: package.json में “scripts” ऑब्जेक्ट नहीं है</translation>
     </message>
     <message>
-        <source>%1: package.json has no usable 'dev' or 'start' script</source>
+        <source>%1: package.json has no usable &apos;dev&apos; or &apos;start&apos; script</source>
         <translation>%1: package.json में इस्तेमाल लायक “dev” या “start” स्क्रिप्ट नहीं है</translation>
     </message>
     <message>
-        <source>%1: package.json's %2 is not an object</source>
+        <source>%1: package.json&apos;s %2 is not an object</source>
         <translation>%1: package.json का %2 ऑब्जेक्ट नहीं है</translation>
     </message>
     <message numerus="yes">
-        <source>%1: package.json's %2 script is over %3 characters and was cut short</source>
+        <source>%1: package.json&apos;s %2 script is over %3 characters and was cut short</source>
         <translation>
             <numerusform>%1: package.json की %2 स्क्रिप्ट %3 अक्षर से लंबी है और काट दी गई</numerusform>
             <numerusform>%1: package.json की %2 स्क्रिप्ट %3 अक्षरों से लंबी है और काट दी गई</numerusform>
@@ -1222,7 +1222,7 @@
         </translation>
     </message>
     <message>
-        <source>%1: the project file's name cannot be used</source>
+        <source>%1: the project file&apos;s name cannot be used</source>
         <translation>%1: प्रोजेक्ट फ़ाइल का नाम इस्तेमाल नहीं हो सकता</translation>
     </message>
     <message numerus="yes">
@@ -1237,7 +1237,7 @@
         <translation>%1: इसकी Go फ़ाइलें इतनी लंबी हैं कि पूरी नहीं पढ़ी जा सकतीं</translation>
     </message>
     <message>
-        <source>%1: composer.json's %2 script serves no regular file of the project</source>
+        <source>%1: composer.json&apos;s %2 script serves no regular file of the project</source>
         <translation>%1: composer.json की %2 स्क्रिप्ट प्रोजेक्ट की कोई सामान्य फ़ाइल नहीं चलाती</translation>
     </message>
     <message>
@@ -1249,7 +1249,7 @@
         <translation>%1: %2 के वेब सर्वर में profiles कुंजी है, इसलिए केवल docker compose up से वह शुरू नहीं होता</translation>
     </message>
     <message>
-        <source>%1: %2 puts a service on this computer's own network (network_mode: host), so Docker does not say which port it uses</source>
+        <source>%1: %2 puts a service on this computer&apos;s own network (network_mode: host), so Docker does not say which port it uses</source>
         <translation>%1: %2 एक सेवा को सीधे इस कंप्यूटर के नेटवर्क पर रखता है (network_mode: host), इसलिए Docker नहीं बताता कि वह कौन-सा पोर्ट इस्तेमाल करती है</translation>
     </message>
     <message>
@@ -1284,7 +1284,7 @@
         <translation>%1: फ़ोल्डर नहीं है</translation>
     </message>
     <message>
-        <source>%1: is this application's own directory</source>
+        <source>%1: is this application&apos;s own directory</source>
         <translation>%1: यह इसी ऐप का फ़ोल्डर है</translation>
     </message>
     <message>
@@ -1343,7 +1343,7 @@
         <translation>systemd ड्रॉप-इन के लिए कोई फ़ोल्डर नहीं है: %1</translation>
     </message>
     <message>
-        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user's service manager</source>
+        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user&apos;s service manager</source>
         <translation>systemd ने %1 में लिखी पोर्ट सेटिंग नहीं पढ़ी; हो सकता है XDG_CONFIG_HOME इस ऐप और आपके उपयोगकर्ता के सेवा प्रबंधक में अलग हो</translation>
     </message>
     <message>
@@ -1481,7 +1481,7 @@
         <translation>इसकी किसी बात पर भरोसा नहीं किया जाएगा</translation>
     </message>
     <message>
-        <source>%1: no "confirmed" object</source>
+        <source>%1: no &quot;confirmed&quot; object</source>
         <translation>%1: “confirmed” ऑब्जेक्ट नहीं है</translation>
     </message>
     <message>
@@ -1493,7 +1493,7 @@
         <translation>%1: लॉन्चर का फ़िंगरप्रिंट नहीं है; छोड़ दिया गया</translation>
     </message>
     <message>
-        <source>%1: "commands" is not an object; dropped</source>
+        <source>%1: &quot;commands&quot; is not an object; dropped</source>
         <translation>%1: “commands” ऑब्जेक्ट नहीं है; छोड़ दिया गया</translation>
     </message>
     <message>
@@ -1679,12 +1679,12 @@
         <translation>रंग “%1” नहीं है।</translation>
     </message>
     <message>
-        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>रंग “%1” का मान %2 है; इसे # और छह अंकों या a से f तक के अक्षरों में, उद्धरण चिह्नों के बीच लिखें, जैसे "#1b2a44"।</translation>
+        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>रंग “%1” का मान %2 है; इसे # और छह अंकों या a से f तक के अक्षरों में, उद्धरण चिह्नों के बीच लिखें, जैसे &quot;#1b2a44&quot;।</translation>
     </message>
     <message>
-        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>रंग “%1” टेक्स्ट नहीं है; इसे # और छह अंकों या a से f तक के अक्षरों में, उद्धरण चिह्नों के बीच लिखें, जैसे "#1b2a44"।</translation>
+        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>रंग “%1” टेक्स्ट नहीं है; इसे # और छह अंकों या a से f तक के अक्षरों में, उद्धरण चिह्नों के बीच लिखें, जैसे &quot;#1b2a44&quot;।</translation>
     </message>
     <message>
         <source>The colour “%1” is missing, so “%2” is used.</source>
@@ -1732,7 +1732,7 @@
         <translation>%1: मिटाया नहीं जा सका (%2)</translation>
     </message>
     <message>
-        <source>The desktop's bin did not take %1, so nothing was deleted.</source>
+        <source>The desktop&apos;s bin did not take %1, so nothing was deleted.</source>
         <translation>डेस्कटॉप के रद्दी डिब्बे ने %1 नहीं लिया, इसलिए कुछ नहीं मिटाया गया।</translation>
     </message>
     <message>
@@ -1760,7 +1760,7 @@
         <translation>`%1` का मतलब दो अलग फ़ाइलें हो सकता है, क्योंकि यह प्रोग्राम `..` से पहले के लिंक को अनदेखा कर सकता है। पथ बिना `..` के लिखें</translation>
     </message>
     <message>
-        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks' own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
+        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks&apos; own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
         <translation>ऐप नहीं जाँच सकता कि `%1` क्या चलाती है। वह इन्हें जाँच सकता है: प्रोजेक्ट की कोई फ़ाइल (./serve.sh, किसी भी विकल्प के साथ), किसी जाने-पहचाने प्रोग्राम के बाद बिना विकल्प की एक फ़ाइल (python3 app.py), `npm start`, `npm run` और स्क्रिप्ट का नाम (या pnpm, yarn, bun), `make` और बिना विकल्प का टारगेट, और कुछ फ़्रेमवर्क की अपनी कमांड। बाकी सबके लिए, कमांड को start.sh नाम की फ़ाइल में रखें और ./start.sh इस्तेमाल करें</translation>
     </message>
     <message>
@@ -1896,11 +1896,11 @@
         <translation>इस आउटपुट में त्रुटि वाली कोई पंक्ति नहीं है।</translation>
     </message>
     <message>
-        <source>The system journal cannot be read here, so this service's output cannot be shown.</source>
+        <source>The system journal cannot be read here, so this service&apos;s output cannot be shown.</source>
         <translation>यहाँ सिस्टम जर्नल नहीं पढ़ा जा सकता, इसलिए इस सेवा का आउटपुट नहीं दिखाया जा सकता।</translation>
     </message>
     <message>
-        <source>Docker cannot be run here, so this project's output cannot be shown.</source>
+        <source>Docker cannot be run here, so this project&apos;s output cannot be shown.</source>
         <translation>यहाँ Docker नहीं चलाया जा सकता, इसलिए इस प्रोजेक्ट का आउटपुट नहीं दिखाया जा सकता।</translation>
     </message>
     <message>
@@ -1920,7 +1920,7 @@
         <translation>Docker के पास और आउटपुट नहीं है (एग्ज़िट %1)। उसके कंटेनर रुक गए हैं, या Docker खुद।</translation>
     </message>
     <message>
-        <source>Docker's output cannot be read: %1</source>
+        <source>Docker&apos;s output cannot be read: %1</source>
         <translation>Docker का आउटपुट पढ़ा नहीं जा सका: %1</translation>
     </message>
     <message>
@@ -2019,7 +2019,7 @@
 <context>
     <name>PortLookupDialog</name>
     <message>
-        <source>What's using a port?</source>
+        <source>What&apos;s using a port?</source>
         <translation>पोर्ट कौन इस्तेमाल कर रहा है?</translation>
     </message>
     <message>
@@ -2046,7 +2046,7 @@
         <translation>अभी पोर्ट %1। सुझाव: %2, खाली है और किसी दूसरे प्रोजेक्ट में नहीं है।</translation>
     </message>
     <message>
-        <source>Not started when you logged in: %1. Each one's row says why.</source>
+        <source>Not started when you logged in: %1. Each one&apos;s row says why.</source>
         <translation>आपके लॉग इन करने पर शुरू नहीं हुए: %1। कारण हर एक की पंक्ति में है।</translation>
     </message>
     <message>
@@ -2117,27 +2117,27 @@
         <translation>आयात: %1</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>आपके तय करने के दौरान प्रोसेस बदलती जा रही हैं। %1 का सॉकेट अभी इनके पास है। सूची में दी गई प्रोसेस रोकें? इसके बाद शुरू होने वाली प्रोसेस नहीं रोकी जाएगी।</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>आपके तय करने के दौरान प्रोसेस बदलती जा रही हैं। %1 का पोर्ट अभी इनके पास है। सूची में दी गई प्रोसेस रोकें? इसके बाद शुरू होने वाली प्रोसेस नहीं रोकी जाएगी।</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's socket is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s socket is now held by these. Stop all of them?</source>
         <translation>जब आप तय कर रहे थे, तब प्रोसेस बदल गईं। %1 का सॉकेट अब इनके पास है। इन सभी को रोकें?</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's port is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s port is now held by these. Stop all of them?</source>
         <translation>जब आप तय कर रहे थे, तब प्रोसेस बदल गईं। %1 का पोर्ट अब इनके पास है। इन सभी को रोकें?</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>%1 का सॉकेट ऐसे सर्वर के पास है जिसे इस ऐप ने शुरू नहीं किया। उसे रोकने पर ये सभी प्रोसेस रुक जाएँगी:</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>%1 का पोर्ट ऐसे सर्वर के पास है जिसे इस ऐप ने शुरू नहीं किया। उसे रोकने पर ये सभी प्रोसेस रुक जाएँगी:</translation>
     </message>
     <message>
@@ -2189,7 +2189,7 @@
         <translation>स्क्रीन के बीच में लाएँ (इस डेस्कटॉप पर उपलब्ध नहीं) (&amp;C)</translation>
     </message>
     <message>
-        <source>This desktop does not let an application place its own window, and KDE's window manager could not be reached.</source>
+        <source>This desktop does not let an application place its own window, and KDE&apos;s window manager could not be reached.</source>
         <translation>यह डेस्कटॉप किसी ऐप को अपनी विंडो की जगह तय नहीं करने देता, और KDE के विंडो प्रबंधक से संपर्क नहीं हो सका।</translation>
     </message>
     <message>
@@ -2197,7 +2197,7 @@
         <translation>छिपे प्रोजेक्ट दिखाएँ (&amp;H)</translation>
     </message>
     <message>
-        <source>What's using a &amp;port...</source>
+        <source>What&apos;s using a &amp;port...</source>
         <translation>पोर्ट कौन इस्तेमाल कर रहा है (&amp;P)...</translation>
     </message>
     <message>
@@ -2337,7 +2337,7 @@ Replace it?</source>
         <translation>सवाल खुला था, तभी फिर से स्कैन शुरू हो गया; कुछ आयात नहीं किया गया</translation>
     </message>
     <message>
-        <source>The profile's preferences and scan folders were not applied.</source>
+        <source>The profile&apos;s preferences and scan folders were not applied.</source>
         <translation>प्रोफ़ाइल की प्राथमिकताएँ और स्कैन फ़ोल्डर लागू नहीं किए गए।</translation>
     </message>
     <message>
@@ -2345,11 +2345,11 @@ Replace it?</source>
         <translation>प्रोफ़ाइल लोड नहीं हुई: %1</translation>
     </message>
     <message>
-        <source>The profile's preferences and folders could not be applied: an internal error, recorded in the log</source>
+        <source>The profile&apos;s preferences and folders could not be applied: an internal error, recorded in the log</source>
         <translation>प्रोफ़ाइल की प्राथमिकताएँ और फ़ोल्डर लागू नहीं हो सके: अंदरूनी त्रुटि, जो लॉग में दर्ज है</translation>
     </message>
     <message>
-        <source>Use the profile's preferences?</source>
+        <source>Use the profile&apos;s preferences?</source>
         <translation>प्रोफ़ाइल की प्राथमिकताएँ इस्तेमाल करें?</translation>
     </message>
     <message>
@@ -2389,11 +2389,11 @@ Replace it?</source>
         <translation>संदेश हटाएँ</translation>
     </message>
     <message>
-        <source>What's &amp;new</source>
+        <source>What&apos;s &amp;new</source>
         <translation>नया क्या है (&amp;N)</translation>
     </message>
     <message>
-        <source>What's new in the update</source>
+        <source>What&apos;s new in the update</source>
         <translation>अपडेट में नया क्या है</translation>
     </message>
     <message>
@@ -2428,11 +2428,11 @@ Replace it?</source>
         <translation>इंस्टॉल करने के लिए कोई अपडेट तैयार नहीं है।</translation>
     </message>
     <message>
-        <source>Couldn't read GitHub's reply.</source>
+        <source>Couldn&apos;t read GitHub&apos;s reply.</source>
         <translation>GitHub का जवाब पढ़ा नहीं जा सका।</translation>
     </message>
     <message>
-        <source>Couldn't reach GitHub to check for updates.</source>
+        <source>Couldn&apos;t reach GitHub to check for updates.</source>
         <translation>अपडेट जाँचने के लिए GitHub से संपर्क नहीं हो सका।</translation>
     </message>
     <message>
@@ -2448,11 +2448,11 @@ Replace it?</source>
         <translation>छोड़ा गया संस्करण सहेजा गया, पर क्रैश होने पर शायद न बचे: %1</translation>
     </message>
     <message>
-        <source>The Update window's size could not be saved: %1</source>
+        <source>The Update window&apos;s size could not be saved: %1</source>
         <translation>अपडेट विंडो का आकार सहेजा नहीं जा सका: %1</translation>
     </message>
     <message>
-        <source>The Update window's size was saved, but may not survive a crash: %1</source>
+        <source>The Update window&apos;s size was saved, but may not survive a crash: %1</source>
         <translation>अपडेट विंडो का आकार सहेजा गया, पर क्रैश होने पर शायद न बचे: %1</translation>
     </message>
     <message>
@@ -2486,7 +2486,7 @@ with arguments:
     <message>
         <source>
 
-which runs, from the project's own files:
+which runs, from the project&apos;s own files:
 %3</source>
         <translation>
 
@@ -2530,7 +2530,7 @@ in the folder:
     <message>
         <source>
 
-Docker will do what these files say. That can include downloading programs, building the project's Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
+Docker will do what these files say. That can include downloading programs, building the project&apos;s Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
         <translation>
 
 Docker वही करेगा जो इन फ़ाइलों में लिखा है। इसमें प्रोग्राम डाउनलोड करना, प्रोजेक्ट की Dockerfile को बिल्ड करना और कंटेनरों को आपकी फ़ाइलों तक पहुँच देना शामिल हो सकता है। यहाँ दी गई कोई फ़ाइल बदलने पर ऐप फिर पूछेगा। वह Dockerfile, डाउनलोड की गई इमेज, या उन दूसरी फ़ाइलों को नहीं जाँचता जिनका इनमें ज़िक्र है।</translation>
@@ -2576,7 +2576,7 @@ The app asks again if what is shown here changes, or what the files named here s
     <message>
         <source>
 
-These keep running, because this app does not run them itself; use each one's own Stop:
+These keep running, because this app does not run them itself; use each one&apos;s own Stop:
 %1</source>
         <translation>
 
@@ -2584,7 +2584,7 @@ These keep running, because this app does not run them itself; use each one's ow
 %1</translation>
     </message>
     <message>
-        <source>Start last session's servers?</source>
+        <source>Start last session&apos;s servers?</source>
         <translation>पिछले सत्र के सर्वर शुरू करें?</translation>
     </message>
     <message>
@@ -2614,7 +2614,7 @@ Start them again?</source>
         <translation>यह सर्वर यहाँ से शुरू नहीं किया गया था</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start.
+        <source>%1&apos;s socket is held by a server this manager did not start.
 
 Service:
 %2
@@ -2652,7 +2652,7 @@ Continue?</source>
 जारी रखें?</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start.
+        <source>%1&apos;s port is held by a server this manager did not start.
 
 Service:
 %2
@@ -2746,15 +2746,15 @@ Continue?</source>
         <translation>जब आप तय कर रहे थे, तब %1 बदल गया — कुछ नहीं खोला गया; फिर कोशिश करें</translation>
     </message>
     <message>
-        <source>%1's browser is installed but its desktop entry could not be read - opening in the default</source>
+        <source>%1&apos;s browser is installed but its desktop entry could not be read - opening in the default</source>
         <translation>%1 का ब्राउज़र इंस्टॉल है, पर उसकी डेस्कटॉप एंट्री पढ़ी नहीं जा सकी - डिफ़ॉल्ट ब्राउज़र में खुल रहा है</translation>
     </message>
     <message>
-        <source>%1's browser was not found, but the browser list was cut short - opening in the default</source>
+        <source>%1&apos;s browser was not found, but the browser list was cut short - opening in the default</source>
         <translation>%1 का ब्राउज़र नहीं मिला, पर ब्राउज़रों की सूची अधूरी थी - डिफ़ॉल्ट ब्राउज़र में खुल रहा है</translation>
     </message>
     <message>
-        <source>%1's chosen browser is not installed - opening in the default</source>
+        <source>%1&apos;s chosen browser is not installed - opening in the default</source>
         <translation>%1 के लिए चुना गया ब्राउज़र इंस्टॉल नहीं है - डिफ़ॉल्ट ब्राउज़र में खुल रहा है</translation>
     </message>
     <message>
@@ -2810,7 +2810,7 @@ Continue?</source>
         <translation>%1 अगली बार शुरू होने पर पोर्ट %2 इस्तेमाल करेगा</translation>
     </message>
     <message>
-        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project's own files give:</source>
+        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project&apos;s own files give:</source>
         <translation>%1 का पोर्ट, %2 से %3 तक। प्रोजेक्ट की अपनी फ़ाइलों में दिया पोर्ट इस्तेमाल करने के लिए इसे खाली छोड़ें:</translation>
     </message>
     <message>
@@ -2881,7 +2881,7 @@ Project:
 in the folder:
 %3
 
-The app asks when a command is new or has changed, and when one of the project's files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
+The app asks when a command is new or has changed, and when one of the project&apos;s files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
         <translation>यह चलेगा:
 %1
 
@@ -3363,7 +3363,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>ट्रे में अब भी चालू है</translation>
     </message>
     <message>
-        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon's menu to close it.</source>
+        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon&apos;s menu to close it.</source>
         <translation>Local Web Server Manager आपके प्रोजेक्ट पर नज़र रखता रहेगा। विंडो वापस लाने के लिए उसके ट्रे आइकन पर क्लिक करें, या बंद करने के लिए आइकन के मेनू से “बाहर जाएँ” चुनें।</translation>
     </message>
     <message>
@@ -3453,7 +3453,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>यह आपकी मौजूदा थीम “%1” की जगह लेगी।</translation>
     </message>
     <message>
-        <source>It replaces the file “%1” in the app's themes folder. That file cannot be used as it is, and may be your only copy.</source>
+        <source>It replaces the file “%1” in the app&apos;s themes folder. That file cannot be used as it is, and may be your only copy.</source>
         <translation>यह ऐप के थीम फ़ोल्डर की फ़ाइल “%1” की जगह लेगी। वह फ़ाइल अभी इस्तेमाल नहीं हो सकती, और हो सकता है वह आपकी इकलौती कॉपी हो।</translation>
     </message>
     <message>
@@ -3541,11 +3541,11 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>आप अभी इसे इस्तेमाल कर रहे हैं। इसकी जगह Midnight इस्तेमाल होगी।</translation>
     </message>
     <message>
-        <source>This file may be your only copy, so it goes to the desktop's bin, where you can get it back.</source>
+        <source>This file may be your only copy, so it goes to the desktop&apos;s bin, where you can get it back.</source>
         <translation>हो सकता है यह फ़ाइल आपकी इकलौती कॉपी हो, इसलिए यह डेस्कटॉप के रद्दी डिब्बे में जाएगी, जहाँ से आप इसे वापस ला सकते हैं।</translation>
     </message>
     <message>
-        <source>This deletes the app's own copy. A file you imported it from stays where it is.</source>
+        <source>This deletes the app&apos;s own copy. A file you imported it from stays where it is.</source>
         <translation>इससे ऐप की अपनी कॉपी मिट जाएगी। जिस फ़ाइल से आपने इसे आयात किया था, वह अपनी जगह रहेगी।</translation>
     </message>
     <message>
@@ -3725,7 +3725,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>आपकी कमांड (&amp;Y)</translation>
     </message>
     <message>
-        <source>Run in the project's folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework's own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
+        <source>Run in the project&apos;s folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework&apos;s own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
         <translation>यह प्रोजेक्ट के फ़ोल्डर में बिना शेल के चलती है; टर्मिनल की तरह, उद्धरण चिह्न शब्दों को एक साथ रखते हैं। यह इनमें से एक होनी चाहिए: फ़ोल्डर की कोई फ़ाइल चलाने वाली कमांड, जैसे ./serve.sh या python3 app.py; npm start; स्क्रिप्ट के नाम के साथ npm run (या pnpm run, yarn run या bun run); टारगेट के साथ make; या किसी वेब फ़्रेमवर्क की अपनी सर्वर कमांड, जैसे python3 manage.py runserver, hugo server या php -S localhost:8000। जिस प्रोजेक्ट में Docker Compose फ़ाइल हो, उसके लिए docker compose up भी हो सकती है। “पोर्ट बदलें…” से सेट किया पोर्ट php -S कमांड के पोर्ट की जगह लेता है।</translation>
     </message>
     <message>
@@ -3741,7 +3741,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>यह कमांड इस्तेमाल नहीं हो सकती: %1।</translation>
     </message>
     <message>
-        <source>The app can only run a command that names a file in the project's folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework's own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
+        <source>The app can only run a command that names a file in the project&apos;s folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework&apos;s own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
         <translation>ऐप केवल ऐसी कमांड चला सकता है जिसमें प्रोजेक्ट के फ़ोल्डर की किसी फ़ाइल का नाम हो, जैसे ./serve.sh या python3 app.py; npm start; स्क्रिप्ट के नाम के साथ npm run, pnpm run, yarn run या bun run; फ़ोल्डर में makefile हो तो टारगेट के साथ make; किसी वेब फ़्रेमवर्क की अपनी सर्वर कमांड, जैसे python3 manage.py runserver; या फ़ोल्डर में Compose फ़ाइल हो तो docker compose up। python3 app.py, npm run dev या make serve के बाद और विकल्प नहीं दिए जा सकते। बाकी सबके लिए, कमांड को फ़ोल्डर में start.sh नाम की फ़ाइल में रखें और यहाँ ./start.sh लिखें।</translation>
     </message>
     <message>
@@ -3842,7 +3842,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>संस्करण %1 उपलब्ध है। आपके पास %2 है।</translation>
     </message>
     <message>
-        <source>What's new</source>
+        <source>What&apos;s new</source>
         <translation>नया क्या है</translation>
     </message>
     <message>
@@ -3874,7 +3874,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>इस संस्करण के लिए कोई टिप्पणी प्रकाशित नहीं हुई।</translation>
     </message>
     <message>
-        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app's releases page on GitHub.</source>
+        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>%1 के बाद और %2 से पहले के संस्करण यहाँ नहीं दिए गए हैं। उनकी जानकारी GitHub पर ऐप के रिलीज़ पेज पर है।</translation>
     </message>
     <message>
@@ -3882,19 +3882,19 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>अपडेट इंस्टॉल हो गया है। ऐप अभी फिर से खुलेगा।</translation>
     </message>
     <message>
-        <source>This download couldn't be proved to come from the app's author, so it was not installed.</source>
+        <source>This download couldn&apos;t be proved to come from the app&apos;s author, so it was not installed.</source>
         <translation>यह साबित नहीं हो सका कि यह डाउनलोड ऐप के लेखक का है, इसलिए इसे इंस्टॉल नहीं किया गया।</translation>
     </message>
     <message>
-        <source>The app can't replace itself in %1.</source>
+        <source>The app can&apos;t replace itself in %1.</source>
         <translation>ऐप %1 में खुद को नहीं बदल सकता।</translation>
     </message>
     <message>
-        <source>The update couldn't be written: %1</source>
+        <source>The update couldn&apos;t be written: %1</source>
         <translation>अपडेट लिखा नहीं जा सका: %1</translation>
     </message>
     <message>
-        <source>The download didn't finish.</source>
+        <source>The download didn&apos;t finish.</source>
         <translation>डाउनलोड पूरा नहीं हुआ।</translation>
     </message>
 </context>

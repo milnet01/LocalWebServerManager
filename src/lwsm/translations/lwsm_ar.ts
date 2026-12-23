@@ -40,7 +40,7 @@
         <translation>يفتح %1</translation>
     </message>
     <message>
-        <source>Opens %1 on the project's port</source>
+        <source>Opens %1 on the project&apos;s port</source>
         <translation>يفتح %1 على منفذ المشروع</translation>
     </message>
     <message>
@@ -76,7 +76,7 @@
         <translation>عنوان الوي&amp;ب</translation>
     </message>
     <message>
-        <source>Use the project's &amp;port</source>
+        <source>Use the project&apos;s &amp;port</source>
         <translation>استخدام منف&amp;ذ المشروع</translation>
     </message>
     <message>
@@ -207,7 +207,7 @@
         <translation>يحتوي url على اسم مستخدم أو كلمة مرور</translation>
     </message>
     <message>
-        <source>url names a port, and the project's port was asked for</source>
+        <source>url names a port, and the project&apos;s port was asked for</source>
         <translation>يحدد url منفذًا، بينما المطلوب استخدام منفذ المشروع</translation>
     </message>
     <message>
@@ -255,7 +255,7 @@
         <translation>ملف السجل مملوك لمستخدم آخر</translation>
     </message>
     <message>
-        <source>the app's path holds a control character, which a login entry cannot name</source>
+        <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>يحتوي مسار التطبيق على محرف تحكم، ولا يمكن ذكره في إعداد بدء التشغيل عند الدخول</translation>
     </message>
     <message>
@@ -306,8 +306,8 @@
         <translation>لم يستجب Docker: %1</translation>
     </message>
     <message>
-        <source>Your account may not use Docker. An administrator can add it to the "docker" group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
-        <translation>لا يُسمح لحسابك باستخدام Docker. يمكن لمسؤول النظام إضافته إلى المجموعة "docker"؛ سجّل خروجك بعدها ثم ادخل من جديد. كل من في تلك المجموعة يملك تحكمًا كاملًا بهذا الحاسوب.</translation>
+        <source>Your account may not use Docker. An administrator can add it to the &quot;docker&quot; group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
+        <translation>لا يُسمح لحسابك باستخدام Docker. يمكن لمسؤول النظام إضافته إلى المجموعة &quot;docker&quot;؛ سجّل خروجك بعدها ثم ادخل من جديد. كل من في تلك المجموعة يملك تحكمًا كاملًا بهذا الحاسوب.</translation>
     </message>
     <message>
         <source>Docker is not running. Start it, then try again.</source>
@@ -330,15 +330,15 @@
         <translation>Docker مثبّت، لكن إضافة Compose غير مثبّتة. ثبّتها؛ تسميها معظم الأنظمة docker-compose-plugin أو docker-compose-v2 أو docker-compose.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>لم يُشغَّل %1: لدى Docker حاويات باسم %2 من مجلد آخر، والتشغيل سيستبدلها. أضف سطرًا مثل name: my-site في أعلى ملف Compose لهذا المشروع، أو أزل الحاويات الأخرى.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>لم يُشغَّل %1: لدى Docker حاويات باسم %2 من %3، والتشغيل سيستبدلها. أضف سطرًا مثل name: my-site في أعلى ملف Compose لهذا المشروع، أو أزل الحاويات الأخرى.</translation>
     </message>
     <message numerus="yes">
-        <source>Docker Compose did not finish reading %1's files within %2 seconds</source>
+        <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
         <translation>
             <numerusform>لم يُكمل Docker Compose قراءة ملفات %1 خلال %2 ثانية</numerusform>
             <numerusform>لم يُكمل Docker Compose قراءة ملفات %1 خلال ثانية واحدة</numerusform>
@@ -349,7 +349,7 @@
         </translation>
     </message>
     <message>
-        <source>Docker Compose cannot read %1's files. To see why, run docker compose config in its folder.</source>
+        <source>Docker Compose cannot read %1&apos;s files. To see why, run docker compose config in its folder.</source>
         <translation>لا يستطيع Docker Compose قراءة ملفات %1. لمعرفة السبب، نفّذ docker compose config في مجلده.</translation>
     </message>
     <message numerus="yes">
@@ -457,11 +457,11 @@
         <translation>تعذر إيقاف %1: %2</translation>
     </message>
     <message>
-        <source>%1: port %2 is in use by %3 — free it, or change this project's port</source>
+        <source>%1: port %2 is in use by %3 — free it, or change this project&apos;s port</source>
         <translation>%1: المنفذ %2 يستخدمه %3 — حرّره، أو غيّر منفذ هذا المشروع</translation>
     </message>
     <message>
-        <source>%1: %2 is in use by %3 — free it, or change this project's socket</source>
+        <source>%1: %2 is in use by %3 — free it, or change this project&apos;s socket</source>
         <translation>%1: المقبس %2 يستخدمه %3 — حرّره، أو غيّر مقبس هذا المشروع</translation>
     </message>
     <message>
@@ -595,19 +595,19 @@
         <translation>لا يوجد سجل تأكيدات مفتوح، لذا لم يُلغَ شيء</translation>
     </message>
     <message>
-        <source>the socket table cannot be read right now, so the server holding %1's socket could not be checked again — nothing was done; try again</source>
+        <source>the socket table cannot be read right now, so the server holding %1&apos;s socket could not be checked again — nothing was done; try again</source>
         <translation>تتعذر قراءة جدول المقابس الآن، لذا لم يمكن التحقق مجددًا من الخادم الذي يستخدم مقبس %1 — لم يُتخذ أي إجراء؛ أعد المحاولة</translation>
     </message>
     <message>
-        <source>the port table cannot be read right now, so the server holding %1's port could not be checked again — nothing was done; try again</source>
+        <source>the port table cannot be read right now, so the server holding %1&apos;s port could not be checked again — nothing was done; try again</source>
         <translation>تتعذر قراءة جدول المنافذ الآن، لذا لم يمكن التحقق مجددًا من الخادم الذي يستخدم منفذ %1 — لم يُتخذ أي إجراء؛ أعد المحاولة</translation>
     </message>
     <message>
-        <source>the server holding %1's socket changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s socket changed while you were deciding — nothing was done; try again</source>
         <translation>تغيّر الخادم الذي يستخدم مقبس %1 قبل أن تقرر — لم يُتخذ أي إجراء؛ أعد المحاولة</translation>
     </message>
     <message>
-        <source>the server holding %1's port changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s port changed while you were deciding — nothing was done; try again</source>
         <translation>تغيّر الخادم الذي يستخدم منفذ %1 قبل أن تقرر — لم يُتخذ أي إجراء؛ أعد المحاولة</translation>
     </message>
     <message>
@@ -655,7 +655,7 @@
         <translation>حالة المنافذ غير متاحة: %1</translation>
     </message>
     <message>
-        <source>this manager's own processes cannot be inspected (%1)</source>
+        <source>this manager&apos;s own processes cannot be inspected (%1)</source>
         <translation>يتعذر فحص عمليات هذا التطبيق نفسه (%1)</translation>
     </message>
     <message>
@@ -785,7 +785,7 @@
     </message>
     <message>
         <source>the %1 unit</source>
-        <extracomment>Where a port number was read, as in "From the site.service unit".</extracomment>
+        <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>الوحدة %1</translation>
     </message>
     <message>
@@ -857,22 +857,22 @@
     </message>
     <message>
         <source>is not an object holding exactly port, rule and source</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from is not an object holding exactly port, rule and source".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from is not an object holding exactly port, rule and source&quot;.</extracomment>
         <translation>ليس كائنًا يضم port وrule وsource فقط</translation>
     </message>
     <message>
         <source>port %1 is not an integer %2-%3</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from port 0 is not an integer 1-65535".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from port 0 is not an integer 1-65535&quot;.</extracomment>
         <translation>فيه منفذ %1 ليس عددًا صحيحًا من %2 إلى %3</translation>
     </message>
     <message>
         <source>rule %1 is not a known rule</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from rule 'x' is not a known rule".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from rule &apos;x&apos; is not a known rule&quot;.</extracomment>
         <translation>فيه قاعدة غير معروفة: %1</translation>
     </message>
     <message numerus="yes">
         <source>source %1 is not text of 1-%2 characters</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from source '' is not text of 1-120 characters".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from source &apos;&apos; is not text of 1-120 characters&quot;.</extracomment>
         <translation>
             <numerusform>فيه مصدر %1 ليس نصًا من 1 إلى %2 حرف</numerusform>
             <numerusform>فيه مصدر %1 ليس نصًا من 1 إلى %2 حرف</numerusform>
@@ -884,12 +884,12 @@
     </message>
     <message>
         <source>names port %1, not the stored port</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from names port 8000, not the stored port".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from names port 8000, not the stored port&quot;.</extracomment>
         <translation>يذكر المنفذ %1، لا المنفذ المحفوظ</translation>
     </message>
     <message>
         <source>%1: port_from %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "names port 8000, not the stored port". port_from is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;names port 8000, not the stored port&quot;. port_from is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: port_from %2</translation>
     </message>
     <message>
@@ -913,7 +913,7 @@
     </message>
     <message>
         <source>%1: port_conflicts entry %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "rule 'x' is not a known rule". port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;rule &apos;x&apos; is not a known rule&quot;. port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: عنصر port_conflicts %2</translation>
     </message>
     <message>
@@ -969,8 +969,8 @@
         <translation>%1: قيمة schema_version هي %2 وليست %3؛ لن يُخمَّن محتواه</translation>
     </message>
     <message>
-        <source>%1: 'projects' is %2, not a list</source>
-        <translation>%1: 'projects' هو %2، وليس قائمة</translation>
+        <source>%1: &apos;projects&apos; is %2, not a list</source>
+        <translation>%1: &apos;projects&apos; هو %2، وليس قائمة</translation>
     </message>
     <message numerus="yes">
         <source>and %1 more problem(s) in this file, not shown</source>
@@ -999,8 +999,8 @@
         </translation>
     </message>
     <message>
-        <source>"projects" is in the file twice; only the last list was read</source>
-        <translation>يتكرر "projects" مرتين في الملف؛ قُرئت القائمة الأخيرة فقط</translation>
+        <source>&quot;projects&quot; is in the file twice; only the last list was read</source>
+        <translation>يتكرر &quot;projects&quot; مرتين في الملف؛ قُرئت القائمة الأخيرة فقط</translation>
     </message>
     <message>
         <source>duplicate key %1; the last value was used</source>
@@ -1011,16 +1011,16 @@
         <translation>projects[%1]: ليس كائنًا، فتم تخطيه</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' must be a non-empty string</source>
-        <translation>projects[%1]: يجب أن يكون 'name' نصًا غير فارغ</translation>
+        <source>projects[%1]: &apos;name&apos; must be a non-empty string</source>
+        <translation>projects[%1]: يجب أن يكون &apos;name&apos; نصًا غير فارغ</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' holds an unpaired surrogate</source>
-        <translation>projects[%1]: يحتوي 'name' على نصف محرف Unicode بلا نظيره</translation>
+        <source>projects[%1]: &apos;name&apos; holds an unpaired surrogate</source>
+        <translation>projects[%1]: يحتوي &apos;name&apos; على نصف محرف Unicode بلا نظيره</translation>
     </message>
     <message>
-        <source>%1: 'path' must be a non-empty string</source>
-        <translation>%1: يجب أن يكون 'path' نصًا غير فارغ</translation>
+        <source>%1: &apos;path&apos; must be a non-empty string</source>
+        <translation>%1: يجب أن يكون &apos;path&apos; نصًا غير فارغ</translation>
     </message>
     <message>
         <source>%1: path %2 holds an unpaired surrogate</source>
@@ -1035,12 +1035,12 @@
         <translation>%1: المسار %2 ليس مطلقًا</translation>
     </message>
     <message>
-        <source>%1: path %2 must not begin with '//'</source>
-        <translation>%1: يجب ألا يبدأ المسار %2 بـ '//'</translation>
+        <source>%1: path %2 must not begin with &apos;//&apos;</source>
+        <translation>%1: يجب ألا يبدأ المسار %2 بـ &apos;//&apos;</translation>
     </message>
     <message>
-        <source>%1: path %2 must not contain '..'</source>
-        <translation>%1: يجب ألا يحتوي المسار %2 على '..'</translation>
+        <source>%1: path %2 must not contain &apos;..&apos;</source>
+        <translation>%1: يجب ألا يحتوي المسار %2 على &apos;..&apos;</translation>
     </message>
     <message>
         <source>%1: path %2 is already registered</source>
@@ -1257,7 +1257,7 @@
         <translation>لم يُخرج systemctl بيانات JSON صالحة (%1)</translation>
     </message>
     <message>
-        <source>systemctl's unit list is not a list</source>
+        <source>systemctl&apos;s unit list is not a list</source>
         <translation>ما أخرجه systemctl للوحدات ليس قائمة</translation>
     </message>
     <message>
@@ -1293,23 +1293,23 @@
         <translation>%1: يتعذر تحليل %2 (%3)</translation>
     </message>
     <message>
-        <source>%1: %2's top level is not an object</source>
+        <source>%1: %2&apos;s top level is not an object</source>
         <translation>%1: المستوى الأعلى في %2 ليس كائنًا</translation>
     </message>
     <message>
-        <source>%1: package.json has no 'scripts' object</source>
-        <translation>%1: لا يحتوي package.json على كائن 'scripts'</translation>
+        <source>%1: package.json has no &apos;scripts&apos; object</source>
+        <translation>%1: لا يحتوي package.json على كائن &apos;scripts&apos;</translation>
     </message>
     <message>
-        <source>%1: package.json has no usable 'dev' or 'start' script</source>
-        <translation>%1: لا يحتوي package.json على نص برمجي صالح باسم 'dev' أو 'start'</translation>
+        <source>%1: package.json has no usable &apos;dev&apos; or &apos;start&apos; script</source>
+        <translation>%1: لا يحتوي package.json على نص برمجي صالح باسم &apos;dev&apos; أو &apos;start&apos;</translation>
     </message>
     <message>
-        <source>%1: package.json's %2 is not an object</source>
+        <source>%1: package.json&apos;s %2 is not an object</source>
         <translation>%1: قيمة %2 في package.json ليست كائنًا</translation>
     </message>
     <message numerus="yes">
-        <source>%1: package.json's %2 script is over %3 characters and was cut short</source>
+        <source>%1: package.json&apos;s %2 script is over %3 characters and was cut short</source>
         <translation>
             <numerusform>%1: النص البرمجي %2 في package.json يتجاوز %3 حرف، فاقتُطع ما زاد على ذلك</numerusform>
             <numerusform>%1: النص البرمجي %2 في package.json يتجاوز حرفًا واحدًا، فاقتُطع ما زاد على ذلك</numerusform>
@@ -1354,7 +1354,7 @@
         </translation>
     </message>
     <message>
-        <source>%1: the project file's name cannot be used</source>
+        <source>%1: the project file&apos;s name cannot be used</source>
         <translation>%1: لا يمكن استخدام اسم ملف المشروع</translation>
     </message>
     <message numerus="yes">
@@ -1373,7 +1373,7 @@
         <translation>%1: ملفات Go فيه أطول من أن تُقرأ كاملة</translation>
     </message>
     <message>
-        <source>%1: composer.json's %2 script serves no regular file of the project</source>
+        <source>%1: composer.json&apos;s %2 script serves no regular file of the project</source>
         <translation>%1: النص البرمجي %2 في composer.json لا يخدم أي ملف عادي في المشروع</translation>
     </message>
     <message>
@@ -1385,7 +1385,7 @@
         <translation>%1: لخادم الويب في %2 مفتاح profiles، لذا لا يكفي docker compose up وحده لتشغيله</translation>
     </message>
     <message>
-        <source>%1: %2 puts a service on this computer's own network (network_mode: host), so Docker does not say which port it uses</source>
+        <source>%1: %2 puts a service on this computer&apos;s own network (network_mode: host), so Docker does not say which port it uses</source>
         <translation>%1: يضع %2 خدمة على شبكة هذا الحاسوب مباشرة (network_mode: host)، لذا لا يبيّن Docker المنفذ الذي تستخدمه</translation>
     </message>
     <message>
@@ -1424,7 +1424,7 @@
         <translation>%1: ليس مجلدًا</translation>
     </message>
     <message>
-        <source>%1: is this application's own directory</source>
+        <source>%1: is this application&apos;s own directory</source>
         <translation>%1: هو مجلد هذا التطبيق نفسه</translation>
     </message>
     <message>
@@ -1487,7 +1487,7 @@
         <translation>لا يوجد مجلد لملفات systemd الإضافية: %1</translation>
     </message>
     <message>
-        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user's service manager</source>
+        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user&apos;s service manager</source>
         <translation>لم يقرأ systemd إعداد المنفذ المكتوب في %1؛ قد تختلف قيمة XDG_CONFIG_HOME بين هذا التطبيق ومدير خدمات المستخدم</translation>
     </message>
     <message>
@@ -1633,8 +1633,8 @@
         <translation>لن يُوثق بأي شيء فيه</translation>
     </message>
     <message>
-        <source>%1: no "confirmed" object</source>
-        <translation>%1: لا يوجد كائن "confirmed"</translation>
+        <source>%1: no &quot;confirmed&quot; object</source>
+        <translation>%1: لا يوجد كائن &quot;confirmed&quot;</translation>
     </message>
     <message>
         <source>%1: not an absolute path; dropped</source>
@@ -1645,8 +1645,8 @@
         <translation>%1: ليس بصمة ملف تشغيل؛ تم تجاهله</translation>
     </message>
     <message>
-        <source>%1: "commands" is not an object; dropped</source>
-        <translation>%1: قيمة "commands" ليست كائنًا؛ تم تجاهلها</translation>
+        <source>%1: &quot;commands&quot; is not an object; dropped</source>
+        <translation>%1: قيمة &quot;commands&quot; ليست كائنًا؛ تم تجاهلها</translation>
     </message>
     <message>
         <source>%1: not an absolute path; commands dropped</source>
@@ -1855,12 +1855,12 @@
         <translation>اللون «%1» مفقود.</translation>
     </message>
     <message>
-        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>قيمة اللون «%1» هي %2؛ اكتبها بالرمز # تليه ستة أرقام أو أحرف من a إلى f، بين علامتي اقتباس، مثل "#1b2a44".</translation>
+        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>قيمة اللون «%1» هي %2؛ اكتبها بالرمز # تليه ستة أرقام أو أحرف من a إلى f، بين علامتي اقتباس، مثل &quot;#1b2a44&quot;.</translation>
     </message>
     <message>
-        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>قيمة اللون «%1» ليست نصًا؛ اكتبها بالرمز # تليه ستة أرقام أو أحرف من a إلى f، بين علامتي اقتباس، مثل "#1b2a44".</translation>
+        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>قيمة اللون «%1» ليست نصًا؛ اكتبها بالرمز # تليه ستة أرقام أو أحرف من a إلى f، بين علامتي اقتباس، مثل &quot;#1b2a44&quot;.</translation>
     </message>
     <message>
         <source>The colour “%1” is missing, so “%2” is used.</source>
@@ -1920,7 +1920,7 @@
         <translation>%1: تعذر حذفه (%2)</translation>
     </message>
     <message>
-        <source>The desktop's bin did not take %1, so nothing was deleted.</source>
+        <source>The desktop&apos;s bin did not take %1, so nothing was deleted.</source>
         <translation>لم تقبل سلة مهملات سطح المكتب %1، لذا لم يُحذف شيء.</translation>
     </message>
     <message>
@@ -1948,7 +1948,7 @@
         <translation>قد يعني `%1` ملفين مختلفين، لأن هذا البرنامج قد يتجاهل رابطًا يسبق `..`. اكتب المسار من دون `..`</translation>
     </message>
     <message>
-        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks' own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
+        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks&apos; own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
         <translation>لا يستطيع التطبيق التحقق مما ينفّذه `%1`. يمكنه التحقق من ملف في المشروع (⁦./serve.sh⁩ مع أي خيارات)، أو ملف واحد بلا خيارات بعد برنامج معروف بتنفيذه (python3 app.py)، أو `npm start`، أو `npm run` مع اسم نص برمجي (أو pnpm أو yarn أو bun)، أو `make` مع هدف بلا خيارات، أو الأوامر الخاصة ببعض أطر العمل. لأي شيء آخر، ضع الأمر في ملف باسم start.sh واستخدم ⁦./start.sh⁩</translation>
     </message>
     <message>
@@ -2092,11 +2092,11 @@
         <translation>لا توجد أسطر أخطاء في هذه المخرجات.</translation>
     </message>
     <message>
-        <source>The system journal cannot be read here, so this service's output cannot be shown.</source>
+        <source>The system journal cannot be read here, so this service&apos;s output cannot be shown.</source>
         <translation>تتعذر قراءة سجل النظام هنا، لذا لا يمكن عرض مخرجات هذه الخدمة.</translation>
     </message>
     <message>
-        <source>Docker cannot be run here, so this project's output cannot be shown.</source>
+        <source>Docker cannot be run here, so this project&apos;s output cannot be shown.</source>
         <translation>يتعذر تشغيل Docker هنا، لذا لا يمكن عرض مخرجات هذا المشروع.</translation>
     </message>
     <message>
@@ -2116,7 +2116,7 @@
         <translation>ليس لدى Docker مخرجات أخرى (رمز الخروج %1). إما أن حاوياته توقفت، أو توقف Docker نفسه.</translation>
     </message>
     <message>
-        <source>Docker's output cannot be read: %1</source>
+        <source>Docker&apos;s output cannot be read: %1</source>
         <translation>تتعذر قراءة مخرجات Docker: %1</translation>
     </message>
     <message>
@@ -2215,7 +2215,7 @@
 <context>
     <name>PortLookupDialog</name>
     <message>
-        <source>What's using a port?</source>
+        <source>What&apos;s using a port?</source>
         <translation>ما الذي يستخدم المنفذ؟</translation>
     </message>
     <message>
@@ -2242,7 +2242,7 @@
         <translation>المنفذ الحالي %1. المقترح: %2، وهو متاح ولا يستخدمه أي مشروع آخر.</translation>
     </message>
     <message>
-        <source>Not started when you logged in: %1. Each one's row says why.</source>
+        <source>Not started when you logged in: %1. Each one&apos;s row says why.</source>
         <translation>لم تُشغَّل عند تسجيل دخولك: %1. السبب مذكور في صف كل منها.</translation>
     </message>
     <message>
@@ -2337,27 +2337,27 @@
         <translation>الاستيراد: %1</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>تتغيّر العمليات باستمرار أثناء اتخاذك القرار. هذه هي العمليات التي تستخدم مقبس %1 الآن. هل تريد إيقاف العمليات المذكورة؟ لن تُوقَف أي عملية تبدأ بعد ذلك.</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>تتغيّر العمليات باستمرار أثناء اتخاذك القرار. هذه هي العمليات التي تستخدم منفذ %1 الآن. هل تريد إيقاف العمليات المذكورة؟ لن تُوقَف أي عملية تبدأ بعد ذلك.</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's socket is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s socket is now held by these. Stop all of them?</source>
         <translation>تغيّرت العمليات قبل أن تقرر. هذه هي العمليات التي تستخدم مقبس %1 الآن. هل تريد إيقافها كلها؟</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's port is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s port is now held by these. Stop all of them?</source>
         <translation>تغيّرت العمليات قبل أن تقرر. هذه هي العمليات التي تستخدم منفذ %1 الآن. هل تريد إيقافها كلها؟</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>مقبس %1 يستخدمه خادم لم يشغّله هذا التطبيق. إيقافه يوقف كل هذه العمليات:</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>منفذ %1 يستخدمه خادم لم يشغّله هذا التطبيق. إيقافه يوقف كل هذه العمليات:</translation>
     </message>
     <message>
@@ -2409,7 +2409,7 @@
         <translation>ت&amp;وسيط على الشاشة (غير متاح على سطح المكتب هذا)</translation>
     </message>
     <message>
-        <source>This desktop does not let an application place its own window, and KDE's window manager could not be reached.</source>
+        <source>This desktop does not let an application place its own window, and KDE&apos;s window manager could not be reached.</source>
         <translation>لا يسمح سطح المكتب هذا للتطبيقات بتحديد مواضع نوافذها، وتعذر الوصول إلى مدير نوافذ KDE.</translation>
     </message>
     <message>
@@ -2417,7 +2417,7 @@
         <translation>إظهار المشاريع الم&amp;خفية</translation>
     </message>
     <message>
-        <source>What's using a &amp;port...</source>
+        <source>What&apos;s using a &amp;port...</source>
         <translation>ما الذي يستخدم المنف&amp;ذ...</translation>
     </message>
     <message>
@@ -2557,7 +2557,7 @@ Replace it?</source>
         <translation>بدأت إعادة فحص بينما كان السؤال مفتوحًا؛ لم يُستورد شيء</translation>
     </message>
     <message>
-        <source>The profile's preferences and scan folders were not applied.</source>
+        <source>The profile&apos;s preferences and scan folders were not applied.</source>
         <translation>لم تُطبَّق تفضيلات ملف التعريف ولا مجلدات الفحص الخاصة به.</translation>
     </message>
     <message>
@@ -2565,11 +2565,11 @@ Replace it?</source>
         <translation>لم يُحمَّل ملف التعريف: %1</translation>
     </message>
     <message>
-        <source>The profile's preferences and folders could not be applied: an internal error, recorded in the log</source>
+        <source>The profile&apos;s preferences and folders could not be applied: an internal error, recorded in the log</source>
         <translation>تعذر تطبيق تفضيلات ملف التعريف ومجلداته: خطأ داخلي، مدوّن في السجل</translation>
     </message>
     <message>
-        <source>Use the profile's preferences?</source>
+        <source>Use the profile&apos;s preferences?</source>
         <translation>استخدام تفضيلات ملف التعريف؟</translation>
     </message>
     <message>
@@ -2609,11 +2609,11 @@ Replace it?</source>
         <translation>إخفاء الرسالة</translation>
     </message>
     <message>
-        <source>What's &amp;new</source>
+        <source>What&apos;s &amp;new</source>
         <translation>ما ال&amp;جديد</translation>
     </message>
     <message>
-        <source>What's new in the update</source>
+        <source>What&apos;s new in the update</source>
         <translation>ما الجديد في التحديث</translation>
     </message>
     <message>
@@ -2652,11 +2652,11 @@ Replace it?</source>
         <translation>لا يوجد تحديث جاهز للتثبيت.</translation>
     </message>
     <message>
-        <source>Couldn't read GitHub's reply.</source>
+        <source>Couldn&apos;t read GitHub&apos;s reply.</source>
         <translation>تعذرت قراءة رد GitHub.</translation>
     </message>
     <message>
-        <source>Couldn't reach GitHub to check for updates.</source>
+        <source>Couldn&apos;t reach GitHub to check for updates.</source>
         <translation>تعذر الوصول إلى GitHub للتحقق من وجود تحديثات.</translation>
     </message>
     <message>
@@ -2672,11 +2672,11 @@ Replace it?</source>
         <translation>حُفظ الإصدار الذي تم تخطيه، لكنه قد يضيع عند حدوث عطل مفاجئ: %1</translation>
     </message>
     <message>
-        <source>The Update window's size could not be saved: %1</source>
+        <source>The Update window&apos;s size could not be saved: %1</source>
         <translation>تعذر حفظ حجم نافذة التحديث: %1</translation>
     </message>
     <message>
-        <source>The Update window's size was saved, but may not survive a crash: %1</source>
+        <source>The Update window&apos;s size was saved, but may not survive a crash: %1</source>
         <translation>حُفظ حجم نافذة التحديث، لكنه قد يضيع عند حدوث عطل مفاجئ: %1</translation>
     </message>
     <message>
@@ -2710,7 +2710,7 @@ with arguments:
     <message>
         <source>
 
-which runs, from the project's own files:
+which runs, from the project&apos;s own files:
 %3</source>
         <translation>
 
@@ -2754,7 +2754,7 @@ in the folder:
     <message>
         <source>
 
-Docker will do what these files say. That can include downloading programs, building the project's Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
+Docker will do what these files say. That can include downloading programs, building the project&apos;s Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
         <translation>
 
 سينفّذ Docker ما تنص عليه هذه الملفات. قد يشمل ذلك تنزيل برامج، وبناء Dockerfile الخاص بالمشروع، ومنح الحاويات حق الوصول إلى ملفاتك. يسألك التطبيق مجددًا إذا تغيّر أحد الملفات المذكورة هنا. لكنه لا يتحقق من Dockerfile، ولا من الصور التي يجري تنزيلها، ولا من الملفات الأخرى التي تشير إليها هذه الملفات.</translation>
@@ -2800,7 +2800,7 @@ The app asks again if what is shown here changes, or what the files named here s
     <message>
         <source>
 
-These keep running, because this app does not run them itself; use each one's own Stop:
+These keep running, because this app does not run them itself; use each one&apos;s own Stop:
 %1</source>
         <translation>
 
@@ -2808,7 +2808,7 @@ These keep running, because this app does not run them itself; use each one's ow
 %1</translation>
     </message>
     <message>
-        <source>Start last session's servers?</source>
+        <source>Start last session&apos;s servers?</source>
         <translation>تشغيل خوادم الجلسة السابقة؟</translation>
     </message>
     <message>
@@ -2838,7 +2838,7 @@ Start them again?</source>
         <translation>لم يُشغَّل هذا الخادم من هنا</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start.
+        <source>%1&apos;s socket is held by a server this manager did not start.
 
 Service:
 %2
@@ -2876,7 +2876,7 @@ Continue?</source>
 هل تريد المتابعة؟</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start.
+        <source>%1&apos;s port is held by a server this manager did not start.
 
 Service:
 %2
@@ -2970,15 +2970,15 @@ Continue?</source>
         <translation>تغيّر %1 قبل أن تقرر — لم يُفتح شيء؛ أعد المحاولة</translation>
     </message>
     <message>
-        <source>%1's browser is installed but its desktop entry could not be read - opening in the default</source>
+        <source>%1&apos;s browser is installed but its desktop entry could not be read - opening in the default</source>
         <translation>متصفح %1 مثبّت لكن تعذرت قراءة ملف تشغيله على سطح المكتب - سيُستخدم المتصفح الافتراضي</translation>
     </message>
     <message>
-        <source>%1's browser was not found, but the browser list was cut short - opening in the default</source>
+        <source>%1&apos;s browser was not found, but the browser list was cut short - opening in the default</source>
         <translation>لم يُعثر على متصفح %1، لكن قائمة المتصفحات غير مكتملة - سيُستخدم المتصفح الافتراضي</translation>
     </message>
     <message>
-        <source>%1's chosen browser is not installed - opening in the default</source>
+        <source>%1&apos;s chosen browser is not installed - opening in the default</source>
         <translation>المتصفح المختار للمشروع %1 غير مثبّت - سيُستخدم المتصفح الافتراضي</translation>
     </message>
     <message>
@@ -3034,7 +3034,7 @@ Continue?</source>
         <translation>سيستخدم %1 المنفذ %2 بدءًا من تشغيله التالي</translation>
     </message>
     <message>
-        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project's own files give:</source>
+        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project&apos;s own files give:</source>
         <translation>منفذ %1، من %2 إلى %3. اتركه فارغًا لاستخدام المنفذ الوارد في ملفات المشروع نفسه:</translation>
     </message>
     <message>
@@ -3105,7 +3105,7 @@ Project:
 in the folder:
 %3
 
-The app asks when a command is new or has changed, and when one of the project's files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
+The app asks when a command is new or has changed, and when one of the project&apos;s files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
         <translation>سيُنفَّذ هذا:
 %1
 
@@ -3599,7 +3599,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>ما زال يعمل في صينية النظام</translation>
     </message>
     <message>
-        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon's menu to close it.</source>
+        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon&apos;s menu to close it.</source>
         <translation>يواصل Local Web Server Manager مراقبة مشاريعك. انقر أيقونته في صينية النظام لإعادة النافذة، أو اختر «إنهاء» من قائمة الأيقونة لإغلاقه.</translation>
     </message>
     <message>
@@ -3693,7 +3693,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>تحل محل السمة «%1» الموجودة لديك.</translation>
     </message>
     <message>
-        <source>It replaces the file “%1” in the app's themes folder. That file cannot be used as it is, and may be your only copy.</source>
+        <source>It replaces the file “%1” in the app&apos;s themes folder. That file cannot be used as it is, and may be your only copy.</source>
         <translation>تحل محل الملف «%1» في مجلد سمات التطبيق. لا يمكن استخدام ذلك الملف كما هو، وقد يكون نسختك الوحيدة.</translation>
     </message>
     <message>
@@ -3781,11 +3781,11 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>أنت تستخدمها الآن. ستُستخدم Midnight بدلًا منها.</translation>
     </message>
     <message>
-        <source>This file may be your only copy, so it goes to the desktop's bin, where you can get it back.</source>
+        <source>This file may be your only copy, so it goes to the desktop&apos;s bin, where you can get it back.</source>
         <translation>قد يكون هذا الملف نسختك الوحيدة، لذا سيُنقل إلى سلة المهملات، ويمكنك استعادته منها.</translation>
     </message>
     <message>
-        <source>This deletes the app's own copy. A file you imported it from stays where it is.</source>
+        <source>This deletes the app&apos;s own copy. A file you imported it from stays where it is.</source>
         <translation>سيحذف هذا نسخة التطبيق فقط. يبقى الملف الذي استوردتها منه في مكانه.</translation>
     </message>
     <message>
@@ -3973,7 +3973,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>أم&amp;رك</translation>
     </message>
     <message>
-        <source>Run in the project's folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework's own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
+        <source>Run in the project&apos;s folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework&apos;s own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
         <translation>يُنفَّذ في مجلد المشروع من دون صدفة (shell)؛ وتجمع علامات الاقتباس الكلمات كما في الطرفية. يجب أن ينفّذ ملفًا في المجلد، مثل ⁦./serve.sh⁩ أو python3 app.py، أو أن يكون npm start، أو npm run مع اسم نص برمجي (أو pnpm run أو yarn run أو bun run)، أو make مع هدف، أو أمر تشغيل الخادم الخاص بإطار عمل ويب، مثل python3 manage.py runserver أو hugo server أو php -S localhost:8000. وللمشروع الذي فيه ملف Docker Compose يمكن أن يكون docker compose up. والمنفذ المحدد من «تغيير المنفذ…» يحل محل المنفذ في أمر php -S.</translation>
     </message>
     <message>
@@ -3989,7 +3989,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>لا يمكن استخدام الأمر: %1.</translation>
     </message>
     <message>
-        <source>The app can only run a command that names a file in the project's folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework's own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
+        <source>The app can only run a command that names a file in the project&apos;s folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework&apos;s own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
         <translation>لا يستطيع التطبيق إلا تنفيذ أمر يذكر ملفًا في مجلد المشروع، مثل ⁦./serve.sh⁩ أو python3 app.py، أو npm start، أو npm run أو pnpm run أو yarn run أو bun run مع اسم نص برمجي، أو make مع هدف إذا كان في المجلد ملف makefile، أو أمر تشغيل الخادم الخاص بإطار عمل ويب، مثل python3 manage.py runserver، أو docker compose up إذا كان في المجلد ملف Compose. ولا تُقبل خيارات أخرى بعد python3 app.py أو npm run dev أو make serve. لأي شيء آخر، ضع الأمر في ملف باسم start.sh في المجلد واكتب ⁦./start.sh⁩ هنا.</translation>
     </message>
     <message>
@@ -4094,7 +4094,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>الإصدار %1 متاح. لديك الإصدار %2.</translation>
     </message>
     <message>
-        <source>What's new</source>
+        <source>What&apos;s new</source>
         <translation>ما الجديد</translation>
     </message>
     <message>
@@ -4126,7 +4126,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>لم تُنشر ملاحظات لهذا الإصدار.</translation>
     </message>
     <message>
-        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app's releases page on GitHub.</source>
+        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>الإصدارات التي تلي %1 وتسبق %2 غير مدرجة هنا. تجد ملاحظاتها في صفحة إصدارات التطبيق على GitHub.</translation>
     </message>
     <message>
@@ -4134,19 +4134,19 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>تم تثبيت التحديث. سيُعاد فتح التطبيق الآن.</translation>
     </message>
     <message>
-        <source>This download couldn't be proved to come from the app's author, so it was not installed.</source>
+        <source>This download couldn&apos;t be proved to come from the app&apos;s author, so it was not installed.</source>
         <translation>تعذر إثبات أن هذا التنزيل صادر عن مؤلف التطبيق، لذا لم يُثبَّت.</translation>
     </message>
     <message>
-        <source>The app can't replace itself in %1.</source>
+        <source>The app can&apos;t replace itself in %1.</source>
         <translation>لا يستطيع التطبيق استبدال نفسه في %1.</translation>
     </message>
     <message>
-        <source>The update couldn't be written: %1</source>
+        <source>The update couldn&apos;t be written: %1</source>
         <translation>تعذرت كتابة التحديث: %1</translation>
     </message>
     <message>
-        <source>The download didn't finish.</source>
+        <source>The download didn&apos;t finish.</source>
         <translation>لم يكتمل التنزيل.</translation>
     </message>
 </context>

@@ -33,19 +33,19 @@
     </message>
     <message>
         <source>Not usable: %1</source>
-        <translation>Inutilisable : %1</translation>
+        <translation>Inutilisable&#xa0;: %1</translation>
     </message>
     <message>
         <source>Opens %1</source>
         <translation>Ouvre %1</translation>
     </message>
     <message>
-        <source>Opens %1 on the project's port</source>
+        <source>Opens %1 on the project&apos;s port</source>
         <translation>Ouvre %1 sur le port du projet</translation>
     </message>
     <message>
         <source>Runs: %1</source>
-        <translation>Exécute : %1</translation>
+        <translation>Exécute&#xa0;: %1</translation>
     </message>
     <message>
         <source>Edit action</source>
@@ -76,7 +76,7 @@
         <translation>Adresse &amp;web</translation>
     </message>
     <message>
-        <source>Use the project's &amp;port</source>
+        <source>Use the project&apos;s &amp;port</source>
         <translation>&amp;Utiliser le port du projet</translation>
     </message>
     <message>
@@ -105,11 +105,11 @@
     </message>
     <message>
         <source>The command cannot be read: %1</source>
-        <translation>La commande est illisible : %1</translation>
+        <translation>La commande est illisible&#xa0;: %1</translation>
     </message>
     <message>
         <source>Not saved: %1</source>
-        <translation>Non enregistré : %1</translation>
+        <translation>Non enregistré&#xa0;: %1</translation>
     </message>
 </context>
 <context>
@@ -117,8 +117,8 @@
     <message numerus="yes">
         <source>more than %1 actions; only the first are used</source>
         <translation>
-            <numerusform>plus de %1 action ; seule la première est utilisée</numerusform>
-            <numerusform>plus de %1 actions ; seules les premières sont utilisées</numerusform>
+            <numerusform>plus de %1 action&#xa0;; seule la première est utilisée</numerusform>
+            <numerusform>plus de %1 actions&#xa0;; seules les premières sont utilisées</numerusform>
         </translation>
     </message>
     <message>
@@ -191,7 +191,7 @@
         <translation>url contient un nom d’utilisateur ou un mot de passe</translation>
     </message>
     <message>
-        <source>url names a port, and the project's port was asked for</source>
+        <source>url names a port, and the project&apos;s port was asked for</source>
         <translation>url indique un port, alors que le port du projet a été demandé</translation>
     </message>
     <message>
@@ -216,15 +216,15 @@
     </message>
     <message>
         <source>%1 is a desktop entry, which opening would run</source>
-        <translation>%1 est un raccourci d’application : l’ouvrir lancerait un programme</translation>
+        <translation>%1 est un raccourci d’application&#xa0;: l’ouvrir lancerait un programme</translation>
     </message>
     <message>
         <source>%1 is executable, which opening could run</source>
-        <translation>%1 est exécutable : l’ouvrir pourrait lancer un programme</translation>
+        <translation>%1 est exécutable&#xa0;: l’ouvrir pourrait lancer un programme</translation>
     </message>
     <message>
         <source>%1 is unreadable, so a change to it could not re-arm the confirmation</source>
-        <translation>%1 est illisible : s’il changeait, l’application ne pourrait pas redemander votre accord</translation>
+        <translation>%1 est illisible&#xa0;: s’il changeait, l’application ne pourrait pas redemander votre accord</translation>
     </message>
     <message>
         <source>log path is not a regular file</source>
@@ -239,12 +239,12 @@
         <translation>le fichier du journal appartient à un autre utilisateur</translation>
     </message>
     <message>
-        <source>the app's path holds a control character, which a login entry cannot name</source>
+        <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>le chemin de l’application contient un caractère de contrôle, impossible à écrire dans une entrée de démarrage automatique</translation>
     </message>
     <message>
         <source>%1: could not be removed (%2)</source>
-        <translation>%1 : suppression impossible (%2)</translation>
+        <translation>%1&#xa0;: suppression impossible (%2)</translation>
     </message>
     <message>
         <source>did not answer in time</source>
@@ -252,11 +252,11 @@
     </message>
     <message>
         <source>refusing to open %1: not an http(s) URL</source>
-        <translation>ouverture de %1 refusée : ce n’est pas une adresse http(s)</translation>
+        <translation>ouverture de %1 refusée&#xa0;: ce n’est pas une adresse http(s)</translation>
     </message>
     <message>
         <source>could not launch %1: %2</source>
-        <translation>impossible de lancer %1 : %2</translation>
+        <translation>impossible de lancer %1&#xa0;: %2</translation>
     </message>
     <message>
         <source>%1 holds no Compose file (%2)</source>
@@ -279,15 +279,15 @@
     </message>
     <message>
         <source>Docker did not answer: it is not installed</source>
-        <translation>Docker n’a pas répondu : il n’est pas installé</translation>
+        <translation>Docker n’a pas répondu&#xa0;: il n’est pas installé</translation>
     </message>
     <message>
         <source>Docker did not answer: %1</source>
-        <translation>Docker n’a pas répondu : %1</translation>
+        <translation>Docker n’a pas répondu&#xa0;: %1</translation>
     </message>
     <message>
-        <source>Your account may not use Docker. An administrator can add it to the "docker" group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
-        <translation>Votre compte n’a pas le droit d’utiliser Docker. Un administrateur peut l’ajouter au groupe « docker » ; fermez ensuite votre session et rouvrez-la. Les membres de ce groupe ont le contrôle total de cet ordinateur.</translation>
+        <source>Your account may not use Docker. An administrator can add it to the &quot;docker&quot; group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
+        <translation>Votre compte n’a pas le droit d’utiliser Docker. Un administrateur peut l’ajouter au groupe «&#xa0;docker&#xa0;»&#xa0;; fermez ensuite votre session et rouvrez-la. Les membres de ce groupe ont le contrôle total de cet ordinateur.</translation>
     </message>
     <message>
         <source>Docker is not running. Start it, then try again.</source>
@@ -307,32 +307,32 @@
     </message>
     <message>
         <source>Docker is installed, but its Compose plugin is not. Install the plugin; most systems call it docker-compose-plugin, docker-compose-v2 or docker-compose.</source>
-        <translation>Docker est installé, mais pas son module Compose. Installez-le ; sur la plupart des systèmes, il s’appelle docker-compose-plugin, docker-compose-v2 ou docker-compose.</translation>
+        <translation>Docker est installé, mais pas son module Compose. Installez-le&#xa0;; sur la plupart des systèmes, il s’appelle docker-compose-plugin, docker-compose-v2 ou docker-compose.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
-        <translation>%1 n’a pas été démarré : Docker a déjà des conteneurs nommés %2, créés depuis un autre dossier, et le démarrage les remplacerait. Ajoutez une ligne comme name: my-site en haut du fichier Compose de ce projet, ou supprimez les autres conteneurs.</translation>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
+        <translation>%1 n’a pas été démarré&#xa0;: Docker a déjà des conteneurs nommés %2, créés depuis un autre dossier, et le démarrage les remplacerait. Ajoutez une ligne comme name: my-site en haut du fichier Compose de ce projet, ou supprimez les autres conteneurs.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
-        <translation>%1 n’a pas été démarré : Docker a déjà des conteneurs nommés %2, créés depuis %3, et le démarrage les remplacerait. Ajoutez une ligne comme name: my-site en haut du fichier Compose de ce projet, ou supprimez les autres conteneurs.</translation>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
+        <translation>%1 n’a pas été démarré&#xa0;: Docker a déjà des conteneurs nommés %2, créés depuis %3, et le démarrage les remplacerait. Ajoutez une ligne comme name: my-site en haut du fichier Compose de ce projet, ou supprimez les autres conteneurs.</translation>
     </message>
     <message numerus="yes">
-        <source>Docker Compose did not finish reading %1's files within %2 seconds</source>
+        <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
         <translation>
             <numerusform>Docker Compose n’a pas fini de lire les fichiers de %1 en %2 seconde</numerusform>
             <numerusform>Docker Compose n’a pas fini de lire les fichiers de %1 en %2 secondes</numerusform>
         </translation>
     </message>
     <message>
-        <source>Docker Compose cannot read %1's files. To see why, run docker compose config in its folder.</source>
+        <source>Docker Compose cannot read %1&apos;s files. To see why, run docker compose config in its folder.</source>
         <translation>Docker Compose ne peut pas lire les fichiers de %1. Pour savoir pourquoi, exécutez docker compose config dans son dossier.</translation>
     </message>
     <message numerus="yes">
         <source>%1 is still stopping: Docker had not finished after %2 seconds</source>
         <translation>
-            <numerusform>%1 est encore en cours d’arrêt : Docker n’avait pas fini après %2 seconde</numerusform>
-            <numerusform>%1 est encore en cours d’arrêt : Docker n’avait pas fini après %2 secondes</numerusform>
+            <numerusform>%1 est encore en cours d’arrêt&#xa0;: Docker n’avait pas fini après %2 seconde</numerusform>
+            <numerusform>%1 est encore en cours d’arrêt&#xa0;: Docker n’avait pas fini après %2 secondes</numerusform>
         </translation>
     </message>
     <message>
@@ -342,15 +342,15 @@
     <message numerus="yes">
         <source>too large: %1 bytes, limit %2</source>
         <translation>
-            <numerusform>trop volumineux : %1 octet, limite %2</numerusform>
-            <numerusform>trop volumineux : %1 octets, limite %2</numerusform>
+            <numerusform>trop volumineux&#xa0;: %1 octet, limite %2</numerusform>
+            <numerusform>trop volumineux&#xa0;: %1 octets, limite %2</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>too large: over %1 bytes</source>
         <translation>
-            <numerusform>trop volumineux : plus de %1 octet</numerusform>
-            <numerusform>trop volumineux : plus de %1 octets</numerusform>
+            <numerusform>trop volumineux&#xa0;: plus de %1 octet</numerusform>
+            <numerusform>trop volumineux&#xa0;: plus de %1 octets</numerusform>
         </translation>
     </message>
     <message>
@@ -359,34 +359,34 @@
     </message>
     <message>
         <source>%1: cannot be examined (%2)</source>
-        <translation>%1 : examen impossible (%2)</translation>
+        <translation>%1&#xa0;: examen impossible (%2)</translation>
     </message>
     <message>
         <source>%1: is a symlink; refusing to replace it</source>
-        <translation>%1 : c’est un lien symbolique ; il ne sera pas remplacé</translation>
+        <translation>%1&#xa0;: c’est un lien symbolique&#xa0;; il ne sera pas remplacé</translation>
     </message>
     <message>
         <source>%1: is not a regular file; refusing to replace it</source>
-        <translation>%1 : ce n’est pas un fichier ordinaire ; il ne sera pas remplacé</translation>
+        <translation>%1&#xa0;: ce n’est pas un fichier ordinaire&#xa0;; il ne sera pas remplacé</translation>
     </message>
     <message numerus="yes">
         <source>%1: too large to write: %2 bytes, limit %3; not written</source>
         <translation>
-            <numerusform>%1 : trop volumineux : %2 octet, limite %3 ; non écrit</numerusform>
-            <numerusform>%1 : trop volumineux : %2 octets, limite %3 ; non écrit</numerusform>
+            <numerusform>%1&#xa0;: trop volumineux&#xa0;: %2 octet, limite %3&#xa0;; non écrit</numerusform>
+            <numerusform>%1&#xa0;: trop volumineux&#xa0;: %2 octets, limite %3&#xa0;; non écrit</numerusform>
         </translation>
     </message>
     <message>
         <source>%1: cannot be created (%2)</source>
-        <translation>%1 : création impossible (%2)</translation>
+        <translation>%1&#xa0;: création impossible (%2)</translation>
     </message>
     <message>
         <source>%1: could not be written (%2)</source>
-        <translation>%1 : écriture impossible (%2)</translation>
+        <translation>%1&#xa0;: écriture impossible (%2)</translation>
     </message>
     <message>
         <source>%1: written, but the directory entry could not be made durable (%2)</source>
-        <translation>%1 : écrit, mais son enregistrement durable sur le disque n’est pas garanti (%2)</translation>
+        <translation>%1&#xa0;: écrit, mais son enregistrement durable sur le disque n’est pas garanti (%2)</translation>
     </message>
     <message>
         <source>a process that cannot be inspected</source>
@@ -402,31 +402,31 @@
     </message>
     <message>
         <source>%1: %2</source>
-        <translation>%1 : %2</translation>
+        <translation>%1&#xa0;: %2</translation>
     </message>
     <message>
         <source>could not start %1: %2</source>
-        <translation>impossible de démarrer %1 : %2</translation>
+        <translation>impossible de démarrer %1&#xa0;: %2</translation>
     </message>
     <message>
         <source>could not restart %1: %2</source>
-        <translation>impossible de redémarrer %1 : %2</translation>
+        <translation>impossible de redémarrer %1&#xa0;: %2</translation>
     </message>
     <message>
         <source>could not stop %1: %2</source>
-        <translation>impossible d’arrêter %1 : %2</translation>
+        <translation>impossible d’arrêter %1&#xa0;: %2</translation>
     </message>
     <message>
-        <source>%1: port %2 is in use by %3 — free it, or change this project's port</source>
-        <translation>%1 : le port %2 est utilisé par %3 — libérez-le ou changez le port de ce projet</translation>
+        <source>%1: port %2 is in use by %3 — free it, or change this project&apos;s port</source>
+        <translation>%1&#xa0;: le port %2 est utilisé par %3 — libérez-le ou changez le port de ce projet</translation>
     </message>
     <message>
-        <source>%1: %2 is in use by %3 — free it, or change this project's socket</source>
-        <translation>%1 : %2 est utilisé par %3 — libérez-le ou changez le socket de ce projet</translation>
+        <source>%1: %2 is in use by %3 — free it, or change this project&apos;s socket</source>
+        <translation>%1&#xa0;: %2 est utilisé par %3 — libérez-le ou changez le socket de ce projet</translation>
     </message>
     <message>
         <source>%1 was not started: its start command cannot be used, because %2 — change it with Start command… in its menu</source>
-        <translation>%1 n’a pas été démarré : sa commande de démarrage est inutilisable, car %2 — changez-la avec « Commande de démarrage… » dans son menu</translation>
+        <translation>%1 n’a pas été démarré&#xa0;: sa commande de démarrage est inutilisable, car %2 — changez-la avec «&#xa0;Commande de démarrage…&#xa0;» dans son menu</translation>
     </message>
     <message>
         <source>%1 has no launcher recorded — run Rescan first</source>
@@ -434,7 +434,7 @@
     </message>
     <message>
         <source>the port probe failed: %1: %2</source>
-        <translation>la vérification du port a échoué : %1 : %2</translation>
+        <translation>la vérification du port a échoué&#xa0;: %1&#xa0;: %2</translation>
     </message>
     <message>
         <source>a later Stop took its place</source>
@@ -446,15 +446,15 @@
     </message>
     <message>
         <source>the server runs inside %1, whose unit file, folder and command all lie outside this project, so it was left alone</source>
-        <translation>le serveur tourne dans %1, dont le fichier d’unité, le dossier et la commande sont tous en dehors de ce projet ; il n’a donc pas été touché</translation>
+        <translation>le serveur tourne dans %1, dont le fichier d’unité, le dossier et la commande sont tous en dehors de ce projet&#xa0;; il n’a donc pas été touché</translation>
     </message>
     <message>
         <source>%1 is still in use, so part of the server may still be running</source>
-        <translation>%1 est encore utilisé ; une partie du serveur est peut-être encore en marche</translation>
+        <translation>%1 est encore utilisé&#xa0;; une partie du serveur est peut-être encore en marche</translation>
     </message>
     <message>
         <source>port %1 is still in use, so part of the server may still be running</source>
-        <translation>le port %1 est encore utilisé ; une partie du serveur est peut-être encore en marche</translation>
+        <translation>le port %1 est encore utilisé&#xa0;; une partie du serveur est peut-être encore en marche</translation>
     </message>
     <message numerus="yes">
         <source>process(es) %1 could not be signalled</source>
@@ -496,35 +496,35 @@
     </message>
     <message>
         <source>%1: socket %2 is claimed by %3 — change one of their sockets first</source>
-        <translation>%1 : le socket %2 est déjà pris par %3 — changez d’abord le socket de l’un des deux</translation>
+        <translation>%1&#xa0;: le socket %2 est déjà pris par %3 — changez d’abord le socket de l’un des deux</translation>
     </message>
     <message>
         <source>%1: port %2 is claimed by %3 — change one of their ports first</source>
-        <translation>%1 : le port %2 est déjà pris par %3 — changez d’abord le port de l’un des deux</translation>
+        <translation>%1&#xa0;: le port %2 est déjà pris par %3 — changez d’abord le port de l’un des deux</translation>
     </message>
     <message>
         <source>cannot start %1: nothing to start it with</source>
-        <translation>impossible de démarrer %1 : il n’y a rien pour le lancer</translation>
+        <translation>impossible de démarrer %1&#xa0;: il n’y a rien pour le lancer</translation>
     </message>
     <message>
         <source>%1 %2</source>
-        <translation>%1 %2</translation>
+        <translation>%1&#xa0;%2</translation>
     </message>
     <message>
         <source>%1 was not started at login: its launcher is new or has changed — press Start to see it</source>
-        <translation>%1 n’a pas été démarré à l’ouverture de session : son lanceur est nouveau ou a changé — appuyez sur Démarrer pour le voir</translation>
+        <translation>%1 n’a pas été démarré à l’ouverture de session&#xa0;: son lanceur est nouveau ou a changé — appuyez sur Démarrer pour le voir</translation>
     </message>
     <message>
         <source>cannot stop %1: nothing is supervising it</source>
-        <translation>impossible d’arrêter %1 : rien ne le supervise</translation>
+        <translation>impossible d’arrêter %1&#xa0;: rien ne le supervise</translation>
     </message>
     <message>
         <source>cannot stop %1: it is no longer listed</source>
-        <translation>impossible d’arrêter %1 : il n’est plus dans la liste</translation>
+        <translation>impossible d’arrêter %1&#xa0;: il n’est plus dans la liste</translation>
     </message>
     <message>
         <source>%1 was not stopped: it changed after Stop all asked</source>
-        <translation>%1 n’a pas été arrêté : il a changé après la demande « Tout arrêter »</translation>
+        <translation>%1 n’a pas été arrêté&#xa0;: il a changé après la demande «&#xa0;Tout arrêter&#xa0;»</translation>
     </message>
     <message>
         <source>cannot run a command for %1</source>
@@ -532,7 +532,7 @@
     </message>
     <message>
         <source>%1: that menu entry is not a command</source>
-        <translation>%1 : cette entrée de menu n’est pas une commande</translation>
+        <translation>%1&#xa0;: cette entrée de menu n’est pas une commande</translation>
     </message>
     <message>
         <source>%1 is already running a command</source>
@@ -540,47 +540,47 @@
     </message>
     <message>
         <source>%1: %2 failed to start: %3</source>
-        <translation>%1 : échec du démarrage de %2 : %3</translation>
+        <translation>%1&#xa0;: échec du démarrage de %2&#xa0;: %3</translation>
     </message>
     <message>
         <source>no trust store is open, so nothing was withdrawn</source>
         <translation>aucun registre des accords n’est ouvert, donc rien n’a été retiré</translation>
     </message>
     <message>
-        <source>the socket table cannot be read right now, so the server holding %1's socket could not be checked again — nothing was done; try again</source>
-        <translation>la table des sockets est illisible pour le moment ; le serveur qui occupe le socket de %1 n’a pas pu être revérifié — rien n’a été fait ; réessayez</translation>
+        <source>the socket table cannot be read right now, so the server holding %1&apos;s socket could not be checked again — nothing was done; try again</source>
+        <translation>la table des sockets est illisible pour le moment&#xa0;; le serveur qui occupe le socket de %1 n’a pas pu être revérifié — rien n’a été fait&#xa0;; réessayez</translation>
     </message>
     <message>
-        <source>the port table cannot be read right now, so the server holding %1's port could not be checked again — nothing was done; try again</source>
-        <translation>la table des ports est illisible pour le moment ; le serveur qui occupe le port de %1 n’a pas pu être revérifié — rien n’a été fait ; réessayez</translation>
+        <source>the port table cannot be read right now, so the server holding %1&apos;s port could not be checked again — nothing was done; try again</source>
+        <translation>la table des ports est illisible pour le moment&#xa0;; le serveur qui occupe le port de %1 n’a pas pu être revérifié — rien n’a été fait&#xa0;; réessayez</translation>
     </message>
     <message>
-        <source>the server holding %1's socket changed while you were deciding — nothing was done; try again</source>
-        <translation>le serveur qui occupe le socket de %1 a changé pendant votre réflexion — rien n’a été fait ; réessayez</translation>
+        <source>the server holding %1&apos;s socket changed while you were deciding — nothing was done; try again</source>
+        <translation>le serveur qui occupe le socket de %1 a changé pendant votre réflexion — rien n’a été fait&#xa0;; réessayez</translation>
     </message>
     <message>
-        <source>the server holding %1's port changed while you were deciding — nothing was done; try again</source>
-        <translation>le serveur qui occupe le port de %1 a changé pendant votre réflexion — rien n’a été fait ; réessayez</translation>
+        <source>the server holding %1&apos;s port changed while you were deciding — nothing was done; try again</source>
+        <translation>le serveur qui occupe le port de %1 a changé pendant votre réflexion — rien n’a été fait&#xa0;; réessayez</translation>
     </message>
     <message>
         <source>%1 was not started by this manager and is not a systemd user service, so it cannot be stopped from here</source>
-        <translation>%1 n’a pas été démarré par cette application et n’est pas un service utilisateur systemd ; il ne peut donc pas être arrêté d’ici</translation>
+        <translation>%1 n’a pas été démarré par cette application et n’est pas un service utilisateur systemd&#xa0;; il ne peut donc pas être arrêté d’ici</translation>
     </message>
     <message>
         <source>%1 has stopped, but %2 still listens for it, so the next connection starts it again</source>
-        <translation>%1 est arrêté, mais %2 écoute encore à sa place ; la prochaine connexion le redémarrera</translation>
+        <translation>%1 est arrêté, mais %2 écoute encore à sa place&#xa0;; la prochaine connexion le redémarrera</translation>
     </message>
     <message>
         <source>%1 did not stay up: its service is failed</source>
-        <translation>%1 s’est arrêté aussitôt : son service est en échec</translation>
+        <translation>%1 s’est arrêté aussitôt&#xa0;: son service est en échec</translation>
     </message>
     <message>
         <source>%1 did not stay up: its service is inactive</source>
-        <translation>%1 s’est arrêté aussitôt : son service est inactif</translation>
+        <translation>%1 s’est arrêté aussitôt&#xa0;: son service est inactif</translation>
     </message>
     <message>
         <source>statuses could not be updated: %1</source>
-        <translation>impossible de mettre à jour les états : %1</translation>
+        <translation>impossible de mettre à jour les états&#xa0;: %1</translation>
     </message>
     <message>
         <source>statuses are updating again</source>
@@ -600,14 +600,14 @@
     </message>
     <message>
         <source>%1 did not stay up: its log says why</source>
-        <translation>%1 s’est arrêté aussitôt : son journal dit pourquoi</translation>
+        <translation>%1 s’est arrêté aussitôt&#xa0;: son journal dit pourquoi</translation>
     </message>
     <message>
         <source>port status unavailable: %1</source>
-        <translation>état des ports indisponible : %1</translation>
+        <translation>état des ports indisponible&#xa0;: %1</translation>
     </message>
     <message>
-        <source>this manager's own processes cannot be inspected (%1)</source>
+        <source>this manager&apos;s own processes cannot be inspected (%1)</source>
         <translation>impossible d’examiner les processus de cette application (%1)</translation>
     </message>
     <message>
@@ -616,7 +616,7 @@
     </message>
     <message>
         <source>process %1 is part of the system or of your login session, which this manager never stops</source>
-        <translation>le processus %1 fait partie du système ou de votre session ; cette application ne l’arrête jamais</translation>
+        <translation>le processus %1 fait partie du système ou de votre session&#xa0;; cette application ne l’arrête jamais</translation>
     </message>
     <message>
         <source>the set includes this manager itself</source>
@@ -632,11 +632,11 @@
     </message>
     <message>
         <source>refusing to read %1: not a Compose name</source>
-        <translation>lecture de %1 refusée : ce n’est pas un nom Compose</translation>
+        <translation>lecture de %1 refusée&#xa0;: ce n’est pas un nom Compose</translation>
     </message>
     <message>
         <source>the project list could not be read, so its backup was restored; the file that could not be read was kept beside it</source>
-        <translation>la liste des projets était illisible ; sa sauvegarde a été restaurée et le fichier illisible a été conservé à côté</translation>
+        <translation>la liste des projets était illisible&#xa0;; sa sauvegarde a été restaurée et le fichier illisible a été conservé à côté</translation>
     </message>
     <message>
         <source>there is no writable configuration directory</source>
@@ -644,11 +644,11 @@
     </message>
     <message>
         <source>refusing to overwrite the settings file with defaults: %1</source>
-        <translation>les réglages par défaut ne remplaceront pas le fichier de configuration : %1</translation>
+        <translation>les réglages par défaut ne remplaceront pas le fichier de configuration&#xa0;: %1</translation>
     </message>
     <message>
         <source>The theme you chose could not be used, so %1 is shown.</source>
-        <translation>Le thème choisi est inutilisable ; %1 est affiché à la place.</translation>
+        <translation>Le thème choisi est inutilisable&#xa0;; %1 est affiché à la place.</translation>
     </message>
     <message>
         <source>Choose another under Settings &gt; Theme, or import it again.</source>
@@ -660,11 +660,11 @@
     </message>
     <message>
         <source>%1 %2 %3</source>
-        <translation>%1 %2 %3</translation>
+        <translation>%1&#xa0;%2 %3</translation>
     </message>
     <message>
         <source>The theme file “%1” is not used: %2</source>
-        <translation>Le fichier de thème « %1 » n’est pas utilisé : %2</translation>
+        <translation>Le fichier de thème «&#xa0;%1&#xa0;» n’est pas utilisé&#xa0;: %2</translation>
     </message>
     <message numerus="yes">
         <source>There are %1 theme files, and the app reads only %2. Remove some under Settings &gt; Theme &gt; Remove a theme, then start the app again.</source>
@@ -683,49 +683,49 @@
     </message>
     <message>
         <source>[Errno %1] %2: %3</source>
-        <translation>[Errno %1] %2 : %3</translation>
+        <translation>[Errno %1] %2&#xa0;: %3</translation>
     </message>
     <message>
         <source>%1; %2</source>
-        <translation>%1 ; %2</translation>
+        <translation>%1&#xa0;; %2</translation>
     </message>
     <message>
         <source>could not read the socket table: %1: %2</source>
-        <translation>impossible de lire la table des sockets : %1 : %2</translation>
+        <translation>impossible de lire la table des sockets&#xa0;: %1&#xa0;: %2</translation>
     </message>
     <message numerus="yes">
         <source>not exporting %1 scan folders; a profile holds at most %2</source>
         <translation>
-            <numerusform>%1 dossier à analyser ne sera pas exporté ; un profil en contient au plus %2</numerusform>
-            <numerusform>%1 dossiers à analyser ne seront pas exportés ; un profil en contient au plus %2</numerusform>
+            <numerusform>%1 dossier à analyser ne sera pas exporté&#xa0;; un profil en contient au plus %2</numerusform>
+            <numerusform>%1 dossiers à analyser ne seront pas exportés&#xa0;; un profil en contient au plus %2</numerusform>
         </translation>
     </message>
     <message>
         <source>%1: %2 is not an object</source>
-        <translation>%1 : %2 n’est pas un objet</translation>
+        <translation>%1&#xa0;: %2 n’est pas un objet</translation>
     </message>
     <message>
         <source>%1: holds keys this version does not carry (%2)</source>
-        <translation>%1 : contient des clés inconnues de cette version (%2)</translation>
+        <translation>%1&#xa0;: contient des clés inconnues de cette version (%2)</translation>
     </message>
     <message>
         <source>%1: %2 is not a list of strings</source>
-        <translation>%1 : %2 n’est pas une liste de chaînes</translation>
+        <translation>%1&#xa0;: %2 n’est pas une liste de chaînes</translation>
     </message>
     <message numerus="yes">
         <source>%1: holds %2 folders, more than %3</source>
         <translation>
-            <numerusform>%1 : contient %2 dossier, plus que la limite de %3</numerusform>
-            <numerusform>%1 : contient %2 dossiers, plus que la limite de %3</numerusform>
+            <numerusform>%1&#xa0;: contient %2 dossier, plus que la limite de %3</numerusform>
+            <numerusform>%1&#xa0;: contient %2 dossiers, plus que la limite de %3</numerusform>
         </translation>
     </message>
     <message>
         <source>%1: %2 is not an absolute path</source>
-        <translation>%1 : %2 n’est pas un chemin absolu</translation>
+        <translation>%1&#xa0;: %2 n’est pas un chemin absolu</translation>
     </message>
     <message>
         <source>the %1 unit</source>
-        <extracomment>Where a port number was read, as in "From the site.service unit".</extracomment>
+        <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>l’unité %1</translation>
     </message>
     <message>
@@ -742,73 +742,73 @@
     </message>
     <message>
         <source>%1: %2 %3 is not an integer %4-%5</source>
-        <translation>%1 : %2 %3 n’est pas un entier entre %4 et %5</translation>
+        <translation>%1&#xa0;: %2&#xa0;%3 n’est pas un entier entre %4 et %5</translation>
     </message>
     <message>
         <source>%1: %2 %3 is not a string</source>
-        <translation>%1 : %2 %3 n’est pas une chaîne</translation>
+        <translation>%1&#xa0;: %2&#xa0;%3 n’est pas une chaîne</translation>
     </message>
     <message>
         <source>%1: %2 %3 holds an unpaired surrogate</source>
-        <translation>%1 : %2 %3 contient un caractère Unicode incomplet</translation>
+        <translation>%1&#xa0;: %2&#xa0;%3 contient un caractère Unicode incomplet</translation>
     </message>
     <message>
         <source>%1: %2 %3 is not true or false</source>
-        <translation>%1 : %2 %3 n’est ni true ni false</translation>
+        <translation>%1&#xa0;: %2&#xa0;%3 n’est ni true ni false</translation>
     </message>
     <message>
         <source>%1: health_path %2 is not a page starting with / and holding only URL path characters</source>
-        <translation>%1 : health_path %2 n’est pas une page commençant par / et ne contenant que des caractères autorisés dans une adresse</translation>
+        <translation>%1&#xa0;: health_path %2 n’est pas une page commençant par / et ne contenant que des caractères autorisés dans une adresse</translation>
     </message>
     <message numerus="yes">
         <source>%1: socket_path %2 is not a path starting with / of at most %3 bytes with no control characters</source>
         <translation>
-            <numerusform>%1 : socket_path %2 n’est pas un chemin commençant par /, de %3 octet au plus et sans caractère de contrôle</numerusform>
-            <numerusform>%1 : socket_path %2 n’est pas un chemin commençant par /, de %3 octets au plus et sans caractère de contrôle</numerusform>
+            <numerusform>%1&#xa0;: socket_path %2 n’est pas un chemin commençant par /, de %3 octet au plus et sans caractère de contrôle</numerusform>
+            <numerusform>%1&#xa0;: socket_path %2 n’est pas un chemin commençant par /, de %3 octets au plus et sans caractère de contrôle</numerusform>
         </translation>
     </message>
     <message>
         <source>%1: kind %2 is not a string</source>
-        <translation>%1 : kind %2 n’est pas une chaîne</translation>
+        <translation>%1&#xa0;: kind %2 n’est pas une chaîne</translation>
     </message>
     <message>
         <source>%1: kind %2 is not one of %3</source>
-        <translation>%1 : kind %2 ne fait pas partie de %3</translation>
+        <translation>%1&#xa0;: kind %2 ne fait pas partie de %3</translation>
     </message>
     <message>
         <source>%1: argv %2 is not a list of strings</source>
-        <translation>%1 : argv %2 n’est pas une liste de chaînes</translation>
+        <translation>%1&#xa0;: argv %2 n’est pas une liste de chaînes</translation>
     </message>
     <message>
         <source>%1: argv %2 holds an unpaired surrogate</source>
-        <translation>%1 : argv %2 contient un caractère Unicode incomplet</translation>
+        <translation>%1&#xa0;: argv %2 contient un caractère Unicode incomplet</translation>
     </message>
     <message>
         <source>%1: actions %2 is not a list</source>
-        <translation>%1 : actions %2 n’est pas une liste</translation>
+        <translation>%1&#xa0;: actions %2 n’est pas une liste</translation>
     </message>
     <message>
         <source>%1: actions %2 could not be re-serialised</source>
-        <translation>%1 : actions %2 n’a pas pu être réécrit</translation>
+        <translation>%1&#xa0;: actions %2 n’a pas pu être réécrit</translation>
     </message>
     <message>
         <source>is not an object holding exactly port, rule and source</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from is not an object holding exactly port, rule and source".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from is not an object holding exactly port, rule and source&quot;.</extracomment>
         <translation>n’est pas un objet contenant exactement port, rule et source</translation>
     </message>
     <message>
         <source>port %1 is not an integer %2-%3</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from port 0 is not an integer 1-65535".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from port 0 is not an integer 1-65535&quot;.</extracomment>
         <translation>a pour port %1, qui n’est pas un entier entre %2 et %3</translation>
     </message>
     <message>
         <source>rule %1 is not a known rule</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from rule 'x' is not a known rule".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from rule &apos;x&apos; is not a known rule&quot;.</extracomment>
         <translation>a pour règle %1, qui est inconnue</translation>
     </message>
     <message numerus="yes">
         <source>source %1 is not text of 1-%2 characters</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from source '' is not text of 1-120 characters".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from source &apos;&apos; is not text of 1-120 characters&quot;.</extracomment>
         <translation>
             <numerusform>a pour source %1, qui n’est pas un texte de %2 caractère</numerusform>
             <numerusform>a pour source %1, qui n’est pas un texte de 1 à %2 caractères</numerusform>
@@ -816,89 +816,89 @@
     </message>
     <message>
         <source>names port %1, not the stored port</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from names port 8000, not the stored port".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from names port 8000, not the stored port&quot;.</extracomment>
         <translation>indique le port %1, qui n’est pas le port enregistré</translation>
     </message>
     <message>
         <source>%1: port_from %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "names port 8000, not the stored port". port_from is the name of a field in a file: leave it as it is.</extracomment>
-        <translation>%1 : port_from %2</translation>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;names port 8000, not the stored port&quot;. port_from is the name of a field in a file: leave it as it is.</extracomment>
+        <translation>%1&#xa0;: port_from %2</translation>
     </message>
     <message>
         <source>%1: port_conflicts is not an array</source>
-        <translation>%1 : port_conflicts n’est pas un tableau</translation>
+        <translation>%1&#xa0;: port_conflicts n’est pas un tableau</translation>
     </message>
     <message numerus="yes">
         <source>%1: port_conflicts holds more than %2 entries</source>
         <translation>
-            <numerusform>%1 : port_conflicts contient plus de %2 entrée</numerusform>
-            <numerusform>%1 : port_conflicts contient plus de %2 entrées</numerusform>
+            <numerusform>%1&#xa0;: port_conflicts contient plus de %2 entrée</numerusform>
+            <numerusform>%1&#xa0;: port_conflicts contient plus de %2 entrées</numerusform>
         </translation>
     </message>
     <message>
         <source>%1: port_conflicts is set without port_from</source>
-        <translation>%1 : port_conflicts est défini sans port_from</translation>
+        <translation>%1&#xa0;: port_conflicts est défini sans port_from</translation>
     </message>
     <message>
         <source>%1: port_conflicts entry %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "rule 'x' is not a known rule". port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
-        <translation>%1 : une entrée de port_conflicts %2</translation>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;rule &apos;x&apos; is not a known rule&quot;. port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
+        <translation>%1&#xa0;: une entrée de port_conflicts %2</translation>
     </message>
     <message>
         <source>%1: port_conflicts repeats the stored port</source>
-        <translation>%1 : port_conflicts répète le port enregistré</translation>
+        <translation>%1&#xa0;: port_conflicts répète le port enregistré</translation>
     </message>
     <message>
         <source>%1: unrecognised keys could not be kept (%2)</source>
-        <translation>%1 : des clés inconnues n’ont pas pu être conservées (%2)</translation>
+        <translation>%1&#xa0;: des clés inconnues n’ont pas pu être conservées (%2)</translation>
     </message>
     <message>
         <source>%1: added %2 is not a string</source>
-        <translation>%1 : added %2 n’est pas une chaîne</translation>
+        <translation>%1&#xa0;: added %2 n’est pas une chaîne</translation>
     </message>
     <message>
         <source>%1: added %2 is not an RFC 3339 instant</source>
-        <translation>%1 : added %2 n’est pas une date au format RFC 3339</translation>
+        <translation>%1&#xa0;: added %2 n’est pas une date au format RFC 3339</translation>
     </message>
     <message>
         <source>%1: added %2 has no time-zone offset, so it denotes no instant</source>
-        <translation>%1 : added %2 n’a pas de fuseau horaire et ne désigne donc aucun instant précis</translation>
+        <translation>%1&#xa0;: added %2 n’a pas de fuseau horaire et ne désigne donc aucun instant précis</translation>
     </message>
     <message>
         <source>%1: cannot be read (%2)</source>
-        <translation>%1 : illisible (%2)</translation>
+        <translation>%1&#xa0;: illisible (%2)</translation>
     </message>
     <message>
         <source>%1: not valid UTF-8 (%2)</source>
-        <translation>%1 : UTF-8 non valide (%2)</translation>
+        <translation>%1&#xa0;: UTF-8 non valide (%2)</translation>
     </message>
     <message>
         <source>%1: not valid JSON (%2)</source>
-        <translation>%1 : JSON non valide (%2)</translation>
+        <translation>%1&#xa0;: JSON non valide (%2)</translation>
     </message>
     <message>
         <source>%1: top level is %2, not an object</source>
-        <translation>%1 : le premier niveau est %2, pas un objet</translation>
+        <translation>%1&#xa0;: le premier niveau est %2, pas un objet</translation>
     </message>
     <message>
         <source>%1: cannot be parsed (%2: %3)</source>
-        <translation>%1 : analyse impossible (%2 : %3)</translation>
+        <translation>%1&#xa0;: analyse impossible (%2&#xa0;: %3)</translation>
     </message>
     <message>
         <source>%1: does not exist yet</source>
-        <translation>%1 : n’existe pas encore</translation>
+        <translation>%1&#xa0;: n’existe pas encore</translation>
     </message>
     <message>
         <source>%1: schema_version %2 is not %3; it was written by a newer version of this app, so it is left alone</source>
-        <translation>%1 : schema_version %2 n’est pas %3 ; ce fichier vient d’une version plus récente de l’application et n’est donc pas modifié</translation>
+        <translation>%1&#xa0;: schema_version %2 n’est pas %3&#xa0;; ce fichier vient d’une version plus récente de l’application et n’est donc pas modifié</translation>
     </message>
     <message>
         <source>%1: schema_version %2 is not %3; refusing to guess at its contents</source>
-        <translation>%1 : schema_version %2 n’est pas %3 ; l’application ne devinera pas son contenu</translation>
+        <translation>%1&#xa0;: schema_version %2 n’est pas %3&#xa0;; l’application ne devinera pas son contenu</translation>
     </message>
     <message>
-        <source>%1: 'projects' is %2, not a list</source>
-        <translation>%1 : « projects » est %2, pas une liste</translation>
+        <source>%1: &apos;projects&apos; is %2, not a list</source>
+        <translation>%1&#xa0;: «&#xa0;projects&#xa0;» est %2, pas une liste</translation>
     </message>
     <message numerus="yes">
         <source>and %1 more problem(s) in this file, not shown</source>
@@ -919,52 +919,52 @@
         </translation>
     </message>
     <message>
-        <source>"projects" is in the file twice; only the last list was read</source>
-        <translation>« projects » figure deux fois dans le fichier ; seule la dernière liste a été lue</translation>
+        <source>&quot;projects&quot; is in the file twice; only the last list was read</source>
+        <translation>«&#xa0;projects&#xa0;» figure deux fois dans le fichier&#xa0;; seule la dernière liste a été lue</translation>
     </message>
     <message>
         <source>duplicate key %1; the last value was used</source>
-        <translation>clé %1 en double ; la dernière valeur a été utilisée</translation>
+        <translation>clé %1 en double&#xa0;; la dernière valeur a été utilisée</translation>
     </message>
     <message>
         <source>projects[%1]: not an object, skipped</source>
-        <translation>projects[%1] : ce n’est pas un objet, ignoré</translation>
+        <translation>projects[%1]&#xa0;: ce n’est pas un objet, ignoré</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' must be a non-empty string</source>
-        <translation>projects[%1] : « name » doit être une chaîne non vide</translation>
+        <source>projects[%1]: &apos;name&apos; must be a non-empty string</source>
+        <translation>projects[%1]&#xa0;: «&#xa0;name&#xa0;» doit être une chaîne non vide</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' holds an unpaired surrogate</source>
-        <translation>projects[%1] : « name » contient un caractère Unicode incomplet</translation>
+        <source>projects[%1]: &apos;name&apos; holds an unpaired surrogate</source>
+        <translation>projects[%1]&#xa0;: «&#xa0;name&#xa0;» contient un caractère Unicode incomplet</translation>
     </message>
     <message>
-        <source>%1: 'path' must be a non-empty string</source>
-        <translation>%1 : « path » doit être une chaîne non vide</translation>
+        <source>%1: &apos;path&apos; must be a non-empty string</source>
+        <translation>%1&#xa0;: «&#xa0;path&#xa0;» doit être une chaîne non vide</translation>
     </message>
     <message>
         <source>%1: path %2 holds an unpaired surrogate</source>
-        <translation>%1 : le chemin %2 contient un caractère Unicode incomplet</translation>
+        <translation>%1&#xa0;: le chemin %2 contient un caractère Unicode incomplet</translation>
     </message>
     <message>
         <source>%1: path %2 contains a NUL byte</source>
-        <translation>%1 : le chemin %2 contient un octet NUL</translation>
+        <translation>%1&#xa0;: le chemin %2 contient un octet NUL</translation>
     </message>
     <message>
         <source>%1: path %2 is not absolute</source>
-        <translation>%1 : le chemin %2 n’est pas absolu</translation>
+        <translation>%1&#xa0;: le chemin %2 n’est pas absolu</translation>
     </message>
     <message>
-        <source>%1: path %2 must not begin with '//'</source>
-        <translation>%1 : le chemin %2 ne doit pas commencer par « // »</translation>
+        <source>%1: path %2 must not begin with &apos;//&apos;</source>
+        <translation>%1&#xa0;: le chemin %2 ne doit pas commencer par «&#xa0;//&#xa0;»</translation>
     </message>
     <message>
-        <source>%1: path %2 must not contain '..'</source>
-        <translation>%1 : le chemin %2 ne doit pas contenir « .. »</translation>
+        <source>%1: path %2 must not contain &apos;..&apos;</source>
+        <translation>%1&#xa0;: le chemin %2 ne doit pas contenir «&#xa0;..&#xa0;»</translation>
     </message>
     <message>
         <source>%1: path %2 is already registered</source>
-        <translation>%1 : le chemin %2 est déjà enregistré</translation>
+        <translation>%1&#xa0;: le chemin %2 est déjà enregistré</translation>
     </message>
     <message numerus="yes">
         <source>%1 records, over the %2 limit</source>
@@ -975,49 +975,49 @@
     </message>
     <message>
         <source>%1: cannot be serialised (%2: %3)</source>
-        <translation>%1 : conversion en JSON impossible (%2 : %3)</translation>
+        <translation>%1&#xa0;: conversion en JSON impossible (%2&#xa0;: %3)</translation>
     </message>
     <message numerus="yes">
         <source>%1: would be %2 bytes, over the %3 limit; not written</source>
         <translation>
-            <numerusform>%1 : ferait %2 octet, au-delà de la limite de %3 ; non écrit</numerusform>
-            <numerusform>%1 : ferait %2 octets, au-delà de la limite de %3 ; non écrit</numerusform>
+            <numerusform>%1&#xa0;: ferait %2 octet, au-delà de la limite de %3&#xa0;; non écrit</numerusform>
+            <numerusform>%1&#xa0;: ferait %2 octets, au-delà de la limite de %3&#xa0;; non écrit</numerusform>
         </translation>
     </message>
     <message>
         <source>%1: not writing over a registry that could not be loaded (%2)</source>
-        <translation>%1 : une liste de projets qui n’a pas pu être chargée ne sera pas remplacée (%2)</translation>
+        <translation>%1&#xa0;: une liste de projets qui n’a pas pu être chargée ne sera pas remplacée (%2)</translation>
     </message>
     <message>
         <source>%1: not writing; the load that would license it was read from %2</source>
-        <translation>%1 : non écrit ; la lecture qui l’autoriserait vient de %2</translation>
+        <translation>%1&#xa0;: non écrit&#xa0;; la lecture qui l’autoriserait vient de %2</translation>
     </message>
     <message numerus="yes">
         <source>%1: not writing; %2 row(s) were refused at load and would be deleted by a write</source>
         <translation>
-            <numerusform>%1 : non écrit ; %2 ligne refusée au chargement serait supprimée</numerusform>
-            <numerusform>%1 : non écrit ; %2 lignes refusées au chargement seraient supprimées</numerusform>
+            <numerusform>%1&#xa0;: non écrit&#xa0;; %2 ligne refusée au chargement serait supprimée</numerusform>
+            <numerusform>%1&#xa0;: non écrit&#xa0;; %2 lignes refusées au chargement seraient supprimées</numerusform>
         </translation>
     </message>
     <message>
         <source>the list was changed outside the app since it was read; that version is kept as %1</source>
-        <translation>la liste a été modifiée en dehors de l’application depuis sa lecture ; cette version est conservée sous %1</translation>
+        <translation>la liste a été modifiée en dehors de l’application depuis sa lecture&#xa0;; cette version est conservée sous %1</translation>
     </message>
     <message>
         <source>%1: not writing; could not check whether it was changed outside the app (%2)</source>
-        <translation>%1 : non écrit ; impossible de vérifier s’il a été modifié en dehors de l’application (%2)</translation>
+        <translation>%1&#xa0;: non écrit&#xa0;; impossible de vérifier s’il a été modifié en dehors de l’application (%2)</translation>
     </message>
     <message>
         <source>%1: not writing; it was changed outside the app and that version could not be kept (%2)</source>
-        <translation>%1 : non écrit ; il a été modifié en dehors de l’application et cette version n’a pas pu être conservée (%2)</translation>
+        <translation>%1&#xa0;: non écrit&#xa0;; il a été modifié en dehors de l’application et cette version n’a pas pu être conservée (%2)</translation>
     </message>
     <message>
         <source>%1: not writing; its backup could not be saved (%2)</source>
-        <translation>%1 : non écrit ; sa sauvegarde n’a pas pu être enregistrée (%2)</translation>
+        <translation>%1&#xa0;: non écrit&#xa0;; sa sauvegarde n’a pas pu être enregistrée (%2)</translation>
     </message>
     <message>
         <source>%1: its backup could not be read (%2)</source>
-        <translation>%1 : sa sauvegarde est illisible (%2)</translation>
+        <translation>%1&#xa0;: sa sauvegarde est illisible (%2)</translation>
     </message>
     <message>
         <source>the damaged file is kept as %1 (%2)</source>
@@ -1025,7 +1025,7 @@
     </message>
     <message>
         <source>%1: the backup could not be restored (%2)</source>
-        <translation>%1 : la sauvegarde n’a pas pu être restaurée (%2)</translation>
+        <translation>%1&#xa0;: la sauvegarde n’a pas pu être restaurée (%2)</translation>
     </message>
     <message>
         <source>the restored list was written, but its safety on disk could not be confirmed</source>
@@ -1040,29 +1040,29 @@
     </message>
     <message>
         <source>%1: there are no projects to export</source>
-        <translation>%1 : il n’y a aucun projet à exporter</translation>
+        <translation>%1&#xa0;: il n’y a aucun projet à exporter</translation>
     </message>
     <message>
         <source>%1: not exporting a profile from a registry that could not be loaded (%2)</source>
-        <translation>%1 : pas d’export de profil depuis une liste de projets qui n’a pas pu être chargée (%2)</translation>
+        <translation>%1&#xa0;: pas d’export de profil depuis une liste de projets qui n’a pas pu être chargée (%2)</translation>
     </message>
     <message>
         <source>%1: not exporting over the project list or its backup; choose another file</source>
-        <translation>%1 : l’export ne remplacera ni la liste des projets ni sa sauvegarde ; choisissez un autre fichier</translation>
+        <translation>%1&#xa0;: l’export ne remplacera ni la liste des projets ni sa sauvegarde&#xa0;; choisissez un autre fichier</translation>
     </message>
     <message>
         <source>%1: not exporting; the stored value of %2 was refused at load, and a profile carrying it would erase a good one when imported</source>
-        <translation>%1 : non exporté ; la valeur enregistrée de %2 a été refusée au chargement, et un profil la contenant effacerait une bonne valeur à l’import</translation>
+        <translation>%1&#xa0;: non exporté&#xa0;; la valeur enregistrée de %2 a été refusée au chargement, et un profil la contenant effacerait une bonne valeur à l’import</translation>
     </message>
     <message>
         <source>%1: not exporting; the stored value of %2 was refused at load, and a profile carrying it would erase a good one when imported. Set it again on its project; to leave it empty, set it to anything and then clear it</source>
-        <translation>%1 : non exporté ; la valeur enregistrée de %2 a été refusée au chargement, et un profil la contenant effacerait une bonne valeur à l’import. Redéfinissez-la dans son projet ; pour la laisser vide, donnez-lui une valeur quelconque, puis effacez-la</translation>
+        <translation>%1&#xa0;: non exporté&#xa0;; la valeur enregistrée de %2 a été refusée au chargement, et un profil la contenant effacerait une bonne valeur à l’import. Redéfinissez-la dans son projet&#xa0;; pour la laisser vide, donnez-lui une valeur quelconque, puis effacez-la</translation>
     </message>
     <message numerus="yes">
         <source>%1: not exporting; %2 row(s) were refused at load and the profile would be incomplete</source>
         <translation>
-            <numerusform>%1 : non exporté ; %2 ligne a été refusée au chargement et le profil serait incomplet</numerusform>
-            <numerusform>%1 : non exporté ; %2 lignes ont été refusées au chargement et le profil serait incomplet</numerusform>
+            <numerusform>%1&#xa0;: non exporté&#xa0;; %2 ligne a été refusée au chargement et le profil serait incomplet</numerusform>
+            <numerusform>%1&#xa0;: non exporté&#xa0;; %2 lignes ont été refusées au chargement et le profil serait incomplet</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1079,8 +1079,8 @@
     <message numerus="yes">
         <source>%1: a line over %2 characters was cut short</source>
         <translation>
-            <numerusform>%1 : une ligne de plus de %2 caractère a été coupée</numerusform>
-            <numerusform>%1 : une ligne de plus de %2 caractères a été coupée</numerusform>
+            <numerusform>%1&#xa0;: une ligne de plus de %2 caractère a été coupée</numerusform>
+            <numerusform>%1&#xa0;: une ligne de plus de %2 caractères a été coupée</numerusform>
         </translation>
     </message>
     <message>
@@ -1121,15 +1121,15 @@
     <message numerus="yes">
         <source>%1: %2 more import hop(s) refused</source>
         <translation>
-            <numerusform>%1 : %2 autre import refusé</numerusform>
-            <numerusform>%1 : %2 autres imports refusés</numerusform>
+            <numerusform>%1&#xa0;: %2 autre import refusé</numerusform>
+            <numerusform>%1&#xa0;: %2 autres imports refusés</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>%1: stopped following imports after %2 files</source>
         <translation>
-            <numerusform>%1 : suivi des imports interrompu après %2 fichier</numerusform>
-            <numerusform>%1 : suivi des imports interrompu après %2 fichiers</numerusform>
+            <numerusform>%1&#xa0;: suivi des imports interrompu après %2 fichier</numerusform>
+            <numerusform>%1&#xa0;: suivi des imports interrompu après %2 fichiers</numerusform>
         </translation>
     </message>
     <message>
@@ -1137,124 +1137,124 @@
         <translation>systemctl n’a pas produit de JSON utilisable (%1)</translation>
     </message>
     <message>
-        <source>systemctl's unit list is not a list</source>
+        <source>systemctl&apos;s unit list is not a list</source>
         <translation>la liste d’unités de systemctl n’est pas une liste</translation>
     </message>
     <message>
         <source>systemctl failed (%1: %2)</source>
-        <translation>systemctl a échoué (%1 : %2)</translation>
+        <translation>systemctl a échoué (%1&#xa0;: %2)</translation>
     </message>
     <message>
         <source>systemctl is unavailable (%1); no unit is bound</source>
-        <translation>systemctl est indisponible (%1) ; aucune unité n’est associée</translation>
+        <translation>systemctl est indisponible (%1)&#xa0;; aucune unité n’est associée</translation>
     </message>
     <message>
         <source>%1: unit %2 is not a usable unit name</source>
-        <translation>%1 : l’unité %2 n’a pas un nom utilisable</translation>
+        <translation>%1&#xa0;: l’unité %2 n’a pas un nom utilisable</translation>
     </message>
     <message>
         <source>%1: unit %2 is masked</source>
-        <translation>%1 : l’unité %2 est masquée</translation>
+        <translation>%1&#xa0;: l’unité %2 est masquée</translation>
     </message>
     <message>
         <source>%1: unit %2 is not bound to this directory</source>
-        <translation>%1 : l’unité %2 n’est pas liée à ce dossier</translation>
+        <translation>%1&#xa0;: l’unité %2 n’est pas liée à ce dossier</translation>
     </message>
     <message>
         <source>%1: %2 cannot be read (%3)</source>
-        <translation>%1 : %2 est illisible (%3)</translation>
+        <translation>%1&#xa0;: %2 est illisible (%3)</translation>
     </message>
     <message>
         <source>%1: %2 is not executable</source>
-        <translation>%1 : %2 n’est pas exécutable</translation>
+        <translation>%1&#xa0;: %2 n’est pas exécutable</translation>
     </message>
     <message>
         <source>%1: %2 cannot be parsed (%3)</source>
-        <translation>%1 : %2 ne peut pas être analysé (%3)</translation>
+        <translation>%1&#xa0;: %2 ne peut pas être analysé (%3)</translation>
     </message>
     <message>
-        <source>%1: %2's top level is not an object</source>
-        <translation>%1 : le premier niveau de %2 n’est pas un objet</translation>
+        <source>%1: %2&apos;s top level is not an object</source>
+        <translation>%1&#xa0;: le premier niveau de %2 n’est pas un objet</translation>
     </message>
     <message>
-        <source>%1: package.json has no 'scripts' object</source>
-        <translation>%1 : package.json n’a pas d’objet « scripts »</translation>
+        <source>%1: package.json has no &apos;scripts&apos; object</source>
+        <translation>%1&#xa0;: package.json n’a pas d’objet «&#xa0;scripts&#xa0;»</translation>
     </message>
     <message>
-        <source>%1: package.json has no usable 'dev' or 'start' script</source>
-        <translation>%1 : package.json n’a pas de script « dev » ou « start » utilisable</translation>
+        <source>%1: package.json has no usable &apos;dev&apos; or &apos;start&apos; script</source>
+        <translation>%1&#xa0;: package.json n’a pas de script «&#xa0;dev&#xa0;» ou «&#xa0;start&#xa0;» utilisable</translation>
     </message>
     <message>
-        <source>%1: package.json's %2 is not an object</source>
-        <translation>%1 : %2 dans package.json n’est pas un objet</translation>
+        <source>%1: package.json&apos;s %2 is not an object</source>
+        <translation>%1&#xa0;: %2 dans package.json n’est pas un objet</translation>
     </message>
     <message numerus="yes">
-        <source>%1: package.json's %2 script is over %3 characters and was cut short</source>
+        <source>%1: package.json&apos;s %2 script is over %3 characters and was cut short</source>
         <translation>
-            <numerusform>%1 : le script %2 de package.json dépasse %3 caractère et a été coupé</numerusform>
-            <numerusform>%1 : le script %2 de package.json dépasse %3 caractères et a été coupé</numerusform>
+            <numerusform>%1&#xa0;: le script %2 de package.json dépasse %3 caractère et a été coupé</numerusform>
+            <numerusform>%1&#xa0;: le script %2 de package.json dépasse %3 caractères et a été coupé</numerusform>
         </translation>
     </message>
     <message>
         <source>%1: %2 is not a regular file</source>
-        <translation>%1 : %2 n’est pas un fichier ordinaire</translation>
+        <translation>%1&#xa0;: %2 n’est pas un fichier ordinaire</translation>
     </message>
     <message numerus="yes">
         <source>%1: holds more than %2 entries; the rest were not examined</source>
         <translation>
-            <numerusform>%1 : contient plus de %2 entrée ; le reste n’a pas été examiné</numerusform>
-            <numerusform>%1 : contient plus de %2 entrées ; le reste n’a pas été examiné</numerusform>
+            <numerusform>%1&#xa0;: contient plus de %2 entrée&#xa0;; le reste n’a pas été examiné</numerusform>
+            <numerusform>%1&#xa0;: contient plus de %2 entrées&#xa0;; le reste n’a pas été examiné</numerusform>
         </translation>
     </message>
     <message>
         <source>%1: cannot be listed (%2)</source>
-        <translation>%1 : impossible d’en lister le contenu (%2)</translation>
+        <translation>%1&#xa0;: impossible d’en lister le contenu (%2)</translation>
     </message>
     <message>
         <source>%1: bin/rails is not executable</source>
-        <translation>%1 : bin/rails n’est pas exécutable</translation>
+        <translation>%1&#xa0;: bin/rails n’est pas exécutable</translation>
     </message>
     <message numerus="yes">
         <source>%1: holds %2 project files; set a Start command</source>
         <translation>
-            <numerusform>%1 : contient %2 fichier de projet ; définissez une commande de démarrage</numerusform>
-            <numerusform>%1 : contient %2 fichiers de projet ; définissez une commande de démarrage</numerusform>
+            <numerusform>%1&#xa0;: contient %2 fichier de projet&#xa0;; définissez une commande de démarrage</numerusform>
+            <numerusform>%1&#xa0;: contient %2 fichiers de projet&#xa0;; définissez une commande de démarrage</numerusform>
         </translation>
     </message>
     <message>
-        <source>%1: the project file's name cannot be used</source>
-        <translation>%1 : le nom du fichier de projet est inutilisable</translation>
+        <source>%1: the project file&apos;s name cannot be used</source>
+        <translation>%1&#xa0;: le nom du fichier de projet est inutilisable</translation>
     </message>
     <message numerus="yes">
         <source>%1: only %2 of its %3 Go files were read</source>
         <translation>
-            <numerusform>%1 : seulement %2 de ses %3 fichiers Go a été lu</numerusform>
-            <numerusform>%1 : seulement %2 de ses %3 fichiers Go ont été lus</numerusform>
+            <numerusform>%1&#xa0;: seulement %2 de ses %3 fichiers Go a été lu</numerusform>
+            <numerusform>%1&#xa0;: seulement %2 de ses %3 fichiers Go ont été lus</numerusform>
         </translation>
     </message>
     <message>
         <source>%1: its Go files are too long to read in full</source>
-        <translation>%1 : ses fichiers Go sont trop longs pour être lus en entier</translation>
+        <translation>%1&#xa0;: ses fichiers Go sont trop longs pour être lus en entier</translation>
     </message>
     <message>
-        <source>%1: composer.json's %2 script serves no regular file of the project</source>
-        <translation>%1 : le script %2 de composer.json ne sert aucun fichier ordinaire du projet</translation>
+        <source>%1: composer.json&apos;s %2 script serves no regular file of the project</source>
+        <translation>%1&#xa0;: le script %2 de composer.json ne sert aucun fichier ordinaire du projet</translation>
     </message>
     <message>
         <source>%1: %2 uses extends, include, &lt;&lt; or a one-line map, which this app does not read, and no other service in it is a web server</source>
-        <translation>%1 : %2 utilise extends, include, &lt;&lt; ou un mapping YAML écrit sur une seule ligne, que l’application ne lit pas, et aucun autre de ses services n’est un serveur web</translation>
+        <translation>%1&#xa0;: %2 utilise extends, include, &lt;&lt; ou un mapping YAML écrit sur une seule ligne, que l’application ne lit pas, et aucun autre de ses services n’est un serveur web</translation>
     </message>
     <message>
         <source>%1: the web server in %2 has a profiles key, so docker compose up alone does not start it</source>
-        <translation>%1 : le serveur web de %2 a une clé profiles ; docker compose up seul ne le démarre donc pas</translation>
+        <translation>%1&#xa0;: le serveur web de %2 a une clé profiles&#xa0;; docker compose up seul ne le démarre donc pas</translation>
     </message>
     <message>
-        <source>%1: %2 puts a service on this computer's own network (network_mode: host), so Docker does not say which port it uses</source>
-        <translation>%1 : %2 place un service directement sur le réseau de cet ordinateur (network_mode: host) ; Docker n’indique donc pas son port</translation>
+        <source>%1: %2 puts a service on this computer&apos;s own network (network_mode: host), so Docker does not say which port it uses</source>
+        <translation>%1&#xa0;: %2 place un service directement sur le réseau de cet ordinateur (network_mode: host)&#xa0;; Docker n’indique donc pas son port</translation>
     </message>
     <message>
         <source>%1: %2 may give its port by extends, include, an alias, an x- key or no services key, which this app does not read, so its port is not known</source>
-        <translation>%1 : %2 donne peut-être son port par extends, include, un alias, une clé x- ou l’absence de clé services, que l’application ne lit pas ; son port est donc inconnu</translation>
+        <translation>%1&#xa0;: %2 donne peut-être son port par extends, include, un alias, une clé x- ou l’absence de clé services, que l’application ne lit pas&#xa0;; son port est donc inconnu</translation>
     </message>
     <message>
         <source>%1, %2</source>
@@ -1266,7 +1266,7 @@
     </message>
     <message>
         <source>%1: port sources disagree; using %2 from %3, also %4</source>
-        <translation>%1 : les sources du port se contredisent ; %2 est utilisé (%3), autres valeurs : %4</translation>
+        <translation>%1&#xa0;: les sources du port se contredisent&#xa0;; %2 est utilisé (%3), autres valeurs&#xa0;: %4</translation>
     </message>
     <message numerus="yes">
         <source>and %1 more problem(s), not shown</source>
@@ -1277,27 +1277,27 @@
     </message>
     <message>
         <source>%1: is a symlink, refused</source>
-        <translation>%1 : c’est un lien symbolique, refusé</translation>
+        <translation>%1&#xa0;: c’est un lien symbolique, refusé</translation>
     </message>
     <message>
         <source>%1: is not a directory</source>
-        <translation>%1 : ce n’est pas un dossier</translation>
+        <translation>%1&#xa0;: ce n’est pas un dossier</translation>
     </message>
     <message>
-        <source>%1: is this application's own directory</source>
-        <translation>%1 : c’est le dossier de cette application</translation>
+        <source>%1: is this application&apos;s own directory</source>
+        <translation>%1&#xa0;: c’est le dossier de cette application</translation>
     </message>
     <message>
         <source>%1: already scanned under another root</source>
-        <translation>%1 : déjà analysé dans un autre dossier</translation>
+        <translation>%1&#xa0;: déjà analysé dans un autre dossier</translation>
     </message>
     <message>
         <source>%1: cannot be examined (no answer in time)</source>
-        <translation>%1 : examen impossible (pas de réponse à temps)</translation>
+        <translation>%1&#xa0;: examen impossible (pas de réponse à temps)</translation>
     </message>
     <message>
         <source>%1: no launcher matched</source>
-        <translation>%1 : aucun lanceur reconnu</translation>
+        <translation>%1&#xa0;: aucun lanceur reconnu</translation>
     </message>
     <message>
         <source>a scan root cannot start or end with whitespace, or contain a line break</source>
@@ -1313,11 +1313,11 @@
     </message>
     <message>
         <source>%1: is not valid UTF-8 (%2)</source>
-        <translation>%1 : UTF-8 non valide (%2)</translation>
+        <translation>%1&#xa0;: UTF-8 non valide (%2)</translation>
     </message>
     <message>
         <source>refusing to drive %1: not a drivable unit name</source>
-        <translation>commande de %1 refusée : ce nom d’unité n’est pas utilisable</translation>
+        <translation>commande de %1 refusée&#xa0;: ce nom d’unité n’est pas utilisable</translation>
     </message>
     <message>
         <source>systemctl is not installed</source>
@@ -1336,15 +1336,15 @@
     </message>
     <message>
         <source>refusing %1: not a drivable unit name</source>
-        <translation>%1 refusé : ce nom d’unité n’est pas utilisable</translation>
+        <translation>%1 refusé&#xa0;: ce nom d’unité n’est pas utilisable</translation>
     </message>
     <message>
         <source>no folder for systemd drop-ins: %1</source>
-        <translation>pas de dossier pour les fichiers complémentaires de systemd : %1</translation>
+        <translation>pas de dossier pour les fichiers complémentaires de systemd&#xa0;: %1</translation>
     </message>
     <message>
-        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user's service manager</source>
-        <translation>systemd n’a pas lu le réglage de port écrit dans %1 ; XDG_CONFIG_HOME est peut-être différent pour l’application et pour votre gestionnaire de services utilisateur</translation>
+        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user&apos;s service manager</source>
+        <translation>systemd n’a pas lu le réglage de port écrit dans %1&#xa0;; XDG_CONFIG_HOME est peut-être différent pour l’application et pour votre gestionnaire de services utilisateur</translation>
     </message>
     <message>
         <source>could not remove %1 (%2)</source>
@@ -1352,31 +1352,31 @@
     </message>
     <message>
         <source>theme: %1 is not a string</source>
-        <translation>theme : %1 n’est pas une chaîne</translation>
+        <translation>theme&#xa0;: %1 n’est pas une chaîne</translation>
     </message>
     <message>
         <source>theme: %1 is not a usable id</source>
-        <translation>theme : %1 n’est pas un identifiant utilisable</translation>
+        <translation>theme&#xa0;: %1 n’est pas un identifiant utilisable</translation>
     </message>
     <message>
         <source>%1: %2 is outside %3-%4</source>
-        <translation>%1 : %2 n’est pas entre %3 et %4</translation>
+        <translation>%1&#xa0;: %2 n’est pas entre %3 et %4</translation>
     </message>
     <message>
         <source>%1: %2 is not true or false</source>
-        <translation>%1 : %2 n’est ni true ni false</translation>
+        <translation>%1&#xa0;: %2 n’est ni true ni false</translation>
     </message>
     <message>
         <source>update_skip: %1 is not a version such as 0.6.0</source>
-        <translation>update_skip : %1 n’est pas une version comme 0.6.0</translation>
+        <translation>update_skip&#xa0;: %1 n’est pas une version comme 0.6.0</translation>
     </message>
     <message>
         <source>language: %1 is not a language code such as de or pt_BR</source>
-        <translation>language : %1 n’est pas un code de langue comme de ou pt_BR</translation>
+        <translation>language&#xa0;: %1 n’est pas un code de langue comme de ou pt_BR</translation>
     </message>
     <message>
         <source>error_markers: %1 is not a list of strings</source>
-        <translation>error_markers : %1 n’est pas une liste de chaînes</translation>
+        <translation>error_markers&#xa0;: %1 n’est pas une liste de chaînes</translation>
     </message>
     <message>
         <source>error_markers has an entry that cannot be written as UTF-8</source>
@@ -1406,23 +1406,23 @@
     </message>
     <message>
         <source>%1: %2 is not a whole number of pixels</source>
-        <translation>%1 : %2 n’est pas un nombre entier de pixels</translation>
+        <translation>%1&#xa0;: %2 n’est pas un nombre entier de pixels</translation>
     </message>
     <message>
         <source>%1: %2 is not a whole coordinate</source>
-        <translation>%1 : %2 n’est pas une coordonnée entière</translation>
+        <translation>%1&#xa0;: %2 n’est pas une coordonnée entière</translation>
     </message>
     <message>
         <source>%1: %2 is not a whole percentage</source>
-        <translation>%1 : %2 n’est pas un pourcentage entier</translation>
+        <translation>%1&#xa0;: %2 n’est pas un pourcentage entier</translation>
     </message>
     <message>
         <source>%1: %2 is not a whole number of milliseconds</source>
-        <translation>%1 : %2 n’est pas un nombre entier de millisecondes</translation>
+        <translation>%1&#xa0;: %2 n’est pas un nombre entier de millisecondes</translation>
     </message>
     <message>
         <source>%1: %2 is not a whole number of mebibytes</source>
-        <translation>%1 : %2 n’est pas un nombre entier de mébioctets</translation>
+        <translation>%1&#xa0;: %2 n’est pas un nombre entier de mébioctets</translation>
     </message>
     <message>
         <source>using the default</source>
@@ -1434,7 +1434,7 @@
     </message>
     <message>
         <source>using %1</source>
-        <translation>valeur utilisée : %1</translation>
+        <translation>valeur utilisée&#xa0;: %1</translation>
     </message>
     <message>
         <source>skipping nothing</source>
@@ -1442,11 +1442,11 @@
     </message>
     <message>
         <source>%1: schema_version is %2, newer than %3; using defaults and not writing over it</source>
-        <translation>%1 : schema_version est %2, plus récent que %3 ; valeurs par défaut utilisées et fichier non modifié</translation>
+        <translation>%1&#xa0;: schema_version est %2, plus récent que %3&#xa0;; valeurs par défaut utilisées et fichier non modifié</translation>
     </message>
     <message>
         <source>%1: schema_version is %2, not %3; read as version %3</source>
-        <translation>%1 : schema_version est %2, pas %3 ; lu comme version %3</translation>
+        <translation>%1&#xa0;: schema_version est %2, pas %3&#xa0;; lu comme version %3</translation>
     </message>
     <message>
         <source>unrecognised keys could not be kept (%1)</source>
@@ -1454,23 +1454,23 @@
     </message>
     <message>
         <source>%1: is %2, not an object</source>
-        <translation>%1 : c’est %2, pas un objet</translation>
+        <translation>%1&#xa0;: c’est %2, pas un objet</translation>
     </message>
     <message>
         <source>%1: is not valid JSON (%2)</source>
-        <translation>%1 : JSON non valide (%2)</translation>
+        <translation>%1&#xa0;: JSON non valide (%2)</translation>
     </message>
     <message>
         <source>%1: not a JSON object</source>
-        <translation>%1 : ce n’est pas un objet JSON</translation>
+        <translation>%1&#xa0;: ce n’est pas un objet JSON</translation>
     </message>
     <message>
         <source>%1: repeats the key %2; %3</source>
-        <translation>%1 : répète la clé %2 ; %3</translation>
+        <translation>%1&#xa0;: répète la clé %2&#xa0;; %3</translation>
     </message>
     <message>
         <source>%1: schema_version %2 is not %3; %4</source>
-        <translation>%1 : schema_version %2 n’est pas %3 ; %4</translation>
+        <translation>%1&#xa0;: schema_version %2 n’est pas %3&#xa0;; %4</translation>
     </message>
     <message>
         <source>cannot be serialised (%1)</source>
@@ -1481,36 +1481,36 @@
         <translation>aucun des accords qu’il contient n’est retenu</translation>
     </message>
     <message>
-        <source>%1: no "confirmed" object</source>
-        <translation>%1 : pas d’objet « confirmed »</translation>
+        <source>%1: no &quot;confirmed&quot; object</source>
+        <translation>%1&#xa0;: pas d’objet «&#xa0;confirmed&#xa0;»</translation>
     </message>
     <message>
         <source>%1: not an absolute path; dropped</source>
-        <translation>%1 : ce n’est pas un chemin absolu ; ignoré</translation>
+        <translation>%1&#xa0;: ce n’est pas un chemin absolu&#xa0;; ignoré</translation>
     </message>
     <message>
         <source>%1: not a launcher fingerprint; dropped</source>
-        <translation>%1 : ce n’est pas une empreinte de lanceur ; ignoré</translation>
+        <translation>%1&#xa0;: ce n’est pas une empreinte de lanceur&#xa0;; ignoré</translation>
     </message>
     <message>
-        <source>%1: "commands" is not an object; dropped</source>
-        <translation>%1 : « commands » n’est pas un objet ; ignoré</translation>
+        <source>%1: &quot;commands&quot; is not an object; dropped</source>
+        <translation>%1&#xa0;: «&#xa0;commands&#xa0;» n’est pas un objet&#xa0;; ignoré</translation>
     </message>
     <message>
         <source>%1: not an absolute path; commands dropped</source>
-        <translation>%1 : ce n’est pas un chemin absolu ; commandes ignorées</translation>
+        <translation>%1&#xa0;: ce n’est pas un chemin absolu&#xa0;; commandes ignorées</translation>
     </message>
     <message>
         <source>%1: commands are not a list; dropped</source>
-        <translation>%1 : les commandes ne forment pas une liste ; ignorées</translation>
+        <translation>%1&#xa0;: les commandes ne forment pas une liste&#xa0;; ignorées</translation>
     </message>
     <message>
         <source>%1: not a command fingerprint; dropped</source>
-        <translation>%1 : ce n’est pas une empreinte de commande ; ignoré</translation>
+        <translation>%1&#xa0;: ce n’est pas une empreinte de commande&#xa0;; ignoré</translation>
     </message>
     <message>
         <source>not saved, so this lasts until the app closes: %1</source>
-        <translation>non enregistré, donc valable jusqu’à la fermeture de l’application : %1</translation>
+        <translation>non enregistré, donc valable jusqu’à la fermeture de l’application&#xa0;: %1</translation>
     </message>
     <message>
         <source>port %1 is already bound</source>
@@ -1531,8 +1531,8 @@
     <message numerus="yes">
         <source>%1: %2 process(es) survived the last stop and are still running: %3</source>
         <translation>
-            <numerusform>%1 : %2 processus a survécu au dernier arrêt et est encore en marche : %3</numerusform>
-            <numerusform>%1 : %2 processus ont survécu au dernier arrêt et sont encore en marche : %3</numerusform>
+            <numerusform>%1&#xa0;: %2 processus a survécu au dernier arrêt et est encore en marche&#xa0;: %3</numerusform>
+            <numerusform>%1&#xa0;: %2 processus ont survécu au dernier arrêt et sont encore en marche&#xa0;: %3</numerusform>
         </translation>
     </message>
     <message>
@@ -1546,28 +1546,28 @@
     <message numerus="yes">
         <source>%1 stopped, but %2 process(es) could not be signalled: %3</source>
         <translation>
-            <numerusform>%1 est arrêté, mais %2 processus n’a pas pu recevoir le signal : %3</numerusform>
-            <numerusform>%1 est arrêté, mais %2 processus n’ont pas pu recevoir le signal : %3</numerusform>
+            <numerusform>%1 est arrêté, mais %2 processus n’a pas pu recevoir le signal&#xa0;: %3</numerusform>
+            <numerusform>%1 est arrêté, mais %2 processus n’ont pas pu recevoir le signal&#xa0;: %3</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>%1 stopped, but %2 process(es) in its group were still running afterwards: %3</source>
         <translation>
-            <numerusform>%1 est arrêté, mais %2 processus de son groupe était encore en marche ensuite : %3</numerusform>
-            <numerusform>%1 est arrêté, mais %2 processus de son groupe étaient encore en marche ensuite : %3</numerusform>
+            <numerusform>%1 est arrêté, mais %2 processus de son groupe était encore en marche ensuite&#xa0;: %3</numerusform>
+            <numerusform>%1 est arrêté, mais %2 processus de son groupe étaient encore en marche ensuite&#xa0;: %3</numerusform>
         </translation>
     </message>
     <message>
         <source>could not check port %1 after stopping: %2</source>
-        <translation>impossible de vérifier le port %1 après l’arrêt : %2</translation>
+        <translation>impossible de vérifier le port %1 après l’arrêt&#xa0;: %2</translation>
     </message>
     <message>
         <source>%1 stopped, but port %2 is still bound; nothing was signalled for whatever holds it</source>
-        <translation>%1 est arrêté, mais le port %2 est encore utilisé ; ce qui l’occupe n’a reçu aucun signal</translation>
+        <translation>%1 est arrêté, mais le port %2 est encore utilisé&#xa0;; ce qui l’occupe n’a reçu aucun signal</translation>
     </message>
     <message>
         <source>could not check %1 after stopping: %2</source>
-        <translation>impossible de vérifier %1 après l’arrêt : %2</translation>
+        <translation>impossible de vérifier %1 après l’arrêt&#xa0;: %2</translation>
     </message>
     <message>
         <source>could not check %1 after stopping</source>
@@ -1599,7 +1599,7 @@
     </message>
     <message>
         <source>The file cannot be read: %1.</source>
-        <translation>Le fichier est illisible : %1.</translation>
+        <translation>Le fichier est illisible&#xa0;: %1.</translation>
     </message>
     <message>
         <source>This theme was made for a newer version of this app.</source>
@@ -1621,93 +1621,93 @@
     </message>
     <message>
         <source>“%1” is given twice.</source>
-        <translation>« %1 » est indiqué deux fois.</translation>
+        <translation>«&#xa0;%1&#xa0;» est indiqué deux fois.</translation>
     </message>
     <message>
         <source>“schema_version” is missing.</source>
-        <translation>« schema_version » est absent.</translation>
+        <translation>«&#xa0;schema_version&#xa0;» est absent.</translation>
     </message>
     <message>
         <source>“schema_version” must be the number %1.</source>
-        <translation>« schema_version » doit être le nombre %1.</translation>
+        <translation>«&#xa0;schema_version&#xa0;» doit être le nombre %1.</translation>
     </message>
     <message>
         <source>“is_dark” is missing.</source>
-        <translation>« is_dark » est absent.</translation>
+        <translation>«&#xa0;is_dark&#xa0;» est absent.</translation>
     </message>
     <message>
         <source>“is_dark” must be true or false, without quote marks.</source>
-        <translation>« is_dark » doit être true ou false, sans guillemets.</translation>
+        <translation>«&#xa0;is_dark&#xa0;» doit être true ou false, sans guillemets.</translation>
     </message>
     <message>
         <source>“%1” is not part of a theme and was ignored.</source>
-        <translation>« %1 » ne fait pas partie d’un thème et a été ignoré.</translation>
+        <translation>«&#xa0;%1&#xa0;» ne fait pas partie d’un thème et a été ignoré.</translation>
     </message>
     <message>
         <source>“colours” is missing.</source>
-        <translation>« colours » est absent.</translation>
+        <translation>«&#xa0;colours&#xa0;» est absent.</translation>
     </message>
     <message>
         <source>“%1” must be spelled “colours” here.</source>
-        <translation>« %1 » doit s’écrire « colours » ici.</translation>
+        <translation>«&#xa0;%1&#xa0;» doit s’écrire «&#xa0;colours&#xa0;» ici.</translation>
     </message>
     <message>
         <source>“%1” must hold the colours, between { and }.</source>
-        <translation>« %1 » doit contenir les couleurs, entre { et }.</translation>
+        <translation>«&#xa0;%1&#xa0;» doit contenir les couleurs, entre { et }.</translation>
     </message>
     <message>
         <source>“name” is missing.</source>
-        <translation>« name » est absent.</translation>
+        <translation>«&#xa0;name&#xa0;» est absent.</translation>
     </message>
     <message>
         <source>“name” must be text in quote marks.</source>
-        <translation>« name » doit être un texte entre guillemets.</translation>
+        <translation>«&#xa0;name&#xa0;» doit être un texte entre guillemets.</translation>
     </message>
     <message numerus="yes">
         <source>“name” is longer than %1 characters.</source>
         <translation>
-            <numerusform>« name » dépasse %1 caractère.</numerusform>
-            <numerusform>« name » dépasse %1 caractères.</numerusform>
+            <numerusform>«&#xa0;name&#xa0;» dépasse %1 caractère.</numerusform>
+            <numerusform>«&#xa0;name&#xa0;» dépasse %1 caractères.</numerusform>
         </translation>
     </message>
     <message>
         <source>“name” must hold at least one letter or digit.</source>
-        <translation>« name » doit contenir au moins une lettre ou un chiffre.</translation>
+        <translation>«&#xa0;name&#xa0;» doit contenir au moins une lettre ou un chiffre.</translation>
     </message>
     <message>
         <source>The colour “%1” is missing.</source>
-        <translation>La couleur « %1 » est absente.</translation>
+        <translation>La couleur «&#xa0;%1&#xa0;» est absente.</translation>
     </message>
     <message>
-        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>La couleur « %1 » vaut %2 ; écrivez-la avec # suivi de six chiffres ou lettres de a à f, entre guillemets droits, comme "#1b2a44".</translation>
+        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>La couleur «&#xa0;%1&#xa0;» vaut %2&#xa0;; écrivez-la avec # suivi de six chiffres ou lettres de a à f, entre guillemets droits, comme &quot;#1b2a44&quot;.</translation>
     </message>
     <message>
-        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>La couleur « %1 » n’est pas du texte ; écrivez-la avec # suivi de six chiffres ou lettres de a à f, entre guillemets droits, comme "#1b2a44".</translation>
+        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>La couleur «&#xa0;%1&#xa0;» n’est pas du texte&#xa0;; écrivez-la avec # suivi de six chiffres ou lettres de a à f, entre guillemets droits, comme &quot;#1b2a44&quot;.</translation>
     </message>
     <message>
         <source>The colour “%1” is missing, so “%2” is used.</source>
-        <translation>La couleur « %1 » est absente ; « %2 » est utilisée à la place.</translation>
+        <translation>La couleur «&#xa0;%1&#xa0;» est absente&#xa0;; «&#xa0;%2&#xa0;» est utilisée à la place.</translation>
     </message>
     <message>
         <source>The colour “%1” is not used and was ignored.</source>
-        <translation>La couleur « %1 » ne sert pas et a été ignorée.</translation>
+        <translation>La couleur «&#xa0;%1&#xa0;» ne sert pas et a été ignorée.</translation>
     </message>
     <message>
         <source>The folder of your own themes, %1, could not be read, so they are not in the list: %2</source>
-        <translation>Le dossier de vos propres thèmes, %1, est illisible ; ils ne sont donc pas dans la liste : %2</translation>
+        <translation>Le dossier de vos propres thèmes, %1, est illisible&#xa0;; ils ne sont donc pas dans la liste&#xa0;: %2</translation>
     </message>
     <message numerus="yes">
         <source>It was not read: the app reads only %1 theme files.</source>
         <translation>
-            <numerusform>Il n’a pas été lu : l’application ne lit que %1 fichier de thème.</numerusform>
-            <numerusform>Il n’a pas été lu : l’application ne lit que %1 fichiers de thème.</numerusform>
+            <numerusform>Il n’a pas été lu&#xa0;: l’application ne lit que %1 fichier de thème.</numerusform>
+            <numerusform>Il n’a pas été lu&#xa0;: l’application ne lit que %1 fichiers de thème.</numerusform>
         </translation>
     </message>
     <message>
         <source>Its name was changed by hand, or it was copied here; use Import a theme.</source>
-        <translation>Son nom a été changé à la main, ou il a été copié ici ; utilisez « Importer un thème ».</translation>
+        <translation>Son nom a été changé à la main, ou il a été copié ici&#xa0;; utilisez «&#xa0;Importer un thème&#xa0;».</translation>
     </message>
     <message numerus="yes">
         <source>The app keeps at most %1 theme files, and there are %2. Remove one first, under Settings &gt; Theme &gt; Remove a theme.</source>
@@ -1725,15 +1725,15 @@
     </message>
     <message>
         <source>%1: is not a file in the folder</source>
-        <translation>%1 : ce n’est pas un fichier du dossier</translation>
+        <translation>%1&#xa0;: ce n’est pas un fichier du dossier</translation>
     </message>
     <message>
         <source>%1: could not be deleted (%2)</source>
-        <translation>%1 : suppression impossible (%2)</translation>
+        <translation>%1&#xa0;: suppression impossible (%2)</translation>
     </message>
     <message>
-        <source>The desktop's bin did not take %1, so nothing was deleted.</source>
-        <translation>La corbeille du bureau n’a pas accepté %1 ; rien n’a donc été supprimé.</translation>
+        <source>The desktop&apos;s bin did not take %1, so nothing was deleted.</source>
+        <translation>La corbeille du bureau n’a pas accepté %1&#xa0;; rien n’a donc été supprimé.</translation>
     </message>
     <message>
         <source>High contrast (light)</source>
@@ -1753,19 +1753,19 @@
     </message>
     <message>
         <source>%1 is unreadable, so a change to it could not re-arm the trust gate</source>
-        <translation>%1 est illisible : s’il changeait, l’application ne pourrait pas redemander votre accord</translation>
+        <translation>%1 est illisible&#xa0;: s’il changeait, l’application ne pourrait pas redemander votre accord</translation>
     </message>
     <message>
         <source>`%1` can mean two different files, because this program may ignore a link before `..`. Write the path without `..`</source>
         <translation>`%1` peut désigner deux fichiers différents, car ce programme peut ignorer un lien placé avant `..`. Écrivez le chemin sans `..`</translation>
     </message>
     <message>
-        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks' own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
+        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks&apos; own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
         <translation>l’application ne peut pas vérifier ce que `%1` exécute. Elle peut vérifier un fichier du projet (./serve.sh, avec toutes les options voulues), un fichier sans option après un programme connu pour l’exécuter (python3 app.py), `npm start`, `npm run` et un nom de script (ou pnpm, yarn, bun), `make` et une cible sans option, et les commandes de certains frameworks. Pour tout le reste, mettez la commande dans un fichier nommé start.sh et utilisez ./start.sh</translation>
     </message>
     <message>
         <source>cannot resolve %1: %2</source>
-        <translation>impossible de trouver %1 : %2</translation>
+        <translation>impossible de trouver %1&#xa0;: %2</translation>
     </message>
     <message>
         <source>%1 resolves to %2, outside the project directory</source>
@@ -1778,13 +1778,13 @@
     <message numerus="yes">
         <source>%1 is larger than %2 bytes, so it cannot be fingerprinted whole and a change past the cap would not re-arm the trust gate</source>
         <translation>
-            <numerusform>%1 dépasse %2 octet ; l’application ne peut pas en vérifier la totalité, et ne redemanderait pas votre accord si la suite changeait</numerusform>
-            <numerusform>%1 dépasse %2 octets ; l’application ne peut pas en vérifier la totalité, et ne redemanderait pas votre accord si la suite changeait</numerusform>
+            <numerusform>%1 dépasse %2 octet&#xa0;; l’application ne peut pas en vérifier la totalité, et ne redemanderait pas votre accord si la suite changeait</numerusform>
+            <numerusform>%1 dépasse %2 octets&#xa0;; l’application ne peut pas en vérifier la totalité, et ne redemanderait pas votre accord si la suite changeait</numerusform>
         </translation>
     </message>
     <message>
         <source>%1 is group- or other-writable: another account could change what it says after you confirm it. To fix this, run: %2</source>
-        <translation>%1 est modifiable par le groupe ou par tous : un autre compte pourrait changer son contenu après votre accord. Pour corriger cela, exécutez : %2</translation>
+        <translation>%1 est modifiable par le groupe ou par tous&#xa0;: un autre compte pourrait changer son contenu après votre accord. Pour corriger cela, exécutez&#xa0;: %2</translation>
     </message>
     <message>
         <source>%1 is owned by uid %2, who can rewrite it after it is confirmed</source>
@@ -1792,11 +1792,11 @@
     </message>
     <message>
         <source>cannot read %1: %2</source>
-        <translation>impossible de lire %1 : %2</translation>
+        <translation>impossible de lire %1&#xa0;: %2</translation>
     </message>
     <message>
         <source>%1: too many levels of symbolic links</source>
-        <translation>%1 : trop de liens symboliques imbriqués</translation>
+        <translation>%1&#xa0;: trop de liens symboliques imbriqués</translation>
     </message>
     <message>
         <source>%1 is owned by uid %2, who can replace the launcher after it is confirmed</source>
@@ -1804,17 +1804,17 @@
     </message>
     <message>
         <source>%1 is group- or other-writable without the sticky bit: another account could replace a file in it after you confirm it. To fix this, run: %2</source>
-        <translation>%1 est modifiable par le groupe ou par tous, sans le « sticky bit » : un autre compte pourrait y remplacer un fichier après votre accord. Pour corriger cela, exécutez : %2</translation>
+        <translation>%1 est modifiable par le groupe ou par tous, sans le «&#xa0;sticky bit&#xa0;»&#xa0;: un autre compte pourrait y remplacer un fichier après votre accord. Pour corriger cela, exécutez&#xa0;: %2</translation>
     </message>
     <message>
         <source>(this file is used; what it holds is not shown)</source>
-        <translation>(ce fichier est utilisé ; son contenu n’est pas affiché)</translation>
+        <translation>(ce fichier est utilisé&#xa0;; son contenu n’est pas affiché)</translation>
     </message>
     <message numerus="yes">
         <source>(this file is used; %1 more line(s) not shown)</source>
         <translation>
-            <numerusform>(ce fichier est utilisé ; %1 autre ligne non affichée)</numerusform>
-            <numerusform>(ce fichier est utilisé ; %1 autres lignes non affichées)</numerusform>
+            <numerusform>(ce fichier est utilisé&#xa0;; %1 autre ligne non affichée)</numerusform>
+            <numerusform>(ce fichier est utilisé&#xa0;; %1 autres lignes non affichées)</numerusform>
         </translation>
     </message>
 </context>
@@ -1834,7 +1834,7 @@
     </message>
     <message>
         <source>Services could not be checked, so no project is ticked. Tick each project you want. Nothing is saved until you press Save.</source>
-        <translation>Les services n’ont pas pu être vérifiés ; aucun projet n’est donc coché. Cochez chaque projet voulu. Rien n’est enregistré tant que vous n’appuyez pas sur Enregistrer.</translation>
+        <translation>Les services n’ont pas pu être vérifiés&#xa0;; aucun projet n’est donc coché. Cochez chaque projet voulu. Rien n’est enregistré tant que vous n’appuyez pas sur Enregistrer.</translation>
     </message>
     <message>
         <source>Untick any project you do not want. Nothing is saved until you press Save.</source>
@@ -1842,11 +1842,11 @@
     </message>
     <message>
         <source>No projects were found. Save keeps an empty list, so the next start does not scan again; Rescan looks again at any time.</source>
-        <translation>Aucun projet trouvé. « Enregistrer » garde une liste vide : le prochain démarrage ne refera pas l’analyse. « Réanalyser » relance la recherche à tout moment.</translation>
+        <translation>Aucun projet trouvé. «&#xa0;Enregistrer&#xa0;» garde une liste vide&#xa0;: le prochain démarrage ne refera pas l’analyse. «&#xa0;Réanalyser&#xa0;» relance la recherche à tout moment.</translation>
     </message>
     <message>
         <source>Not added, or not fully read:</source>
-        <translation>Non ajoutés, ou lus en partie seulement :</translation>
+        <translation>Non ajoutés, ou lus en partie seulement&#xa0;:</translation>
     </message>
     <message>
         <source>Services could not be checked</source>
@@ -1862,18 +1862,18 @@
     </message>
     <message>
         <source>Ticked: %1 of %2</source>
-        <translation>Cochés : %1 sur %2</translation>
+        <translation>Cochés&#xa0;: %1 sur %2</translation>
     </message>
 </context>
 <context>
     <name>LogPanel</name>
     <message>
         <source>Last error: %1</source>
-        <translation>Dernière erreur : %1</translation>
+        <translation>Dernière erreur&#xa0;: %1</translation>
     </message>
     <message>
         <source>Copied the last error: %1</source>
-        <translation>Dernière erreur copiée : %1</translation>
+        <translation>Dernière erreur copiée&#xa0;: %1</translation>
     </message>
     <message>
         <source>No match for %1.</source>
@@ -1881,35 +1881,35 @@
     </message>
     <message>
         <source>Found: %1</source>
-        <translation>Trouvé : %1</translation>
+        <translation>Trouvé&#xa0;: %1</translation>
     </message>
     <message>
         <source>Searched from the bottom again. Found: %1</source>
-        <translation>Recherche reprise depuis le bas. Trouvé : %1</translation>
+        <translation>Recherche reprise depuis le bas. Trouvé&#xa0;: %1</translation>
     </message>
     <message>
         <source>Searched from the top again. Found: %1</source>
-        <translation>Recherche reprise depuis le haut. Trouvé : %1</translation>
+        <translation>Recherche reprise depuis le haut. Trouvé&#xa0;: %1</translation>
     </message>
     <message>
         <source>No error lines in this output.</source>
         <translation>Aucune ligne d’erreur dans cette sortie.</translation>
     </message>
     <message>
-        <source>The system journal cannot be read here, so this service's output cannot be shown.</source>
-        <translation>Le journal du système est illisible ici ; la sortie de ce service ne peut donc pas être affichée.</translation>
+        <source>The system journal cannot be read here, so this service&apos;s output cannot be shown.</source>
+        <translation>Le journal du système est illisible ici&#xa0;; la sortie de ce service ne peut donc pas être affichée.</translation>
     </message>
     <message>
-        <source>Docker cannot be run here, so this project's output cannot be shown.</source>
-        <translation>Docker ne peut pas être exécuté ici ; la sortie de ce projet ne peut donc pas être affichée.</translation>
+        <source>Docker cannot be run here, so this project&apos;s output cannot be shown.</source>
+        <translation>Docker ne peut pas être exécuté ici&#xa0;; la sortie de ce projet ne peut donc pas être affichée.</translation>
     </message>
     <message>
         <source>%1 is not a valid unit name, so its output cannot be shown.</source>
-        <translation>%1 n’est pas un nom d’unité valide ; sa sortie ne peut donc pas être affichée.</translation>
+        <translation>%1 n’est pas un nom d’unité valide&#xa0;; sa sortie ne peut donc pas être affichée.</translation>
     </message>
     <message>
         <source>The journal reader failed: %1</source>
-        <translation>La lecture du journal a échoué : %1</translation>
+        <translation>La lecture du journal a échoué&#xa0;: %1</translation>
     </message>
     <message>
         <source>The journal reader stopped (exit %1).</source>
@@ -1920,12 +1920,12 @@
         <translation>Docker n’a plus rien à afficher (code %1). Ses conteneurs sont arrêtés, ou Docker l’est.</translation>
     </message>
     <message>
-        <source>Docker's output cannot be read: %1</source>
-        <translation>La sortie de Docker est illisible : %1</translation>
+        <source>Docker&apos;s output cannot be read: %1</source>
+        <translation>La sortie de Docker est illisible&#xa0;: %1</translation>
     </message>
     <message>
         <source>The log file cannot be read: %1</source>
-        <translation>Le fichier journal est illisible : %1</translation>
+        <translation>Le fichier journal est illisible&#xa0;: %1</translation>
     </message>
     <message>
         <source>There is no output to show for this project.</source>
@@ -1933,7 +1933,7 @@
     </message>
     <message>
         <source>This server was not started by this app, so its output is not available here. Anything below is from earlier runs this app started.</source>
-        <translation>Ce serveur n’a pas été démarré par l’application ; sa sortie n’est donc pas disponible ici. Le texte éventuel ci-dessous vient de démarrages précédents faits par l’application.</translation>
+        <translation>Ce serveur n’a pas été démarré par l’application&#xa0;; sa sortie n’est donc pas disponible ici. Le texte éventuel ci-dessous vient de démarrages précédents faits par l’application.</translation>
     </message>
     <message>
         <source>Following new output.</source>
@@ -1977,7 +1977,7 @@
     </message>
     <message>
         <source>F&amp;ind:</source>
-        <translation>&amp;Rechercher :</translation>
+        <translation>&amp;Rechercher&#xa0;:</translation>
     </message>
     <message>
         <source>Find in the output of %1</source>
@@ -2019,12 +2019,12 @@
 <context>
     <name>PortLookupDialog</name>
     <message>
-        <source>What's using a port?</source>
-        <translation>Qui utilise un port ?</translation>
+        <source>What&apos;s using a port?</source>
+        <translation>Qui utilise un port&#xa0;?</translation>
     </message>
     <message>
         <source>&amp;Port:</source>
-        <translation>&amp;Port :</translation>
+        <translation>&amp;Port&#xa0;:</translation>
     </message>
     <message>
         <source>Copy &amp;answer</source>
@@ -2039,19 +2039,19 @@
     <name>ProjectRow</name>
     <message>
         <source>Suggested: %1, free and used by no other project.</source>
-        <translation>Suggestion : %1, libre et utilisé par aucun autre projet.</translation>
+        <translation>Suggestion&#xa0;: %1, libre et utilisé par aucun autre projet.</translation>
     </message>
     <message>
         <source>Now port %1. Suggested: %2, free and used by no other project.</source>
-        <translation>Port actuel : %1. Suggestion : %2, libre et utilisé par aucun autre projet.</translation>
+        <translation>Port actuel&#xa0;: %1. Suggestion&#xa0;: %2, libre et utilisé par aucun autre projet.</translation>
     </message>
     <message>
-        <source>Not started when you logged in: %1. Each one's row says why.</source>
-        <translation>Non démarrés à l’ouverture de session : %1. La ligne de chacun dit pourquoi.</translation>
+        <source>Not started when you logged in: %1. Each one&apos;s row says why.</source>
+        <translation>Non démarrés à l’ouverture de session&#xa0;: %1. La ligne de chacun dit pourquoi.</translation>
     </message>
     <message>
         <source>Stopped on its own: %1. Its log says why.</source>
-        <translation>Arrêt inattendu : %1. Son journal dit pourquoi.</translation>
+        <translation>Arrêt inattendu&#xa0;: %1. Son journal dit pourquoi.</translation>
     </message>
     <message numerus="yes">
         <source>%1 new</source>
@@ -2102,43 +2102,43 @@
     </message>
     <message>
         <source>Rescan: no changes</source>
-        <translation>Nouvelle analyse : aucun changement</translation>
+        <translation>Nouvelle analyse&#xa0;: aucun changement</translation>
     </message>
     <message>
         <source>Rescan: %1</source>
-        <translation>Nouvelle analyse : %1</translation>
+        <translation>Nouvelle analyse&#xa0;: %1</translation>
     </message>
     <message>
         <source>Import: no changes</source>
-        <translation>Import : aucun changement</translation>
+        <translation>Import&#xa0;: aucun changement</translation>
     </message>
     <message>
         <source>Import: %1</source>
-        <translation>Import : %1</translation>
+        <translation>Import&#xa0;: %1</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
-        <translation>Les processus changent sans cesse pendant votre réflexion. Voici ceux qui occupent en ce moment le socket de %1. Arrêter ceux de la liste ? Un processus démarré ensuite ne sera pas arrêté.</translation>
+        <source>The processes keep changing while you decide. %1&apos;s socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <translation>Les processus changent sans cesse pendant votre réflexion. Voici ceux qui occupent en ce moment le socket de %1. Arrêter ceux de la liste&#xa0;? Un processus démarré ensuite ne sera pas arrêté.</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
-        <translation>Les processus changent sans cesse pendant votre réflexion. Voici ceux qui occupent en ce moment le port de %1. Arrêter ceux de la liste ? Un processus démarré ensuite ne sera pas arrêté.</translation>
+        <source>The processes keep changing while you decide. %1&apos;s port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <translation>Les processus changent sans cesse pendant votre réflexion. Voici ceux qui occupent en ce moment le port de %1. Arrêter ceux de la liste&#xa0;? Un processus démarré ensuite ne sera pas arrêté.</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's socket is now held by these. Stop all of them?</source>
-        <translation>Les processus ont changé pendant votre réflexion. Voici ceux qui occupent maintenant le socket de %1. Les arrêter tous ?</translation>
+        <source>The processes changed while you were deciding. %1&apos;s socket is now held by these. Stop all of them?</source>
+        <translation>Les processus ont changé pendant votre réflexion. Voici ceux qui occupent maintenant le socket de %1. Les arrêter tous&#xa0;?</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's port is now held by these. Stop all of them?</source>
-        <translation>Les processus ont changé pendant votre réflexion. Voici ceux qui occupent maintenant le port de %1. Les arrêter tous ?</translation>
+        <source>The processes changed while you were deciding. %1&apos;s port is now held by these. Stop all of them?</source>
+        <translation>Les processus ont changé pendant votre réflexion. Voici ceux qui occupent maintenant le port de %1. Les arrêter tous&#xa0;?</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
-        <translation>Le socket de %1 est occupé par un serveur que cette application n’a pas démarré. Son arrêt mettra fin à tous ces processus :</translation>
+        <source>%1&apos;s socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <translation>Le socket de %1 est occupé par un serveur que cette application n’a pas démarré. Son arrêt mettra fin à tous ces processus&#xa0;:</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
-        <translation>Le port de %1 est occupé par un serveur que cette application n’a pas démarré. Son arrêt mettra fin à tous ces processus :</translation>
+        <source>%1&apos;s port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <translation>Le port de %1 est occupé par un serveur que cette application n’a pas démarré. Son arrêt mettra fin à tous ces processus&#xa0;:</translation>
     </message>
     <message>
         <source>The text size cannot be changed on this desktop</source>
@@ -2146,11 +2146,11 @@
     </message>
     <message>
         <source>The text size could not be saved: %1</source>
-        <translation>La taille du texte n’a pas pu être enregistrée : %1</translation>
+        <translation>La taille du texte n’a pas pu être enregistrée&#xa0;: %1</translation>
     </message>
     <message>
         <source>The text size was saved, but may not survive a crash: %1</source>
-        <translation>La taille du texte est enregistrée, mais pourrait être perdue en cas de plantage : %1</translation>
+        <translation>La taille du texte est enregistrée, mais pourrait être perdue en cas de plantage&#xa0;: %1</translation>
     </message>
     <message>
         <source>an internal error, recorded in the log</source>
@@ -2189,7 +2189,7 @@
         <translation>&amp;Centrer à l’écran (indisponible sur ce bureau)</translation>
     </message>
     <message>
-        <source>This desktop does not let an application place its own window, and KDE's window manager could not be reached.</source>
+        <source>This desktop does not let an application place its own window, and KDE&apos;s window manager could not be reached.</source>
         <translation>Ce bureau ne laisse pas une application placer sa propre fenêtre, et le gestionnaire de fenêtres de KDE n’a pas pu être joint.</translation>
     </message>
     <message>
@@ -2197,7 +2197,7 @@
         <translation>Afficher les projets &amp;masqués</translation>
     </message>
     <message>
-        <source>What's using a &amp;port...</source>
+        <source>What&apos;s using a &amp;port...</source>
         <translation>Qui utilise un &amp;port...</translation>
     </message>
     <message>
@@ -2238,7 +2238,7 @@
     </message>
     <message>
         <source>%1 %</source>
-        <translation>%1 %</translation>
+        <translation>%1&#xa0;%</translation>
     </message>
     <message>
         <source>&amp;Preferences...</source>
@@ -2250,31 +2250,31 @@
     </message>
     <message>
         <source>The theme could not be saved: %1</source>
-        <translation>Le thème n’a pas pu être enregistré : %1</translation>
+        <translation>Le thème n’a pas pu être enregistré&#xa0;: %1</translation>
     </message>
     <message>
         <source>The theme was saved, but may not survive a crash: %1</source>
-        <translation>Le thème est enregistré, mais pourrait être perdu en cas de plantage : %1</translation>
+        <translation>Le thème est enregistré, mais pourrait être perdu en cas de plantage&#xa0;: %1</translation>
     </message>
     <message>
         <source>The theme action failed: %1</source>
-        <translation>L’action sur le thème a échoué : %1</translation>
+        <translation>L’action sur le thème a échoué&#xa0;: %1</translation>
     </message>
     <message>
         <source>The theme “%1” is now in use. Ctrl+Shift+T goes back to %2.</source>
-        <translation>Le thème « %1 » est maintenant utilisé. Ctrl+Maj+T revient à %2.</translation>
+        <translation>Le thème «&#xa0;%1&#xa0;» est maintenant utilisé. Ctrl+Maj+T revient à %2.</translation>
     </message>
     <message>
         <source>Its file was saved, but may not survive a crash: %1</source>
-        <translation>Son fichier est enregistré, mais pourrait être perdu en cas de plantage : %1</translation>
+        <translation>Son fichier est enregistré, mais pourrait être perdu en cas de plantage&#xa0;: %1</translation>
     </message>
     <message>
         <source>“%1” was removed.</source>
-        <translation>« %1 » a été supprimé.</translation>
+        <translation>«&#xa0;%1&#xa0;» a été supprimé.</translation>
     </message>
     <message>
         <source>Theme saved to %1, but may not survive a crash: %2</source>
-        <translation>Thème enregistré dans %1, mais il pourrait être perdu en cas de plantage : %2</translation>
+        <translation>Thème enregistré dans %1, mais il pourrait être perdu en cas de plantage&#xa0;: %2</translation>
     </message>
     <message>
         <source>Theme saved to %1</source>
@@ -2306,7 +2306,7 @@
     </message>
     <message>
         <source>Replace file?</source>
-        <translation>Remplacer le fichier ?</translation>
+        <translation>Remplacer le fichier&#xa0;?</translation>
     </message>
     <message>
         <source>%1 already exists.
@@ -2314,7 +2314,7 @@
 Replace it?</source>
         <translation>%1 existe déjà.
 
-Le remplacer ?</translation>
+Le remplacer&#xa0;?</translation>
     </message>
     <message>
         <source>Import profile</source>
@@ -2322,11 +2322,11 @@ Le remplacer ?</translation>
     </message>
     <message>
         <source>Profile saved to %1, but may not survive a crash: %2</source>
-        <translation>Profil enregistré dans %1, mais il pourrait être perdu en cas de plantage : %2</translation>
+        <translation>Profil enregistré dans %1, mais il pourrait être perdu en cas de plantage&#xa0;: %2</translation>
     </message>
     <message>
         <source>Profile not saved: %1</source>
-        <translation>Profil non enregistré : %1</translation>
+        <translation>Profil non enregistré&#xa0;: %1</translation>
     </message>
     <message>
         <source>Profile saved to %1</source>
@@ -2334,27 +2334,27 @@ Le remplacer ?</translation>
     </message>
     <message>
         <source>a rescan began while the question was open; nothing was imported</source>
-        <translation>une nouvelle analyse a commencé pendant que la question était ouverte ; rien n’a été importé</translation>
+        <translation>une nouvelle analyse a commencé pendant que la question était ouverte&#xa0;; rien n’a été importé</translation>
     </message>
     <message>
-        <source>The profile's preferences and scan folders were not applied.</source>
+        <source>The profile&apos;s preferences and scan folders were not applied.</source>
         <translation>Les préférences et les dossiers à analyser du profil n’ont pas été appliqués.</translation>
     </message>
     <message>
         <source>Profile not loaded: %1</source>
-        <translation>Profil non chargé : %1</translation>
+        <translation>Profil non chargé&#xa0;: %1</translation>
     </message>
     <message>
-        <source>The profile's preferences and folders could not be applied: an internal error, recorded in the log</source>
-        <translation>Les préférences et les dossiers du profil n’ont pas pu être appliqués : une erreur interne, notée dans le journal</translation>
+        <source>The profile&apos;s preferences and folders could not be applied: an internal error, recorded in the log</source>
+        <translation>Les préférences et les dossiers du profil n’ont pas pu être appliqués&#xa0;: une erreur interne, notée dans le journal</translation>
     </message>
     <message>
-        <source>Use the profile's preferences?</source>
-        <translation>Utiliser les préférences du profil ?</translation>
+        <source>Use the profile&apos;s preferences?</source>
+        <translation>Utiliser les préférences du profil&#xa0;?</translation>
     </message>
     <message>
         <source>This profile also holds preferences: theme, text size, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
-        <translation>Ce profil contient aussi des préférences : thème, taille du texte, fréquence de vérification, taille du journal, mots d’erreur, raccourcis et recherche de mises à jour. Les utiliser à la place des vôtres ?</translation>
+        <translation>Ce profil contient aussi des préférences&#xa0;: thème, taille du texte, fréquence de vérification, taille du journal, mots d’erreur, raccourcis et recherche de mises à jour. Les utiliser à la place des vôtres&#xa0;?</translation>
     </message>
     <message>
         <source>Filter…</source>
@@ -2389,11 +2389,11 @@ Le remplacer ?</translation>
         <translation>Fermer le message</translation>
     </message>
     <message>
-        <source>What's &amp;new</source>
+        <source>What&apos;s &amp;new</source>
         <translation>&amp;Nouveautés</translation>
     </message>
     <message>
-        <source>What's new in the update</source>
+        <source>What&apos;s new in the update</source>
         <translation>Nouveautés de la mise à jour</translation>
     </message>
     <message>
@@ -2409,30 +2409,30 @@ Le remplacer ?</translation>
     </message>
     <message>
         <source>%1 started</source>
-        <translation>%1 : démarré</translation>
+        <translation>%1&#xa0;: démarré</translation>
     </message>
     <message>
         <source>%1 stopped</source>
-        <translation>%1 : arrêté</translation>
+        <translation>%1&#xa0;: arrêté</translation>
     </message>
     <message>
         <source>%1 restarted</source>
-        <translation>%1 : redémarré</translation>
+        <translation>%1&#xa0;: redémarré</translation>
     </message>
     <message>
         <source>%1: action finished</source>
-        <translation>%1 : action terminée</translation>
+        <translation>%1&#xa0;: action terminée</translation>
     </message>
     <message>
         <source>No update is ready to install.</source>
         <translation>Aucune mise à jour n’est prête à installer.</translation>
     </message>
     <message>
-        <source>Couldn't read GitHub's reply.</source>
+        <source>Couldn&apos;t read GitHub&apos;s reply.</source>
         <translation>La réponse de GitHub est illisible.</translation>
     </message>
     <message>
-        <source>Couldn't reach GitHub to check for updates.</source>
+        <source>Couldn&apos;t reach GitHub to check for updates.</source>
         <translation>Impossible de joindre GitHub pour rechercher des mises à jour.</translation>
     </message>
     <message>
@@ -2441,19 +2441,19 @@ Le remplacer ?</translation>
     </message>
     <message>
         <source>The skipped version could not be saved: %1</source>
-        <translation>La version ignorée n’a pas pu être enregistrée : %1</translation>
+        <translation>La version ignorée n’a pas pu être enregistrée&#xa0;: %1</translation>
     </message>
     <message>
         <source>The skipped version was saved, but may not survive a crash: %1</source>
-        <translation>La version ignorée est enregistrée, mais pourrait être perdue en cas de plantage : %1</translation>
+        <translation>La version ignorée est enregistrée, mais pourrait être perdue en cas de plantage&#xa0;: %1</translation>
     </message>
     <message>
-        <source>The Update window's size could not be saved: %1</source>
-        <translation>La taille de la fenêtre Mise à jour n’a pas pu être enregistrée : %1</translation>
+        <source>The Update window&apos;s size could not be saved: %1</source>
+        <translation>La taille de la fenêtre Mise à jour n’a pas pu être enregistrée&#xa0;: %1</translation>
     </message>
     <message>
-        <source>The Update window's size was saved, but may not survive a crash: %1</source>
-        <translation>La taille de la fenêtre Mise à jour est enregistrée, mais pourrait être perdue en cas de plantage : %1</translation>
+        <source>The Update window&apos;s size was saved, but may not survive a crash: %1</source>
+        <translation>La taille de la fenêtre Mise à jour est enregistrée, mais pourrait être perdue en cas de plantage&#xa0;: %1</translation>
     </message>
     <message>
         <source>The update is installed. The app is about to reopen.</source>
@@ -2477,20 +2477,20 @@ Le remplacer ?</translation>
 
 with arguments:
 %2</source>
-        <translation>Ceci va exécuter :
+        <translation>Ceci va exécuter&#xa0;:
 %1
 
-avec les arguments :
+avec les arguments&#xa0;:
 %2</translation>
     </message>
     <message>
         <source>
 
-which runs, from the project's own files:
+which runs, from the project&apos;s own files:
 %3</source>
         <translation>
 
-qui lance, depuis les fichiers du projet :
+qui lance, depuis les fichiers du projet&#xa0;:
 %3</translation>
     </message>
     <message>
@@ -2508,7 +2508,7 @@ Docker also reads these files of the project:
 %5</source>
         <translation>
 
-Docker lit aussi ces fichiers du projet :
+Docker lit aussi ces fichiers du projet&#xa0;:
 %5</translation>
     </message>
     <message>
@@ -2521,16 +2521,16 @@ in the folder:
 %7</source>
         <translation>
 
-Projet :
+Projet&#xa0;:
 %6
 
-dans le dossier :
+dans le dossier&#xa0;:
 %7</translation>
     </message>
     <message>
         <source>
 
-Docker will do what these files say. That can include downloading programs, building the project's Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
+Docker will do what these files say. That can include downloading programs, building the project&apos;s Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
         <translation>
 
 Docker fera ce que disent ces fichiers. Il peut s’agir de télécharger des programmes, de construire le Dockerfile du projet ou de donner à des conteneurs l’accès à vos fichiers. L’application vous redemandera votre accord si l’un des fichiers indiqués ici change. Elle ne vérifie ni le Dockerfile, ni les images téléchargées, ni les autres fichiers auxquels ceux-ci renvoient.</translation>
@@ -2553,7 +2553,7 @@ L’application vous redemandera votre accord si ce qui est affiché ici change,
     </message>
     <message>
         <source>Run this launcher?</source>
-        <translation>Exécuter ce lanceur ?</translation>
+        <translation>Exécuter ce lanceur&#xa0;?</translation>
     </message>
     <message>
         <source>&amp;Yes</source>
@@ -2565,41 +2565,41 @@ L’application vous redemandera votre accord si ce qui est affiché ici change,
     </message>
     <message>
         <source>Stop all?</source>
-        <translation>Tout arrêter ?</translation>
+        <translation>Tout arrêter&#xa0;?</translation>
     </message>
     <message>
         <source>This stops:
 %1</source>
-        <translation>Ceci arrête :
+        <translation>Ceci arrête&#xa0;:
 %1</translation>
     </message>
     <message>
         <source>
 
-These keep running, because this app does not run them itself; use each one's own Stop:
+These keep running, because this app does not run them itself; use each one&apos;s own Stop:
 %1</source>
         <translation>
 
-Ceux-ci restent en marche, car l’application ne les gère pas elle-même ; utilisez le bouton Arrêter de chacun :
+Ceux-ci restent en marche, car l’application ne les gère pas elle-même&#xa0;; utilisez le bouton Arrêter de chacun&#xa0;:
 %1</translation>
     </message>
     <message>
-        <source>Start last session's servers?</source>
-        <translation>Démarrer les serveurs de la dernière session ?</translation>
+        <source>Start last session&apos;s servers?</source>
+        <translation>Démarrer les serveurs de la dernière session&#xa0;?</translation>
     </message>
     <message>
         <source>These were running when the app last closed, and are stopped now:
 %1
 
 Start them again?</source>
-        <translation>Ceux-ci étaient en marche à la dernière fermeture de l’application et sont maintenant arrêtés :
+        <translation>Ceux-ci étaient en marche à la dernière fermeture de l’application et sont maintenant arrêtés&#xa0;:
 %1
 
-Les redémarrer ?</translation>
+Les redémarrer&#xa0;?</translation>
     </message>
     <message>
         <source>%1 was not started: there is no launcher to show you</source>
-        <translation>%1 n’a pas été démarré : il n’y a pas de lanceur à vous montrer</translation>
+        <translation>%1 n’a pas été démarré&#xa0;: il n’y a pas de lanceur à vous montrer</translation>
     </message>
     <message>
         <source>%1 was not started</source>
@@ -2614,7 +2614,7 @@ Les redémarrer ?</translation>
         <translation>Ce serveur n’a pas été démarré ici</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start.
+        <source>%1&apos;s socket is held by a server this manager did not start.
 
 Service:
 %2
@@ -2634,25 +2634,25 @@ Started:
 Continue?</source>
         <translation>Le socket de %1 est occupé par un serveur que cette application n’a pas démarré.
 
-Service :
+Service&#xa0;:
 %2
 
-Programme :
+Programme&#xa0;:
 %3
 
-Uid du propriétaire :
+Uid du propriétaire&#xa0;:
 %4
 
-Commande :
+Commande&#xa0;:
 %5
 
-Démarré :
+Démarré&#xa0;:
 %6
 
-Continuer ?</translation>
+Continuer&#xa0;?</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start.
+        <source>%1&apos;s port is held by a server this manager did not start.
 
 Service:
 %2
@@ -2672,22 +2672,22 @@ Started:
 Continue?</source>
         <translation>Le port de %1 est occupé par un serveur que cette application n’a pas démarré.
 
-Service :
+Service&#xa0;:
 %2
 
-Programme :
+Programme&#xa0;:
 %3
 
-Uid du propriétaire :
+Uid du propriétaire&#xa0;:
 %4
 
-Commande :
+Commande&#xa0;:
 %5
 
-Démarré :
+Démarré&#xa0;:
 %6
 
-Continuer ?</translation>
+Continuer&#xa0;?</translation>
     </message>
     <message>
         <source>Stop a server started elsewhere</source>
@@ -2719,19 +2719,19 @@ Continuer ?</translation>
     </message>
     <message>
         <source>The server for %1 changed while you were deciding — nothing was stopped; look at its details again</source>
-        <translation>Le serveur de %1 a changé pendant votre réflexion — rien n’a été arrêté ; regardez de nouveau ses détails</translation>
+        <translation>Le serveur de %1 a changé pendant votre réflexion — rien n’a été arrêté&#xa0;; regardez de nouveau ses détails</translation>
     </message>
     <message>
         <source>cannot stop %1: %2</source>
-        <translation>impossible d’arrêter %1 : %2</translation>
+        <translation>impossible d’arrêter %1&#xa0;: %2</translation>
     </message>
     <message>
         <source>The server for %1 changed while you were deciding — nothing was restarted; look at its details again</source>
-        <translation>Le serveur de %1 a changé pendant votre réflexion — rien n’a été redémarré ; regardez de nouveau ses détails</translation>
+        <translation>Le serveur de %1 a changé pendant votre réflexion — rien n’a été redémarré&#xa0;; regardez de nouveau ses détails</translation>
     </message>
     <message>
         <source>%1 is running but not listening on one port this app can open; nothing was opened</source>
-        <translation>%1 est en marche, mais n’écoute pas sur un port unique que l’application peut ouvrir ; rien n’a été ouvert</translation>
+        <translation>%1 est en marche, mais n’écoute pas sur un port unique que l’application peut ouvrir&#xa0;; rien n’a été ouvert</translation>
     </message>
     <message>
         <source>%1 has no port to open</source>
@@ -2739,22 +2739,22 @@ Continuer ?</translation>
     </message>
     <message>
         <source>%1 changed before its page could open — nothing was opened; try again</source>
-        <translation>%1 a changé avant l’ouverture de sa page — rien n’a été ouvert ; réessayez</translation>
+        <translation>%1 a changé avant l’ouverture de sa page — rien n’a été ouvert&#xa0;; réessayez</translation>
     </message>
     <message>
         <source>%1 changed while you were deciding — nothing was opened; try again</source>
-        <translation>%1 a changé pendant votre réflexion — rien n’a été ouvert ; réessayez</translation>
+        <translation>%1 a changé pendant votre réflexion — rien n’a été ouvert&#xa0;; réessayez</translation>
     </message>
     <message>
-        <source>%1's browser is installed but its desktop entry could not be read - opening in the default</source>
+        <source>%1&apos;s browser is installed but its desktop entry could not be read - opening in the default</source>
         <translation>Le navigateur de %1 est installé, mais son raccourci d’application est illisible - ouverture dans le navigateur par défaut</translation>
     </message>
     <message>
-        <source>%1's browser was not found, but the browser list was cut short - opening in the default</source>
+        <source>%1&apos;s browser was not found, but the browser list was cut short - opening in the default</source>
         <translation>Le navigateur de %1 n’a pas été trouvé, mais la liste des navigateurs était incomplète - ouverture dans le navigateur par défaut</translation>
     </message>
     <message>
-        <source>%1's chosen browser is not installed - opening in the default</source>
+        <source>%1&apos;s chosen browser is not installed - opening in the default</source>
         <translation>Le navigateur choisi pour %1 n’est pas installé - ouverture dans le navigateur par défaut</translation>
     </message>
     <message>
@@ -2771,11 +2771,11 @@ Continuer ?</translation>
     </message>
     <message>
         <source>%1: the site is now checked every 10 seconds</source>
-        <translation>%1 : le site est maintenant vérifié toutes les 10 secondes</translation>
+        <translation>%1&#xa0;: le site est maintenant vérifié toutes les 10 secondes</translation>
     </message>
     <message>
         <source>%1: the site is not checked</source>
-        <translation>%1 : le site n’est pas vérifié</translation>
+        <translation>%1&#xa0;: le site n’est pas vérifié</translation>
     </message>
     <message>
         <source>%1 will not start when you log in</source>
@@ -2787,7 +2787,7 @@ Continuer ?</translation>
     </message>
     <message>
         <source>%1 cannot start when you log in: your answer could not be saved (%2)</source>
-        <translation>%1 ne peut pas démarrer à l’ouverture de session : votre réponse n’a pas pu être enregistrée (%2)</translation>
+        <translation>%1 ne peut pas démarrer à l’ouverture de session&#xa0;: votre réponse n’a pas pu être enregistrée (%2)</translation>
     </message>
     <message>
         <source>A page starts with / and has no spaces</source>
@@ -2795,7 +2795,7 @@ Continuer ?</translation>
     </message>
     <message>
         <source>%1 checks %2</source>
-        <translation>%1 : la page vérifiée est %2</translation>
+        <translation>%1&#xa0;: la page vérifiée est %2</translation>
     </message>
     <message>
         <source>A port is a whole number from %1 to %2</source>
@@ -2810,8 +2810,8 @@ Continuer ?</translation>
         <translation>%1 utilisera le port %2 au prochain démarrage</translation>
     </message>
     <message>
-        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project's own files give:</source>
-        <translation>Port de %1, entre %2 et %3. Laissez vide pour utiliser le port indiqué par les fichiers du projet :</translation>
+        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project&apos;s own files give:</source>
+        <translation>Port de %1, entre %2 et %3. Laissez vide pour utiliser le port indiqué par les fichiers du projet&#xa0;:</translation>
     </message>
     <message>
         <source>Change port</source>
@@ -2837,7 +2837,7 @@ Continuer ?</translation>
         <source>Full path of the unix socket %1 listens on, such as
 /run/user/1000/site.sock. Leave it empty to use the port:</source>
         <translation>Chemin complet du socket Unix sur lequel %1 écoute, par exemple
-/run/user/1000/site.sock. Laissez vide pour utiliser le port :</translation>
+/run/user/1000/site.sock. Laissez vide pour utiliser le port&#xa0;:</translation>
     </message>
     <message>
         <source>%1 uses its detected command from its next start</source>
@@ -2857,11 +2857,11 @@ Continuer ?</translation>
     </message>
     <message>
         <source>%1: nothing was opened — %2</source>
-        <translation>%1 : rien n’a été ouvert — %2</translation>
+        <translation>%1&#xa0;: rien n’a été ouvert — %2</translation>
     </message>
     <message>
         <source>%1: that menu entry has changed; open the menu again</source>
-        <translation>%1 : cette entrée de menu a changé ; rouvrez le menu</translation>
+        <translation>%1&#xa0;: cette entrée de menu a changé&#xa0;; rouvrez le menu</translation>
     </message>
     <message>
         <source>%1 was not run</source>
@@ -2869,7 +2869,7 @@ Continuer ?</translation>
     </message>
     <message>
         <source>%1 will ask again after the app restarts: your answer could not be saved (%2)</source>
-        <translation>Votre accord pour %1 sera redemandé après le redémarrage de l’application : votre réponse n’a pas pu être enregistrée (%2)</translation>
+        <translation>Votre accord pour %1 sera redemandé après le redémarrage de l’application&#xa0;: votre réponse n’a pas pu être enregistrée (%2)</translation>
     </message>
     <message>
         <source>This will run:
@@ -2881,21 +2881,21 @@ Project:
 in the folder:
 %3
 
-The app asks when a command is new or has changed, and when one of the project's files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
-        <translation>Ceci va exécuter :
+The app asks when a command is new or has changed, and when one of the project&apos;s files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
+        <translation>Ceci va exécuter&#xa0;:
 %1
 
-Projet :
+Projet&#xa0;:
 %2
 
-dans le dossier :
+dans le dossier&#xa0;:
 %3
 
 L’application demande votre accord quand une commande est nouvelle ou a changé, et quand un fichier du projet qu’elle sait exécuté par cette commande a changé. Elle ne peut pas connaître tous les fichiers qu’un programme lit.</translation>
     </message>
     <message>
         <source>Run this command?</source>
-        <translation>Exécuter cette commande ?</translation>
+        <translation>Exécuter cette commande&#xa0;?</translation>
     </message>
     <message>
         <source>This command needs your yes before the app runs it.</source>
@@ -2918,11 +2918,11 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>%1 finished</source>
-        <translation>%1 : terminé</translation>
+        <translation>%1&#xa0;: terminé</translation>
     </message>
     <message>
         <source>%1 failed (exit %2)</source>
-        <translation>%1 : échec (code %2)</translation>
+        <translation>%1&#xa0;: échec (code %2)</translation>
     </message>
     <message>
         <source>Custom actions for %1 saved</source>
@@ -2934,15 +2934,15 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>Page to ask %1 for, such as /health:</source>
-        <translation>Page à demander à %1, par exemple /health :</translation>
+        <translation>Page à demander à %1, par exemple /health&#xa0;:</translation>
     </message>
     <message>
         <source>%1 may still start without asking: its folder does not answer, so the app cannot tell. Try again when it does.</source>
-        <translation>%1 pourrait encore démarrer sans demander votre accord : son dossier ne répond pas et l’application ne peut pas le savoir. Réessayez quand il répondra.</translation>
+        <translation>%1 pourrait encore démarrer sans demander votre accord&#xa0;: son dossier ne répond pas et l’application ne peut pas le savoir. Réessayez quand il répondra.</translation>
     </message>
     <message>
         <source>%1 will ask before it starts again only until the app closes: the change could not be saved (%2)</source>
-        <translation>%1 demandera votre accord avant son prochain démarrage, mais seulement jusqu’à la fermeture de l’application : le changement n’a pas pu être enregistré (%2)</translation>
+        <translation>%1 demandera votre accord avant son prochain démarrage, mais seulement jusqu’à la fermeture de l’application&#xa0;: le changement n’a pas pu être enregistré (%2)</translation>
     </message>
     <message>
         <source>%1 will ask before it starts again</source>
@@ -2962,15 +2962,15 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>Rescan gave up: a folder it reads stopped answering, perhaps a network drive. Try again once it is back.</source>
-        <translation>Analyse abandonnée : un dossier à lire ne répond plus, peut-être un lecteur réseau. Réessayez quand il sera de nouveau accessible.</translation>
+        <translation>Analyse abandonnée&#xa0;: un dossier à lire ne répond plus, peut-être un lecteur réseau. Réessayez quand il sera de nouveau accessible.</translation>
     </message>
     <message>
         <source>Profile not loaded: a project folder stopped answering, perhaps a network drive. Try again once it is back.</source>
-        <translation>Profil non chargé : un dossier de projet ne répond plus, peut-être un lecteur réseau. Réessayez quand il sera de nouveau accessible.</translation>
+        <translation>Profil non chargé&#xa0;: un dossier de projet ne répond plus, peut-être un lecteur réseau. Réessayez quand il sera de nouveau accessible.</translation>
     </message>
     <message>
         <source>Rescan failed: %1</source>
-        <translation>L’analyse a échoué : %1</translation>
+        <translation>L’analyse a échoué&#xa0;: %1</translation>
     </message>
     <message>
         <source>Nothing saved. Press Rescan, or restart, to choose again.</source>
@@ -2979,21 +2979,21 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     <message numerus="yes">
         <source>Saved %1 of %2 projects</source>
         <translation>
-            <numerusform>Projets enregistrés : %1 sur %2</numerusform>
-            <numerusform>Projets enregistrés : %1 sur %2</numerusform>
+            <numerusform>Projets enregistrés&#xa0;: %1 sur %2</numerusform>
+            <numerusform>Projets enregistrés&#xa0;: %1 sur %2</numerusform>
         </translation>
     </message>
     <message>
         <source>%1 — saved, but may not survive a crash: %2</source>
-        <translation>%1 — enregistré, mais pourrait être perdu en cas de plantage : %2</translation>
+        <translation>%1 — enregistré, mais pourrait être perdu en cas de plantage&#xa0;: %2</translation>
     </message>
     <message>
         <source>%1 — not saved: %2</source>
-        <translation>%1 — non enregistré : %2</translation>
+        <translation>%1 — non enregistré&#xa0;: %2</translation>
     </message>
     <message>
         <source>The project list was changed outside the app since it was read; that version is kept as %1</source>
-        <translation>La liste des projets a été modifiée en dehors de l’application depuis sa lecture ; cette version est conservée sous %1</translation>
+        <translation>La liste des projets a été modifiée en dehors de l’application depuis sa lecture&#xa0;; cette version est conservée sous %1</translation>
     </message>
     <message>
         <source>A maximised window fills the screen. Restore it to centre it.</source>
@@ -3005,11 +3005,11 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>Whether the tray notice was shown could not be saved: %1</source>
-        <translation>Impossible d’enregistrer que l’avis sur la boîte à miniatures a été affiché : %1</translation>
+        <translation>Impossible d’enregistrer que l’avis sur la boîte à miniatures a été affiché&#xa0;: %1</translation>
     </message>
     <message>
         <source>Whether the tray notice was shown was saved, but may not survive a crash: %1</source>
-        <translation>L’affichage de l’avis sur la boîte à miniatures est noté, mais pourrait être oublié en cas de plantage : %1</translation>
+        <translation>L’affichage de l’avis sur la boîte à miniatures est noté, mais pourrait être oublié en cas de plantage&#xa0;: %1</translation>
     </message>
     <message>
         <source>Auto</source>
@@ -3053,27 +3053,27 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>starting (slow — %1s)</source>
-        <translation>démarrage (lent — %1 s)</translation>
+        <translation>démarrage (lent — %1&#xa0;s)</translation>
     </message>
     <message>
         <source>starting (%1s of about %2s)</source>
-        <translation>démarrage (%1 s sur env. %2 s)</translation>
+        <translation>démarrage (%1&#xa0;s sur env.&#xa0;%2&#xa0;s)</translation>
     </message>
     <message>
         <source>starting (%1s)</source>
-        <translation>démarrage (%1 s)</translation>
+        <translation>démarrage (%1&#xa0;s)</translation>
     </message>
     <message>
         <source>%1s</source>
-        <translation>%1 s</translation>
+        <translation>%1&#xa0;s</translation>
     </message>
     <message>
         <source>slow — %1s</source>
-        <translation>lent — %1 s</translation>
+        <translation>lent — %1&#xa0;s</translation>
     </message>
     <message>
         <source>%1s of about %2s</source>
-        <translation>%1 s sur env. %2 s</translation>
+        <translation>%1&#xa0;s sur env.&#xa0;%2&#xa0;s</translation>
     </message>
     <message>
         <source>starting (slow)</source>
@@ -3100,7 +3100,7 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>(files: %1)</source>
-        <translation>(fichiers : %1)</translation>
+        <translation>(fichiers&#xa0;: %1)</translation>
     </message>
     <message>
         <source>(confirmed)</source>
@@ -3124,15 +3124,15 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>%1 MB</source>
-        <translation>%1 Mo</translation>
+        <translation>%1&#xa0;Mo</translation>
     </message>
     <message>
         <source>%1 GB</source>
-        <translation>%1 Go</translation>
+        <translation>%1&#xa0;Go</translation>
     </message>
     <message>
         <source>CPU %1%</source>
-        <translation>CPU %1 %</translation>
+        <translation>CPU %1&#xa0;%</translation>
     </message>
     <message>
         <source>%1 · %2</source>
@@ -3363,7 +3363,7 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
         <translation>Toujours actif dans la boîte à miniatures</translation>
     </message>
     <message>
-        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon's menu to close it.</source>
+        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon&apos;s menu to close it.</source>
         <translation>Local Web Server Manager continue de surveiller vos projets. Cliquez sur son icône dans la boîte à miniatures pour retrouver la fenêtre, ou choisissez Quitter dans le menu de l’icône pour le fermer.</translation>
     </message>
     <message>
@@ -3394,7 +3394,7 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     <name>QuestionDialog</name>
     <message>
         <source>the word “%1”</source>
-        <translation>le mot « %1 »</translation>
+        <translation>le mot «&#xa0;%1&#xa0;»</translation>
     </message>
     <message>
         <source>the window background</source>
@@ -3446,19 +3446,19 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>%1 on %2: %3 to 1, needs %4 to 1</source>
-        <translation>%1 sur %2 : contraste de %3 pour 1, il faut %4 pour 1</translation>
+        <translation>%1 sur %2&#xa0;: contraste de %3 pour 1, il faut %4 pour 1</translation>
     </message>
     <message>
         <source>It replaces the theme “%1” you already have.</source>
-        <translation>Il remplace le thème « %1 » que vous avez déjà.</translation>
+        <translation>Il remplace le thème «&#xa0;%1&#xa0;» que vous avez déjà.</translation>
     </message>
     <message>
-        <source>It replaces the file “%1” in the app's themes folder. That file cannot be used as it is, and may be your only copy.</source>
-        <translation>Il remplace le fichier « %1 » dans le dossier des thèmes de l’application. Ce fichier est inutilisable en l’état, et c’est peut-être votre seule copie.</translation>
+        <source>It replaces the file “%1” in the app&apos;s themes folder. That file cannot be used as it is, and may be your only copy.</source>
+        <translation>Il remplace le fichier «&#xa0;%1&#xa0;» dans le dossier des thèmes de l’application. Ce fichier est inutilisable en l’état, et c’est peut-être votre seule copie.</translation>
     </message>
     <message>
         <source>Some of its colours are hard to read together:</source>
-        <translation>Certaines de ses couleurs sont difficiles à lire ensemble :</translation>
+        <translation>Certaines de ses couleurs sont difficiles à lire ensemble&#xa0;:</translation>
     </message>
     <message>
         <source>If you cannot read the window afterwards, press Ctrl+Shift+T. It brings Midnight back.</source>
@@ -3470,7 +3470,7 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>Import the theme “%1”?</source>
-        <translation>Importer le thème « %1 » ?</translation>
+        <translation>Importer le thème «&#xa0;%1&#xa0;»&#xa0;?</translation>
     </message>
     <message>
         <source>&amp;Import</source>
@@ -3482,7 +3482,7 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>They bring a theme of their own, “%1”.</source>
-        <translation>Elles apportent leur propre thème, « %1 ».</translation>
+        <translation>Elles apportent leur propre thème, «&#xa0;%1&#xa0;».</translation>
     </message>
     <message>
         <source>&amp;Yes</source>
@@ -3530,22 +3530,22 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>No browser opened. The guide is at this address:</source>
-        <translation>Aucun navigateur ne s’est ouvert. Le guide se trouve à cette adresse :</translation>
+        <translation>Aucun navigateur ne s’est ouvert. Le guide se trouve à cette adresse&#xa0;:</translation>
     </message>
     <message>
         <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
-        <translation>« %1 » est le nom d’un thème fourni avec l’application. Donnez un autre nom au vôtre.</translation>
+        <translation>«&#xa0;%1&#xa0;» est le nom d’un thème fourni avec l’application. Donnez un autre nom au vôtre.</translation>
     </message>
     <message>
         <source>You are using it now. Midnight will be used instead.</source>
         <translation>Vous l’utilisez en ce moment. Midnight le remplacera.</translation>
     </message>
     <message>
-        <source>This file may be your only copy, so it goes to the desktop's bin, where you can get it back.</source>
-        <translation>Ce fichier est peut-être votre seule copie ; il va donc dans la corbeille du bureau, où vous pourrez le récupérer.</translation>
+        <source>This file may be your only copy, so it goes to the desktop&apos;s bin, where you can get it back.</source>
+        <translation>Ce fichier est peut-être votre seule copie&#xa0;; il va donc dans la corbeille du bureau, où vous pourrez le récupérer.</translation>
     </message>
     <message>
-        <source>This deletes the app's own copy. A file you imported it from stays where it is.</source>
+        <source>This deletes the app&apos;s own copy. A file you imported it from stays where it is.</source>
         <translation>Ceci supprime la copie de l’application. Le fichier d’où vous l’avez importé reste en place.</translation>
     </message>
     <message>
@@ -3554,7 +3554,7 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>Remove “%1”?</source>
-        <translation>Supprimer « %1 » ?</translation>
+        <translation>Supprimer «&#xa0;%1&#xa0;»&#xa0;?</translation>
     </message>
     <message>
         <source>&amp;Remove</source>
@@ -3574,7 +3574,7 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>Leave without saving?</source>
-        <translation>Quitter sans enregistrer ?</translation>
+        <translation>Quitter sans enregistrer&#xa0;?</translation>
     </message>
     <message>
         <source>What you changed in this window will be lost.</source>
@@ -3597,15 +3597,15 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>&amp;Scan these folders:</source>
-        <translation>&amp;Dossiers à analyser :</translation>
+        <translation>&amp;Dossiers à analyser&#xa0;:</translation>
     </message>
     <message>
         <source>Check &amp;how often:</source>
-        <translation>&amp;Fréquence de vérification :</translation>
+        <translation>&amp;Fréquence de vérification&#xa0;:</translation>
     </message>
     <message>
         <source>Keep at most this much &amp;log:</source>
-        <translation>Taille maximale du &amp;journal :</translation>
+        <translation>Taille maximale du &amp;journal&#xa0;:</translation>
     </message>
     <message>
         <source>&amp;Add...</source>
@@ -3617,7 +3617,7 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>Single-&amp;key shortcuts: / to filter, 1 to 9 to jump</source>
-        <translation>Raccourcis à une &amp;touche : / pour filtrer, 1 à 9 pour aller à un projet</translation>
+        <translation>Raccourcis à une &amp;touche&#xa0;: / pour filtrer, 1 à 9 pour aller à un projet</translation>
     </message>
     <message>
         <source>Check for &amp;updates when the app starts</source>
@@ -3641,7 +3641,7 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>Lines in the output that count as &amp;errors:</source>
-        <translation>Lignes de la sortie comptées comme &amp;erreurs :</translation>
+        <translation>Lignes de la sortie comptées comme &amp;erreurs&#xa0;:</translation>
     </message>
     <message>
         <source>Error markers</source>
@@ -3649,11 +3649,11 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>One per line. A line of output containing one, exactly as typed, counts as an error; so does a non-zero exit.</source>
-        <translation>Un par ligne. Une ligne de sortie qui en contient un, exactement comme saisi, compte comme une erreur ; un code de sortie différent de zéro aussi.</translation>
+        <translation>Un par ligne. Une ligne de sortie qui en contient un, exactement comme saisi, compte comme une erreur&#xa0;; un code de sortie différent de zéro aussi.</translation>
     </message>
     <message>
         <source>La&amp;nguage:</source>
-        <translation>&amp;Langue :</translation>
+        <translation>&amp;Langue&#xa0;:</translation>
     </message>
     <message>
         <source>Language of the app</source>
@@ -3673,7 +3673,7 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>%1 was not added: %2.</source>
-        <translation>%1 n’a pas été ajouté : %2.</translation>
+        <translation>%1 n’a pas été ajouté&#xa0;: %2.</translation>
     </message>
     <message numerus="yes">
         <source>Keep it to %1 lines or fewer.</source>
@@ -3725,8 +3725,8 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
         <translation>&amp;Votre commande</translation>
     </message>
     <message>
-        <source>Run in the project's folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework's own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
-        <translation>Exécutée dans le dossier du projet, sans shell ; les guillemets regroupent les mots, comme dans un terminal. Elle doit exécuter un fichier du dossier, comme ./serve.sh ou python3 app.py, être npm start, npm run avec un nom de script (ou pnpm run, yarn run ou bun run), être make avec une cible, ou être la commande de serveur d’un framework web, comme python3 manage.py runserver, hugo server ou php -S localhost:8000. Pour un projet avec un fichier Docker Compose, ce peut être docker compose up. Un port choisi avec « Changer le port… » remplace celui d’une commande php -S.</translation>
+        <source>Run in the project&apos;s folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework&apos;s own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
+        <translation>Exécutée dans le dossier du projet, sans shell&#xa0;; les guillemets regroupent les mots, comme dans un terminal. Elle doit exécuter un fichier du dossier, comme ./serve.sh ou python3 app.py, être npm start, npm run avec un nom de script (ou pnpm run, yarn run ou bun run), être make avec une cible, ou être la commande de serveur d’un framework web, comme python3 manage.py runserver, hugo server ou php -S localhost:8000. Pour un projet avec un fichier Docker Compose, ce peut être docker compose up. Un port choisi avec «&#xa0;Changer le port…&#xa0;» remplace celui d’une commande php -S.</translation>
     </message>
     <message>
         <source>The service %1 starts this project. If you give a command here, the app runs your command instead.</source>
@@ -3734,26 +3734,26 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>Type a command, or choose Use the detected command.</source>
-        <translation>Saisissez une commande, ou choisissez « Utiliser la commande détectée ».</translation>
+        <translation>Saisissez une commande, ou choisissez «&#xa0;Utiliser la commande détectée&#xa0;».</translation>
     </message>
     <message>
         <source>The command cannot be used: %1.</source>
-        <translation>La commande est inutilisable : %1.</translation>
+        <translation>La commande est inutilisable&#xa0;: %1.</translation>
     </message>
     <message>
-        <source>The app can only run a command that names a file in the project's folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework's own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
+        <source>The app can only run a command that names a file in the project&apos;s folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework&apos;s own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
         <translation>L’application ne peut exécuter qu’une commande qui nomme un fichier du dossier du projet, comme ./serve.sh ou python3 app.py, npm start, npm run, pnpm run, yarn run ou bun run avec un nom de script, make avec une cible si le dossier contient un makefile, la commande de serveur d’un framework web, comme python3 manage.py runserver, ou docker compose up si le dossier contient un fichier Compose. Après python3 app.py, npm run dev ou make serve, aucune autre option n’est acceptée. Pour tout le reste, mettez la commande dans un fichier nommé start.sh dans le dossier et saisissez ici ./start.sh.</translation>
     </message>
     <message>
         <source>The command cannot be used: %1</source>
-        <translation>La commande est inutilisable : %1</translation>
+        <translation>La commande est inutilisable&#xa0;: %1</translation>
     </message>
 </context>
 <context>
     <name>Startup</name>
     <message>
         <source>The theme %1 is not in this version, so the default is used.</source>
-        <translation>Le thème %1 n’existe pas dans cette version ; le thème par défaut est utilisé.</translation>
+        <translation>Le thème %1 n’existe pas dans cette version&#xa0;; le thème par défaut est utilisé.</translation>
     </message>
     <message>
         <source>The text size cannot be changed on this desktop.</source>
@@ -3761,23 +3761,23 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>Kept in the folder list, where they were added by hand: %1.</source>
-        <translation>Conservés dans la liste des dossiers, où ils ont été ajoutés à la main : %1.</translation>
+        <translation>Conservés dans la liste des dossiers, où ils ont été ajoutés à la main&#xa0;: %1.</translation>
     </message>
     <message>
         <source>Left out of the folder list, where they were removed by hand: %1.</source>
-        <translation>Laissés hors de la liste des dossiers, d’où ils ont été retirés à la main : %1.</translation>
+        <translation>Laissés hors de la liste des dossiers, d’où ils ont été retirés à la main&#xa0;: %1.</translation>
     </message>
     <message>
         <source>Settings could not be saved: %1</source>
-        <translation>Les préférences n’ont pas pu être enregistrées : %1</translation>
+        <translation>Les préférences n’ont pas pu être enregistrées&#xa0;: %1</translation>
     </message>
     <message>
         <source>Settings saved, but may not survive a crash: %1</source>
-        <translation>Préférences enregistrées, mais elles pourraient être perdues en cas de plantage : %1</translation>
+        <translation>Préférences enregistrées, mais elles pourraient être perdues en cas de plantage&#xa0;: %1</translation>
     </message>
     <message>
         <source>Its theme could not be stored, so yours was not changed: %1</source>
-        <translation>Son thème n’a pas pu être enregistré ; le vôtre n’a donc pas changé : %1</translation>
+        <translation>Son thème n’a pas pu être enregistré&#xa0;; le vôtre n’a donc pas changé&#xa0;: %1</translation>
     </message>
     <message>
         <source>Preferences loaded.</source>
@@ -3789,21 +3789,21 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>Scan folders added: %1.</source>
-        <translation>Dossiers à analyser ajoutés : %1.</translation>
+        <translation>Dossiers à analyser ajoutés&#xa0;: %1.</translation>
     </message>
     <message>
         <source>Not added, missing here or unusable: %1.</source>
-        <translation>Non ajoutés, absents d’ici ou inutilisables : %1.</translation>
+        <translation>Non ajoutés, absents d’ici ou inutilisables&#xa0;: %1.</translation>
     </message>
     <message>
         <source>Not added, did not answer in time: %1.</source>
-        <translation>Non ajoutés, pas de réponse à temps : %1.</translation>
+        <translation>Non ajoutés, pas de réponse à temps&#xa0;: %1.</translation>
     </message>
     <message numerus="yes">
         <source>Not added, past the limit of %1 scan folders: %2.</source>
         <translation>
-            <numerusform>Non ajoutés, au-delà de la limite de %1 dossier à analyser : %2.</numerusform>
-            <numerusform>Non ajoutés, au-delà de la limite de %1 dossiers à analyser : %2.</numerusform>
+            <numerusform>Non ajoutés, au-delà de la limite de %1 dossier à analyser&#xa0;: %2.</numerusform>
+            <numerusform>Non ajoutés, au-delà de la limite de %1 dossiers à analyser&#xa0;: %2.</numerusform>
         </translation>
     </message>
     <message>
@@ -3816,7 +3816,7 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>The chosen folder could not be remembered, so the next start will ask for it again: %1</source>
-        <translation>Le dossier choisi n’a pas pu être mémorisé ; il sera redemandé au prochain démarrage : %1</translation>
+        <translation>Le dossier choisi n’a pas pu être mémorisé&#xa0;; il sera redemandé au prochain démarrage&#xa0;: %1</translation>
     </message>
     <message>
         <source>Choose the folder that holds your projects</source>
@@ -3824,11 +3824,11 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
     </message>
     <message>
         <source>Restore the project list?</source>
-        <translation>Restaurer la liste des projets ?</translation>
+        <translation>Restaurer la liste des projets&#xa0;?</translation>
     </message>
     <message>
         <source>Your project list could not be read. A backup saved on %1 is available. Restore it? The file that could not be read will be kept beside it.</source>
-        <translation>La liste de vos projets est illisible. Une sauvegarde enregistrée le %1 est disponible. La restaurer ? Le fichier illisible sera conservé à côté.</translation>
+        <translation>La liste de vos projets est illisible. Une sauvegarde enregistrée le %1 est disponible. La restaurer&#xa0;? Le fichier illisible sera conservé à côté.</translation>
     </message>
 </context>
 <context>
@@ -3842,7 +3842,7 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
         <translation>La version %1 est disponible. Vous avez la version %2.</translation>
     </message>
     <message>
-        <source>What's new</source>
+        <source>What&apos;s new</source>
         <translation>Nouveautés</translation>
     </message>
     <message>
@@ -3874,7 +3874,7 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
         <translation>Aucune note n’a été publiée pour cette version.</translation>
     </message>
     <message>
-        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app's releases page on GitHub.</source>
+        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>Les versions entre la %1 et la %2 ne sont pas décrites ici. Leurs notes se trouvent sur la page des versions de l’application, sur GitHub.</translation>
     </message>
     <message>
@@ -3882,19 +3882,19 @@ L’application demande votre accord quand une commande est nouvelle ou a chang�
         <translation>La mise à jour est installée. L’application va se rouvrir.</translation>
     </message>
     <message>
-        <source>This download couldn't be proved to come from the app's author, so it was not installed.</source>
-        <translation>Rien ne prouve que ce téléchargement vient de l’auteur de l’application ; il n’a donc pas été installé.</translation>
+        <source>This download couldn&apos;t be proved to come from the app&apos;s author, so it was not installed.</source>
+        <translation>Rien ne prouve que ce téléchargement vient de l’auteur de l’application&#xa0;; il n’a donc pas été installé.</translation>
     </message>
     <message>
-        <source>The app can't replace itself in %1.</source>
+        <source>The app can&apos;t replace itself in %1.</source>
         <translation>L’application ne peut pas se remplacer elle-même dans %1.</translation>
     </message>
     <message>
-        <source>The update couldn't be written: %1</source>
-        <translation>La mise à jour n’a pas pu être écrite : %1</translation>
+        <source>The update couldn&apos;t be written: %1</source>
+        <translation>La mise à jour n’a pas pu être écrite&#xa0;: %1</translation>
     </message>
     <message>
-        <source>The download didn't finish.</source>
+        <source>The download didn&apos;t finish.</source>
         <translation>Le téléchargement ne s’est pas terminé.</translation>
     </message>
 </context>

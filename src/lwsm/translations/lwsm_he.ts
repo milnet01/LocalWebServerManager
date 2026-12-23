@@ -40,7 +40,7 @@
         <translation>פותח את %1</translation>
     </message>
     <message>
-        <source>Opens %1 on the project's port</source>
+        <source>Opens %1 on the project&apos;s port</source>
         <translation>פותח את %1 בפורט של הפרויקט</translation>
     </message>
     <message>
@@ -76,7 +76,7 @@
         <translation>&amp;כתובת אתר</translation>
     </message>
     <message>
-        <source>Use the project's &amp;port</source>
+        <source>Use the project&apos;s &amp;port</source>
         <translation>שימוש ב&amp;פורט של הפרויקט</translation>
     </message>
     <message>
@@ -191,7 +191,7 @@
         <translation>url מכיל שם משתמש או סיסמה</translation>
     </message>
     <message>
-        <source>url names a port, and the project's port was asked for</source>
+        <source>url names a port, and the project&apos;s port was asked for</source>
         <translation>יש פורט ב־url, אבל נבחר להשתמש בפורט של הפרויקט</translation>
     </message>
     <message>
@@ -239,7 +239,7 @@
         <translation>קובץ היומן שייך למשתמש אחר</translation>
     </message>
     <message>
-        <source>the app's path holds a control character, which a login entry cannot name</source>
+        <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>נתיב היישום מכיל תו בקרה, ולכן לא ניתן להפעיל אותו עם הכניסה למערכת</translation>
     </message>
     <message>
@@ -286,8 +286,8 @@
         <translation>אין תשובה מ־Docker: %1</translation>
     </message>
     <message>
-        <source>Your account may not use Docker. An administrator can add it to the "docker" group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
-        <translation>אין לחשבון שלך הרשאה להשתמש ב־Docker. מנהל המערכת יכול להוסיף אותו לקבוצה "docker"; לאחר מכן יש לצאת מהמערכת ולהיכנס שוב. לכל מי שבקבוצה הזאת יש שליטה מלאה במחשב.</translation>
+        <source>Your account may not use Docker. An administrator can add it to the &quot;docker&quot; group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
+        <translation>אין לחשבון שלך הרשאה להשתמש ב־Docker. מנהל המערכת יכול להוסיף אותו לקבוצה &quot;docker&quot;; לאחר מכן יש לצאת מהמערכת ולהיכנס שוב. לכל מי שבקבוצה הזאת יש שליטה מלאה במחשב.</translation>
     </message>
     <message>
         <source>Docker is not running. Start it, then try again.</source>
@@ -310,22 +310,22 @@
         <translation>Docker מותקן, אבל התוסף Compose שלו חסר. יש להתקין אותו; ברוב המערכות שמו docker-compose-plugin, docker-compose-v2 או docker-compose.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>%1 לא הופעל: ב־Docker כבר יש קונטיינרים בשם %2 מתיקייה אחרת, וההפעלה הייתה מחליפה אותם. אפשר להוסיף שורה כמו name: my-site בראש קובץ ה־Compose של הפרויקט, או להסיר את הקונטיינרים האחרים.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>%1 לא הופעל: ב־Docker כבר יש קונטיינרים בשם %2 מ־%3, וההפעלה הייתה מחליפה אותם. אפשר להוסיף שורה כמו name: my-site בראש קובץ ה־Compose של הפרויקט, או להסיר את הקונטיינרים האחרים.</translation>
     </message>
     <message numerus="yes">
-        <source>Docker Compose did not finish reading %1's files within %2 seconds</source>
+        <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
         <translation>
             <numerusform>Docker Compose לא סיים לקרוא את הקבצים של %1 תוך שנייה אחת</numerusform>
             <numerusform>Docker Compose לא סיים לקרוא את הקבצים של %1 תוך %2 שניות</numerusform>
         </translation>
     </message>
     <message>
-        <source>Docker Compose cannot read %1's files. To see why, run docker compose config in its folder.</source>
+        <source>Docker Compose cannot read %1&apos;s files. To see why, run docker compose config in its folder.</source>
         <translation>Docker Compose לא מצליח לקרוא את הקבצים של %1. כדי לראות למה, יש להריץ docker compose config בתיקייה שלו.</translation>
     </message>
     <message numerus="yes">
@@ -417,11 +417,11 @@
         <translation>לא ניתן לעצור את %1: %2</translation>
     </message>
     <message>
-        <source>%1: port %2 is in use by %3 — free it, or change this project's port</source>
+        <source>%1: port %2 is in use by %3 — free it, or change this project&apos;s port</source>
         <translation>%1: פורט %2 בשימוש של %3 — יש לפנות אותו או לשנות את הפורט של הפרויקט</translation>
     </message>
     <message>
-        <source>%1: %2 is in use by %3 — free it, or change this project's socket</source>
+        <source>%1: %2 is in use by %3 — free it, or change this project&apos;s socket</source>
         <translation>%1: %2 בשימוש של %3 — יש לפנות אותו או לשנות את השקע של הפרויקט</translation>
     </message>
     <message>
@@ -547,19 +547,19 @@
         <translation>מאגר האישורים לא פתוח, ולכן שום אישור לא בוטל</translation>
     </message>
     <message>
-        <source>the socket table cannot be read right now, so the server holding %1's socket could not be checked again — nothing was done; try again</source>
+        <source>the socket table cannot be read right now, so the server holding %1&apos;s socket could not be checked again — nothing was done; try again</source>
         <translation>לא ניתן לקרוא כרגע את טבלת השקעים, ולכן השרת שמחזיק בשקע של %1 לא נבדק שוב — לא נעשה דבר; יש לנסות שוב</translation>
     </message>
     <message>
-        <source>the port table cannot be read right now, so the server holding %1's port could not be checked again — nothing was done; try again</source>
+        <source>the port table cannot be read right now, so the server holding %1&apos;s port could not be checked again — nothing was done; try again</source>
         <translation>לא ניתן לקרוא כרגע את טבלת הפורטים, ולכן השרת שמחזיק בפורט של %1 לא נבדק שוב — לא נעשה דבר; יש לנסות שוב</translation>
     </message>
     <message>
-        <source>the server holding %1's socket changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s socket changed while you were deciding — nothing was done; try again</source>
         <translation>השרת שמחזיק בשקע של %1 השתנה לפני שהתקבלה החלטה — לא נעשה דבר; יש לנסות שוב</translation>
     </message>
     <message>
-        <source>the server holding %1's port changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s port changed while you were deciding — nothing was done; try again</source>
         <translation>השרת שמחזיק בפורט של %1 השתנה לפני שהתקבלה החלטה — לא נעשה דבר; יש לנסות שוב</translation>
     </message>
     <message>
@@ -607,7 +607,7 @@
         <translation>מצב הפורטים לא זמין: %1</translation>
     </message>
     <message>
-        <source>this manager's own processes cannot be inspected (%1)</source>
+        <source>this manager&apos;s own processes cannot be inspected (%1)</source>
         <translation>לא ניתן לבדוק את התהליכים של היישום עצמו (%1)</translation>
     </message>
     <message>
@@ -725,7 +725,7 @@
     </message>
     <message>
         <source>the %1 unit</source>
-        <extracomment>Where a port number was read, as in "From the site.service unit".</extracomment>
+        <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>היחידה %1</translation>
     </message>
     <message>
@@ -793,22 +793,22 @@
     </message>
     <message>
         <source>is not an object holding exactly port, rule and source</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from is not an object holding exactly port, rule and source".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from is not an object holding exactly port, rule and source&quot;.</extracomment>
         <translation>אינו אובייקט שמכיל בדיוק את port, rule ו־source</translation>
     </message>
     <message>
         <source>port %1 is not an integer %2-%3</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from port 0 is not an integer 1-65535".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from port 0 is not an integer 1-65535&quot;.</extracomment>
         <translation>port %1 אינו מספר שלם בטווח %2-%3</translation>
     </message>
     <message>
         <source>rule %1 is not a known rule</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from rule 'x' is not a known rule".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from rule &apos;x&apos; is not a known rule&quot;.</extracomment>
         <translation>rule %1 אינו כלל מוכר</translation>
     </message>
     <message numerus="yes">
         <source>source %1 is not text of 1-%2 characters</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from source '' is not text of 1-120 characters".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from source &apos;&apos; is not text of 1-120 characters&quot;.</extracomment>
         <translation>
             <numerusform>source %1 אינו טקסט באורך תו אחד</numerusform>
             <numerusform>source %1 אינו טקסט באורך 1-%2 תווים</numerusform>
@@ -816,12 +816,12 @@
     </message>
     <message>
         <source>names port %1, not the stored port</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from names port 8000, not the stored port".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from names port 8000, not the stored port&quot;.</extracomment>
         <translation>מציין את פורט %1, ולא את הפורט השמור</translation>
     </message>
     <message>
         <source>%1: port_from %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "names port 8000, not the stored port". port_from is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;names port 8000, not the stored port&quot;. port_from is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: port_from %2</translation>
     </message>
     <message>
@@ -841,7 +841,7 @@
     </message>
     <message>
         <source>%1: port_conflicts entry %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "rule 'x' is not a known rule". port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;rule &apos;x&apos; is not a known rule&quot;. port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: פריט ב־port_conflicts %2</translation>
     </message>
     <message>
@@ -897,8 +897,8 @@
         <translation>%1: schema_version %2 אינו %3; היישום לא ינחש מה יש בקובץ</translation>
     </message>
     <message>
-        <source>%1: 'projects' is %2, not a list</source>
-        <translation>%1: 'projects' הוא %2, לא רשימה</translation>
+        <source>%1: &apos;projects&apos; is %2, not a list</source>
+        <translation>%1: &apos;projects&apos; הוא %2, לא רשימה</translation>
     </message>
     <message numerus="yes">
         <source>and %1 more problem(s) in this file, not shown</source>
@@ -919,8 +919,8 @@
         </translation>
     </message>
     <message>
-        <source>"projects" is in the file twice; only the last list was read</source>
-        <translation>"projects" מופיע בקובץ פעמיים; רק הרשימה האחרונה נקראה</translation>
+        <source>&quot;projects&quot; is in the file twice; only the last list was read</source>
+        <translation>&quot;projects&quot; מופיע בקובץ פעמיים; רק הרשימה האחרונה נקראה</translation>
     </message>
     <message>
         <source>duplicate key %1; the last value was used</source>
@@ -931,16 +931,16 @@
         <translation>projects[%1]: לא אובייקט, דולג</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' must be a non-empty string</source>
-        <translation>projects[%1]: 'name' חייב להיות מחרוזת לא ריקה</translation>
+        <source>projects[%1]: &apos;name&apos; must be a non-empty string</source>
+        <translation>projects[%1]: &apos;name&apos; חייב להיות מחרוזת לא ריקה</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' holds an unpaired surrogate</source>
-        <translation>projects[%1]: 'name' מכיל תו פונדקאי (surrogate) ללא בן זוג</translation>
+        <source>projects[%1]: &apos;name&apos; holds an unpaired surrogate</source>
+        <translation>projects[%1]: &apos;name&apos; מכיל תו פונדקאי (surrogate) ללא בן זוג</translation>
     </message>
     <message>
-        <source>%1: 'path' must be a non-empty string</source>
-        <translation>%1: 'path' חייב להיות מחרוזת לא ריקה</translation>
+        <source>%1: &apos;path&apos; must be a non-empty string</source>
+        <translation>%1: &apos;path&apos; חייב להיות מחרוזת לא ריקה</translation>
     </message>
     <message>
         <source>%1: path %2 holds an unpaired surrogate</source>
@@ -955,12 +955,12 @@
         <translation>%1: path %2 אינו נתיב מלא</translation>
     </message>
     <message>
-        <source>%1: path %2 must not begin with '//'</source>
-        <translation>%1: path %2 לא יכול להתחיל ב־'//'</translation>
+        <source>%1: path %2 must not begin with &apos;//&apos;</source>
+        <translation>%1: path %2 לא יכול להתחיל ב־&apos;//&apos;</translation>
     </message>
     <message>
-        <source>%1: path %2 must not contain '..'</source>
-        <translation>%1: path %2 לא יכול להכיל '..'</translation>
+        <source>%1: path %2 must not contain &apos;..&apos;</source>
+        <translation>%1: path %2 לא יכול להכיל &apos;..&apos;</translation>
     </message>
     <message>
         <source>%1: path %2 is already registered</source>
@@ -1137,7 +1137,7 @@
         <translation>systemctl לא החזיר JSON שמיש (%1)</translation>
     </message>
     <message>
-        <source>systemctl's unit list is not a list</source>
+        <source>systemctl&apos;s unit list is not a list</source>
         <translation>רשימת היחידות של systemctl אינה רשימה</translation>
     </message>
     <message>
@@ -1173,23 +1173,23 @@
         <translation>%1: לא ניתן לפענח את %2 (%3)</translation>
     </message>
     <message>
-        <source>%1: %2's top level is not an object</source>
+        <source>%1: %2&apos;s top level is not an object</source>
         <translation>%1: הרמה העליונה של %2 אינה אובייקט</translation>
     </message>
     <message>
-        <source>%1: package.json has no 'scripts' object</source>
-        <translation>%1: אין אובייקט 'scripts' ב־package.json</translation>
+        <source>%1: package.json has no &apos;scripts&apos; object</source>
+        <translation>%1: אין אובייקט &apos;scripts&apos; ב־package.json</translation>
     </message>
     <message>
-        <source>%1: package.json has no usable 'dev' or 'start' script</source>
-        <translation>%1: אין ב־package.json סקריפט 'dev' או 'start' שמיש</translation>
+        <source>%1: package.json has no usable &apos;dev&apos; or &apos;start&apos; script</source>
+        <translation>%1: אין ב־package.json סקריפט &apos;dev&apos; או &apos;start&apos; שמיש</translation>
     </message>
     <message>
-        <source>%1: package.json's %2 is not an object</source>
+        <source>%1: package.json&apos;s %2 is not an object</source>
         <translation>%1: %2 ב־package.json אינו אובייקט</translation>
     </message>
     <message numerus="yes">
-        <source>%1: package.json's %2 script is over %3 characters and was cut short</source>
+        <source>%1: package.json&apos;s %2 script is over %3 characters and was cut short</source>
         <translation>
             <numerusform>%1: הסקריפט %2 ב־package.json ארוך מתו אחד ונחתך</numerusform>
             <numerusform>%1: הסקריפט %2 ב־package.json ארוך מ־%3 תווים ונחתך</numerusform>
@@ -1222,7 +1222,7 @@
         </translation>
     </message>
     <message>
-        <source>%1: the project file's name cannot be used</source>
+        <source>%1: the project file&apos;s name cannot be used</source>
         <translation>%1: לא ניתן להשתמש בשם של קובץ הפרויקט</translation>
     </message>
     <message numerus="yes">
@@ -1237,7 +1237,7 @@
         <translation>%1: קובצי Go שלו ארוכים מכדי לקרוא אותם במלואם</translation>
     </message>
     <message>
-        <source>%1: composer.json's %2 script serves no regular file of the project</source>
+        <source>%1: composer.json&apos;s %2 script serves no regular file of the project</source>
         <translation>%1: הסקריפט %2 ב־composer.json לא מגיש אף קובץ רגיל של הפרויקט</translation>
     </message>
     <message>
@@ -1249,7 +1249,7 @@
         <translation>%1: לשרת האינטרנט ב־%2 יש מפתח profiles, ולכן docker compose up לבדו לא מפעיל אותו</translation>
     </message>
     <message>
-        <source>%1: %2 puts a service on this computer's own network (network_mode: host), so Docker does not say which port it uses</source>
+        <source>%1: %2 puts a service on this computer&apos;s own network (network_mode: host), so Docker does not say which port it uses</source>
         <translation>%1: %2 מחבר שירות ישירות לרשת של המחשב (network_mode: host), ולכן Docker לא מדווח באיזה פורט הוא משתמש</translation>
     </message>
     <message>
@@ -1284,7 +1284,7 @@
         <translation>%1: לא תיקייה</translation>
     </message>
     <message>
-        <source>%1: is this application's own directory</source>
+        <source>%1: is this application&apos;s own directory</source>
         <translation>%1: זו התיקייה של היישום עצמו</translation>
     </message>
     <message>
@@ -1343,7 +1343,7 @@
         <translation>אין תיקייה לתוספות ההגדרה של systemd: %1</translation>
     </message>
     <message>
-        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user's service manager</source>
+        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user&apos;s service manager</source>
         <translation>systemd לא קרא את הגדרת הפורט שנכתבה אל %1; ייתכן ש־XDG_CONFIG_HOME שונה בין היישום לבין מנהל השירותים של המשתמש</translation>
     </message>
     <message>
@@ -1481,8 +1481,8 @@
         <translation>שום אישור מתוכו לא התקבל</translation>
     </message>
     <message>
-        <source>%1: no "confirmed" object</source>
-        <translation>%1: אין אובייקט "confirmed"</translation>
+        <source>%1: no &quot;confirmed&quot; object</source>
+        <translation>%1: אין אובייקט &quot;confirmed&quot;</translation>
     </message>
     <message>
         <source>%1: not an absolute path; dropped</source>
@@ -1493,8 +1493,8 @@
         <translation>%1: לא טביעת אצבע של מפעיל; הושמט</translation>
     </message>
     <message>
-        <source>%1: "commands" is not an object; dropped</source>
-        <translation>%1: "commands" אינו אובייקט; הושמט</translation>
+        <source>%1: &quot;commands&quot; is not an object; dropped</source>
+        <translation>%1: &quot;commands&quot; אינו אובייקט; הושמט</translation>
     </message>
     <message>
         <source>%1: not an absolute path; commands dropped</source>
@@ -1679,12 +1679,12 @@
         <translation>הצבע ”%1” חסר.</translation>
     </message>
     <message>
-        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>הצבע ”%1” הוא %2; יש לכתוב אותו כ־# ואחריו שש ספרות או אותיות מ־a עד f, במירכאות, כמו "#1b2a44".</translation>
+        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>הצבע ”%1” הוא %2; יש לכתוב אותו כ־# ואחריו שש ספרות או אותיות מ־a עד f, במירכאות, כמו &quot;#1b2a44&quot;.</translation>
     </message>
     <message>
-        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>הצבע ”%1” אינו טקסט; יש לכתוב אותו כ־# ואחריו שש ספרות או אותיות מ־a עד f, במירכאות, כמו "#1b2a44".</translation>
+        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>הצבע ”%1” אינו טקסט; יש לכתוב אותו כ־# ואחריו שש ספרות או אותיות מ־a עד f, במירכאות, כמו &quot;#1b2a44&quot;.</translation>
     </message>
     <message>
         <source>The colour “%1” is missing, so “%2” is used.</source>
@@ -1732,7 +1732,7 @@
         <translation>%1: המחיקה נכשלה (%2)</translation>
     </message>
     <message>
-        <source>The desktop's bin did not take %1, so nothing was deleted.</source>
+        <source>The desktop&apos;s bin did not take %1, so nothing was deleted.</source>
         <translation>לא ניתן להעביר את %1 לסל האשפה, ולכן דבר לא נמחק.</translation>
     </message>
     <message>
@@ -1760,7 +1760,7 @@
         <translation>`%1` יכול לציין שני קבצים שונים, כי ייתכן שהתוכנית מתעלמת מקישור שלפני `..`. יש לכתוב את הנתיב בלי `..`</translation>
     </message>
     <message>
-        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks' own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
+        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks&apos; own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
         <translation>היישום לא יכול לבדוק מה `%1` מריץ. הוא יכול לבדוק קובץ של הפרויקט (⁦./serve.sh⁩, עם כל אפשרות), קובץ אחד ללא אפשרויות אחרי תוכנית שידוע שהיא מריצה אותו (python3 app.py), את `npm start`, את `npm run` עם שם סקריפט (או pnpm, yarn, bun), את `make` עם יעד וללא אפשרויות, ופקודות של כמה תשתיות פיתוח. לכל דבר אחר, יש לכתוב את הפקודה בקובץ בשם start.sh ולהשתמש ב־⁦./start.sh⁩</translation>
     </message>
     <message>
@@ -1896,11 +1896,11 @@
         <translation>אין שורות שגיאה בפלט הזה.</translation>
     </message>
     <message>
-        <source>The system journal cannot be read here, so this service's output cannot be shown.</source>
+        <source>The system journal cannot be read here, so this service&apos;s output cannot be shown.</source>
         <translation>לא ניתן לקרוא כאן את יומן המערכת, ולכן אי אפשר להציג את הפלט של השירות.</translation>
     </message>
     <message>
-        <source>Docker cannot be run here, so this project's output cannot be shown.</source>
+        <source>Docker cannot be run here, so this project&apos;s output cannot be shown.</source>
         <translation>לא ניתן להריץ כאן את Docker, ולכן אי אפשר להציג את הפלט של הפרויקט.</translation>
     </message>
     <message>
@@ -1920,7 +1920,7 @@
         <translation>אין עוד פלט מ־Docker (קוד יציאה %1). הקונטיינרים שלו נעצרו, או ש־Docker עצמו נעצר.</translation>
     </message>
     <message>
-        <source>Docker's output cannot be read: %1</source>
+        <source>Docker&apos;s output cannot be read: %1</source>
         <translation>לא ניתן לקרוא את הפלט של Docker: %1</translation>
     </message>
     <message>
@@ -2019,7 +2019,7 @@
 <context>
     <name>PortLookupDialog</name>
     <message>
-        <source>What's using a port?</source>
+        <source>What&apos;s using a port?</source>
         <translation>מי משתמש בפורט?</translation>
     </message>
     <message>
@@ -2046,7 +2046,7 @@
         <translation>כעת פורט %1. הצעה: %2, פנוי ולא בשימוש של פרויקט אחר.</translation>
     </message>
     <message>
-        <source>Not started when you logged in: %1. Each one's row says why.</source>
+        <source>Not started when you logged in: %1. Each one&apos;s row says why.</source>
         <translation>לא הופעלו עם הכניסה למערכת: %1. הסיבה מופיעה בשורה של כל אחד.</translation>
     </message>
     <message>
@@ -2117,27 +2117,27 @@
         <translation>ייבוא: %1</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>התהליכים ממשיכים להשתנות לפני שמתקבלת החלטה. אלה מחזיקים כרגע בשקע של %1. לעצור את אלה שברשימה? תהליך שיתחיל אחר כך לא ייעצר.</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>התהליכים ממשיכים להשתנות לפני שמתקבלת החלטה. אלה מחזיקים כרגע בפורט של %1. לעצור את אלה שברשימה? תהליך שיתחיל אחר כך לא ייעצר.</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's socket is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s socket is now held by these. Stop all of them?</source>
         <translation>התהליכים השתנו לפני שהתקבלה החלטה. אלה מחזיקים כעת בשקע של %1. לעצור את כולם?</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's port is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s port is now held by these. Stop all of them?</source>
         <translation>התהליכים השתנו לפני שהתקבלה החלטה. אלה מחזיקים כעת בפורט של %1. לעצור את כולם?</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>בשקע של %1 מחזיק שרת שלא הופעל מהיישום. עצירתו תעצור את כל התהליכים האלה:</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>בפורט של %1 מחזיק שרת שלא הופעל מהיישום. עצירתו תעצור את כל התהליכים האלה:</translation>
     </message>
     <message>
@@ -2189,7 +2189,7 @@
         <translation>&amp;מרכוז על המסך (לא זמין בשולחן העבודה הזה)</translation>
     </message>
     <message>
-        <source>This desktop does not let an application place its own window, and KDE's window manager could not be reached.</source>
+        <source>This desktop does not let an application place its own window, and KDE&apos;s window manager could not be reached.</source>
         <translation>שולחן העבודה הזה לא מאפשר ליישום למקם את החלון של עצמו, ולא ניתן ליצור קשר עם מנהל החלונות של KDE.</translation>
     </message>
     <message>
@@ -2197,7 +2197,7 @@
         <translation>הצגת פרויקטים מו&amp;סתרים</translation>
     </message>
     <message>
-        <source>What's using a &amp;port...</source>
+        <source>What&apos;s using a &amp;port...</source>
         <translation>מי משתמש ב&amp;פורט...</translation>
     </message>
     <message>
@@ -2337,7 +2337,7 @@ Replace it?</source>
         <translation>התחילה סריקה מחדש בזמן שהשאלה הייתה פתוחה; דבר לא יובא</translation>
     </message>
     <message>
-        <source>The profile's preferences and scan folders were not applied.</source>
+        <source>The profile&apos;s preferences and scan folders were not applied.</source>
         <translation>ההעדפות ותיקיות הסריקה של הפרופיל לא הוחלו.</translation>
     </message>
     <message>
@@ -2345,11 +2345,11 @@ Replace it?</source>
         <translation>הפרופיל לא נטען: %1</translation>
     </message>
     <message>
-        <source>The profile's preferences and folders could not be applied: an internal error, recorded in the log</source>
+        <source>The profile&apos;s preferences and folders could not be applied: an internal error, recorded in the log</source>
         <translation>לא ניתן להחיל את ההעדפות והתיקיות של הפרופיל: שגיאה פנימית, שנרשמה ביומן</translation>
     </message>
     <message>
-        <source>Use the profile's preferences?</source>
+        <source>Use the profile&apos;s preferences?</source>
         <translation>להשתמש בהעדפות של הפרופיל?</translation>
     </message>
     <message>
@@ -2389,11 +2389,11 @@ Replace it?</source>
         <translation>סגירת ההודעה</translation>
     </message>
     <message>
-        <source>What's &amp;new</source>
+        <source>What&apos;s &amp;new</source>
         <translation>מה &amp;חדש</translation>
     </message>
     <message>
-        <source>What's new in the update</source>
+        <source>What&apos;s new in the update</source>
         <translation>מה חדש בעדכון</translation>
     </message>
     <message>
@@ -2428,11 +2428,11 @@ Replace it?</source>
         <translation>אין עדכון שמוכן להתקנה.</translation>
     </message>
     <message>
-        <source>Couldn't read GitHub's reply.</source>
+        <source>Couldn&apos;t read GitHub&apos;s reply.</source>
         <translation>לא ניתן לקרוא את התשובה של GitHub.</translation>
     </message>
     <message>
-        <source>Couldn't reach GitHub to check for updates.</source>
+        <source>Couldn&apos;t reach GitHub to check for updates.</source>
         <translation>לא ניתן להתחבר ל־GitHub כדי לבדוק עדכונים.</translation>
     </message>
     <message>
@@ -2448,11 +2448,11 @@ Replace it?</source>
         <translation>הדילוג על הגרסה נשמר, אבל ייתכן שלא ישרוד קריסה: %1</translation>
     </message>
     <message>
-        <source>The Update window's size could not be saved: %1</source>
+        <source>The Update window&apos;s size could not be saved: %1</source>
         <translation>לא ניתן לשמור את הגודל של חלון העדכון: %1</translation>
     </message>
     <message>
-        <source>The Update window's size was saved, but may not survive a crash: %1</source>
+        <source>The Update window&apos;s size was saved, but may not survive a crash: %1</source>
         <translation>הגודל של חלון העדכון נשמר, אבל ייתכן שלא ישרוד קריסה: %1</translation>
     </message>
     <message>
@@ -2486,7 +2486,7 @@ with arguments:
     <message>
         <source>
 
-which runs, from the project's own files:
+which runs, from the project&apos;s own files:
 %3</source>
         <translation>
 
@@ -2530,7 +2530,7 @@ in the folder:
     <message>
         <source>
 
-Docker will do what these files say. That can include downloading programs, building the project's Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
+Docker will do what these files say. That can include downloading programs, building the project&apos;s Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
         <translation>
 
 Docker יעשה מה שכתוב בקבצים האלה. זה יכול לכלול הורדת תוכנות, בנייה של ה־Dockerfile של הפרויקט ומתן גישה לקונטיינרים אל הקבצים שלך. היישום ישאל שוב אם אחד הקבצים שמופיעים כאן ישתנה. הוא לא בודק את ה־Dockerfile, את ה־images שהורדו או קבצים אחרים שאלה מפנים אליהם.</translation>
@@ -2576,7 +2576,7 @@ The app asks again if what is shown here changes, or what the files named here s
     <message>
         <source>
 
-These keep running, because this app does not run them itself; use each one's own Stop:
+These keep running, because this app does not run them itself; use each one&apos;s own Stop:
 %1</source>
         <translation>
 
@@ -2584,7 +2584,7 @@ These keep running, because this app does not run them itself; use each one's ow
 %1</translation>
     </message>
     <message>
-        <source>Start last session's servers?</source>
+        <source>Start last session&apos;s servers?</source>
         <translation>להפעיל את השרתים מהפעם הקודמת?</translation>
     </message>
     <message>
@@ -2614,7 +2614,7 @@ Start them again?</source>
         <translation>השרת הזה לא הופעל מכאן</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start.
+        <source>%1&apos;s socket is held by a server this manager did not start.
 
 Service:
 %2
@@ -2652,7 +2652,7 @@ Continue?</source>
 להמשיך?</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start.
+        <source>%1&apos;s port is held by a server this manager did not start.
 
 Service:
 %2
@@ -2746,15 +2746,15 @@ Continue?</source>
         <translation>%1 השתנה לפני שהתקבלה החלטה — דבר לא נפתח; יש לנסות שוב</translation>
     </message>
     <message>
-        <source>%1's browser is installed but its desktop entry could not be read - opening in the default</source>
+        <source>%1&apos;s browser is installed but its desktop entry could not be read - opening in the default</source>
         <translation>הדפדפן של %1 מותקן, אבל לא ניתן לקרוא את קובץ שולחן העבודה שלו - נפתח בדפדפן ברירת המחדל</translation>
     </message>
     <message>
-        <source>%1's browser was not found, but the browser list was cut short - opening in the default</source>
+        <source>%1&apos;s browser was not found, but the browser list was cut short - opening in the default</source>
         <translation>הדפדפן של %1 לא נמצא, אבל רשימת הדפדפנים נחתכה - נפתח בדפדפן ברירת המחדל</translation>
     </message>
     <message>
-        <source>%1's chosen browser is not installed - opening in the default</source>
+        <source>%1&apos;s chosen browser is not installed - opening in the default</source>
         <translation>הדפדפן שנבחר עבור %1 לא מותקן - נפתח בדפדפן ברירת המחדל</translation>
     </message>
     <message>
@@ -2810,7 +2810,7 @@ Continue?</source>
         <translation>%1 ישתמש בפורט %2 החל מההפעלה הבאה</translation>
     </message>
     <message>
-        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project's own files give:</source>
+        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project&apos;s own files give:</source>
         <translation>הפורט של %1, בין %2 ל־%3. אפשר להשאיר ריק כדי להשתמש בפורט שבקובצי הפרויקט:</translation>
     </message>
     <message>
@@ -2881,7 +2881,7 @@ Project:
 in the folder:
 %3
 
-The app asks when a command is new or has changed, and when one of the project's files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
+The app asks when a command is new or has changed, and when one of the project&apos;s files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
         <translation>הפקודה הזאת תרוץ:
 %1
 
@@ -3363,7 +3363,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>עדיין פועל במגש המערכת</translation>
     </message>
     <message>
-        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon's menu to close it.</source>
+        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon&apos;s menu to close it.</source>
         <translation>Local Web Server Manager ממשיך לעקוב אחר הפרויקטים שלך. לחיצה על הסמל שלו במגש המערכת תחזיר את החלון, ובחירה ב”יציאה” בתפריט של הסמל תסגור את היישום.</translation>
     </message>
     <message>
@@ -3453,7 +3453,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>היא תחליף את ערכת הנושא ”%1” שכבר יש לך.</translation>
     </message>
     <message>
-        <source>It replaces the file “%1” in the app's themes folder. That file cannot be used as it is, and may be your only copy.</source>
+        <source>It replaces the file “%1” in the app&apos;s themes folder. That file cannot be used as it is, and may be your only copy.</source>
         <translation>היא תחליף את הקובץ ”%1” בתיקיית ערכות הנושא של היישום. הקובץ הזה לא שמיש כפי שהוא, וייתכן שהוא העותק היחיד שלך.</translation>
     </message>
     <message>
@@ -3541,11 +3541,11 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>היא בשימוש כעת. במקומה ייעשה שימוש ב־Midnight.</translation>
     </message>
     <message>
-        <source>This file may be your only copy, so it goes to the desktop's bin, where you can get it back.</source>
+        <source>This file may be your only copy, so it goes to the desktop&apos;s bin, where you can get it back.</source>
         <translation>ייתכן שהקובץ הזה הוא העותק היחיד שלך, ולכן הוא יועבר לסל האשפה, ומשם אפשר לשחזר אותו.</translation>
     </message>
     <message>
-        <source>This deletes the app's own copy. A file you imported it from stays where it is.</source>
+        <source>This deletes the app&apos;s own copy. A file you imported it from stays where it is.</source>
         <translation>העותק של היישום יימחק. קובץ שממנו ייבאת אותה יישאר במקומו.</translation>
     </message>
     <message>
@@ -3725,7 +3725,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>ה&amp;פקודה שלך</translation>
     </message>
     <message>
-        <source>Run in the project's folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework's own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
+        <source>Run in the project&apos;s folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework&apos;s own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
         <translation>הפקודה רצה בתיקיית הפרויקט ללא מעטפת; מירכאות מקבצות מילים, כמו במסוף. היא חייבת להריץ קובץ מהתיקייה, כמו ⁦./serve.sh⁩ או python3 app.py, להיות npm start, npm run עם שם סקריפט (או pnpm run, yarn run או bun run), make עם יעד, או פקודת הפעלת השרת של תשתית פיתוח לאינטרנט, כמו python3 manage.py runserver, hugo server או php -S localhost:8000. בפרויקט עם קובץ Docker Compose היא יכולה להיות docker compose up. פורט שהוגדר דרך ”שינוי פורט…” מחליף את זה שבפקודת php -S.</translation>
     </message>
     <message>
@@ -3741,7 +3741,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>לא ניתן להשתמש בפקודה: %1.</translation>
     </message>
     <message>
-        <source>The app can only run a command that names a file in the project's folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework's own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
+        <source>The app can only run a command that names a file in the project&apos;s folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework&apos;s own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
         <translation>היישום יכול להריץ רק פקודה שמציינת קובץ בתיקיית הפרויקט, כמו ⁦./serve.sh⁩ או python3 app.py, npm start, npm run, pnpm run, yarn run או bun run עם שם סקריפט, make עם יעד כשיש בתיקייה makefile, פקודת הפעלת השרת של תשתית פיתוח לאינטרנט, כמו python3 manage.py runserver, או docker compose up כשיש בתיקייה קובץ Compose. אחרי python3 app.py, npm run dev או make serve אי אפשר להוסיף אפשרויות. לכל דבר אחר, יש לכתוב את הפקודה בקובץ בשם start.sh בתיקייה ולהקליד כאן ⁦./start.sh⁩.</translation>
     </message>
     <message>
@@ -3842,7 +3842,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>גרסה %1 זמינה. הגרסה שלך היא %2.</translation>
     </message>
     <message>
-        <source>What's new</source>
+        <source>What&apos;s new</source>
         <translation>מה חדש</translation>
     </message>
     <message>
@@ -3874,7 +3874,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>לא פורסמו הערות לגרסה הזאת.</translation>
     </message>
     <message>
-        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app's releases page on GitHub.</source>
+        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>גרסאות אחרי %1 ולפני %2 לא מופיעות כאן. ההערות שלהן נמצאות בדף הגרסאות של היישום ב־GitHub.</translation>
     </message>
     <message>
@@ -3882,19 +3882,19 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>העדכון הותקן. היישום עומד להיפתח מחדש.</translation>
     </message>
     <message>
-        <source>This download couldn't be proved to come from the app's author, so it was not installed.</source>
+        <source>This download couldn&apos;t be proved to come from the app&apos;s author, so it was not installed.</source>
         <translation>לא ניתן להוכיח שההורדה הזאת הגיעה מיוצר היישום, ולכן היא לא הותקנה.</translation>
     </message>
     <message>
-        <source>The app can't replace itself in %1.</source>
+        <source>The app can&apos;t replace itself in %1.</source>
         <translation>היישום לא יכול להחליף את עצמו בתוך %1.</translation>
     </message>
     <message>
-        <source>The update couldn't be written: %1</source>
+        <source>The update couldn&apos;t be written: %1</source>
         <translation>לא ניתן לכתוב את העדכון: %1</translation>
     </message>
     <message>
-        <source>The download didn't finish.</source>
+        <source>The download didn&apos;t finish.</source>
         <translation>ההורדה לא הסתיימה.</translation>
     </message>
 </context>

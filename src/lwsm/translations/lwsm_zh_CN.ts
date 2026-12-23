@@ -40,7 +40,7 @@
         <translation>打开 %1</translation>
     </message>
     <message>
-        <source>Opens %1 on the project's port</source>
+        <source>Opens %1 on the project&apos;s port</source>
         <translation>在项目端口上打开 %1</translation>
     </message>
     <message>
@@ -76,7 +76,7 @@
         <translation>网址(&amp;A)</translation>
     </message>
     <message>
-        <source>Use the project's &amp;port</source>
+        <source>Use the project&apos;s &amp;port</source>
         <translation>使用项目的端口(&amp;P)</translation>
     </message>
     <message>
@@ -187,7 +187,7 @@
         <translation>url 中含有用户名或密码</translation>
     </message>
     <message>
-        <source>url names a port, and the project's port was asked for</source>
+        <source>url names a port, and the project&apos;s port was asked for</source>
         <translation>url 中已写明端口，但又要求使用项目的端口</translation>
     </message>
     <message>
@@ -235,7 +235,7 @@
         <translation>日志路径属于其他用户</translation>
     </message>
     <message>
-        <source>the app's path holds a control character, which a login entry cannot name</source>
+        <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>应用的路径含有控制字符，无法写入登录启动项</translation>
     </message>
     <message>
@@ -281,7 +281,7 @@
         <translation>Docker 没有响应：%1</translation>
     </message>
     <message>
-        <source>Your account may not use Docker. An administrator can add it to the "docker" group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
+        <source>Your account may not use Docker. An administrator can add it to the &quot;docker&quot; group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
         <translation>您的账户无权使用 Docker。管理员可以将它加入“docker”组，之后请注销并重新登录。该组的成员可以完全控制这台计算机。</translation>
     </message>
     <message>
@@ -305,21 +305,21 @@
         <translation>已安装 Docker，但缺少 Compose 插件。请安装该插件；在多数系统中，它名为 docker-compose-plugin、docker-compose-v2 或 docker-compose。</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>%1 未启动：Docker 中已有来自其他文件夹的同名容器 %2，启动会替换它们。请在此项目的 Compose 文件开头添加一行，例如 name: my-site，或者移除那些容器。</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>%1 未启动：Docker 中已有来自 %3 的同名容器 %2，启动会替换它们。请在此项目的 Compose 文件开头添加一行，例如 name: my-site，或者移除那些容器。</translation>
     </message>
     <message numerus="yes">
-        <source>Docker Compose did not finish reading %1's files within %2 seconds</source>
+        <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
         <translation>
             <numerusform>Docker Compose 在 %2 秒内没有读完 %1 的文件</numerusform>
         </translation>
     </message>
     <message>
-        <source>Docker Compose cannot read %1's files. To see why, run docker compose config in its folder.</source>
+        <source>Docker Compose cannot read %1&apos;s files. To see why, run docker compose config in its folder.</source>
         <translation>Docker Compose 无法读取 %1 的文件。要查看原因，请在其文件夹中运行 docker compose config。</translation>
     </message>
     <message numerus="yes">
@@ -407,11 +407,11 @@
         <translation>无法停止 %1：%2</translation>
     </message>
     <message>
-        <source>%1: port %2 is in use by %3 — free it, or change this project's port</source>
+        <source>%1: port %2 is in use by %3 — free it, or change this project&apos;s port</source>
         <translation>%1：端口 %2 正被 %3 使用。请释放该端口，或更改此项目的端口</translation>
     </message>
     <message>
-        <source>%1: %2 is in use by %3 — free it, or change this project's socket</source>
+        <source>%1: %2 is in use by %3 — free it, or change this project&apos;s socket</source>
         <translation>%1：%2 正被 %3 使用。请释放它，或更改此项目的套接字</translation>
     </message>
     <message>
@@ -535,19 +535,19 @@
         <translation>没有打开信任记录，因此未撤销任何内容</translation>
     </message>
     <message>
-        <source>the socket table cannot be read right now, so the server holding %1's socket could not be checked again — nothing was done; try again</source>
+        <source>the socket table cannot be read right now, so the server holding %1&apos;s socket could not be checked again — nothing was done; try again</source>
         <translation>目前无法读取套接字表，不能再次核对占用 %1 套接字的服务器。未执行任何操作，请重试</translation>
     </message>
     <message>
-        <source>the port table cannot be read right now, so the server holding %1's port could not be checked again — nothing was done; try again</source>
+        <source>the port table cannot be read right now, so the server holding %1&apos;s port could not be checked again — nothing was done; try again</source>
         <translation>目前无法读取端口表，不能再次核对占用 %1 端口的服务器。未执行任何操作，请重试</translation>
     </message>
     <message>
-        <source>the server holding %1's socket changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s socket changed while you were deciding — nothing was done; try again</source>
         <translation>在您做决定时，占用 %1 套接字的服务器发生了变化。未执行任何操作，请重试</translation>
     </message>
     <message>
-        <source>the server holding %1's port changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s port changed while you were deciding — nothing was done; try again</source>
         <translation>在您做决定时，占用 %1 端口的服务器发生了变化。未执行任何操作，请重试</translation>
     </message>
     <message>
@@ -595,7 +595,7 @@
         <translation>无法获取端口状态：%1</translation>
     </message>
     <message>
-        <source>this manager's own processes cannot be inspected (%1)</source>
+        <source>this manager&apos;s own processes cannot be inspected (%1)</source>
         <translation>无法检查本应用自身的进程（%1）</translation>
     </message>
     <message>
@@ -710,7 +710,7 @@
     </message>
     <message>
         <source>the %1 unit</source>
-        <extracomment>Where a port number was read, as in "From the site.service unit".</extracomment>
+        <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>单元 %1</translation>
     </message>
     <message>
@@ -777,34 +777,34 @@
     </message>
     <message>
         <source>is not an object holding exactly port, rule and source</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from is not an object holding exactly port, rule and source".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from is not an object holding exactly port, rule and source&quot;.</extracomment>
         <translation>不是仅含 port、rule 和 source 的对象</translation>
     </message>
     <message>
         <source>port %1 is not an integer %2-%3</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from port 0 is not an integer 1-65535".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from port 0 is not an integer 1-65535&quot;.</extracomment>
         <translation>中的端口 %1 不是 %2 到 %3 的整数</translation>
     </message>
     <message>
         <source>rule %1 is not a known rule</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from rule 'x' is not a known rule".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from rule &apos;x&apos; is not a known rule&quot;.</extracomment>
         <translation>中的规则 %1 不是已知规则</translation>
     </message>
     <message numerus="yes">
         <source>source %1 is not text of 1-%2 characters</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from source '' is not text of 1-120 characters".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from source &apos;&apos; is not text of 1-120 characters&quot;.</extracomment>
         <translation>
             <numerusform>中的来源 %1 不是 1 到 %2 个字符的文本</numerusform>
         </translation>
     </message>
     <message>
         <source>names port %1, not the stored port</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from names port 8000, not the stored port".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from names port 8000, not the stored port&quot;.</extracomment>
         <translation>中的端口 %1 与已保存的端口不同</translation>
     </message>
     <message>
         <source>%1: port_from %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "names port 8000, not the stored port". port_from is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;names port 8000, not the stored port&quot;. port_from is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1：port_from %2</translation>
     </message>
     <message>
@@ -823,7 +823,7 @@
     </message>
     <message>
         <source>%1: port_conflicts entry %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "rule 'x' is not a known rule". port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;rule &apos;x&apos; is not a known rule&quot;. port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1：port_conflicts 条目 %2</translation>
     </message>
     <message>
@@ -879,7 +879,7 @@
         <translation>%1：schema_version %2 不是 %3；拒绝猜测其内容</translation>
     </message>
     <message>
-        <source>%1: 'projects' is %2, not a list</source>
+        <source>%1: &apos;projects&apos; is %2, not a list</source>
         <translation>%1：“projects”是 %2，不是列表</translation>
     </message>
     <message numerus="yes">
@@ -899,7 +899,7 @@
         </translation>
     </message>
     <message>
-        <source>"projects" is in the file twice; only the last list was read</source>
+        <source>&quot;projects&quot; is in the file twice; only the last list was read</source>
         <translation>文件中出现了两次“projects”；只读取了最后一个列表</translation>
     </message>
     <message>
@@ -911,15 +911,15 @@
         <translation>projects[%1]：不是对象，已跳过</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' must be a non-empty string</source>
+        <source>projects[%1]: &apos;name&apos; must be a non-empty string</source>
         <translation>projects[%1]：“name”必须是非空字符串</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' holds an unpaired surrogate</source>
+        <source>projects[%1]: &apos;name&apos; holds an unpaired surrogate</source>
         <translation>projects[%1]：“name”含有不成对的代理字符</translation>
     </message>
     <message>
-        <source>%1: 'path' must be a non-empty string</source>
+        <source>%1: &apos;path&apos; must be a non-empty string</source>
         <translation>%1：“path”必须是非空字符串</translation>
     </message>
     <message>
@@ -935,11 +935,11 @@
         <translation>%1：路径 %2 不是绝对路径</translation>
     </message>
     <message>
-        <source>%1: path %2 must not begin with '//'</source>
+        <source>%1: path %2 must not begin with &apos;//&apos;</source>
         <translation>%1：路径 %2 不能以“//”开头</translation>
     </message>
     <message>
-        <source>%1: path %2 must not contain '..'</source>
+        <source>%1: path %2 must not contain &apos;..&apos;</source>
         <translation>%1：路径 %2 不能包含“..”</translation>
     </message>
     <message>
@@ -1107,7 +1107,7 @@
         <translation>systemctl 没有给出可用的 JSON（%1）</translation>
     </message>
     <message>
-        <source>systemctl's unit list is not a list</source>
+        <source>systemctl&apos;s unit list is not a list</source>
         <translation>systemctl 的单元列表不是列表</translation>
     </message>
     <message>
@@ -1143,23 +1143,23 @@
         <translation>%1：无法解析 %2（%3）</translation>
     </message>
     <message>
-        <source>%1: %2's top level is not an object</source>
+        <source>%1: %2&apos;s top level is not an object</source>
         <translation>%1：%2 的顶层不是对象</translation>
     </message>
     <message>
-        <source>%1: package.json has no 'scripts' object</source>
+        <source>%1: package.json has no &apos;scripts&apos; object</source>
         <translation>%1：package.json 中没有“scripts”对象</translation>
     </message>
     <message>
-        <source>%1: package.json has no usable 'dev' or 'start' script</source>
+        <source>%1: package.json has no usable &apos;dev&apos; or &apos;start&apos; script</source>
         <translation>%1：package.json 中没有可用的“dev”或“start”脚本</translation>
     </message>
     <message>
-        <source>%1: package.json's %2 is not an object</source>
+        <source>%1: package.json&apos;s %2 is not an object</source>
         <translation>%1：package.json 的 %2 不是对象</translation>
     </message>
     <message numerus="yes">
-        <source>%1: package.json's %2 script is over %3 characters and was cut short</source>
+        <source>%1: package.json&apos;s %2 script is over %3 characters and was cut short</source>
         <translation>
             <numerusform>%1：package.json 的 %2 脚本超过 %3 个字符，已截短</numerusform>
         </translation>
@@ -1189,7 +1189,7 @@
         </translation>
     </message>
     <message>
-        <source>%1: the project file's name cannot be used</source>
+        <source>%1: the project file&apos;s name cannot be used</source>
         <translation>%1：项目文件的名称无法使用</translation>
     </message>
     <message numerus="yes">
@@ -1203,7 +1203,7 @@
         <translation>%1：Go 文件太长，无法完整读取</translation>
     </message>
     <message>
-        <source>%1: composer.json's %2 script serves no regular file of the project</source>
+        <source>%1: composer.json&apos;s %2 script serves no regular file of the project</source>
         <translation>%1：composer.json 的 %2 脚本没有提供项目中的任何普通文件</translation>
     </message>
     <message>
@@ -1215,7 +1215,7 @@
         <translation>%1：%2 中的 Web 服务器带有 profiles 键，因此仅用 docker compose up 不会启动它</translation>
     </message>
     <message>
-        <source>%1: %2 puts a service on this computer's own network (network_mode: host), so Docker does not say which port it uses</source>
+        <source>%1: %2 puts a service on this computer&apos;s own network (network_mode: host), so Docker does not say which port it uses</source>
         <translation>%1：%2 让一个服务使用本机网络（network_mode: host），因此 Docker 不会说明它使用哪个端口</translation>
     </message>
     <message>
@@ -1249,7 +1249,7 @@
         <translation>%1：不是目录</translation>
     </message>
     <message>
-        <source>%1: is this application's own directory</source>
+        <source>%1: is this application&apos;s own directory</source>
         <translation>%1：是本应用自身的目录</translation>
     </message>
     <message>
@@ -1307,7 +1307,7 @@
         <translation>没有可存放 systemd 附加配置的文件夹：%1</translation>
     </message>
     <message>
-        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user's service manager</source>
+        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user&apos;s service manager</source>
         <translation>systemd 没有读取写入 %1 的端口设置；本应用与您的用户服务管理器的 XDG_CONFIG_HOME 可能不同</translation>
     </message>
     <message>
@@ -1443,7 +1443,7 @@
         <translation>不信任其中的任何内容</translation>
     </message>
     <message>
-        <source>%1: no "confirmed" object</source>
+        <source>%1: no &quot;confirmed&quot; object</source>
         <translation>%1：没有“confirmed”对象</translation>
     </message>
     <message>
@@ -1455,7 +1455,7 @@
         <translation>%1：不是启动器指纹；已丢弃</translation>
     </message>
     <message>
-        <source>%1: "commands" is not an object; dropped</source>
+        <source>%1: &quot;commands&quot; is not an object; dropped</source>
         <translation>%1：“commands”不是对象；已丢弃</translation>
     </message>
     <message>
@@ -1635,12 +1635,12 @@
         <translation>缺少颜色“%1”。</translation>
     </message>
     <message>
-        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>颜色“%1”是 %2；请在引号中写成 # 加六位数字或字母 a 到 f，例如 "#1b2a44"。</translation>
+        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>颜色“%1”是 %2；请在引号中写成 # 加六位数字或字母 a 到 f，例如 &quot;#1b2a44&quot;。</translation>
     </message>
     <message>
-        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>颜色“%1”不是文本；请在引号中写成 # 加六位数字或字母 a 到 f，例如 "#1b2a44"。</translation>
+        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>颜色“%1”不是文本；请在引号中写成 # 加六位数字或字母 a 到 f，例如 &quot;#1b2a44&quot;。</translation>
     </message>
     <message>
         <source>The colour “%1” is missing, so “%2” is used.</source>
@@ -1685,7 +1685,7 @@
         <translation>%1：无法删除（%2）</translation>
     </message>
     <message>
-        <source>The desktop's bin did not take %1, so nothing was deleted.</source>
+        <source>The desktop&apos;s bin did not take %1, so nothing was deleted.</source>
         <translation>桌面回收站没有接收 %1，因此未删除任何内容。</translation>
     </message>
     <message>
@@ -1713,7 +1713,7 @@
         <translation>`%1` 可能指两个不同的文件，因为此程序可能会忽略 `..` 之前的链接。请写不含 `..` 的路径</translation>
     </message>
     <message>
-        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks' own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
+        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks&apos; own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
         <translation>应用无法检查 `%1` 会运行什么。它可以检查：项目中的文件（./serve.sh，可带任意选项）；已知程序后跟一个不带选项的文件（python3 app.py）；`npm start`；`npm run` 加脚本名称（或 pnpm、yarn、bun）；`make` 加一个目标且不带选项；以及某些框架自己的命令。其他情况请将命令写入名为 start.sh 的文件，然后使用 ./start.sh</translation>
     </message>
     <message>
@@ -1847,11 +1847,11 @@
         <translation>此输出中没有错误行。</translation>
     </message>
     <message>
-        <source>The system journal cannot be read here, so this service's output cannot be shown.</source>
+        <source>The system journal cannot be read here, so this service&apos;s output cannot be shown.</source>
         <translation>无法在此读取系统日志，因此不能显示此服务的输出。</translation>
     </message>
     <message>
-        <source>Docker cannot be run here, so this project's output cannot be shown.</source>
+        <source>Docker cannot be run here, so this project&apos;s output cannot be shown.</source>
         <translation>无法在此运行 Docker，因此不能显示此项目的输出。</translation>
     </message>
     <message>
@@ -1871,7 +1871,7 @@
         <translation>Docker 没有更多输出（退出码 %1）。它的容器已停止，或者 Docker 已停止。</translation>
     </message>
     <message>
-        <source>Docker's output cannot be read: %1</source>
+        <source>Docker&apos;s output cannot be read: %1</source>
         <translation>无法读取 Docker 的输出：%1</translation>
     </message>
     <message>
@@ -1970,7 +1970,7 @@
 <context>
     <name>PortLookupDialog</name>
     <message>
-        <source>What's using a port?</source>
+        <source>What&apos;s using a port?</source>
         <translation>端口被谁占用？</translation>
     </message>
     <message>
@@ -1997,7 +1997,7 @@
         <translation>当前端口为 %1。建议：%2，空闲且没有其他项目使用。</translation>
     </message>
     <message>
-        <source>Not started when you logged in: %1. Each one's row says why.</source>
+        <source>Not started when you logged in: %1. Each one&apos;s row says why.</source>
         <translation>登录时未启动：%1。原因见各项目所在的行。</translation>
     </message>
     <message>
@@ -2062,27 +2062,27 @@
         <translation>导入：%1</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>在您做决定时，进程一直在变化。目前占用 %1 套接字的是以下进程。要停止列出的进程吗？此后启动的进程不会被停止。</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>在您做决定时，进程一直在变化。目前占用 %1 端口的是以下进程。要停止列出的进程吗？此后启动的进程不会被停止。</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's socket is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s socket is now held by these. Stop all of them?</source>
         <translation>在您做决定时，进程发生了变化。现在占用 %1 套接字的是以下进程。要全部停止吗？</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's port is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s port is now held by these. Stop all of them?</source>
         <translation>在您做决定时，进程发生了变化。现在占用 %1 端口的是以下进程。要全部停止吗？</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>占用 %1 套接字的服务器不是由本应用启动的。停止它会停止以下所有进程：</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>占用 %1 端口的服务器不是由本应用启动的。停止它会停止以下所有进程：</translation>
     </message>
     <message>
@@ -2134,7 +2134,7 @@
         <translation>在屏幕上居中（此桌面不支持）(&amp;C)</translation>
     </message>
     <message>
-        <source>This desktop does not let an application place its own window, and KDE's window manager could not be reached.</source>
+        <source>This desktop does not let an application place its own window, and KDE&apos;s window manager could not be reached.</source>
         <translation>此桌面不允许应用自行放置窗口，也无法连接到 KDE 的窗口管理器。</translation>
     </message>
     <message>
@@ -2142,7 +2142,7 @@
         <translation>显示隐藏的项目(&amp;H)</translation>
     </message>
     <message>
-        <source>What's using a &amp;port...</source>
+        <source>What&apos;s using a &amp;port...</source>
         <translation>端口被谁占用(&amp;P)...</translation>
     </message>
     <message>
@@ -2282,7 +2282,7 @@ Replace it?</source>
         <translation>询问期间开始了重新扫描；未导入任何内容</translation>
     </message>
     <message>
-        <source>The profile's preferences and scan folders were not applied.</source>
+        <source>The profile&apos;s preferences and scan folders were not applied.</source>
         <translation>未应用配置方案中的首选项和扫描文件夹。</translation>
     </message>
     <message>
@@ -2290,11 +2290,11 @@ Replace it?</source>
         <translation>配置方案未加载：%1</translation>
     </message>
     <message>
-        <source>The profile's preferences and folders could not be applied: an internal error, recorded in the log</source>
+        <source>The profile&apos;s preferences and folders could not be applied: an internal error, recorded in the log</source>
         <translation>无法应用配置方案中的首选项和文件夹：内部错误，已记入日志</translation>
     </message>
     <message>
-        <source>Use the profile's preferences?</source>
+        <source>Use the profile&apos;s preferences?</source>
         <translation>使用配置方案中的首选项？</translation>
     </message>
     <message>
@@ -2334,11 +2334,11 @@ Replace it?</source>
         <translation>关闭消息</translation>
     </message>
     <message>
-        <source>What's &amp;new</source>
+        <source>What&apos;s &amp;new</source>
         <translation>新增内容(&amp;N)</translation>
     </message>
     <message>
-        <source>What's new in the update</source>
+        <source>What&apos;s new in the update</source>
         <translation>此更新的新增内容</translation>
     </message>
     <message>
@@ -2372,11 +2372,11 @@ Replace it?</source>
         <translation>没有可安装的更新。</translation>
     </message>
     <message>
-        <source>Couldn't read GitHub's reply.</source>
+        <source>Couldn&apos;t read GitHub&apos;s reply.</source>
         <translation>无法识别 GitHub 的回复。</translation>
     </message>
     <message>
-        <source>Couldn't reach GitHub to check for updates.</source>
+        <source>Couldn&apos;t reach GitHub to check for updates.</source>
         <translation>无法连接 GitHub 检查更新。</translation>
     </message>
     <message>
@@ -2392,11 +2392,11 @@ Replace it?</source>
         <translation>跳过的版本已保存，但系统崩溃时可能丢失：%1</translation>
     </message>
     <message>
-        <source>The Update window's size could not be saved: %1</source>
+        <source>The Update window&apos;s size could not be saved: %1</source>
         <translation>无法保存“更新”窗口的大小：%1</translation>
     </message>
     <message>
-        <source>The Update window's size was saved, but may not survive a crash: %1</source>
+        <source>The Update window&apos;s size was saved, but may not survive a crash: %1</source>
         <translation>“更新”窗口的大小已保存，但系统崩溃时可能丢失：%1</translation>
     </message>
     <message>
@@ -2430,7 +2430,7 @@ with arguments:
     <message>
         <source>
 
-which runs, from the project's own files:
+which runs, from the project&apos;s own files:
 %3</source>
         <translation>
 
@@ -2474,7 +2474,7 @@ in the folder:
     <message>
         <source>
 
-Docker will do what these files say. That can include downloading programs, building the project's Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
+Docker will do what these files say. That can include downloading programs, building the project&apos;s Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
         <translation>
 
 Docker 将按这些文件的内容执行，可能包括下载程序、构建项目的 Dockerfile，以及让容器访问您的文件。如果此处列出的某个文件发生更改，应用会再次询问。它不检查 Dockerfile、下载的镜像，也不检查这些文件指向的其他文件。</translation>
@@ -2520,7 +2520,7 @@ The app asks again if what is shown here changes, or what the files named here s
     <message>
         <source>
 
-These keep running, because this app does not run them itself; use each one's own Stop:
+These keep running, because this app does not run them itself; use each one&apos;s own Stop:
 %1</source>
         <translation>
 
@@ -2528,7 +2528,7 @@ These keep running, because this app does not run them itself; use each one's ow
 %1</translation>
     </message>
     <message>
-        <source>Start last session's servers?</source>
+        <source>Start last session&apos;s servers?</source>
         <translation>启动上次的服务器？</translation>
     </message>
     <message>
@@ -2558,7 +2558,7 @@ Start them again?</source>
         <translation>此服务器不是在这里启动的</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start.
+        <source>%1&apos;s socket is held by a server this manager did not start.
 
 Service:
 %2
@@ -2596,7 +2596,7 @@ Continue?</source>
 要继续吗？</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start.
+        <source>%1&apos;s port is held by a server this manager did not start.
 
 Service:
 %2
@@ -2690,15 +2690,15 @@ Continue?</source>
         <translation>在您做决定时，%1 发生了变化。未打开任何内容，请重试</translation>
     </message>
     <message>
-        <source>%1's browser is installed but its desktop entry could not be read - opening in the default</source>
+        <source>%1&apos;s browser is installed but its desktop entry could not be read - opening in the default</source>
         <translation>%1 的浏览器已安装，但无法读取其桌面启动文件，将用默认浏览器打开</translation>
     </message>
     <message>
-        <source>%1's browser was not found, but the browser list was cut short - opening in the default</source>
+        <source>%1&apos;s browser was not found, but the browser list was cut short - opening in the default</source>
         <translation>没有找到 %1 的浏览器，但浏览器列表不完整，将用默认浏览器打开</translation>
     </message>
     <message>
-        <source>%1's chosen browser is not installed - opening in the default</source>
+        <source>%1&apos;s chosen browser is not installed - opening in the default</source>
         <translation>为 %1 选择的浏览器未安装，将用默认浏览器打开</translation>
     </message>
     <message>
@@ -2754,7 +2754,7 @@ Continue?</source>
         <translation>%1 将从下次启动起使用端口 %2</translation>
     </message>
     <message>
-        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project's own files give:</source>
+        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project&apos;s own files give:</source>
         <translation>%1 的端口，从 %2 到 %3。留空则使用项目自身文件给出的端口：</translation>
     </message>
     <message>
@@ -2825,7 +2825,7 @@ Project:
 in the folder:
 %3
 
-The app asks when a command is new or has changed, and when one of the project's files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
+The app asks when a command is new or has changed, and when one of the project&apos;s files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
         <translation>将要运行：
 %1
 
@@ -3304,7 +3304,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>仍在托盘中运行</translation>
     </message>
     <message>
-        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon's menu to close it.</source>
+        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon&apos;s menu to close it.</source>
         <translation>Local Web Server Manager 会继续监视您的项目。点击托盘图标可重新显示窗口；要关闭应用，请在图标菜单中选择“退出”。</translation>
     </message>
     <message>
@@ -3393,7 +3393,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>它会替换您已有的主题“%1”。</translation>
     </message>
     <message>
-        <source>It replaces the file “%1” in the app's themes folder. That file cannot be used as it is, and may be your only copy.</source>
+        <source>It replaces the file “%1” in the app&apos;s themes folder. That file cannot be used as it is, and may be your only copy.</source>
         <translation>它会替换应用主题文件夹中的文件“%1”。该文件目前无法使用，但可能是您唯一的副本。</translation>
     </message>
     <message>
@@ -3481,11 +3481,11 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>您正在使用它。移除后将改用 Midnight。</translation>
     </message>
     <message>
-        <source>This file may be your only copy, so it goes to the desktop's bin, where you can get it back.</source>
+        <source>This file may be your only copy, so it goes to the desktop&apos;s bin, where you can get it back.</source>
         <translation>此文件可能是您唯一的副本，因此会移到桌面回收站，您可以从那里恢复。</translation>
     </message>
     <message>
-        <source>This deletes the app's own copy. A file you imported it from stays where it is.</source>
+        <source>This deletes the app&apos;s own copy. A file you imported it from stays where it is.</source>
         <translation>这会删除应用自己的副本。您导入时所用的文件会保留在原处。</translation>
     </message>
     <message>
@@ -3663,7 +3663,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>您的命令(&amp;Y)</translation>
     </message>
     <message>
-        <source>Run in the project's folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework's own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
+        <source>Run in the project&apos;s folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework&apos;s own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
         <translation>在项目文件夹中运行，不经过 shell；与终端中一样，可用引号将多个词合为一项。命令必须是以下之一：运行该文件夹中的文件，例如 ./serve.sh 或 python3 app.py；npm start，或 npm run 加脚本名称（也可用 pnpm run、yarn run 或 bun run）；make 加一个目标；或 Web 框架自己的服务命令，例如 python3 manage.py runserver、hugo server 或 php -S localhost:8000。带有 Docker Compose 文件的项目可以使用 docker compose up。通过“更改端口…”设置的端口会替换 php -S 命令中的端口。</translation>
     </message>
     <message>
@@ -3679,7 +3679,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>无法使用此命令：%1。</translation>
     </message>
     <message>
-        <source>The app can only run a command that names a file in the project's folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework's own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
+        <source>The app can only run a command that names a file in the project&apos;s folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework&apos;s own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
         <translation>应用只能运行以下命令：指明项目文件夹中某个文件的命令，例如 ./serve.sh 或 python3 app.py；npm start；npm run、pnpm run、yarn run 或 bun run 加脚本名称；make 加一个目标（文件夹中须有 makefile）；Web 框架自己的服务命令，例如 python3 manage.py runserver；或 docker compose up（文件夹中须有 Compose 文件）。python3 app.py、npm run dev 或 make serve 之后不能再加选项。其他情况请将命令写入该文件夹中名为 start.sh 的文件，然后在此输入 ./start.sh。</translation>
     </message>
     <message>
@@ -3779,7 +3779,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>版本 %1 可供更新。当前版本为 %2。</translation>
     </message>
     <message>
-        <source>What's new</source>
+        <source>What&apos;s new</source>
         <translation>新增内容</translation>
     </message>
     <message>
@@ -3811,7 +3811,7 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>此版本没有发布说明。</translation>
     </message>
     <message>
-        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app's releases page on GitHub.</source>
+        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>%1 之后、%2 之前的版本未在此列出。其说明见 GitHub 上本应用的发布页面。</translation>
     </message>
     <message>
@@ -3819,19 +3819,19 @@ The app asks when a command is new or has changed, and when one of the project's
         <translation>更新已安装。应用即将重新打开。</translation>
     </message>
     <message>
-        <source>This download couldn't be proved to come from the app's author, so it was not installed.</source>
+        <source>This download couldn&apos;t be proved to come from the app&apos;s author, so it was not installed.</source>
         <translation>无法证明此下载内容来自本应用的作者，因此未安装。</translation>
     </message>
     <message>
-        <source>The app can't replace itself in %1.</source>
+        <source>The app can&apos;t replace itself in %1.</source>
         <translation>应用无法替换 %1 中的自身文件。</translation>
     </message>
     <message>
-        <source>The update couldn't be written: %1</source>
+        <source>The update couldn&apos;t be written: %1</source>
         <translation>无法写入更新：%1</translation>
     </message>
     <message>
-        <source>The download didn't finish.</source>
+        <source>The download didn&apos;t finish.</source>
         <translation>下载未完成。</translation>
     </message>
 </context>

@@ -40,7 +40,7 @@
         <translation>Abre %1</translation>
     </message>
     <message>
-        <source>Opens %1 on the project's port</source>
+        <source>Opens %1 on the project&apos;s port</source>
         <translation>Abre %1 en el puerto del proyecto</translation>
     </message>
     <message>
@@ -76,7 +76,7 @@
         <translation>&amp;Dirección web</translation>
     </message>
     <message>
-        <source>Use the project's &amp;port</source>
+        <source>Use the project&apos;s &amp;port</source>
         <translation>Usar el &amp;puerto del proyecto</translation>
     </message>
     <message>
@@ -191,7 +191,7 @@
         <translation>url incluye un nombre de usuario o una contraseña</translation>
     </message>
     <message>
-        <source>url names a port, and the project's port was asked for</source>
+        <source>url names a port, and the project&apos;s port was asked for</source>
         <translation>url indica un puerto, pero se pidió usar el del proyecto</translation>
     </message>
     <message>
@@ -239,7 +239,7 @@
         <translation>la ruta del registro pertenece a otro usuario</translation>
     </message>
     <message>
-        <source>the app's path holds a control character, which a login entry cannot name</source>
+        <source>the app&apos;s path holds a control character, which a login entry cannot name</source>
         <translation>la ruta de la aplicación contiene un carácter de control, que una entrada de inicio de sesión no admite</translation>
     </message>
     <message>
@@ -286,7 +286,7 @@
         <translation>Docker no respondió: %1</translation>
     </message>
     <message>
-        <source>Your account may not use Docker. An administrator can add it to the "docker" group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
+        <source>Your account may not use Docker. An administrator can add it to the &quot;docker&quot; group; log out and in afterwards. Anyone in that group has full control of this computer.</source>
         <translation>Esta cuenta no tiene permiso para usar Docker. Un administrador puede añadirla al grupo «docker»; después hay que cerrar la sesión y volver a entrar. Quien pertenece a ese grupo tiene control total de este equipo.</translation>
     </message>
     <message>
@@ -310,22 +310,22 @@
         <translation>Docker está instalado, pero falta su complemento Compose. Hay que instalarlo; en la mayoría de los sistemas se llama docker-compose-plugin, docker-compose-v2 o docker-compose.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>%1 no se inició: Docker ya tiene contenedores llamados %2 de otra carpeta, e iniciarlo los reemplazaría. Se puede añadir una línea como name: my-site al principio del archivo de Compose de este proyecto, o eliminar los otros contenedores.</translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project's Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
         <translation>%1 no se inició: Docker ya tiene contenedores llamados %2, de la carpeta %3, e iniciarlo los reemplazaría. Se puede añadir una línea como name: my-site al principio del archivo de Compose de este proyecto, o eliminar los otros contenedores.</translation>
     </message>
     <message numerus="yes">
-        <source>Docker Compose did not finish reading %1's files within %2 seconds</source>
+        <source>Docker Compose did not finish reading %1&apos;s files within %2 seconds</source>
         <translation>
             <numerusform>Docker Compose no terminó de leer los archivos de %1 en %2 segundo</numerusform>
             <numerusform>Docker Compose no terminó de leer los archivos de %1 en %2 segundos</numerusform>
         </translation>
     </message>
     <message>
-        <source>Docker Compose cannot read %1's files. To see why, run docker compose config in its folder.</source>
+        <source>Docker Compose cannot read %1&apos;s files. To see why, run docker compose config in its folder.</source>
         <translation>Docker Compose no puede leer los archivos de %1. Para saber por qué, ejecutar docker compose config en su carpeta.</translation>
     </message>
     <message numerus="yes">
@@ -417,11 +417,11 @@
         <translation>no se pudo detener %1: %2</translation>
     </message>
     <message>
-        <source>%1: port %2 is in use by %3 — free it, or change this project's port</source>
+        <source>%1: port %2 is in use by %3 — free it, or change this project&apos;s port</source>
         <translation>%1: el puerto %2 está en uso por %3; hay que liberarlo o cambiar el puerto de este proyecto</translation>
     </message>
     <message>
-        <source>%1: %2 is in use by %3 — free it, or change this project's socket</source>
+        <source>%1: %2 is in use by %3 — free it, or change this project&apos;s socket</source>
         <translation>%1: %2 está en uso por %3; hay que liberarlo o cambiar el socket de este proyecto</translation>
     </message>
     <message>
@@ -547,19 +547,19 @@
         <translation>no hay ningún almacén de confianza abierto, así que no se retiró nada</translation>
     </message>
     <message>
-        <source>the socket table cannot be read right now, so the server holding %1's socket could not be checked again — nothing was done; try again</source>
+        <source>the socket table cannot be read right now, so the server holding %1&apos;s socket could not be checked again — nothing was done; try again</source>
         <translation>ahora mismo no se puede leer la tabla de sockets, así que no se pudo volver a comprobar el servidor que ocupa el socket de %1. No se hizo nada; se puede volver a intentar</translation>
     </message>
     <message>
-        <source>the port table cannot be read right now, so the server holding %1's port could not be checked again — nothing was done; try again</source>
+        <source>the port table cannot be read right now, so the server holding %1&apos;s port could not be checked again — nothing was done; try again</source>
         <translation>ahora mismo no se puede leer la tabla de puertos, así que no se pudo volver a comprobar el servidor que ocupa el puerto de %1. No se hizo nada; se puede volver a intentar</translation>
     </message>
     <message>
-        <source>the server holding %1's socket changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s socket changed while you were deciding — nothing was done; try again</source>
         <translation>el servidor que ocupa el socket de %1 cambió mientras se esperaba la respuesta. No se hizo nada; se puede volver a intentar</translation>
     </message>
     <message>
-        <source>the server holding %1's port changed while you were deciding — nothing was done; try again</source>
+        <source>the server holding %1&apos;s port changed while you were deciding — nothing was done; try again</source>
         <translation>el servidor que ocupa el puerto de %1 cambió mientras se esperaba la respuesta. No se hizo nada; se puede volver a intentar</translation>
     </message>
     <message>
@@ -607,7 +607,7 @@
         <translation>estado de los puertos no disponible: %1</translation>
     </message>
     <message>
-        <source>this manager's own processes cannot be inspected (%1)</source>
+        <source>this manager&apos;s own processes cannot be inspected (%1)</source>
         <translation>no se pueden examinar los procesos de esta aplicación (%1)</translation>
     </message>
     <message>
@@ -725,7 +725,7 @@
     </message>
     <message>
         <source>the %1 unit</source>
-        <extracomment>Where a port number was read, as in "From the site.service unit".</extracomment>
+        <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
         <translation>la unidad %1</translation>
     </message>
     <message>
@@ -793,22 +793,22 @@
     </message>
     <message>
         <source>is not an object holding exactly port, rule and source</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from is not an object holding exactly port, rule and source".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from is not an object holding exactly port, rule and source&quot;.</extracomment>
         <translation>no es un objeto que contenga exactamente port, rule y source</translation>
     </message>
     <message>
         <source>port %1 is not an integer %2-%3</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from port 0 is not an integer 1-65535".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from port 0 is not an integer 1-65535&quot;.</extracomment>
         <translation>tiene un port %1 que no es un entero de %2 a %3</translation>
     </message>
     <message>
         <source>rule %1 is not a known rule</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from rule 'x' is not a known rule".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from rule &apos;x&apos; is not a known rule&quot;.</extracomment>
         <translation>tiene un rule %1 que no es una regla conocida</translation>
     </message>
     <message numerus="yes">
         <source>source %1 is not text of 1-%2 characters</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from source '' is not text of 1-120 characters".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from source &apos;&apos; is not text of 1-120 characters&quot;.</extracomment>
         <translation>
             <numerusform>tiene un source %1 que no es un texto de %2 carácter</numerusform>
             <numerusform>tiene un source %1 que no es un texto de 1 a %2 caracteres</numerusform>
@@ -816,12 +816,12 @@
     </message>
     <message>
         <source>names port %1, not the stored port</source>
-        <extracomment>Goes after a project and one of its fields, as in "blog: port_from names port 8000, not the stored port".</extracomment>
+        <extracomment>Goes after a project and one of its fields, as in &quot;blog: port_from names port 8000, not the stored port&quot;.</extracomment>
         <translation>indica el puerto %1, que no es el guardado</translation>
     </message>
     <message>
         <source>%1: port_from %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "names port 8000, not the stored port". port_from is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;names port 8000, not the stored port&quot;. port_from is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: port_from %2</translation>
     </message>
     <message>
@@ -841,7 +841,7 @@
     </message>
     <message>
         <source>%1: port_conflicts entry %2</source>
-        <extracomment>%1 is a project's name, and %2 a sentence without its start, such as "rule 'x' is not a known rule". port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
+        <extracomment>%1 is a project&apos;s name, and %2 a sentence without its start, such as &quot;rule &apos;x&apos; is not a known rule&quot;. port_conflicts is the name of a field in a file: leave it as it is.</extracomment>
         <translation>%1: una entrada de port_conflicts %2</translation>
     </message>
     <message>
@@ -897,8 +897,8 @@
         <translation>%1: schema_version %2 no es %3; no se intenta adivinar su contenido</translation>
     </message>
     <message>
-        <source>%1: 'projects' is %2, not a list</source>
-        <translation>%1: 'projects' es %2, no una lista</translation>
+        <source>%1: &apos;projects&apos; is %2, not a list</source>
+        <translation>%1: &apos;projects&apos; es %2, no una lista</translation>
     </message>
     <message numerus="yes">
         <source>and %1 more problem(s) in this file, not shown</source>
@@ -919,8 +919,8 @@
         </translation>
     </message>
     <message>
-        <source>"projects" is in the file twice; only the last list was read</source>
-        <translation>"projects" aparece dos veces en el archivo; solo se leyó la última lista</translation>
+        <source>&quot;projects&quot; is in the file twice; only the last list was read</source>
+        <translation>&quot;projects&quot; aparece dos veces en el archivo; solo se leyó la última lista</translation>
     </message>
     <message>
         <source>duplicate key %1; the last value was used</source>
@@ -931,16 +931,16 @@
         <translation>projects[%1]: no es un objeto; se omitió</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' must be a non-empty string</source>
-        <translation>projects[%1]: 'name' debe ser una cadena no vacía</translation>
+        <source>projects[%1]: &apos;name&apos; must be a non-empty string</source>
+        <translation>projects[%1]: &apos;name&apos; debe ser una cadena no vacía</translation>
     </message>
     <message>
-        <source>projects[%1]: 'name' holds an unpaired surrogate</source>
-        <translation>projects[%1]: 'name' contiene un sustituto Unicode suelto</translation>
+        <source>projects[%1]: &apos;name&apos; holds an unpaired surrogate</source>
+        <translation>projects[%1]: &apos;name&apos; contiene un sustituto Unicode suelto</translation>
     </message>
     <message>
-        <source>%1: 'path' must be a non-empty string</source>
-        <translation>%1: 'path' debe ser una cadena no vacía</translation>
+        <source>%1: &apos;path&apos; must be a non-empty string</source>
+        <translation>%1: &apos;path&apos; debe ser una cadena no vacía</translation>
     </message>
     <message>
         <source>%1: path %2 holds an unpaired surrogate</source>
@@ -955,12 +955,12 @@
         <translation>%1: la ruta %2 no es absoluta</translation>
     </message>
     <message>
-        <source>%1: path %2 must not begin with '//'</source>
-        <translation>%1: la ruta %2 no debe empezar por '//'</translation>
+        <source>%1: path %2 must not begin with &apos;//&apos;</source>
+        <translation>%1: la ruta %2 no debe empezar por &apos;//&apos;</translation>
     </message>
     <message>
-        <source>%1: path %2 must not contain '..'</source>
-        <translation>%1: la ruta %2 no debe contener '..'</translation>
+        <source>%1: path %2 must not contain &apos;..&apos;</source>
+        <translation>%1: la ruta %2 no debe contener &apos;..&apos;</translation>
     </message>
     <message>
         <source>%1: path %2 is already registered</source>
@@ -1137,7 +1137,7 @@
         <translation>systemctl no devolvió JSON utilizable (%1)</translation>
     </message>
     <message>
-        <source>systemctl's unit list is not a list</source>
+        <source>systemctl&apos;s unit list is not a list</source>
         <translation>la lista de unidades de systemctl no es una lista</translation>
     </message>
     <message>
@@ -1173,23 +1173,23 @@
         <translation>%1: no se puede interpretar %2 (%3)</translation>
     </message>
     <message>
-        <source>%1: %2's top level is not an object</source>
+        <source>%1: %2&apos;s top level is not an object</source>
         <translation>%1: el nivel superior de %2 no es un objeto</translation>
     </message>
     <message>
-        <source>%1: package.json has no 'scripts' object</source>
-        <translation>%1: package.json no tiene un objeto 'scripts'</translation>
+        <source>%1: package.json has no &apos;scripts&apos; object</source>
+        <translation>%1: package.json no tiene un objeto &apos;scripts&apos;</translation>
     </message>
     <message>
-        <source>%1: package.json has no usable 'dev' or 'start' script</source>
-        <translation>%1: package.json no tiene un script 'dev' o 'start' utilizable</translation>
+        <source>%1: package.json has no usable &apos;dev&apos; or &apos;start&apos; script</source>
+        <translation>%1: package.json no tiene un script &apos;dev&apos; o &apos;start&apos; utilizable</translation>
     </message>
     <message>
-        <source>%1: package.json's %2 is not an object</source>
+        <source>%1: package.json&apos;s %2 is not an object</source>
         <translation>%1: %2 en package.json no es un objeto</translation>
     </message>
     <message numerus="yes">
-        <source>%1: package.json's %2 script is over %3 characters and was cut short</source>
+        <source>%1: package.json&apos;s %2 script is over %3 characters and was cut short</source>
         <translation>
             <numerusform>%1: el script %2 de package.json tiene más de %3 carácter y se recortó</numerusform>
             <numerusform>%1: el script %2 de package.json tiene más de %3 caracteres y se recortó</numerusform>
@@ -1222,7 +1222,7 @@
         </translation>
     </message>
     <message>
-        <source>%1: the project file's name cannot be used</source>
+        <source>%1: the project file&apos;s name cannot be used</source>
         <translation>%1: el nombre del archivo de proyecto no se puede usar</translation>
     </message>
     <message numerus="yes">
@@ -1237,7 +1237,7 @@
         <translation>%1: sus archivos Go son demasiado largos para leerlos enteros</translation>
     </message>
     <message>
-        <source>%1: composer.json's %2 script serves no regular file of the project</source>
+        <source>%1: composer.json&apos;s %2 script serves no regular file of the project</source>
         <translation>%1: el script %2 de composer.json no sirve ningún archivo normal del proyecto</translation>
     </message>
     <message>
@@ -1249,7 +1249,7 @@
         <translation>%1: el servidor web de %2 tiene una clave profiles, así que docker compose up por sí solo no lo inicia</translation>
     </message>
     <message>
-        <source>%1: %2 puts a service on this computer's own network (network_mode: host), so Docker does not say which port it uses</source>
+        <source>%1: %2 puts a service on this computer&apos;s own network (network_mode: host), so Docker does not say which port it uses</source>
         <translation>%1: %2 pone un servicio en la red propia de este equipo (network_mode: host), así que Docker no dice qué puerto usa</translation>
     </message>
     <message>
@@ -1284,7 +1284,7 @@
         <translation>%1: no es una carpeta</translation>
     </message>
     <message>
-        <source>%1: is this application's own directory</source>
+        <source>%1: is this application&apos;s own directory</source>
         <translation>%1: es la carpeta de esta misma aplicación</translation>
     </message>
     <message>
@@ -1343,7 +1343,7 @@
         <translation>no hay carpeta para los archivos complementarios de systemd: %1</translation>
     </message>
     <message>
-        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user's service manager</source>
+        <source>systemd did not read the port setting written to %1; XDG_CONFIG_HOME may differ between this app and your user&apos;s service manager</source>
         <translation>systemd no leyó el ajuste de puerto escrito en %1; XDG_CONFIG_HOME puede ser distinto en esta aplicación y en el gestor de servicios del usuario</translation>
     </message>
     <message>
@@ -1481,8 +1481,8 @@
         <translation>no se confía en nada de su contenido</translation>
     </message>
     <message>
-        <source>%1: no "confirmed" object</source>
-        <translation>%1: no hay un objeto "confirmed"</translation>
+        <source>%1: no &quot;confirmed&quot; object</source>
+        <translation>%1: no hay un objeto &quot;confirmed&quot;</translation>
     </message>
     <message>
         <source>%1: not an absolute path; dropped</source>
@@ -1493,8 +1493,8 @@
         <translation>%1: no es una huella de lanzador; se descartó</translation>
     </message>
     <message>
-        <source>%1: "commands" is not an object; dropped</source>
-        <translation>%1: "commands" no es un objeto; se descartó</translation>
+        <source>%1: &quot;commands&quot; is not an object; dropped</source>
+        <translation>%1: &quot;commands&quot; no es un objeto; se descartó</translation>
     </message>
     <message>
         <source>%1: not an absolute path; commands dropped</source>
@@ -1679,12 +1679,12 @@
         <translation>Falta el color «%1».</translation>
     </message>
     <message>
-        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>El color «%1» es %2; hay que escribirlo como # y seis cifras o letras de la a a la f, entre comillas, por ejemplo "#1b2a44".</translation>
+        <source>The colour “%1” is %2; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>El color «%1» es %2; hay que escribirlo como # y seis cifras o letras de la a a la f, entre comillas, por ejemplo &quot;#1b2a44&quot;.</translation>
     </message>
     <message>
-        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as "#1b2a44".</source>
-        <translation>El color «%1» no es texto; hay que escribirlo como # y seis cifras o letras de la a a la f, entre comillas, por ejemplo "#1b2a44".</translation>
+        <source>The colour “%1” is not text; write it as # and six digits or letters a to f, in quote marks, such as &quot;#1b2a44&quot;.</source>
+        <translation>El color «%1» no es texto; hay que escribirlo como # y seis cifras o letras de la a a la f, entre comillas, por ejemplo &quot;#1b2a44&quot;.</translation>
     </message>
     <message>
         <source>The colour “%1” is missing, so “%2” is used.</source>
@@ -1732,7 +1732,7 @@
         <translation>%1: no se pudo eliminar (%2)</translation>
     </message>
     <message>
-        <source>The desktop's bin did not take %1, so nothing was deleted.</source>
+        <source>The desktop&apos;s bin did not take %1, so nothing was deleted.</source>
         <translation>La papelera del escritorio no aceptó %1, así que no se eliminó nada.</translation>
     </message>
     <message>
@@ -1760,7 +1760,7 @@
         <translation>`%1` puede referirse a dos archivos distintos, porque este programa puede ignorar un enlace delante de `..`. Hay que escribir la ruta sin `..`</translation>
     </message>
     <message>
-        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks' own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
+        <source>the app cannot check what `%1` runs. It can check a file of the project (./serve.sh, with any options), one file with no options after a program known to run it (python3 app.py), `npm start`, `npm run` and a script name (or pnpm, yarn, bun), `make` and a target with no options, and some frameworks&apos; own commands. For anything else, put the command in a file called start.sh and use ./start.sh</source>
         <translation>la aplicación no puede comprobar qué ejecuta `%1`. Puede comprobar un archivo del proyecto (./serve.sh, con cualquier opción), un archivo sin opciones detrás de un programa que se sabe que lo ejecuta (python3 app.py), `npm start`, `npm run` y el nombre de un script (o pnpm, yarn, bun), `make` y un objetivo sin opciones, y los comandos propios de algunos frameworks. Para cualquier otra cosa, hay que poner el comando en un archivo llamado start.sh y usar ./start.sh</translation>
     </message>
     <message>
@@ -1896,11 +1896,11 @@
         <translation>No hay líneas de error en esta salida.</translation>
     </message>
     <message>
-        <source>The system journal cannot be read here, so this service's output cannot be shown.</source>
+        <source>The system journal cannot be read here, so this service&apos;s output cannot be shown.</source>
         <translation>Aquí no se puede leer el registro del sistema, así que no se puede mostrar la salida de este servicio.</translation>
     </message>
     <message>
-        <source>Docker cannot be run here, so this project's output cannot be shown.</source>
+        <source>Docker cannot be run here, so this project&apos;s output cannot be shown.</source>
         <translation>Aquí no se puede ejecutar Docker, así que no se puede mostrar la salida de este proyecto.</translation>
     </message>
     <message>
@@ -1920,7 +1920,7 @@
         <translation>Docker no tiene más salida que mostrar (código de salida %1). Se han detenido sus contenedores, o el propio Docker.</translation>
     </message>
     <message>
-        <source>Docker's output cannot be read: %1</source>
+        <source>Docker&apos;s output cannot be read: %1</source>
         <translation>No se puede leer la salida de Docker: %1</translation>
     </message>
     <message>
@@ -2019,7 +2019,7 @@
 <context>
     <name>PortLookupDialog</name>
     <message>
-        <source>What's using a port?</source>
+        <source>What&apos;s using a port?</source>
         <translation>Qué programa usa un puerto</translation>
     </message>
     <message>
@@ -2046,7 +2046,7 @@
         <translation>Puerto actual: %1. Sugerencia: %2, libre y sin usar en otros proyectos.</translation>
     </message>
     <message>
-        <source>Not started when you logged in: %1. Each one's row says why.</source>
+        <source>Not started when you logged in: %1. Each one&apos;s row says why.</source>
         <translation>Sin iniciar al abrir la sesión: %1. En la fila de cada proyecto se explica por qué.</translation>
     </message>
     <message>
@@ -2117,27 +2117,27 @@
         <translation>Importación: %1</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s socket is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>Los procesos siguen cambiando mientras se espera la respuesta. Ahora mismo, estos ocupan el socket de %1. ¿Detener los de la lista? Un proceso que se inicie después no se detendrá.</translation>
     </message>
     <message>
-        <source>The processes keep changing while you decide. %1's port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
+        <source>The processes keep changing while you decide. %1&apos;s port is held by these right now. Stop the ones listed? A process that starts after this is not stopped.</source>
         <translation>Los procesos siguen cambiando mientras se espera la respuesta. Ahora mismo, estos ocupan el puerto de %1. ¿Detener los de la lista? Un proceso que se inicie después no se detendrá.</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's socket is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s socket is now held by these. Stop all of them?</source>
         <translation>Los procesos cambiaron mientras se esperaba la respuesta. Ahora, estos ocupan el socket de %1. ¿Detenerlos todos?</translation>
     </message>
     <message>
-        <source>The processes changed while you were deciding. %1's port is now held by these. Stop all of them?</source>
+        <source>The processes changed while you were deciding. %1&apos;s port is now held by these. Stop all of them?</source>
         <translation>Los procesos cambiaron mientras se esperaba la respuesta. Ahora, estos ocupan el puerto de %1. ¿Detenerlos todos?</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s socket is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>El socket de %1 lo ocupa un servidor que no se inició desde esta aplicación. Al detenerlo se detienen todos estos procesos:</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
+        <source>%1&apos;s port is held by a server this manager did not start. Stopping it stops all of these processes:</source>
         <translation>El puerto de %1 lo ocupa un servidor que no se inició desde esta aplicación. Al detenerlo se detienen todos estos procesos:</translation>
     </message>
     <message>
@@ -2189,7 +2189,7 @@
         <translation>&amp;Centrar en la pantalla (no disponible en este escritorio)</translation>
     </message>
     <message>
-        <source>This desktop does not let an application place its own window, and KDE's window manager could not be reached.</source>
+        <source>This desktop does not let an application place its own window, and KDE&apos;s window manager could not be reached.</source>
         <translation>Este escritorio no permite que una aplicación coloque su propia ventana, y no se pudo contactar con el gestor de ventanas de KDE.</translation>
     </message>
     <message>
@@ -2197,7 +2197,7 @@
         <translation>Mostrar los proyectos &amp;ocultos</translation>
     </message>
     <message>
-        <source>What's using a &amp;port...</source>
+        <source>What&apos;s using a &amp;port...</source>
         <translation>Ver qué programa usa un &amp;puerto...</translation>
     </message>
     <message>
@@ -2337,7 +2337,7 @@ Replace it?</source>
         <translation>empezó otra búsqueda de proyectos mientras la pregunta estaba abierta; no se importó nada</translation>
     </message>
     <message>
-        <source>The profile's preferences and scan folders were not applied.</source>
+        <source>The profile&apos;s preferences and scan folders were not applied.</source>
         <translation>No se aplicaron las preferencias ni las carpetas de búsqueda del perfil.</translation>
     </message>
     <message>
@@ -2345,11 +2345,11 @@ Replace it?</source>
         <translation>No se cargó el perfil: %1</translation>
     </message>
     <message>
-        <source>The profile's preferences and folders could not be applied: an internal error, recorded in the log</source>
+        <source>The profile&apos;s preferences and folders could not be applied: an internal error, recorded in the log</source>
         <translation>No se pudieron aplicar las preferencias ni las carpetas del perfil: error interno, anotado en el registro</translation>
     </message>
     <message>
-        <source>Use the profile's preferences?</source>
+        <source>Use the profile&apos;s preferences?</source>
         <translation>¿Usar las preferencias del perfil?</translation>
     </message>
     <message>
@@ -2389,11 +2389,11 @@ Replace it?</source>
         <translation>Descartar el mensaje</translation>
     </message>
     <message>
-        <source>What's &amp;new</source>
+        <source>What&apos;s &amp;new</source>
         <translation>&amp;Novedades</translation>
     </message>
     <message>
-        <source>What's new in the update</source>
+        <source>What&apos;s new in the update</source>
         <translation>Novedades de la actualización</translation>
     </message>
     <message>
@@ -2428,11 +2428,11 @@ Replace it?</source>
         <translation>No hay ninguna actualización lista para instalar.</translation>
     </message>
     <message>
-        <source>Couldn't read GitHub's reply.</source>
+        <source>Couldn&apos;t read GitHub&apos;s reply.</source>
         <translation>No se pudo leer la respuesta de GitHub.</translation>
     </message>
     <message>
-        <source>Couldn't reach GitHub to check for updates.</source>
+        <source>Couldn&apos;t reach GitHub to check for updates.</source>
         <translation>No se pudo conectar con GitHub para buscar actualizaciones.</translation>
     </message>
     <message>
@@ -2448,11 +2448,11 @@ Replace it?</source>
         <translation>La versión omitida se guardó, pero podría perderse si el equipo falla: %1</translation>
     </message>
     <message>
-        <source>The Update window's size could not be saved: %1</source>
+        <source>The Update window&apos;s size could not be saved: %1</source>
         <translation>No se pudo guardar el tamaño de la ventana Actualización: %1</translation>
     </message>
     <message>
-        <source>The Update window's size was saved, but may not survive a crash: %1</source>
+        <source>The Update window&apos;s size was saved, but may not survive a crash: %1</source>
         <translation>El tamaño de la ventana Actualización se guardó, pero podría perderse si el equipo falla: %1</translation>
     </message>
     <message>
@@ -2486,7 +2486,7 @@ con los argumentos:
     <message>
         <source>
 
-which runs, from the project's own files:
+which runs, from the project&apos;s own files:
 %3</source>
         <translation>
 
@@ -2530,7 +2530,7 @@ en la carpeta:
     <message>
         <source>
 
-Docker will do what these files say. That can include downloading programs, building the project's Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
+Docker will do what these files say. That can include downloading programs, building the project&apos;s Dockerfile, and giving containers access to your files. The app asks again if one of the files listed here changes. It does not check the Dockerfile, the downloaded images, or other files these ones point to.</source>
         <translation>
 
 Docker hará lo que digan estos archivos. Eso puede incluir descargar programas, construir el Dockerfile del proyecto y dar a los contenedores acceso a los archivos personales. La aplicación vuelve a preguntar si cambia alguno de los archivos de esta lista. No comprueba el Dockerfile, las imágenes descargadas ni otros archivos a los que estos hagan referencia.</translation>
@@ -2576,7 +2576,7 @@ La aplicación vuelve a preguntar si cambia lo que se muestra aquí o el conteni
     <message>
         <source>
 
-These keep running, because this app does not run them itself; use each one's own Stop:
+These keep running, because this app does not run them itself; use each one&apos;s own Stop:
 %1</source>
         <translation>
 
@@ -2584,7 +2584,7 @@ Estos siguen en marcha, porque no los ejecuta esta aplicación; cada uno se deti
 %1</translation>
     </message>
     <message>
-        <source>Start last session's servers?</source>
+        <source>Start last session&apos;s servers?</source>
         <translation>¿Iniciar los servidores de la última sesión?</translation>
     </message>
     <message>
@@ -2614,7 +2614,7 @@ Start them again?</source>
         <translation>Este servidor no se inició desde aquí</translation>
     </message>
     <message>
-        <source>%1's socket is held by a server this manager did not start.
+        <source>%1&apos;s socket is held by a server this manager did not start.
 
 Service:
 %2
@@ -2652,7 +2652,7 @@ Inicio:
 ¿Continuar?</translation>
     </message>
     <message>
-        <source>%1's port is held by a server this manager did not start.
+        <source>%1&apos;s port is held by a server this manager did not start.
 
 Service:
 %2
@@ -2746,15 +2746,15 @@ Inicio:
         <translation>%1 cambió mientras se esperaba la respuesta. No se abrió nada; se puede volver a intentar</translation>
     </message>
     <message>
-        <source>%1's browser is installed but its desktop entry could not be read - opening in the default</source>
+        <source>%1&apos;s browser is installed but its desktop entry could not be read - opening in the default</source>
         <translation>El navegador de %1 está instalado, pero no se pudo leer su entrada de escritorio; se abre en el predeterminado</translation>
     </message>
     <message>
-        <source>%1's browser was not found, but the browser list was cut short - opening in the default</source>
+        <source>%1&apos;s browser was not found, but the browser list was cut short - opening in the default</source>
         <translation>No se encontró el navegador de %1, pero la lista de navegadores quedó incompleta; se abre en el predeterminado</translation>
     </message>
     <message>
-        <source>%1's chosen browser is not installed - opening in the default</source>
+        <source>%1&apos;s chosen browser is not installed - opening in the default</source>
         <translation>El navegador elegido para %1 no está instalado; se abre en el predeterminado</translation>
     </message>
     <message>
@@ -2810,7 +2810,7 @@ Inicio:
         <translation>%1 usará el puerto %2 la próxima vez que se inicie</translation>
     </message>
     <message>
-        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project's own files give:</source>
+        <source>Port for %1, from %2 to %3. Leave it empty to use the port the project&apos;s own files give:</source>
         <translation>Puerto de %1, de %2 a %3. Si se deja vacío, se usa el puerto que indican los archivos del proyecto:</translation>
     </message>
     <message>
@@ -2881,7 +2881,7 @@ Project:
 in the folder:
 %3
 
-The app asks when a command is new or has changed, and when one of the project's files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
+The app asks when a command is new or has changed, and when one of the project&apos;s files that the app knows it runs has changed. It cannot know every file that a program reads.</source>
         <translation>Se ejecutará:
 %1
 
@@ -3363,7 +3363,7 @@ La aplicación pregunta cuando un comando es nuevo o ha cambiado, y cuando ha ca
         <translation>Sigue en marcha en la bandeja</translation>
     </message>
     <message>
-        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon's menu to close it.</source>
+        <source>Local Web Server Manager keeps watching your projects. Click its tray icon to bring the window back, or choose Quit from the icon&apos;s menu to close it.</source>
         <translation>Local Web Server Manager sigue vigilando los proyectos. Un clic en su icono de la bandeja vuelve a mostrar la ventana; para cerrarlo, elegir Salir en el menú del icono.</translation>
     </message>
     <message>
@@ -3453,7 +3453,7 @@ La aplicación pregunta cuando un comando es nuevo o ha cambiado, y cuando ha ca
         <translation>Reemplaza el tema «%1», que ya está en la lista.</translation>
     </message>
     <message>
-        <source>It replaces the file “%1” in the app's themes folder. That file cannot be used as it is, and may be your only copy.</source>
+        <source>It replaces the file “%1” in the app&apos;s themes folder. That file cannot be used as it is, and may be your only copy.</source>
         <translation>Reemplaza el archivo «%1» de la carpeta de temas de la aplicación. Ese archivo no se puede usar tal como está, y podría ser la única copia.</translation>
     </message>
     <message>
@@ -3541,11 +3541,11 @@ La aplicación pregunta cuando un comando es nuevo o ha cambiado, y cuando ha ca
         <translation>Es el tema en uso. En su lugar se usará Midnight.</translation>
     </message>
     <message>
-        <source>This file may be your only copy, so it goes to the desktop's bin, where you can get it back.</source>
+        <source>This file may be your only copy, so it goes to the desktop&apos;s bin, where you can get it back.</source>
         <translation>Este archivo podría ser la única copia, así que va a la papelera del escritorio, de donde se puede recuperar.</translation>
     </message>
     <message>
-        <source>This deletes the app's own copy. A file you imported it from stays where it is.</source>
+        <source>This deletes the app&apos;s own copy. A file you imported it from stays where it is.</source>
         <translation>Se elimina la copia de la aplicación. Si se importó de un archivo, ese archivo se queda donde está.</translation>
     </message>
     <message>
@@ -3725,7 +3725,7 @@ La aplicación pregunta cuando un comando es nuevo o ha cambiado, y cuando ha ca
         <translation>Comando &amp;propio</translation>
     </message>
     <message>
-        <source>Run in the project's folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework's own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
+        <source>Run in the project&apos;s folder without a shell; quotes group words, as in a terminal. It must run a file in the folder, as ./serve.sh or python3 app.py do, be npm start, npm run with a script name (or pnpm run, yarn run or bun run), be make with a target, or be a web framework&apos;s own serve command, such as python3 manage.py runserver, hugo server or php -S localhost:8000. For a project with a Docker Compose file it can be docker compose up. A port set with Change port… replaces the one in a php -S command.</source>
         <translation>Se ejecuta en la carpeta del proyecto, sin shell; las comillas agrupan palabras, como en una terminal. Debe ejecutar un archivo de la carpeta, como ./serve.sh o python3 app.py; ser npm start, o npm run con el nombre de un script (o pnpm run, yarn run o bun run); ser make con un objetivo; o ser el comando de servidor propio de un framework web, como python3 manage.py runserver, hugo server o php -S localhost:8000. En un proyecto con un archivo de Docker Compose puede ser docker compose up. Un puerto definido con Cambiar el puerto… reemplaza el que haya en un comando php -S.</translation>
     </message>
     <message>
@@ -3741,7 +3741,7 @@ La aplicación pregunta cuando un comando es nuevo o ha cambiado, y cuando ha ca
         <translation>El comando no se puede usar: %1.</translation>
     </message>
     <message>
-        <source>The app can only run a command that names a file in the project's folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework's own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
+        <source>The app can only run a command that names a file in the project&apos;s folder, such as ./serve.sh or python3 app.py, npm start, npm run, pnpm run, yarn run or bun run with a script name, make with a target where the folder holds a makefile, a web framework&apos;s own serve command, such as python3 manage.py runserver, or docker compose up where the folder holds a Compose file. After python3 app.py, npm run dev or make serve it takes no further options. For anything else, put the command in a file called start.sh in the folder and type ./start.sh here.</source>
         <translation>La aplicación solo puede ejecutar un comando que nombre un archivo de la carpeta del proyecto, como ./serve.sh o python3 app.py; npm start; npm run, pnpm run, yarn run o bun run con el nombre de un script; make con un objetivo, si la carpeta contiene un makefile; el comando de servidor propio de un framework web, como python3 manage.py runserver; o docker compose up, si la carpeta contiene un archivo de Compose. Detrás de python3 app.py, npm run dev o make serve no admite más opciones. Para cualquier otra cosa, hay que poner el comando en un archivo llamado start.sh en la carpeta y escribir aquí ./start.sh.</translation>
     </message>
     <message>
@@ -3842,7 +3842,7 @@ La aplicación pregunta cuando un comando es nuevo o ha cambiado, y cuando ha ca
         <translation>La versión %1 está disponible. La instalada es la %2.</translation>
     </message>
     <message>
-        <source>What's new</source>
+        <source>What&apos;s new</source>
         <translation>Novedades</translation>
     </message>
     <message>
@@ -3874,7 +3874,7 @@ La aplicación pregunta cuando un comando es nuevo o ha cambiado, y cuando ha ca
         <translation>No se publicaron notas para esta versión.</translation>
     </message>
     <message>
-        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app's releases page on GitHub.</source>
+        <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
         <translation>Las versiones posteriores a %1 y anteriores a %2 no aparecen aquí. Sus notas están en la página de versiones de la aplicación en GitHub.</translation>
     </message>
     <message>
@@ -3882,19 +3882,19 @@ La aplicación pregunta cuando un comando es nuevo o ha cambiado, y cuando ha ca
         <translation>La actualización está instalada. La aplicación está a punto de volver a abrirse.</translation>
     </message>
     <message>
-        <source>This download couldn't be proved to come from the app's author, so it was not installed.</source>
+        <source>This download couldn&apos;t be proved to come from the app&apos;s author, so it was not installed.</source>
         <translation>No se pudo demostrar que esta descarga venga del autor de la aplicación, así que no se instaló.</translation>
     </message>
     <message>
-        <source>The app can't replace itself in %1.</source>
+        <source>The app can&apos;t replace itself in %1.</source>
         <translation>La aplicación no puede reemplazarse a sí misma en %1.</translation>
     </message>
     <message>
-        <source>The update couldn't be written: %1</source>
+        <source>The update couldn&apos;t be written: %1</source>
         <translation>No se pudo escribir la actualización: %1</translation>
     </message>
     <message>
-        <source>The download didn't finish.</source>
+        <source>The download didn&apos;t finish.</source>
         <translation>La descarga no terminó.</translation>
     </message>
 </context>
