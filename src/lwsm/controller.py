@@ -453,6 +453,12 @@ _OVERLAY_SETTLES_ON = {
     ProjectStatus.STOPPING: frozenset({ProjectStatus.STOPPED}),
 }
 
+# What a row reads while its start is under way or has worked: a start that
+# outlasted our wait has not failed (LWSM-1667).
+_UNDER_WAY = _OVERLAY_SETTLES_ON[ProjectStatus.STARTING] | {ProjectStatus.STARTING}
+# A unit's states once a restart has stopped the old server.
+_STARTED_STATES = UP_STATES | {"activating"}
+
 # The number of a snapshot that will never be sent: no evidence until it is known
 # from when there is some.
 _NO_SNAPSHOT_YET = sys.maxsize
@@ -3622,13 +3628,16 @@ class ProjectController(QObject):
             elif (
                 isinstance(outcome, UnitOutcome)
                 and outcome.timed_out
-                and self._overlays.get(path) is ProjectStatus.STARTING
+                and outcome.verb != "stop"
+                and self._status_of(path) in _UNDER_WAY
             ):
                 # We stopped waiting; systemd did not stop starting it. Its state
                 # settles the row, as after a start it accepted: slowness is not
                 # failure (ADR-0004, LWSM-1667).
                 log.info("%s of %s outlasted our wait", outcome.verb, path)
-                self._watch_unit(path, outcome)
+                # Not `_watch_unit`: a restart may still be stopping the old
+                # server, which `_on_unit_state` waits out.
+                self._watched_units[path] = outcome.unit
             elif isinstance(outcome, UnitOutcome) and not outcome.ok:
                 if outcome.unbound and self._adopted_units.get(path) == outcome.unit:
                     # Forgotten, or the next Start drives the refused unit.
@@ -4329,10 +4338,19 @@ class ProjectController(QObject):
         unreadable state, leaves the overlay to the poll.
         """
         asked_for = self._unit_checks_in_flight.pop(path, None)
-        if self._stopped or state not in ENDED_STATES:
+        if self._stopped:
             return
         if asked_for != self._latest_action.get(path):
             return  # asked about an earlier start
+        if (
+            state in _STARTED_STATES
+            and path in self._watched_units
+            and self._evidence_from.get(path) == _NO_SNAPSHOT_YET
+        ):
+            # A restart that outlasted our wait is past stopping the old server.
+            self._evidence_from[path] = self._snapshots_sent + 1
+        if state not in ENDED_STATES:
+            return
         if self._watched_units.pop(path, None) is None:
             return
         if self._overlays.get(path) is not ProjectStatus.STARTING:

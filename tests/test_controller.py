@@ -4724,6 +4724,76 @@ def test_a_service_start_longer_than_our_wait_is_not_a_failed_one(
     assert (path in controller._overlays) is not bool(said)
 
 
+def test_a_slow_start_whose_server_already_answers_says_nothing(
+    qtbot, controllers
+) -> None:
+    """The port can be bound before `systemctl start` returns: the row reads
+    `running`, and a message beside it said that it could not start."""
+    from lwsm.service import UnitOutcome
+
+    controller = supervised(
+        controllers, [unit_record()], FakeProbe(4321), FakeSupervisor()
+    )
+    path = Path("/srv/a")
+    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+        controller.poll_once()
+    assert controller._status_of(path) is not ProjectStatus.STOPPED, "the fixture"
+    messages: list[str] = []
+    controller.action_failed.connect(lambda _path, text: messages.append(text))
+
+    controller._on_service_done(
+        path, UnitOutcome(ok=False, verb="start", unit="a.service", timed_out=True)
+    )
+
+    assert messages == []
+
+
+def test_a_slow_restart_is_not_settled_by_the_server_it_is_stopping(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """The old server still held the port after our wait, so the row read
+    `running` and the unit's failure a moment later was never said."""
+    drive = RecordingDrive(ok=False, reason="no answer", timed_out=True)
+    adopted(monkeypatch, drive, "a.service")
+    monkeypatch.setattr(controller_module, "is_user_manager", lambda pid: False)
+    state = "deactivating"
+    monkeypatch.setattr(controller_module, "unit_state", lambda unit: state)
+    controller = supervised(
+        controllers, [unit_record()], HoldingProbe({4321: 1290}), FakeSupervisor()
+    )
+    path = Path("/srv/a")
+    messages: list[str] = []
+    controller.action_failed.connect(lambda _path, text: messages.append(text))
+
+    def poll() -> None:
+        controller.poll_once()
+        qtbot.waitUntil(
+            lambda: not controller._in_flight and not controller._unit_checks_in_flight,
+            timeout=2000,
+        )
+
+    poll()
+    controller.restart_project(path)
+    qtbot.waitUntil(lambda: path in controller._watched_units, timeout=2000)
+
+    poll()
+    poll()
+    assert controller._status_of(path) is ProjectStatus.STARTING
+
+    state = "failed"
+    poll()
+    assert messages == ["a did not stay up: its service is failed"]
+
+    # One that comes up again settles as it always did.
+    state = "active"
+    controller.restart_project(path)
+    qtbot.waitUntil(lambda: path in controller._watched_units, timeout=2000)
+    poll()
+    poll()
+    assert path not in controller._overlays
+    assert len(messages) == 1
+
+
 def test_a_start_systemd_rejected_loses_its_drop_in(
     qtbot, controllers, monkeypatch, reloads
 ) -> None:
