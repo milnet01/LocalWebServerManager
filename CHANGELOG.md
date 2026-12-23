@@ -35,6 +35,12 @@ signaling per
 - **A failed Open or menu entry says so at the project's row.** (LWSM-1669)
   It used to show only in the banner.
 
+- **Messages use the project's name as the list shows it.** (LWSM-1672)
+  Some used the name of its folder.
+
+- **A project started with Bun asks for your yes once more.** (LWSM-1672)
+  The yes now also covers the `.env.*.local` files Bun reads.
+
 ### Fixed
 
 - **Starting and stopping.** (LWSM-1668)
@@ -53,6 +59,20 @@ signaling per
   An import or a hand edit made meanwhile is kept.
 
 - **The Start command window refuses what a start would refuse.** (LWSM-1670)
+
+- **Updating the app.** (LWSM-1672)
+  An installed update is not offered again, and an offer that has been withdrawn goes away. Cancel disappears once the install begins, because nothing could be stopped then. An app kept open after an update no longer reopens by itself when you quit it.
+
+- **An Enter held down answers no question.** (LWSM-1672)
+
+- **More starts and stops say what happened.** (LWSM-1672)
+  A login start whose port another program holds is named, a slow service still waiting its turn is not reported as failed, and a Restart that did not run its start command says so.
+
+- **The focus ring round a row stays in view.** (LWSM-1672)
+  The message and buttons under the row used to cover part of it. Dismiss and What's new now sit at the top of a long notice.
+
+- **Smaller faults.** (LWSM-1672)
+  The message for a mistyped command is clearer, a deleted app log is begun again, and saving a theme cannot replace the project list.
 
 ### Security
 

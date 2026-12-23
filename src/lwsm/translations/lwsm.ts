@@ -195,6 +195,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>%1 did not answer in time</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>%1 does not exist</source>
         <translation type="unfinished"></translation>
     </message>
@@ -232,6 +236,10 @@
     </message>
     <message>
         <source>log path is owned by another user</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>the app&apos;s path is not valid UTF-8, which a login entry cannot name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -309,11 +317,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from another folder, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or remove the other containers.</source>
+        <source>%1 was not started: Docker already has containers called %2 from %3, and starting would replace them. Add a line such as name: my-site at the top of this project&apos;s Compose file, or change COMPOSE_PROJECT_NAME if its .env file sets that, or remove the other containers.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
@@ -555,7 +563,15 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>%1 had already stopped</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>%1 was not started by this manager and is not a systemd user service, so it cannot be stopped from here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 has stopped, but its start command was not run: %2 still listens for its service, so the next connection starts the service again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -669,6 +685,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>%1 is the project list or its backup. Choose another file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>an internal error, recorded in the log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>a rescan began while the question was open; nothing was imported</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>[Errno %1] %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -715,6 +743,14 @@
     <message>
         <source>the %1 unit</source>
         <extracomment>Where a port number was read, as in &quot;From the site.service unit&quot;.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>a quotation mark is not closed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>it ends in a backslash</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1766,6 +1802,10 @@
         <source>(this file is used; what it holds is not shown)</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>FirstRunDialog</name>
@@ -2608,10 +2648,6 @@ Replace it?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>a rescan began while the question was open; nothing was imported</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>The profile&apos;s preferences and scan folders were not applied.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2625,10 +2661,6 @@ Replace it?</source>
     </message>
     <message>
         <source>Use the profile&apos;s preferences?</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>This profile also holds preferences: theme, text size, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3004,6 +3036,14 @@ Started:
     </message>
     <message>
         <source>%1 will start when you log in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The search for browsers was cut short, so some may be missing from the browser lists</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This profile also holds preferences: theme, text size, language, refresh interval, log size, error words, shortcuts and update checks. Use them instead of yours?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3400,10 +3440,6 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>“%1” is the name of a theme that comes with the app. Give yours another name.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>You are using it now. Midnight will be used instead.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3739,6 +3775,10 @@ The app asks when a command is new or has changed, and when one of the project&a
     </message>
     <message>
         <source>Versions after %1 and before %2 are not listed here. Their notes are on the app&apos;s releases page on GitHub.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Installing the update. The app then reopens.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
