@@ -153,6 +153,15 @@ characters leave no trace at all. The check runs at 200 %, the
 widest the text goes and so the case that clips first; the steps
 between are not separately asserted.
 
+**A dialog's form scrolls where the screen has no room for it**, and
+its buttons stay in view outside the part that scrolls (LWSM-1653).
+What the keyboard reaches is scrolled into view, and the part that
+scrolls is not a Tab stop of its own. Where the screen is too narrow,
+each field goes under its label, the buttons go one above another, and
+a check box's words take more lines, so nothing needs a sideways
+scroll. A refusal grows the window, as far as the screen allows, and is
+shown with the field it is about.
+
 **Eliding is a different act, and it is allowed.** The row has a
 width budget — § What magnifier use actually demands holds a row to
 one lens view, at 100 % text size — and a long project name spends
@@ -293,6 +302,7 @@ LWSM-1032 landed them alongside the four:
 | No animation conveys information, and reduce-motion is honoured | assert no animation object exists across a real state change — there are none to suppress, so both halves hold together, and the row fails the day one is added |
 | Confirmations appear over the list, and are application-modal | assert `windowModality() == ApplicationModal`, and that the dialog's screen rect overlaps the row list — the *result*, never that a parent was passed (ADR-0007). Narrowed from "overlaps the raising widget's" on 2026-08-19: Qt centres on the parent's window whichever widget is passed, so the original could not pass for the first or last row of a list long enough for the dialog to miss them — at one row it passes, which is exactly the fixture size that would have hidden this — and no code change would have made it (LWSM-1032). **The rect half is an assertion about Qt's own centring, taken headless, and cannot speak for the compositor** — under Wayland placement is KWin's (ADR-0007) and degrades honestly. The modality half holds on every platform |
 | A question before a launcher or a command keeps its buttons on the screen, however long its text | on an 800 by 600 screen, at normal and at doubled text, assert the buttons are inside the dialog, the dialog inside the screen, and the end of the text reached by keyboard; and that words above the buttons say there is more below, until the end is in view |
+| Every dialog opens whole on a narrow screen | on an 800 px wide screen, at 100 %, 150 % and 200 % text, in English and in a made-up longer language, assert that at the size it opens at no label, button or check box has less room than its words need, nothing scrolls sideways, and the buttons are inside the window. Then, in a window lower than its form, Tab and Shift+Tab from the buttons show each control they reach, and a refusal is in view with its field |
 | A confirmation raised with the window hidden shows it first | with the window hidden in the tray, raise each of the three and assert the window is visible when the dialog is asked |
 | The state word is first in the row | assert the state label's x-position precedes every other cell's |
 | Related information fits one lens view | assert name, state, port, browser picker and controls all fall inside a 600 px-wide window **at 100 % text size**, less the room kept after the port for the CPU and memory figure: the user chose that place knowing it widens the row past the band (2026-11-30, LWSM-1556), with the longest name on record and the picker shown together: either alone passes against a row that is too wide (LWSM-1294). Deliberately not held at 200 %: the text doubles and the row with it, which is the control doing its job — wrapping the row to preserve the number would put the state and its controls on different lines, which is the pan this budget exists to prevent |

@@ -23,16 +23,15 @@ from collections.abc import Sequence
 
 from PySide6.QtCore import QCoreApplication, QEvent, QLocale, Qt
 from PySide6.QtWidgets import (
-    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QLabel,
     QPushButton,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
+from lwsm.controls import FormScroller, WrappingCheckBox, open_within_screen
 from lwsm.mainwindow import MIN_TARGET_PX, _filled
 from lwsm.message import shown
 from lwsm.registry import ProjectRecord
@@ -103,12 +102,12 @@ class FirstRunDialog(QDialog):
         self._intro = QLabel()
         self._intro.setWordWrap(True)
 
-        self._boxes: list[QCheckBox] = []
+        self._boxes: list[WrappingCheckBox] = []
         body = QWidget()
         column = QVBoxLayout(body)
         for _ in self._records:
             # Its text is set in `_retranslate`, with every other string.
-            box = QCheckBox()
+            box = WrappingCheckBox()
             # Nothing is added on a guess: with systemd unreachable a project's
             # unit was not looked for, so the user ticks by hand.
             box.setChecked(not units_unavailable)
@@ -139,9 +138,7 @@ class FirstRunDialog(QDialog):
         self._skipped.setVisible(bool(self._reasons))
         column.addStretch(1)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(body)
+        scroll = FormScroller(body)
 
         self._count = QLabel()
         self._buttons = QDialogButtonBox()
@@ -163,6 +160,7 @@ class FirstRunDialog(QDialog):
         layout.addWidget(self._buttons)
 
         self._retranslate()
+        open_within_screen(self, self._buttons)
 
     def _retranslate(self) -> None:
         """Every user-visible string, in one method (`§ O8` clause 1)."""

@@ -43,7 +43,7 @@ from PySide6.QtWidgets import (
 from lwsm import message
 from lwsm.configfile import display_text
 from lwsm.contrast import Shortfall
-from lwsm.controls import Application
+from lwsm.controls import SCREEN_SHARE, Application
 from lwsm.mainwindow import MIN_TARGET_PX, _filled
 from lwsm.projectrow import state_word
 from lwsm.theme import TOKEN_BY_STATE
@@ -57,8 +57,6 @@ MAX_LINES_SHOWN = 14
 # between words held the window for a minute over a 1 MiB word (LWSM-1636).
 MAX_WORD_CHARS = 5000
 MAX_CHARS_MEASURED = 10 * WIDTH_CHARS * MAX_LINES_SHOWN
-# The largest part of the screen the dialog opens at.
-SCREEN_SHARE = 0.9
 
 
 @dataclass(frozen=True)

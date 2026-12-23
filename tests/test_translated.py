@@ -10,8 +10,17 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QLocale, Qt
-from PySide6.QtWidgets import QApplication, QDialog, QWidget
+from PySide6.QtCore import QLocale, QPoint, QRect, Qt
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QDialogButtonBox,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QStyleOptionButton,
+    QWidget,
+)
 
 import pseudo_translation
 from banner import message_of
@@ -19,6 +28,7 @@ from lwsm import language
 from lwsm.__main__ import _speak, build_window
 from lwsm.actionsdialog import ActionForm, ActionsDialog
 from lwsm.configfile import BoundedReasons, display_message
+from lwsm.controls import SCREEN_SHARE, WrappingCheckBox
 from lwsm.firstrun import FirstRunDialog
 from lwsm.mainwindow import MainWindow
 from lwsm.message import Message, counted, shown
@@ -152,6 +162,221 @@ def test_a_dialog_is_translated_whole_and_holds_the_longer_text(
     data = (*NOT_OURS, str(tmp_path))
     assert pseudo_translation.unreached(dialog, data) == []
     assert pseudo_translation.cut(dialog) == []
+
+
+def _in_view(area: QScrollArea, widget: QWidget) -> bool:
+    """All of `widget` shows through `area`."""
+    port = area.viewport()
+    return port.rect().contains(QRect(widget.mapTo(port, QPoint(0, 0)), widget.size()))
+
+
+def _shown_at(qtbot, app: QApplication, dialog: QWidget) -> None:
+    qtbot.addWidget(dialog)
+    with qtbot.waitExposed(dialog):
+        dialog.show()
+    dialog.activateWindow()
+    qtbot.waitUntil(dialog.isActiveWindow)
+    app.processEvents()
+
+
+@pytest.mark.parametrize("times", [1, 1.5, 2], ids=["100%", "150%", "200%"])
+@pytest.mark.parametrize("code", ["en", "de"])
+@pytest.mark.parametrize("name", DIALOGS)
+def test_a_dialog_opens_whole_on_a_narrow_screen(
+    qtbot, qapp, tmp_path, translations, name, code, times
+) -> None:
+    """LWSM-1653: at the size it opens at, on the stand-in screen, 800 wide."""
+    _at_text_size(qapp, times)
+    translations.apply(code)
+    dialog = DIALOGS[name](tmp_path)
+    _shown_at(qtbot, qapp, dialog)
+
+    assert dialog.screen().availableGeometry().width() == 800
+    assert dialog.width() <= 800 and dialog.height() <= 800
+    for kind in range(3 if isinstance(dialog, ActionForm) else 1):
+        if isinstance(dialog, ActionForm):
+            dialog.kind_box.setCurrentIndex(kind)
+            qapp.processEvents()
+        assert pseudo_translation.cut(dialog) == []
+        for area in dialog.findChildren(QScrollArea):
+            assert area.horizontalScrollBar().maximum() == 0
+            # It scrolls only when the screen is full, and its bar stands beside it.
+            if dialog.height() < 800 * SCREEN_SHARE:
+                assert area.verticalScrollBar().maximum() == 0
+            if dialog.width() < 800 * SCREEN_SHARE:
+                assert area.viewport().width() >= area.widget().sizeHint().width()
+            assert area.focusPolicy() == Qt.FocusPolicy.NoFocus, "a stop with no name"
+            inside = area.widget()
+            fields = [w for w in inside.findChildren(QWidget) if w.isVisible()]
+            assert all(
+                w.mapTo(inside, QPoint(w.width(), 0)).x() <= inside.width()
+                for w in fields
+            )
+    for box in dialog.findChildren(QDialogButtonBox):
+        assert box.height() == box.sizeHint().height()
+    areas = dialog.findChildren(QScrollArea)
+    for button in dialog.findChildren(QPushButton):
+        if button.isVisible() and not any(a.isAncestorOf(button) for a in areas):
+            corner = button.mapTo(dialog, QPoint(button.width(), button.height()))
+            assert corner.x() <= dialog.width() and corner.y() <= dialog.height()
+
+
+@pytest.mark.parametrize("back", [False, True], ids=["Tab", "Shift+Tab"])
+@pytest.mark.parametrize("name", ["preferences", "start command", "one action"])
+def test_tab_brings_each_control_of_a_form_into_view(
+    qtbot, qapp, tmp_path, translations, name, back
+) -> None:
+    """From the buttons too, which stand outside what scrolls."""
+    _at_text_size(qapp, 2)
+    translations.apply("de")
+    dialog = DIALOGS[name](tmp_path)
+    _shown_at(qtbot, qapp, dialog)
+    # Lower than the form, so that it scrolls, with room for its tallest box.
+    dialog.resize(dialog.width(), min(420, dialog.height() - 100))
+    qapp.processEvents()
+    (area,) = dialog.findChildren(QScrollArea)
+    assert area.verticalScrollBar().maximum() > 0
+
+    reached = []
+    first = qapp.focusWidget()
+    while True:
+        widget = qapp.focusWidget()
+        assert widget is not None and widget is not area
+        if area.isAncestorOf(widget):
+            reached.append(widget)
+            if back or len(reached) > 1:
+                assert _in_view(area, widget), widget
+        qtbot.keyClick(widget, Qt.Key.Key_Backtab if back else Qt.Key.Key_Tab)
+        if qapp.focusWidget() is first:
+            break
+    assert len(reached) >= 2
+
+
+def test_a_mnemonic_and_page_down_scroll_the_form(
+    qtbot, qapp, tmp_path, translations
+) -> None:
+    _at_text_size(qapp, 2)
+    translations.apply("en")
+    dialog = _settings(tmp_path)
+    assert isinstance(dialog, SettingsDialog)
+    _shown_at(qtbot, qapp, dialog)
+    (area,) = dialog.findChildren(QScrollArea)
+    dialog.resize(640, 420)
+    qapp.processEvents()
+
+    qtbot.keyClick(dialog, Qt.Key.Key_E, Qt.KeyboardModifier.AltModifier)
+
+    assert dialog._markers.hasFocus() and _in_view(area, dialog._markers)
+
+    dialog._shortcuts.setFocus()
+    area.verticalScrollBar().setValue(0)
+    qtbot.keyClick(dialog._shortcuts, Qt.Key.Key_PageDown)
+    assert area.verticalScrollBar().value() > 0
+
+
+def _scrolled_away(app: QApplication, dialog: QDialog, field: QWidget) -> QScrollArea:
+    """A low window, the focus in `field`, and the form at its far end."""
+    dialog.resize(dialog.width(), min(420, dialog.height() - 100))
+    field.setFocus()
+    app.processEvents()
+    (area,) = dialog.findChildren(QScrollArea)
+    bar = area.verticalScrollBar()
+    bar.setValue(bar.maximum())
+    return area
+
+
+def test_a_refusal_is_in_view_beside_what_it_is_about(
+    qtbot, qapp, tmp_path, translations, monkeypatch
+) -> None:
+    """A message under a form that scrolls would be off the screen."""
+    # Closing the changed Preferences afterwards asks, with nobody to answer.
+    monkeypatch.setattr(QuestionDialog, "exec", lambda _: QDialog.DialogCode.Accepted)
+    _at_text_size(qapp, 2)
+    translations.apply("de")
+
+    start = DIALOGS["start command"](tmp_path)
+    assert isinstance(start, StartCommandDialog)
+    _shown_at(qtbot, qapp, start)
+    area = _scrolled_away(qapp, start, start.command_edit)
+    start.try_accept()
+    qapp.processEvents()
+    assert _in_view(area, start.error_label) and _in_view(area, start.command_edit)
+    assert pseudo_translation.cut(start) == []
+
+    form = DIALOGS["one action"](tmp_path)
+    assert isinstance(form, ActionForm)
+    _shown_at(qtbot, qapp, form)
+    area = _scrolled_away(qapp, form, form.label_edit)
+    form.try_accept()
+    qapp.processEvents()
+    assert _in_view(area, form.label_edit)
+    assert pseudo_translation.cut(form) == []
+
+    preferences = _settings(tmp_path)
+    assert isinstance(preferences, SettingsDialog)
+    _shown_at(qtbot, qapp, preferences)
+    preferences._markers.setPlainText("a\tb")
+    preferences.accept()
+    qapp.processEvents()
+    assert _in_view(preferences._form, preferences._markers_problem)
+    assert _in_view(preferences._form, preferences._markers)
+
+    preferences._choose_directory = lambda: "/a\nb"
+    area = _scrolled_away(qapp, preferences, preferences._add)
+    preferences._add.click()
+    qapp.processEvents()
+    assert _in_view(area, preferences._roots_problem)
+
+
+def test_a_window_grows_for_a_refusal_where_the_screen_has_room(
+    qtbot, qapp, tmp_path
+) -> None:
+    _at_text_size(qapp, 2)
+    form = ActionForm(tmp_path, None)
+    _shown_at(qtbot, qapp, form)
+
+    form.try_accept()
+    qapp.processEvents()
+
+    assert form.error_label.text()
+    assert form._form.verticalScrollBar().maximum() == 0
+    assert form._form.horizontalScrollBar().maximum() == 0
+
+
+def test_the_last_letter_of_a_label_above_its_field_is_drawn(
+    qtbot, qapp, tmp_path, translations
+) -> None:
+    """Seen in a picture: "Your command" had lost the end of its last letter."""
+    _at_text_size(qapp, 2)
+    dialog = DIALOGS["start command"](tmp_path)
+    _shown_at(qtbot, qapp, dialog)
+    label = next(w for w in dialog.findChildren(QLabel) if w.text() == "&Your command")
+    drawn = label.grab().toImage()
+    edge = {drawn.pixel(drawn.width() - 1, y) for y in range(drawn.height())}
+    assert len(edge) == 1
+
+
+def test_a_check_box_breaks_its_words_only_where_it_may(qtbot, qapp) -> None:
+    box = WrappingCheckBox()
+    qtbot.addWidget(box)
+    words = "\U0001f4e6 Only && when /srv/sites/alpha is &running"
+    box.setText(words)
+    assert box.minimumSizeHint().width() < box.sizeHint().width()
+
+    lines = box._wrapped(1).split("\n")
+
+    assert lines[:3] == ["\U0001f4e6", "Only", "&&"]
+    assert lines[-1] == "&running"
+    assert "".join(lines).replace(" ", "") == words.replace(" ", "")
+    # What is drawn, at the width it is given.
+    box.resize(box.minimumSizeHint())
+    option = QStyleOptionButton()
+    box.initStyleOption(option)
+    assert "\n" in option.text
+    assert option.text == box._wrapped(box.width() - box._beside_the_words())
+    # A line more than it needs would open every window too tall.
+    assert box.heightForWidth(box.sizeHint().width()) == box.sizeHint().height()
+    assert box.text() == words
 
 
 @pytest.mark.parametrize("percent", [100, 200])

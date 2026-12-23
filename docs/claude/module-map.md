@@ -725,7 +725,13 @@ Added for LWSM-1637. **No spec** — build-first, per § Review cadence:
   and `announce` says a message away from the focus. `is_held_enter` is the
   one rule for a repeated Enter; `act_once_on_enter` applies it to a dialog
   and every control in it but a box of several lines, since a button takes the
-  key before its window.
+  key before its window. **`FormScroller`** holds a dialog's form, with the
+  buttons outside it, and `open_within_screen`, called last in the dialog's
+  `__init__`, sizes the window for its words and stacks what is too wide for the
+  screen (LWSM-1653). A message shown later goes through
+  `FormScroller.make_room_for`, or it can appear out of view.
+  `WrappingCheckBox` is the check box for a dialog, because Qt's draws one line
+  and cuts it.
 
 Added for LWSM-1008. **No spec** — build-first, per § Review cadence:
 

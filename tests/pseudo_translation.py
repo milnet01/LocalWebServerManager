@@ -163,7 +163,7 @@ def cut(window: QWidget) -> list[str]:
     for widget in _in_view(window):
         if not isinstance(widget, (QLabel, QAbstractButton)) or not widget.text():
             continue
-        if isinstance(widget, QLabel) and widget.wordWrap():
+        if widget.hasHeightForWidth():
             short = widget.height() < widget.heightForWidth(widget.width())
         elif isinstance(widget, QPushButton):
             # By its text and not its hint: the window gives some less padding.

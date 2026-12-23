@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from lwsm import update_fetch
-from lwsm.controls import announce
+from lwsm.controls import announce, stack_wide_buttons
 from lwsm.update import Release, Version, format_version
 from lwsm.update_fetch import UpdateInstaller
 
@@ -145,6 +145,7 @@ class UpdateDialog(QDialog):
         self._later.clicked.connect(self.close)
         self._cancel.clicked.connect(self._cancel_download)
         self._retranslate()
+        stack_wide_buttons(self, buttons)
         self.resize(self._opening_size(size))
         self._opened_at = self.size()
 

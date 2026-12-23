@@ -17,7 +17,6 @@ from pathlib import Path
 from PySide6.QtCore import QCoreApplication, QSignalBlocker, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
-    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -45,10 +44,13 @@ from lwsm.actions import (
 from lwsm.configfile import clean_display_text, display_text
 from lwsm.controls import (
     FocusTrueList,
+    FormScroller,
     WheelProofComboBox,
+    WrappingCheckBox,
     act_once_on_enter,
     announce,
     hold_target_floor,
+    open_within_screen,
 )
 from lwsm.message import shown as _shown
 
@@ -330,11 +332,11 @@ class ActionForm(QDialog):
             QLineEdit(self), QCoreApplication.translate("ActionsDialog", "Web &address")
         )
         self.with_port_box = _named(
-            QCheckBox(
-                QCoreApplication.translate("ActionsDialog", "Use the project's &port"),
-                self,
-            ),
+            WrappingCheckBox(self),
             QCoreApplication.translate("ActionsDialog", "Use the project's &port"),
+        )
+        self.with_port_box.setText(
+            QCoreApplication.translate("ActionsDialog", "Use the project's &port")
         )
         url_rows = QVBoxLayout()
         url_rows.addWidget(self.url_edit)
@@ -387,21 +389,24 @@ class ActionForm(QDialog):
         self.kind_box.currentIndexChanged.connect(self._pages.setCurrentIndex)
 
         self.needs_server_box = _named(
-            QCheckBox(
-                QCoreApplication.translate(
-                    "ActionsDialog", "Only when the project is &running"
-                ),
-                self,
-            ),
+            WrappingCheckBox(self),
             QCoreApplication.translate(
                 "ActionsDialog", "Only when the project is &running"
             ),
+        )
+        self.needs_server_box.setText(
+            QCoreApplication.translate(
+                "ActionsDialog", "Only when the project is &running"
+            )
         )
         # Where OK's refusal is shown, under the fields.
         self.error_label = QLabel(self)
         self.error_label.setTextFormat(Qt.TextFormat.PlainText)
         self.error_label.setWordWrap(True)
 
+        body = QWidget(self)
+        column = QVBoxLayout(body)
+        column.setContentsMargins(0, 0, 0, 0)
         form = QFormLayout()
         self._label_label = QLabel(
             QCoreApplication.translate("ActionsDialog", "&Label"), self
@@ -425,9 +430,12 @@ class ActionForm(QDialog):
         self._box.accepted.connect(self.try_accept)
         self._box.rejected.connect(self.reject)
 
+        column.addLayout(form)
+        column.addWidget(self.error_label)
+        column.addStretch(1)
+        self._form = FormScroller(body)
         layout = QVBoxLayout(self)
-        layout.addLayout(form)
-        layout.addWidget(self.error_label)
+        layout.addWidget(self._form)
         layout.addWidget(self._box)
         hold_target_floor(
             self.label_edit,
@@ -441,6 +449,7 @@ class ActionForm(QDialog):
         self._fill(current)
         self._opened_with = self._fields()
         act_once_on_enter(self)
+        open_within_screen(self, self._box)
 
     def _fields(self) -> tuple[object, ...]:
         """Every field as it stands, those of the kinds not chosen too."""
@@ -521,6 +530,7 @@ class ActionForm(QDialog):
         and with focus in the field to correct (LWSM-1637)."""
         self.error_label.setText(text)
         field.setFocus()
+        self._form.make_room_for(self.error_label, field)
         announce(self, text)
 
     def try_accept(self) -> None:

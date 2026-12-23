@@ -29,7 +29,12 @@ from PySide6.QtWidgets import (
 
 from lwsm import compose, registry, trust
 from lwsm.configfile import display_text
-from lwsm.controls import announce, hold_target_floor
+from lwsm.controls import (
+    FormScroller,
+    announce,
+    hold_target_floor,
+    open_within_screen,
+)
 from lwsm.message import shown, why
 
 
@@ -112,6 +117,12 @@ class StartCommandDialog(QDialog):
         form = QFormLayout()
         form.addRow(detected_label, self.detected_edit)
         form.addRow(command_label, self.command_edit)
+        # Where OK's refusal is shown: beside the field to correct, so that both
+        # are in view where the form has to scroll.
+        self.error_label = QLabel(self)
+        self.error_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.error_label.setWordWrap(True)
+        self.error_label.hide()
 
         explanation = QLabel(
             QCoreApplication.translate(
@@ -129,9 +140,12 @@ class StartCommandDialog(QDialog):
             self,
         )
         explanation.setWordWrap(True)
-        layout = QVBoxLayout(self)
-        layout.addLayout(form)
-        layout.addWidget(explanation)
+        body = QWidget(self)
+        column = QVBoxLayout(body)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.addLayout(form)
+        column.addWidget(self.error_label)
+        column.addWidget(explanation)
         if unit is not None:
             # The service starts it until the user chooses a command (ADR-0005).
             self.unit_note = QLabel(
@@ -144,12 +158,11 @@ class StartCommandDialog(QDialog):
             )
             self.unit_note.setTextFormat(Qt.TextFormat.PlainText)
             self.unit_note.setWordWrap(True)
-            layout.addWidget(self.unit_note)
-        # Where OK's refusal is shown, under the fields.
-        self.error_label = QLabel(self)
-        self.error_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.error_label.setWordWrap(True)
-        layout.addWidget(self.error_label)
+            column.addWidget(self.unit_note)
+        column.addStretch(1)
+        self._form = FormScroller(body)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self._form)
 
         self._box = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
@@ -164,12 +177,15 @@ class StartCommandDialog(QDialog):
         self._box.rejected.connect(self.reject)
         layout.addWidget(self._box)
         hold_target_floor(self.detected_edit, self.command_edit, *self._box.buttons())
+        open_within_screen(self, self._box)
 
     def _refuse(self, text: str) -> None:
         """Keep the window open, and say why where the user is: on screen, aloud,
         and with focus back in the command to correct (LWSM-1637)."""
         self.error_label.setText(text)
+        self.error_label.show()
         self.command_edit.setFocus()
+        self._form.make_room_for(self.error_label, self.command_edit)
         announce(self, text)
 
     def try_accept(self) -> None:

@@ -44,7 +44,6 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent
 from PySide6.QtWidgets import (
-    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -61,9 +60,12 @@ from PySide6.QtWidgets import (
 from lwsm.controls import (
     MIN_TARGET_PX,
     FocusTrueList,
+    FormScroller,
     WheelProofComboBox,
     WheelProofSpinBox,
+    WrappingCheckBox,
     act_once_on_enter,
+    open_within_screen,
 )
 from lwsm.language import ENGLISH, own_name
 from lwsm.message import shown
@@ -170,21 +172,21 @@ class SettingsDialog(QDialog):
         # LWSM-1475, WCAG 2.1.4: `/` and the number keys act on one key press,
         # so speech input can trigger them by accident. A check box carries its
         # own text, so it needs no buddy label.
-        self._shortcuts = QCheckBox()
+        self._shortcuts = WrappingCheckBox()
         self._shortcuts.setChecked(single_key_shortcuts)
 
         # LWSM-1548: `None` for a checkout, which never checks and so is not
         # offered the switch.
-        self._update_check: QCheckBox | None = None
+        self._update_check: WrappingCheckBox | None = None
         if update_check is not None:
-            self._update_check = QCheckBox()
+            self._update_check = WrappingCheckBox()
             self._update_check.setChecked(update_check)
 
         # LWSM-1585: `None` where there is no launcher a login entry could
         # name, so the switch is not offered.
-        self._start_at_login: QCheckBox | None = None
+        self._start_at_login: WrappingCheckBox | None = None
         if start_at_login is not None:
-            self._start_at_login = QCheckBox()
+            self._start_at_login = WrappingCheckBox()
             self._start_at_login.setChecked(start_at_login)
 
         # LWSM-1036: the lines the log panel counts as errors, one per line.
@@ -262,7 +264,9 @@ class SettingsDialog(QDialog):
         roots_column.addWidget(self._roots_problem)
         roots_column.addLayout(buttons)
 
-        form = QFormLayout()
+        body = QWidget()
+        form = QFormLayout(body)
+        form.setContentsMargins(0, 0, 0, 0)
         if self._language is not None:
             form.addRow(self._language_label, self._language)
         form.addRow(self._roots_label, roots_column)
@@ -278,14 +282,16 @@ class SettingsDialog(QDialog):
         markers_column.addWidget(self._markers_problem)
         form.addRow(self._markers_label, markers_column)
 
+        self._form = FormScroller(body)
         layout = QVBoxLayout(self)
-        layout.addLayout(form)
+        layout.addWidget(self._form)
         layout.addWidget(self._buttons)
 
         # Set here rather than at construction, so `changeEvent` has one place
         # to go on a language change — the rule `_retranslate_menus` follows.
         self._retranslate()
         act_once_on_enter(self)
+        open_within_screen(self, self._buttons)
         self._opened_with = self._chosen()
 
     def _chosen(self) -> tuple[object, ...]:
@@ -426,6 +432,7 @@ class SettingsDialog(QDialog):
             )
             self._roots_problem.setText(text)
             self._roots_problem.show()
+            self._form.make_room_for(self._roots_problem)
             QAccessible.updateAccessibility(
                 QAccessibleAnnouncementEvent(self._roots, text)
             )
@@ -493,6 +500,7 @@ class SettingsDialog(QDialog):
         self._markers_problem.setText(text)
         self._markers_problem.show()
         self._markers.setFocus(Qt.FocusReason.OtherFocusReason)
+        self._form.make_room_for(self._markers, self._markers_problem)
         QAccessible.updateAccessibility(
             QAccessibleAnnouncementEvent(self._markers, text)
         )
