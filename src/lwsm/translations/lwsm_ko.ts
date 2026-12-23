@@ -256,7 +256,7 @@
     </message>
     <message>
         <source>a file or folder it uses did not answer in time</source>
-        <translation type="unfinished"></translation>
+        <translation>사용하는 파일이나 폴더가 제시간에 응답하지 않았습니다</translation>
     </message>
     <message>
         <source>its folder did not answer in time</source>

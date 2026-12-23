@@ -260,7 +260,7 @@
     </message>
     <message>
         <source>a file or folder it uses did not answer in time</source>
-        <translation type="unfinished"></translation>
+        <translation>un fichier ou un dossier utilisé n’a pas répondu à temps</translation>
     </message>
     <message>
         <source>its folder did not answer in time</source>

@@ -276,7 +276,7 @@
     </message>
     <message>
         <source>a file or folder it uses did not answer in time</source>
-        <translation type="unfinished"></translation>
+        <translation>لم يستجب ملف أو مجلد يستخدمه في الوقت المحدد</translation>
     </message>
     <message>
         <source>its folder did not answer in time</source>

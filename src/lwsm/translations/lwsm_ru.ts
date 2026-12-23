@@ -264,7 +264,7 @@
     </message>
     <message>
         <source>a file or folder it uses did not answer in time</source>
-        <translation type="unfinished"></translation>
+        <translation>используемый файл или папка не ответили вовремя</translation>
     </message>
     <message>
         <source>its folder did not answer in time</source>
