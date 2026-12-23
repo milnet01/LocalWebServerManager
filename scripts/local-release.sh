@@ -371,7 +371,12 @@ cited_ids() {
 # The item line for an ID, not the first line that names it: another item's
 # prose may cite `[ID]` before the item's own line (LWSM-1535).
 item_line() {
-    grep -m1 -E "^- [^[]*\[$1\]" ROADMAP.md docs/roadmap/*.md 2>/dev/null || true
+    grep -hm1 -E "^- [^[]*\[$1\]" ROADMAP.md docs/roadmap/*.md 2>/dev/null || true
+}
+
+# Whether an item line's own mark is ✅; its headline may hold one too.
+is_shipped() {
+    [[ $1 == "- ✅ "* ]]
 }
 
 step "0f  Roadmap agrees with the changelog"
@@ -392,7 +397,7 @@ else
             if [[ -z $line ]]; then
                 block "$id is cited as shipped but appears in no roadmap"
                 unshipped=$((unshipped + 1))
-            elif [[ $line != *"✅"* ]]; then
+            elif ! is_shipped "$line"; then
                 block "$id is cited as shipped but is not ✅"
                 unshipped=$((unshipped + 1))
             fi
@@ -423,7 +428,7 @@ release_triggers() {
 
     # Each workflow is read on its own: a `branches:` in one file filters nothing
     # on another file's `push:` (LWSM-1639).
-    for file in "$dir"/*.yml; do
+    for file in "$dir"/*.yml "$dir"/*.yaml; do
         [[ -f $file ]] || continue
 
         # A one-line `on:` (`on: push` or `on: [push, release]`) is rewritten as

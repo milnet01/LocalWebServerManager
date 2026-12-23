@@ -562,6 +562,15 @@ def test_one_workflow_s_filter_does_not_hide_another_s_bare_push(tmp_path) -> No
     assert _release_triggers(tmp_path, WORKFLOW_PUSH_ONLY) == "branch push, tag push"
 
 
+def test_a_workflow_in_a_yaml_file_is_read_too(tmp_path) -> None:
+    """LWSM-1672. GitHub runs `.yaml` as it runs `.yml`, so a tag trigger in one
+    was left out and the release commit's push was called the only run."""
+    workflows = tmp_path / "workflows"
+    workflows.mkdir()
+    (workflows / "publish.yaml").write_text(WORKFLOW_WITH_TAGS)
+    assert "tag push" in _release_triggers(tmp_path, WORKFLOW_PUSH_ONLY)
+
+
 def _changelog_content_lines(tmp_path: Path, changelog: str) -> int:
     """What the script's OWN `changelog_content_lines()` counts for 0.1.0."""
     (tmp_path / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
@@ -702,6 +711,21 @@ def _item_line(tmp_path: Path, roadmap: str) -> str:
         check=True,
     )
     return done.stdout
+
+
+@pytest.mark.parametrize(("mark", "shipped"), [("✅", 0), ("📋", 1)])
+def test_only_an_item_s_own_mark_says_it_shipped(tmp_path, mark, shipped) -> None:
+    """LWSM-1672. An open item whose headline holds ✅ passed as shipped. The line is
+    `item_line`'s own, found in an archive, where grep would name the file first."""
+    archive = tmp_path / "docs/roadmap"
+    archive.mkdir(parents=True)
+    (archive / "old.md").write_text(f"- {mark} [LWSM-7] **Show ✅ on a row.**\n")
+    line = _item_line(tmp_path, "# Roadmap\n").strip()
+    bash = shutil.which("bash")
+    assert bash, "bash is not on PATH"
+    script = f'{_function(RELEASE, "is_shipped")}\nis_shipped "$1"'
+    done = subprocess.run([bash, "-c", script, "_", line], check=False)
+    assert done.returncode == shipped
 
 
 def test_the_item_line_is_found_past_a_prose_mention_of_the_id(tmp_path) -> None:

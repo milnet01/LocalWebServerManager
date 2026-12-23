@@ -50,13 +50,6 @@ else
     printf 'pre-push: NO SECRET SCAN on this machine (%s is absent)\n' "$SHARED_HOOK" >&2
 fi
 
-# After the scan, not before it: skipping the gate is the user's call, and a
-# secret reaching a remote is never anyone's.
-if [[ ${LWSM_SKIP_PREPUSH:-0} == 1 ]]; then
-    printf 'pre-push: gate skipped (LWSM_SKIP_PREPUSH=1)\n' >&2
-    exit 0
-fi
-
 ZERO=0000000000000000000000000000000000000000
 
 # Paths a change to which cannot affect any check the gate runs. Everything
@@ -141,21 +134,30 @@ push_base() {
 
 # Over HTTP(S) git sends the branch as it stands AFTER this hook, while the
 # commit it named on stdin is the one scanned and gated. So a commit made during
-# the gate reached the remote unchecked (LWSM-1639; measured 2026-12-22 against
-# `git http-backend`). An SSH or path remote gets the commit named, and is
-# refused too: a rerun costs less than a list of transports that must be right.
+# either reached the remote unchecked (LWSM-1639; measured 2026-12-22 against
+# `git http-backend`), and the scan runs where the gate does not. An SSH or path
+# remote gets the commit named, and is refused too: a rerun costs less than a
+# list of transports that must be right.
 refuse_if_moved() {
     local local_ref local_sha now
     while read -r local_ref local_sha _; do
         [[ -z ${local_sha:-} || $local_sha == "$ZERO" ]] && continue
         now=$(git rev-parse --verify --quiet "$local_ref" || true)
         [[ $now == "$local_sha" ]] && continue
-        printf 'pre-push: %s moved while the gate ran (%s to %s) — push aborted\n' \
+        printf 'pre-push: %s moved while this hook ran (%s to %s) — push aborted\n' \
             "$local_ref" "${local_sha:0:12}" "${now:0:12}" >&2
         printf 'pre-push: git could send the newer commit, which nothing checked. Push again.\n' >&2
         exit 1
     done <<<"$REFS"
 }
+
+# After the scan, not before it: skipping the gate is the user's call, and a
+# secret reaching a remote is never anyone's.
+if [[ ${LWSM_SKIP_PREPUSH:-0} == 1 ]]; then
+    printf 'pre-push: gate skipped (LWSM_SKIP_PREPUSH=1)\n' >&2
+    refuse_if_moved
+    exit 0
+fi
 
 # git names the remote in $1 — the whole point of the scoping above.
 REMOTE=${1:-origin}
@@ -187,6 +189,7 @@ done <<<"$REFS"
 
 if [[ -z ${changed//[$'\n' ]/} ]]; then
     printf 'pre-push: nothing to check\n' >&2
+    refuse_if_moved
     exit 0
 fi
 

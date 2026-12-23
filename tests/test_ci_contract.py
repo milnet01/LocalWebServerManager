@@ -780,7 +780,7 @@ def _two_remote_repo(tmp_path: Path) -> tuple[Path, str]:
     for bare in ("origin.git", "backup.git"):
         run("git", "init", "-q", "--bare", bare, cwd=tmp_path)
     work = tmp_path / "work"
-    run("git", "init", "-q", "work", cwd=tmp_path)
+    run("git", "init", "-q", "-b", "main", "work", cwd=tmp_path)
     # A real source file, not an empty commit: the diff has to be non-empty and
     # outside the docs-only exemption, or every case below ends at "nothing to
     # check" for a reason unrelated to the remote.
@@ -1114,8 +1114,46 @@ def test_a_commit_made_while_the_gate_runs_refuses_the_push(tmp_path: Path) -> N
     pushed, bare = _push_through_the_hook(tmp_path, "main", late)
 
     assert pushed.returncode != 0, f"the push went out: {pushed.stderr}"
-    assert "refs/heads/main moved while the gate ran" in pushed.stderr, pushed.stderr
+    assert "refs/heads/main moved while this hook ran" in pushed.stderr, pushed.stderr
     assert not list((bare / "refs/heads").iterdir()), "the remote took the push"
+
+
+@pytest.mark.parametrize(
+    ("skipped", "said"), [(True, "gate skipped"), (False, "nothing to check")]
+)
+def test_a_commit_made_during_the_scan_refuses_a_push_with_no_gate(
+    tmp_path: Path, skipped: bool, said: str
+) -> None:
+    """LWSM-1672. Both early ends of the hook left without asking whether the branch
+    had moved, so a commit made during the secret scan could go out unscanned.
+
+    Dies on dropping `refuse_if_moved` from either."""
+    repo, sha = _two_remote_repo(tmp_path)
+    scan = tmp_path / "hooks/pre-push"
+    scan.parent.mkdir()
+    scan.write_text(
+        "#!/usr/bin/env bash\n"
+        "git -c user.name=t -c user.email=t@example.invalid -c core.hooksPath="
+        " commit -q --allow-empty -m late\n"
+    )
+    scan.chmod(0o755)
+    # `backup` holds the pushed commit already, so there is nothing to gate.
+    done = subprocess.run(
+        ["bash", str(HOOK), "backup", "url"],
+        cwd=repo,
+        env={
+            **os.environ,
+            "ANTS_GLOBAL_HOOKS": str(scan.parent),
+            "LWSM_SKIP_PREPUSH": "1" if skipped else "0",
+        },
+        input=f"refs/heads/main {sha} refs/heads/main {'0' * 40}\n",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert said in done.stderr, done.stderr
+    assert "moved while this hook ran" in done.stderr, done.stderr
+    assert done.returncode != 0, "a commit nobody scanned could go out"
 
 
 def test_the_gate_s_git_reads_the_pushed_commit_from_a_linked_worktree(
