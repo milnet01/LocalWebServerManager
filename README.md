@@ -128,7 +128,9 @@ and each project's log is in
 - **It offers to pick up where you left off.** If servers it was
   running when it last closed are stopped when it starts again,
   after a reboot say, it lists them and asks **Start them
-  again?** A start script you have not approved still asks first.
+  again?** It lists a project with no port number too, and says it
+  cannot tell whether that one is still running. A start script you
+  have not approved still asks first.
 - **Start when I log in.** In the downloaded app, **Settings >
   Preferences** has **Start when I log in, waiting in the tray**.
   Tick it and the app starts with your desktop session, its window

@@ -2636,6 +2636,20 @@ These keep running, because this app does not run them itself; use each one&apos
         <translation>להפעיל את השרתים מהפעם הקודמת?</translation>
     </message>
     <message>
+        <source>These were running when the app last closed:
+%1
+
+The app cannot tell whether a project with no port number is still running.
+
+Start them again?</source>
+        <translation>אלה פעלו כשהיישום נסגר לאחרונה:
+%1
+
+היישום לא יכול לדעת אם פרויקט ללא מספר פורט עדיין פועל.
+
+להפעיל אותם שוב?</translation>
+    </message>
+    <message>
         <source>These were running when the app last closed, and are stopped now:
 %1
 

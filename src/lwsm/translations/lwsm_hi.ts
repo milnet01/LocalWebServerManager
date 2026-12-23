@@ -2636,6 +2636,20 @@ These keep running, because this app does not run them itself; use each one&apos
         <translation>पिछले सत्र के सर्वर शुरू करें?</translation>
     </message>
     <message>
+        <source>These were running when the app last closed:
+%1
+
+The app cannot tell whether a project with no port number is still running.
+
+Start them again?</source>
+        <translation>ऐप पिछली बार बंद होते समय ये चालू थे:
+%1
+
+जिस प्रोजेक्ट का पोर्ट नंबर नहीं है, वह अब भी चालू है या नहीं, यह ऐप नहीं बता सकता।
+
+इन्हें फिर शुरू करें?</translation>
+    </message>
+    <message>
         <source>These were running when the app last closed, and are stopped now:
 %1
 

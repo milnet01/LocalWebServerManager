@@ -2580,6 +2580,20 @@ These keep running, because this app does not run them itself; use each one&apos
         <translation>启动上次的服务器？</translation>
     </message>
     <message>
+        <source>These were running when the app last closed:
+%1
+
+The app cannot tell whether a project with no port number is still running.
+
+Start them again?</source>
+        <translation>以下服务器在应用上次关闭时正在运行：
+%1
+
+对于没有端口号的项目，应用无法判断它是否仍在运行。
+
+要再次启动它们吗？</translation>
+    </message>
+    <message>
         <source>These were running when the app last closed, and are stopped now:
 %1
 

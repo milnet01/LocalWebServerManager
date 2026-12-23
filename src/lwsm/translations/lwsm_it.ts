@@ -2636,6 +2636,20 @@ Questi restano in esecuzione, perché non è l&apos;app a eseguirli; usa il puls
         <translation>Avviare i server dell&apos;ultima sessione?</translation>
     </message>
     <message>
+        <source>These were running when the app last closed:
+%1
+
+The app cannot tell whether a project with no port number is still running.
+
+Start them again?</source>
+        <translation>Questi erano in esecuzione all&apos;ultima chiusura dell&apos;app:
+%1
+
+L&apos;app non può sapere se un progetto senza numero di porta è ancora in esecuzione.
+
+Avviarli di nuovo?</translation>
+    </message>
+    <message>
         <source>These were running when the app last closed, and are stopped now:
 %1
 

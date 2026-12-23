@@ -2636,6 +2636,20 @@ Ceux-ci restent en marche, car l’application ne les gère pas elle-même&#xa0;
         <translation>Démarrer les serveurs de la dernière session&#xa0;?</translation>
     </message>
     <message>
+        <source>These were running when the app last closed:
+%1
+
+The app cannot tell whether a project with no port number is still running.
+
+Start them again?</source>
+        <translation>Ceux-ci étaient en marche à la dernière fermeture de l’application&#xa0;:
+%1
+
+L’application ne peut pas savoir si un projet sans numéro de port est encore en marche.
+
+Les redémarrer&#xa0;?</translation>
+    </message>
+    <message>
         <source>These were running when the app last closed, and are stopped now:
 %1
 

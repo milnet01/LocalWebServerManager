@@ -794,7 +794,7 @@ class MainWindow(QMainWindow):
         updates: UpdateContext | None = None,
         tray_notice_shown: bool = False,
         save_tray_notice_shown: Callable[[bool], None] | None = None,
-        ask_restore: Callable[[list[str]], bool] | None = None,
+        ask_restore: Callable[[list[str], bool], bool] | None = None,
         confirm_stop_all: Callable[[list[str], list[str]], bool] | None = None,
         confirm_command: Callable[[Path, tuple[str, ...]], bool] | None = None,
         edit_actions: Callable[
@@ -3965,22 +3965,30 @@ class MainWindow(QMainWindow):
         if not rows:
             return
         self._show_before_asking()
-        if self._ask_restore([row.name for row in rows]):
+        # With no port, nothing can say whether it still runs (LWSM-1675).
+        unsure = any(row.status is ProjectStatus.UNKNOWN for row in rows)
+        if self._ask_restore([row.name for row in rows], unsure):
             for row in rows:
                 self._controller.start_project(row.path)
 
-    def _ask_restore_dialog(self, names: list[str]) -> bool:
+    def _ask_restore_dialog(self, names: list[str], unsure: bool) -> bool:
         title = QCoreApplication.translate(
             "ProjectRow", "Start last session's servers?"
         )
-        text = _filled(
-            QCoreApplication.translate(
+        if unsure:
+            wording = QCoreApplication.translate(
+                "ProjectRow",
+                "These were running when the app last closed:\n%1\n\n"
+                "The app cannot tell whether a project with no port number is "
+                "still running.\n\nStart them again?",
+            )
+        else:
+            wording = QCoreApplication.translate(
                 "ProjectRow",
                 "These were running when the app last closed, and are "
                 "stopped now:\n%1\n\nStart them again?",
-            ),
-            name_lines(names),
-        )
+            )
+        text = _filled(wording, name_lines(names))
         return self._ask_long_question(
             title,
             title,

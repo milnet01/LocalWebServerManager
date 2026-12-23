@@ -2580,6 +2580,20 @@ These keep running, because this app does not run them itself; use each one&apos
         <translation>前回のサーバーを起動しますか?</translation>
     </message>
     <message>
+        <source>These were running when the app last closed:
+%1
+
+The app cannot tell whether a project with no port number is still running.
+
+Start them again?</source>
+        <translation>次のサーバーは、前回アプリを終了したときに実行中でした:
+%1
+
+ポート番号のないプロジェクトがまだ実行中かどうかは、アプリでは確認できません。
+
+もう一度起動しますか?</translation>
+    </message>
+    <message>
         <source>These were running when the app last closed, and are stopped now:
 %1
 

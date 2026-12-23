@@ -2868,6 +2868,15 @@ These keep running, because this app does not run them itself; use each one&apos
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>These were running when the app last closed:
+%1
+
+The app cannot tell whether a project with no port number is still running.
+
+Start them again?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>These were running when the app last closed, and are stopped now:
 %1
 

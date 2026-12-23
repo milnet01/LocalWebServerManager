@@ -31,6 +31,9 @@ signaling per
 - **A project you untick on the first run stays out of the list.** (LWSM-1673)
   It is hidden, and a Rescan no longer brings it back. **Show hidden projects** in the View menu shows it again.
 
+- **The offer to start last session's servers includes projects with no port number.** (LWSM-1675)
+  They were left out before without a word. The question says the app cannot tell whether such a project is still running.
+
 - **Restart asks before it stops anything.** (LWSM-1668)
   Where the start command is new, changed or refused, the server keeps running until you have answered.
 

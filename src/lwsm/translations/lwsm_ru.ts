@@ -2692,6 +2692,20 @@ These keep running, because this app does not run them itself; use each one&apos
         <translation>Запустить серверы прошлого сеанса?</translation>
     </message>
     <message>
+        <source>These were running when the app last closed:
+%1
+
+The app cannot tell whether a project with no port number is still running.
+
+Start them again?</source>
+        <translation>Эти серверы работали, когда приложение закрылось:
+%1
+
+Приложение не может определить, работает ли ещё проект без номера порта.
+
+Запустить их снова?</translation>
+    </message>
+    <message>
         <source>These were running when the app last closed, and are stopped now:
 %1
 

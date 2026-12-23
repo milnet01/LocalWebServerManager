@@ -6744,11 +6744,13 @@ def test_an_unknown_project_has_no_log_source(controllers) -> None:
 # --- LWSM-1035: restore last session, and stop all ----------------------------
 
 
-def test_the_first_poll_offers_only_what_it_reads_stopped(qtbot, controllers) -> None:
-    """Of what the last session left, only a project the first poll reads
-    `stopped` is offered: one answering on its port needs no start, one with
-    no port is `unknown`, and one no longer listed has no row. Once, in list
-    order, and never again on later polls."""
+def test_the_first_poll_offers_what_it_does_not_find_running(
+    qtbot, controllers
+) -> None:
+    """Of what the last session left, one answering on its port needs no start,
+    and one no longer listed has no row. One with no port can never read
+    `stopped`, so it is offered too (LWSM-1675). Once, in list order, and never
+    again on later polls."""
     records = [record("a"), record("b", 5006), record("c", None), record("d", 5007)]
     probe = FakeProbe(5006)
     controller = build(controllers, records, probe)
@@ -6766,7 +6768,25 @@ def test_the_first_poll_offers_only_what_it_reads_stopped(qtbot, controllers) ->
 
     drain(qtbot, controller, probe, 2)
 
-    assert offers == [(Path("/srv/a"), Path("/srv/d"))]
+    assert offers == [(Path("/srv/a"), Path("/srv/c"), Path("/srv/d"))]
+
+
+def test_a_project_with_no_port_that_this_app_runs_is_not_offered(
+    qtbot, controllers
+) -> None:
+    supervisor = FakeSupervisor()
+    probe = FakeProbe()
+    controller = supervised(
+        controllers, [startable("a", None), startable("b", None)], probe, supervisor
+    )
+    supervisor._running[Path("/srv/a")] = object()
+    offers: list[object] = []
+    controller.restore_offered.connect(offers.append)
+    controller.offer_restore([Path("/srv/a"), Path("/srv/b")])
+
+    drain(qtbot, controller, probe, 1)
+
+    assert offers == [(Path("/srv/b"),)]
 
 
 def test_nothing_is_offered_when_nothing_was_left(qtbot, controllers) -> None:

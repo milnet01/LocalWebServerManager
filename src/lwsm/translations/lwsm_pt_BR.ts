@@ -2636,6 +2636,20 @@ Estes continuam em execução, porque não é este app que os executa; use o bot
         <translation>Iniciar os servidores da última sessão?</translation>
     </message>
     <message>
+        <source>These were running when the app last closed:
+%1
+
+The app cannot tell whether a project with no port number is still running.
+
+Start them again?</source>
+        <translation>Estes estavam em execução quando o app foi fechado:
+%1
+
+O app não consegue saber se um projeto sem número de porta ainda está em execução.
+
+Iniciá-los de novo?</translation>
+    </message>
+    <message>
         <source>These were running when the app last closed, and are stopped now:
 %1
 

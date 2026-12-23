@@ -2580,6 +2580,20 @@ These keep running, because this app does not run them itself; use each one&apos
         <translation>지난번 서버를 시작할까요?</translation>
     </message>
     <message>
+        <source>These were running when the app last closed:
+%1
+
+The app cannot tell whether a project with no port number is still running.
+
+Start them again?</source>
+        <translation>다음 서버는 지난번 앱을 닫을 때 실행 중이었습니다:
+%1
+
+포트 번호가 없는 프로젝트가 아직 실행 중인지는 앱이 알 수 없습니다.
+
+다시 시작할까요?</translation>
+    </message>
+    <message>
         <source>These were running when the app last closed, and are stopped now:
 %1
 

@@ -11941,7 +11941,7 @@ def test_the_restore_question_starts_each_on_yes_and_nothing_on_no(
     asked: list[list[str]] = []
     answer = [False]
 
-    def ask(names: list[str]) -> bool:
+    def ask(names: list[str], _unsure: bool) -> bool:
         asked.append(names)
         return answer[0]
 
@@ -11960,6 +11960,27 @@ def test_the_restore_question_starts_each_on_yes_and_nothing_on_no(
     controller.restore_offered.emit(paths)
     qtbot.waitUntil(lambda: len(asked) == 2, timeout=1000)
     assert started == [Path("/srv/b"), Path("/srv/a")]
+
+
+@pytest.mark.parametrize("port", [6006, None])
+def test_the_restore_question_calls_no_project_without_a_port_stopped(
+    qtbot, built, monkeypatch, port
+) -> None:
+    """LWSM-1675: with no port the app cannot know, and says so."""
+    said: list[str] = []
+    window, _ = window_for(
+        qtbot, built, [record("a", 5005), record("b", port)], FakeProbe()
+    )
+    monkeypatch.setattr(
+        window, "_ask_long_question", lambda *args, **_kw: said.append(args[2])
+    )
+
+    window._offer_restore((Path("/srv/a"), Path("/srv/b")))
+
+    assert len(said) == 1
+    assert ("stopped now" in said[0]) is (port is not None)
+    assert ("cannot tell" in said[0]) is (port is None)
+    assert said[0].endswith("Start them again?")
 
 
 def test_a_question_raised_with_the_window_hidden_shows_it_first(
@@ -12004,7 +12025,7 @@ def test_a_question_raised_with_the_window_hidden_shows_it_first(
 def test_a_question_with_the_window_on_screen_does_not_bring_it_forward(
     qtbot, built
 ) -> None:
-    window = geometry_window(qtbot, built, two_rows(), ask_restore=lambda _names: False)
+    window = geometry_window(qtbot, built, two_rows(), ask_restore=lambda *_: False)
     brought: list[int] = []
     window.set_bring_forward(lambda: brought.append(1))
 
@@ -14415,7 +14436,7 @@ LONG_QUESTIONS = {
         [f"project-{n}" for n in range(30)], ["a-service"]
     ),
     "restore": lambda window: window._ask_restore_dialog(
-        [f"project-{n}" for n in range(30)]
+        [f"project-{n}" for n in range(30)], True
     ),
     "foreign server": lambda window: window._disclose_dialog(
         Path("/srv/a"),

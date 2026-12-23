@@ -2636,6 +2636,20 @@ Estos siguen en marcha, porque no los ejecuta esta aplicación; cada uno se deti
         <translation>¿Iniciar los servidores de la última sesión?</translation>
     </message>
     <message>
+        <source>These were running when the app last closed:
+%1
+
+The app cannot tell whether a project with no port number is still running.
+
+Start them again?</source>
+        <translation>Estos estaban en marcha cuando se cerró la aplicación:
+%1
+
+La aplicación no puede saber si un proyecto sin número de puerto sigue en marcha.
+
+¿Iniciarlos de nuevo?</translation>
+    </message>
+    <message>
         <source>These were running when the app last closed, and are stopped now:
 %1
 

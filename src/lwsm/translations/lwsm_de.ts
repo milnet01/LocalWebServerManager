@@ -2636,6 +2636,20 @@ Diese laufen weiter, weil diese App sie nicht selbst ausführt; verwenden Sie do
         <translation>Server der letzten Sitzung starten?</translation>
     </message>
     <message>
+        <source>These were running when the app last closed:
+%1
+
+The app cannot tell whether a project with no port number is still running.
+
+Start them again?</source>
+        <translation>Diese liefen, als die App zuletzt beendet wurde:
+%1
+
+Bei einem Projekt ohne Portnummer kann die App nicht feststellen, ob es noch läuft.
+
+Wieder starten?</translation>
+    </message>
+    <message>
         <source>These were running when the app last closed, and are stopped now:
 %1
 

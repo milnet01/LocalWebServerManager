@@ -3061,9 +3061,11 @@ class ProjectController(QObject):
         """Offer, after the first poll, to start what the last session left running.
 
         `paths` are the servers the record kept through the last quit and
-        adoption could not take back (LWSM-1035). Only those the first poll
-        reads `stopped` are offered: one still answering on its port, ours or
-        not, needs no start, and one in another state would only be refused.
+        adoption could not take back (LWSM-1035). Offered are those the first
+        poll reads `stopped`: one still answering on its port, ours or not,
+        needs no start, and one in another state would only be refused. One with
+        no port never reads `stopped`, so it is offered unless something says
+        it runs (LWSM-1675).
         """
         self._restore_pending = frozenset(paths)
 
@@ -3071,12 +3073,20 @@ class ProjectController(QObject):
         self, statuses: dict[Path, ProjectStatus], starting: tuple[Path, ...]
     ) -> tuple[Path, ...]:
         pending = self._records_of(self._restore_pending)
+        ours = self._supervised()
         return tuple(
             record.path
             for record in self._records
             if record.path in pending
             and record.path not in starting
-            and statuses.get(record.path) is ProjectStatus.STOPPED
+            and (
+                statuses.get(record.path) is ProjectStatus.STOPPED
+                or (
+                    record.endpoint is None
+                    and statuses.get(record.path) is ProjectStatus.UNKNOWN
+                    and record.path not in ours
+                )
+            )
         )
 
     def request_login_starts(self) -> None:
