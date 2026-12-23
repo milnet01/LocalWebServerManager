@@ -12,7 +12,6 @@ one translation context, "ProjectRow" (LWSM-1304, noted there).
 from __future__ import annotations
 
 import re
-from dataclasses import replace
 
 from PySide6.QtCore import (
     QCoreApplication,
@@ -75,7 +74,6 @@ from lwsm.message import filled as _filled
 from lwsm.message import shown as _shown
 from lwsm.outline import focus_ring_width
 from lwsm.registry import (
-    USUAL_START_RANGE,
     PortRule,
     said_source,
 )
@@ -209,9 +207,12 @@ def _slow_after(row: RowView) -> int:
 
 
 def state_text(row: RowView) -> str:
-    """The state cell as shown: a starting row carries its elapsed time and,
-    once learned, its usual one (LWSM-1403); past `_slow_after` it says it is
-    slow (LWSM-1402).
+    """The state in full, for a pointer: a starting row carries its elapsed time
+    and, once learned, its usual one (LWSM-1403); past `_slow_after` it says it
+    is slow (LWSM-1402).
+
+    The row itself shows `state_word` in the state column and the rest,
+    `start_counter`, after the port (LWSM-1643).
 
     Qt's %1 and %2 filled by `_filled`, for `port_text`'s reason: a
     translation is data from outside the program and must not be able to
@@ -236,33 +237,49 @@ def state_text(row: RowView) -> str:
     )
 
 
-def widest_state_text(metrics: QFontMetrics) -> int:
-    """The room the state cell needs for any text `state_text` can give it.
+def start_counter(row: RowView) -> tuple[str, ...]:
+    """What a starting row shows after its port: how long it has been starting.
 
-    The window's size floor counts it from the start, so a project that starts
-    does not move the edge of the window (LWSM-1637). The counted wordings are
-    measured at the longest usual time the registry keeps.
+    The wordings that say it, the fullest first, for `PortCell` to show the
+    first that fits. Empty when the row is not starting.
+    """
+    elapsed = _starting_seconds(row)
+    if elapsed is None:
+        return ()
+    usual = row.usual_start_seconds
+    templates = [QCoreApplication.translate("ProjectRow", "%1s")]
+    if elapsed >= _slow_after(row):
+        templates.insert(0, QCoreApplication.translate("ProjectRow", "slow — %1s"))
+    elif usual is not None:
+        templates.insert(
+            0, QCoreApplication.translate("ProjectRow", "%1s of about %2s")
+        )
+    return tuple(
+        _filled(
+            template,
+            QLocale().toString(elapsed),
+            "" if usual is None else QLocale().toString(usual),
+        )
+        for template in templates
+    )
+
+
+def widest_state_word(metrics: QFontMetrics) -> int:
+    """The room the state cell needs for any state's word.
+
+    The window's size floor counts it from the start, so a project that
+    changes state does not move the edge of the window (LWSM-1637).
 
     The column itself does not keep it: at rest that puts the row's buttons
     past the one lens view `design-accessibility.md` holds a row to.
     """
-    longest = USUAL_START_RANGE[1]
-    counted = [
-        _filled(template, QLocale().toString(longest - 1), QLocale().toString(longest))
-        for template in (
-            QCoreApplication.translate("ProjectRow", "starting (slow — %1s)"),
-            QCoreApplication.translate("ProjectRow", "starting (%1s of about %2s)"),
-            QCoreApplication.translate("ProjectRow", "starting (%1s)"),
-        )
-    ]
     return max(
-        metrics.horizontalAdvance(text)
-        for text in (*map(state_word, ProjectStatus), *counted)
+        metrics.horizontalAdvance(state_word(status)) for status in ProjectStatus
     )
 
 
 def state_spoken(row: RowView) -> str:
-    """The state cell as a screen reader hears it: without the counter.
+    """The state as a screen reader hears it: without the counter.
 
     The counter changes every second, and `design-accessibility.md` promises "a
     state change announces itself once, not per poll". So the spoken state
@@ -623,9 +640,11 @@ class BrowserPicker(WheelProofComboBox):
 
 
 class PortCell(QLabel):
-    """The port cell, with the server's CPU and memory painted after it.
+    """The port cell, with a side text painted after it: a running server's CPU
+    and memory, or how long a starting one has been starting (LWSM-1643). Only
+    one of them ever applies, so the two share the room.
 
-    The figure is painted in room this label reserves at its far end
+    The side text is painted in room this label reserves at its far end
     (LWSM-1556), the way the row paints its state glyph, so it is never a
     child of the accessibility tree: as a label it would change every poll,
     and an empty one on a stopped row is an unnamed child (LWSM-1071). The
@@ -642,18 +661,29 @@ class PortCell(QLabel):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._usage = ""
+        self._side_wordings: tuple[str, ...] = ()
         self._reserve = 0
         # The cell as it should read, before `fit` elides a socket path.
         self._full = ""
         self._path_first = False
 
-    def usage(self) -> str:
-        """The figure painted, or "" for none."""
-        return self._usage
+    def side_text(self) -> str:
+        """The side text as painted, or "" for none: the first wording that
+        fits its room, or the last, cut short, where none does."""
+        metrics = self.fontMetrics()
+        room = self._side_room()
+        for wording in self._side_wordings:
+            if metrics.horizontalAdvance(wording) <= room:
+                return wording
+        last = self._side_wordings[-1] if self._side_wordings else ""
+        return metrics.elidedText(last, Qt.TextElideMode.ElideRight, room)
 
     def usage_reserve(self) -> int:
-        """The width kept for the figure, in pixels."""
+        """The width kept for the side text and the gap before it, in pixels.
+
+        Measured for the CPU and memory figure; a start counter takes what
+        that gives it.
+        """
         return self._reserve
 
     def set_usage_reserve(self, width: int) -> None:
@@ -669,7 +699,7 @@ class PortCell(QLabel):
         self.setText(text)
 
     def text_width(self) -> int:
-        """The widest line the text asks for, without the figure's room.
+        """The widest line the text asks for, without the side text's room.
 
         From the full text, never the elided one, for `natural_widths`' reason.
         A socket path asks for no more than the widest port line does, so one
@@ -682,6 +712,15 @@ class PortCell(QLabel):
         if self._path_first:
             first = min(first, self.widest_port_line())
         return max([first, *rest])
+
+    def confirmed_width(self, conflicts: bool) -> int:
+        """The widest word a detected port has now or gets from its first run,
+        which confirms it and must not move the buttons (LWSM-1643)."""
+        words = [QCoreApplication.translate("ProjectRow", "(confirmed)")]
+        if conflicts:
+            words.append(QCoreApplication.translate("ProjectRow", "(sources differ)"))
+        metrics = self.fontMetrics()
+        return max(metrics.horizontalAdvance(word) for word in words)
 
     def widest_port_line(self) -> int:
         """The widest a port line gets, which no socket path may exceed."""
@@ -707,27 +746,31 @@ class PortCell(QLabel):
             path = metrics.elidedText(path, Qt.TextElideMode.ElideLeft, room)
         self.setText("\n".join((path, *rest)))
 
-    def set_usage(self, text: str) -> None:
-        if text != self._usage:
-            self._usage = text
+    def set_side_text(self, *wordings: str) -> None:
+        """The wordings to choose from, the fullest first; none for no text."""
+        if wordings != self._side_wordings:
+            self._side_wordings = wordings
             self.update()
+
+    def _side_room(self) -> int:
+        """The width the side text itself gets, after the gap."""
+        return self._reserve - self.fontMetrics().horizontalAdvance(USAGE_GAP)
 
     def paintEvent(self, event: QPaintEvent) -> None:
         super().paintEvent(event)
-        if not self._usage:
+        text = self.side_text()
+        if not text:
             return
         metrics = self.fontMetrics()
-        gap = metrics.horizontalAdvance(USAGE_GAP)
-        room = self.usage_reserve() - gap
-        text = metrics.elidedText(self._usage, Qt.TextElideMode.ElideRight, room)
+        room = self._side_room()
         # Level with the port's own line, the first of the cell's lines, which
         # the label centres as a block.
         inner = self.contentsRect()
         lines = self.text().count("\n") + 1
         block = lines * metrics.lineSpacing() - metrics.leading()
         top = inner.top() + max(0, (inner.height() - block) // 2)
-        # The column's far end, which every row shares, so the figures line up.
-        # A right-to-left layout mirrors the text to the right, so there the
+        # The column's far end, which every row shares, so the side texts line
+        # up. A right-to-left layout mirrors the text to the right, so there the
         # room is at the left.
         if self.isRightToLeft():
             area = QRect(inner.left(), top, room, metrics.height())
@@ -736,8 +779,8 @@ class PortCell(QLabel):
             area = QRect(inner.right() + 1 - room, top, room, metrics.height())
             align = Qt.AlignmentFlag.AlignLeft
         painter = QPainter(self)
-        # The label's own palette and role, so the figure is the port's colour
-        # in every theme (INV-24).
+        # The label's own palette and role, so the side text is the port's
+        # colour in every theme (INV-24).
         self.style().drawItemText(
             painter,
             area,
@@ -1031,7 +1074,24 @@ class ProjectRow(QFrame):
         # next natural width would make the column monotonic — it would grow
         # when a long-named project appeared and never shrink when it left
         # (LWSM-1145).
-        self._state_floor = metrics.horizontalAdvance("stopped_")
+        # Every word an ordinary start and stop goes through, so neither moves
+        # the buttons in a language where they differ in width (LWSM-1643).
+        self._state_floor = max(
+            metrics.horizontalAdvance(text)
+            for text in (
+                "stopped_",
+                *(
+                    state_word(status)
+                    for status in (
+                        ProjectStatus.STOPPED,
+                        ProjectStatus.UNKNOWN,
+                        ProjectStatus.STARTING,
+                        ProjectStatus.RUNNING,
+                        ProjectStatus.STOPPING,
+                    )
+                ),
+            )
+        )
         # With the room the CPU and memory figure keeps after it (LWSM-1556),
         # which the cell's size hint carries too, so floor and hint agree.
         self._port.set_usage_reserve(usage_reserve(metrics))
@@ -1340,21 +1400,18 @@ class ProjectRow(QFrame):
             # fixed height, so it still grows with the text-size control.
             button.setMinimumHeight(MIN_TARGET_PX)
 
-    def _starting_width(self) -> int:
-        """The widest this start's own counted texts get, 0 when not starting.
-
-        Taken for the whole start, so the buttons move once as it begins and
-        once as it ends, and not each time the count gains a digit (LWSM-1637).
-        """
+    def _confirmed_port_width(self) -> int:
+        """The room this row's port needs once a run confirms it, or 0 where
+        the cell never says how sure the app is of the port."""
         row = self._view
-        if row is None or _starting_seconds(row) is None:
+        if (
+            row is None
+            or row.socket_path is not None
+            or row.effective_port is None
+            or row.port_overridden
+        ):
             return 0
-        slow = _slow_after(row)
-        metrics = self.fontMetrics()
-        return max(
-            metrics.horizontalAdvance(state_text(replace(row, starting_for=seconds)))
-            for seconds in (slow - 1, max(slow, 999))
-        )
+        return self._port.confirmed_width(bool(row.port_conflicts))
 
     def _widest_line(self, label: QLabel) -> int:
         """The widest line of `label`'s text, in this row's font."""
@@ -1376,7 +1433,6 @@ class ProjectRow(QFrame):
             max(
                 self._state_floor,
                 self._widest_line(self._state),
-                self._starting_width(),
             ),
             # From the FULL name, never from the label: the label holds the
             # elided string, so reading its size hint back would shrink the
@@ -1392,7 +1448,8 @@ class ProjectRow(QFrame):
             # the figure's room already (LWSM-1556).
             max(
                 self._port_floor,
-                self._port.text_width() + self._port.usage_reserve(),
+                max(self._port.text_width(), self._confirmed_port_width())
+                + self._port.usage_reserve(),
             ),
         )
 
@@ -1423,7 +1480,7 @@ class ProjectRow(QFrame):
         # but the last.
         gaps = (len(fixed) + 1) * self._cells_layout.spacing()
         return QSize(
-            widest_state_text(self.fontMetrics())
+            widest_state_word(self.fontMetrics())
             + widest_port
             + sum(size.width() for size in fixed)
             + gaps
@@ -1950,10 +2007,11 @@ class ProjectRow(QFrame):
         # repaint request — nothing else marks the row dirty.
         self.update()
 
-        self._state.setText(state_text(row))
-        # Named for `port_cell_spoken`'s reason: what a screen reader hears.
-        # A label with a name of its own also stops Qt announcing every change
-        # of its text, which here is the counter, once a second (LWSM-1402).
+        # The word alone: the start counter goes after the port, in room every
+        # row keeps, so that it moves no button (LWSM-1643).
+        self._state.setText(state_word(row.status))
+        # What a screen reader hears, which says more than the word does: that a
+        # start is slow, or how long one usually takes (LWSM-1402).
         self._state.setAccessibleName(state_spoken(row))
         # The marker is rendered TEXT, not a colour and not an accessibility-only
         # string. Colour alone carries no meaning to a screen reader, and the
@@ -2015,6 +2073,7 @@ class ProjectRow(QFrame):
         # Hover for a pointer, the description for a screen reader; the
         # disagreement itself is in the cell text above (LWSM-1385 § 4.5).
         detail = port_detail(row)
+        counter = start_counter(row)
         usage = "" if row.usage is None else usage_text(row.usage)
         # The figure is painted elided where the column is narrow, so the whole
         # of it is here for a pointer and for a magnifier user (LWSM-1600). In
@@ -2023,11 +2082,18 @@ class ProjectRow(QFrame):
         # The description is the tooltip's own words, never left empty beside
         # it: Qt then reads out the tooltip, which is escaped rich text
         # (LWSM-1637).
-        whole = f"{detail}\n{usage}" if detail and usage else detail or usage
+        #
+        # The start counter is in the tooltip alone. A screen reader hears the
+        # state, which has no count, and what it is told must not change every
+        # second (LWSM-1643).
+        side = state_text(row) if counter else usage
+        whole = f"{detail}\n{side}" if detail and side else detail or side
         self._port.setToolTip(_plain_tooltip(whole))
-        self._port.setAccessibleDescription(whole)
+        self._port.setAccessibleDescription(
+            (detail or state_spoken(row)) if counter else whole
+        )
         self.setAccessibleDescription(detail)
-        self._port.set_usage(usage)
+        self._port.set_side_text(*(counter or ((usage,) if usage else ())))
 
         # Signals blocked: this runs once a second from the poll, and the user's
         # own `currentIndexChanged` handler writes projects.json. Without the

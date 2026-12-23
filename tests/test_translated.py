@@ -41,6 +41,7 @@ from lwsm.startcommanddialog import StartCommandDialog
 from lwsm.theme import THEMES
 from lwsm.themedialog import QuestionDialog, not_removed
 from lwsm.updatedialog import UpdateDialog
+from window_fixtures import assert_a_start_moves_nothing
 
 pytestmark = pytest.mark.gui
 
@@ -609,3 +610,15 @@ def test_the_startup_summary_takes_the_plural_form_of_its_number(
     summary = MainWindow._notice_summary(said)
     assert summary.startswith(f"«{form}: notice 0 ")
     assert f"(+{notices - 1} " in summary
+
+
+@pytest.mark.parametrize("percent", [100, 150, 200])
+def test_no_button_moves_from_a_start_to_a_stop_in_longer_words(
+    monkeypatch, opened, percent
+) -> None:
+    """LWSM-1643, where the four state words differ more in width than the
+    column's English floor allows for."""
+    window = opened("de")
+    window.set_text_scale(percent)
+
+    assert_a_start_moves_nothing(window, monkeypatch)

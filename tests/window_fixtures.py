@@ -10,8 +10,10 @@ from collections.abc import Collection
 from pathlib import Path
 
 from PySide6.QtCore import (
+    QPoint,
     Qt,
 )
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from lwsm import (
     browsers,
@@ -347,6 +349,65 @@ def with_browser(name: str, port: int | None, entry_id: str | None):
 
 
 FIGURE = Usage(cpu_percent=3.0, rss_bytes=142_000_000)
+
+
+def _starting(seconds: float, usual: int | None = None) -> dict:
+    return {
+        "status": ProjectStatus.STARTING,
+        "starting_for": seconds,
+        "usual_start_seconds": usual,
+    }
+
+
+# One project's first start and stop, as the row is given them (LWSM-1643). The
+# port is confirmed by the server that comes up on it.
+START_TO_STOP = (
+    {"status": ProjectStatus.STOPPED},
+    *(_starting(seconds) for seconds in (0.0, 9.0, 12.0, 30.0, 120.0, 3700.0)),
+    *(_starting(seconds, 40) for seconds in (0.0, 12.0, 45.0, 60.0, 120.0)),
+    *(_starting(seconds, 3600) for seconds in (5.0, 3599.0, 5400.0)),
+    {"status": ProjectStatus.RUNNING, "port_confirmed": True},
+    {"status": ProjectStatus.RUNNING, "port_confirmed": True, "usage": FIGURE},
+    {"status": ProjectStatus.STOPPING, "port_confirmed": True},
+    {"status": ProjectStatus.STOPPED, "port_confirmed": True},
+)
+
+
+def assert_a_start_moves_nothing(
+    window: MainWindow, monkeypatch, **fields: object
+) -> None:
+    """Take the first row, with `fields` set, through `START_TO_STOP`; every
+    row's buttons keep their place and every row its size."""
+    first, *others = window._controller.rows()
+    first = dataclasses.replace(first, **fields)
+    # A row not yet polled says "unknown", which can be the widest word and
+    # would then hold the column open for the first row.
+    others = [dataclasses.replace(o, status=ProjectStatus.STOPPED) for o in others]
+
+    def places() -> dict:
+        return {
+            (row.shown_name(), button.text()): button.mapTo(window, QPoint(0, 0)).x()
+            for row in window._ordered_rows()
+            for button in row.findChildren(QPushButton)
+        } | {row.shown_name(): row.size().toTuple() for row in window._ordered_rows()}
+
+    seen = []
+    for change in START_TO_STOP:
+        views = [dataclasses.replace(first, **change), *others]
+        monkeypatch.setattr(window._controller, "rows", lambda views=views: views)
+        window._controller.projects_changed.emit()
+        # Each pass delivers the resize the one before it posted, from the row
+        # out to the window; two passes read some places too early.
+        for _ in range(10):
+            QApplication.processEvents()
+        seen.append(places())
+    for change, place in zip(START_TO_STOP, seen, strict=True):
+        moved = {
+            what: (seen[0][what], at)
+            for what, at in place.items()
+            if at != seen[0][what]
+        }
+        assert not moved, f"at {change}: {moved}"
 
 
 def running_with(view, usage):

@@ -205,7 +205,7 @@ So the rule is now:
   two `failed` rows). An exit is a fact; a
   stopwatch is an opinion.
 - A **soft threshold** (30 s, fixed; user 2026-10-08) changes the
-  *label* to `starting (slow — 42s)`. It informs; it never
+  *label* to `starting`, `slow — 42s`. It informs; it never
   reclassifies. A genuinely hung server sits visibly in
   `starting` with a rising counter, which is both true and
   obvious, rather than being mislabelled `failed` at an arbitrary

@@ -14,9 +14,9 @@ that time.
 
 After this ships, `projects.json` stores a `usual_start_seconds` for each
 project the app has started and seen come up. A starting row reads
-`starting (12s of about 40s)` instead of a bare counter. The row calls a start
+`starting` and `12s of about 40s` instead of a bare counter. The row calls a start
 slow only once it has run half again as long as usual, so a project that
-always takes 40 seconds no longer reads `starting (slow — 35s)` on every start.
+always takes 40 seconds no longer reads `slow — 35s` on every start.
 This is ADR-0004 § Slowness is not failure's third bullet: "Bind time is
 learned, exactly as the port is."
 
@@ -158,13 +158,17 @@ record.
 set, and `SLOW_START_SECONDS` otherwise.
 
 `state_text` for a starting row, first match wins, each string translated
-and its numbers put in by `str.replace` as today:
+and its numbers put in by `str.replace` as today. The row shows the state word
+in the state column and the counter after the port, in the room kept for the
+CPU and memory figure, so that a start moves no button (LWSM-1643). A counter
+too long for that room shows its seconds alone; the port cell's tooltip has the
+full text.
 
-| Condition | Cell |
-|---|---|
-| at or past the row's slow threshold | `starting (slow — 75s)` (unchanged) |
-| `usual_start_seconds` set | `starting (12s of about 40s)` |
-| otherwise | `starting (12s)` (unchanged) |
+| Condition | Full text | Counter |
+|---|---|---|
+| at or past the row's slow threshold | `starting (slow — 75s)` | `slow — 75s` |
+| `usual_start_seconds` set | `starting (12s of about 40s)` | `12s of about 40s` |
+| otherwise | `starting (12s)` | `12s` |
 
 `state_spoken`, which changes once rather than every second:
 
@@ -236,11 +240,10 @@ and its numbers put in by `str.replace` as today:
 
 - **INV-8** — The widest new wording still fits one lens view.
   *Test:* `tests/test_projectrow.py`, beside
-  `test_the_widest_port_wording_still_fits_one_lens_view`: the text
-  `state_text` gives at 3599 s of about 3600 s, which in `en_US` reads
-  `starting (3,599s of about 3,600s)`.
-  *Breaks when:* the wording grows past the row's width; the implementer then
-  shortens it rather than widening the row.
+  `test_the_widest_port_wording_still_fits_one_lens_view`: the row
+  at 3599 s of about 3600 s.
+  *Breaks when:* the row grows for the counter, which is to take the shorter
+  wording instead.
 
 ## 6. Failure modes
 

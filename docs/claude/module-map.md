@@ -400,10 +400,11 @@ Added at P02 (LWSM-1005), contract in
   on the chosen entry, which Qt's own `showPopup` does not once it is cleared.
   The clearing on close waits one event-loop turn: Qt reads that item after
   closing the list to learn what was picked (LWSM-1549).
-  **`PortCell`** is the port label, which paints the CPU and memory figure
-  (LWSM-1556) in room it keeps at its far end, so the figure is no
-  accessibility child and never re-announces the row. `natural_widths` adds
-  that room to the port text's own width, never to the label's size hint,
+  **`PortCell`** is the port label, which paints a side text in room it keeps
+  at its far end: the CPU and memory figure (LWSM-1556), or while a project
+  starts, how long it has been starting (LWSM-1643). So neither is an
+  accessibility child or re-announces the row, and a start moves no button.
+  `natural_widths` adds that room to the port text's own width, never to the label's size hint,
   which under the style sheet rises to the label's minimum width.
 - **`src/lwsm/mainwindow.py`** — UI layer.
   Since LWSM-1033 it also owns
@@ -459,8 +460,10 @@ Added at P02 (LWSM-1005), contract in
   smaller again. `_users_size` gives the size the user had before it, or before
   the screen cut that short, and that is what `closeEvent` saves. **The state
   column does not keep that widest width at rest**: it would put the buttons
-  past the 600 px lens view, so it widens once as a start begins (`_starting_width`). Qt never says a window is
-  tiled; `_size_is_the_desktops` tells it by size.
+  past the 600 px lens view. It keeps the widest word of an ordinary start and
+  stop, so only the longer states, such as "port blocked", widen it
+  (LWSM-1643). Qt never says a window is tiled; `_size_is_the_desktops`
+  tells it by size.
   Since LWSM-1031 it also owns the **theme picker** — `_build_theme_menu`,
   `set_theme` and `ProjectRow.apply_theme`. **The swap goes to the
   APPLICATION palette, the window's style sheet and then every row**, which

@@ -54,6 +54,7 @@ from window_fixtures import (
     FakeScanResult,
     _action_text,
     _entries,
+    assert_a_start_moves_nothing,
     browser_window,
     changed_pixels,
     focus_by_keyboard,
@@ -1719,10 +1720,10 @@ def test_the_widest_port_wording_still_fits_one_lens_view(
 def test_the_widest_starting_wording_still_fits_one_lens_view(
     qtbot, built, tmp_path
 ) -> None:
-    """LWSM-1403 INV-8: the band against the widest state cell there is — a
-    start at 3599 s of about 3600 s, grouped as en_US groups it — beside the
-    widest port cell, the long name and the picker. The cell text is asserted
-    too, so a fixture that stopped producing that wording cannot pass."""
+    """LWSM-1403 INV-8: the band against the longest start counter there is —
+    3599 s of about 3600 s, grouped as en_US groups it — beside the widest
+    port cell, the long name and the picker. Its text is asserted too, so a
+    fixture that stopped producing that wording cannot pass."""
     from PySide6.QtCore import QLocale
 
     before = QLocale()
@@ -1754,7 +1755,9 @@ def test_the_widest_starting_wording_still_fits_one_lens_view(
         )
         QApplication.processEvents()
 
-        assert row._state.text() == "starting (3,599s of about 3,600s)"
+        assert row._state.text() == "starting"
+        # The whole wording where the room holds it, else the count alone.
+        assert row._port.side_text() in ("3,599s of about 3,600s", "3,599s")
         assert row.browser_box.isVisible(), "the picker must actually be in the row"
         right_edge = lens_edge(row)
         assert right_edge <= READABLE_BAND_PX, (
@@ -2759,11 +2762,11 @@ def starting_view(seconds: float | None):
 @pytest.mark.parametrize(
     ("seconds", "shown"),
     [
-        (None, "starting"),
-        (0.0, "starting (0s)"),
-        (29.9, "starting (29s)"),
-        (30.0, "starting (slow — 30s)"),
-        (42.5, "starting (slow — 42s)"),
+        (None, ""),
+        (0.0, "0s"),
+        (29.9, "29s"),
+        (30.0, "slow — 30s"),
+        (42.5, "slow — 42s"),
     ],
 )
 def test_a_starting_row_shows_how_long_it_has_been_starting(
@@ -2772,7 +2775,7 @@ def test_a_starting_row_shows_how_long_it_has_been_starting(
     """ADR-0004 § Slowness is not failure: while our child is alive and has
     bound nothing the project is `starting` with no deadline, "and the UI
     shows the elapsed time"; past a soft threshold, fixed at 30 s (user,
-    2026-10-08), the label reads `starting (slow — 42s)`. It informs and never
+    2026-10-08), the row reads `slow — 42s`. It informs and never
     reclassifies. Never built until review-code 2026-10-08 L02-H1.
 
     Dies on dropping the counter, on a threshold other than 30 s, and on
@@ -2783,7 +2786,12 @@ def test_a_starting_row_shows_how_long_it_has_been_starting(
     row = ProjectRow(starting_view(seconds), Theme.default())
     qtbot.addWidget(row)
 
-    assert row._state.text() == shown
+    # The count is after the port, in room the row keeps (LWSM-1643).
+    assert row._state.text() == "starting"
+    assert row._port.side_text() == shown
+    # A magnifier user can read the whole of it from the tooltip.
+    if shown:
+        assert projectrow.state_text(starting_view(seconds)) in row._port.toolTip()
 
 
 def test_the_starting_counter_is_announced_once_when_slow_not_every_second(
@@ -2832,6 +2840,82 @@ def test_a_starting_row_says_its_usual_time(usual, seconds, shown, spoken) -> No
 
     assert projectrow.state_text(view) == shown
     assert projectrow.state_spoken(view) == spoken
+
+
+# --- LWSM-1643: a start moves nothing in any row -------------------------------
+
+
+@pytest.mark.parametrize("percent", [100, 150, 200])
+@pytest.mark.parametrize("names", ["a", "abc"], ids=["one row", "three rows"])
+def test_no_button_moves_from_a_start_to_a_stop(
+    qtbot, built, monkeypatch, names, percent
+) -> None:
+    """The state column grew for the start counter and shrank after it, so
+    every row's buttons moved sideways twice, under a magnifier user's pointer
+    on its way to one of them.
+
+    Dies on putting the counter back in the state cell, and on a port cell
+    that gives no room to the "(confirmed)" its first run brings."""
+    records = [record(name, 5005 + i) for i, name in enumerate(names)]
+    window, _ = window_for(qtbot, built, records, FakeProbe())
+    window.set_text_scale(percent)
+    shown(qtbot, window)
+
+    assert_a_start_moves_nothing(window, monkeypatch)
+
+
+def test_no_button_moves_when_a_run_settles_which_port_it_is(
+    qtbot, built, monkeypatch
+) -> None:
+    """The words "(sources differ)" are wider than the "(confirmed)" that a run
+    puts in their place."""
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+    shown(qtbot, window)
+
+    assert_a_start_moves_nothing(window, monkeypatch, port_conflicts=CONFLICT)
+
+
+def test_a_counter_too_long_for_its_room_drops_the_usual_time(qtbot) -> None:
+    """The room is kept for the CPU and memory figure and is not the counter's
+    to widen. The elapsed time is what must be read there, so a wording too
+    long gives way to that alone; cut short, it could lose its last digits."""
+    row = ProjectRow(
+        dataclasses.replace(starting_view(39.0), usual_start_seconds=40),
+        Theme.default(),
+    )
+    qtbot.addWidget(row)
+    cell = row._port
+    metrics = cell.fontMetrics()
+    assert cell.side_text() == "39s of about 40s"
+
+    gap = metrics.horizontalAdvance(projectrow.USAGE_GAP)
+    cell.set_usage_reserve(gap + metrics.horizontalAdvance("39s of about 40s") - 1)
+    assert cell.side_text() == "39s"
+    assert "starting (39s of about 40s)" in cell.toolTip()
+
+
+@pytest.mark.parametrize("port", [5005, None], ids=["port", "no port"])
+def test_the_start_counter_is_neither_a_child_nor_told_every_second(
+    qtbot, announcements, port
+) -> None:
+    """The cell's description has no count either: beside a tooltip that has
+    one it is never empty, or Qt would read out the tooltip instead."""
+
+    def at(seconds: float):
+        return dataclasses.replace(starting_view(seconds), effective_port=port)
+
+    row = ProjectRow(at(11.0), Theme.default())
+    qtbot.addWidget(row)
+    told = (accessible_children(row), row._port.accessibleDescription())
+    announcements.clear()
+
+    row.update_from(at(12.0))
+
+    assert row._port.side_text() == "12s", "precondition"
+    assert announcements == []
+    assert (accessible_children(row), row._port.accessibleDescription()) == told
+    assert told[1], "Qt would read the tooltip out"
+    assert not any("12s" in name for name in told[0]), told
 
 
 # --- LWSM-1014: change a project's port from the window ----------------------
@@ -2996,7 +3080,7 @@ def test_the_figure_is_painted_in_the_room_after_the_port(qtbot, built) -> None:
     row.update_from(running_with(view, FIGURE))
     painted = row._port.grab().toImage()
 
-    assert row._port.usage() == "CPU 3% · 142 MB"
+    assert row._port.side_text() == "CPU 3% · 142 MB"
     room_starts = row._port.width() - row._port.usage_reserve()
     assert room_starts >= row._port.text_width(), "the room overlaps the port"
     changed = [
