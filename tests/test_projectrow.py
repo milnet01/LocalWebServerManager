@@ -1589,6 +1589,44 @@ def test_a_browser_that_is_no_longer_installed_reads_as_the_default(
     assert controller.records()[0].browser == "uninstalled.desktop"
 
 
+@pytest.mark.parametrize("how", ["open list", "typing"])
+def test_choosing_auto_clears_a_browser_that_is_not_installed(
+    qtbot, built, tmp_path, how
+) -> None:
+    """LWSM-1698. The box shows Auto already, so choosing it changed nothing, and
+    Open went on refusing. Typing a letter chooses too, and saves once."""
+    saves: list = []
+    window, controller = browser_window(
+        qtbot, built, tmp_path, [with_browser("a", 3000, "gone.desktop")], saves
+    )
+    box = row_named(window, "a").browser_box
+    assert box.currentText() == "Auto", "precondition"
+
+    if how == "typing":
+        qtbot.keyClick(box, Qt.Key.Key_F)
+        assert controller.records()[0].browser == "firefox.desktop"
+    else:
+        box.showPopup()
+        qtbot.keyClick(box.view(), Qt.Key.Key_Return)
+        assert controller.records()[0].browser is None
+
+    assert len(saves) == 1
+
+
+def test_choosing_what_is_chosen_already_saves_nothing(qtbot, built, tmp_path) -> None:
+    saves: list = []
+    window, _ = browser_window(
+        qtbot, built, tmp_path, [with_browser("a", 3000, "brave.desktop")], saves
+    )
+    box = row_named(window, "a").browser_box
+
+    box.showPopup()
+    qtbot.keyClick(box.view(), Qt.Key.Key_Return)
+
+    assert box.currentText() == "Brave"
+    assert saves == []
+
+
 def test_rendering_a_changed_choice_does_not_write_it_back(
     qtbot, built, tmp_path
 ) -> None:

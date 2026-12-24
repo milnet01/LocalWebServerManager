@@ -5479,6 +5479,12 @@ class MainWindow(QMainWindow):
             ).replace("%1", _isolated(name))
         )
 
+    def _browser_chosen(self, path: Path, entry_id: str | None) -> None:
+        """The picker's two signals may both tell of one choice: save it once."""
+        record = self._record_at(path)
+        if record is not None and record.browser != entry_id:
+            self.set_project_browser(path, entry_id)
+
     def set_project_browser(self, path: Path, entry_id: str | None) -> None:
         """Remember which browser Open uses for one project (LWSM-1187).
 
@@ -6158,14 +6164,19 @@ class MainWindow(QMainWindow):
                 widget.custom_actions_action.triggered.connect(
                     lambda _checked=False, p=path: self.edit_custom_actions(p)
                 )
-                # Same binding, same reason. `update_from` blocks this signal
+                # Same binding, same reason. `update_from` blocks both signals
                 # while it sets the box from the poll, so reaching here means a
-                # person changed it.
-                widget.browser_box.currentIndexChanged.connect(
-                    lambda _index=0, p=path, w=widget: self.set_project_browser(
-                        p, w.browser_box.currentData() or None
+                # person chose. `activated` as well: a box whose browser is not
+                # installed already shows "Auto", so choosing that changes nothing.
+                for chosen in (
+                    widget.browser_box.currentIndexChanged,
+                    widget.browser_box.activated,
+                ):
+                    chosen.connect(
+                        lambda _index=0, p=path, w=widget: self._browser_chosen(
+                            p, w.browser_box.currentData() or None
+                        )
                     )
-                )
                 self._rows[view.path] = widget
                 # Before the trailing stretch, so rows stay top-aligned.
                 self._rows_layout.insertWidget(self._rows_layout.count() - 1, widget)
