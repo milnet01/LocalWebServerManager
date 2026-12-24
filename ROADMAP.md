@@ -19051,6 +19051,9 @@ open DS01 debt-sweep items, and the open FP02 review items.
   its socket on, or a pid reused, must never read as still ours (ADR-0004's
   safe direction), and a worker joining a shared socket must still be seen.
   Compare results with the full walk over many polls before trusting it.
+  Built on branch lwsm-1690 with LWSM-1690 (2026-12-24), held until 1.0.0 is
+  out. On a busy machine the median check went from 84 to 52 ms of CPU and from
+  226 to 167 ms. Owed: the full gate and a cold review.
   **Layman:** The app uses less of your processor while it sits in the background.
   Kind: perf.
   Source: LWSM-1690-measurement-2026-12-23.
