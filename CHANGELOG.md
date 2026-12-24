@@ -89,6 +89,9 @@ signaling per
 - **Updating the app.** (LWSM-1672)
   An installed update is not offered again, and an offer that has been withdrawn goes away. Cancel disappears once the install begins, because nothing could be stopped then. An app kept open after an update no longer reopens by itself when you quit it.
 
+- **After an update, the app knows which version it installed.** (LWSM-1699)
+  A newer version found while an update was downloading was said not to be there until you restarted the app.
+
 - **An Enter held down answers no question.** (LWSM-1672)
 
 - **More starts and stops say what happened.** (LWSM-1672)

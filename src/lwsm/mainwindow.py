@@ -3598,7 +3598,9 @@ class MainWindow(QMainWindow):
             ),
         )
         dialog.skip_requested.connect(self._skip_update)
-        dialog.installed.connect(self._on_update_installed)
+        dialog.installed.connect(
+            lambda target: self._on_update_installed(target, offered.version)
+        )
         dialog.resized.connect(self._save_update_window_size)
         self._update_dialog = dialog
         self._carry_back_to_default(dialog)
@@ -3658,16 +3660,19 @@ class MainWindow(QMainWindow):
             ),
         )
 
-    def _on_update_installed(self, target: Path) -> None:
+    def _on_update_installed(self, target: Path, version: update.Version) -> None:
         """Start the waiter, and quit once it says it runs (`update.relaunch`).
+
+        `version` is the one installed: a check during the download may have
+        changed the offer since.
 
         Not waited for here, on the window's own thread: a busy computer can
         take seconds to start it, and the window goes on working meanwhile.
         """
         self._forget_relaunch()
-        if self._updates is not None and self._update_offer is not None:
+        if self._updates is not None:
             # So that a check does not offer it again while the app stays open.
-            self._updates = replace(self._updates, installed=self._update_offer.version)
+            self._updates = replace(self._updates, installed=version)
         self._update_offer = None
         self._show_update_offer()
         try:

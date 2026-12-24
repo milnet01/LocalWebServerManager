@@ -11508,7 +11508,7 @@ def test_the_window_works_while_the_relaunch_starts(
     window.show()
     qtbot.waitExposed(window)
 
-    window._on_update_installed(Path("/apps/x.AppImage"))
+    window._on_update_installed(Path("/apps/x.AppImage"), (0, 6, 0))
     qtbot.wait(50)
 
     assert window.isVisible(), "it quit with the relaunch still in its own unit"
@@ -11539,7 +11539,7 @@ def test_a_relaunch_nobody_heard_tells_the_user_to_open_the_app(
     window.show()
     qtbot.waitExposed(window)
 
-    window._on_update_installed(Path("/apps/x.AppImage"))
+    window._on_update_installed(Path("/apps/x.AppImage"), (0, 6, 0))
     if how == "ended":
         waiter.ends()
     qtbot.waitUntil(lambda: not window.isVisible(), timeout=3000)
@@ -11562,7 +11562,7 @@ def test_closing_while_the_relaunch_starts_ends_the_wait(
     qtbot.waitExposed(window)
     quits: list[None] = []
 
-    window._on_update_installed(Path("/apps/x.AppImage"))
+    window._on_update_installed(Path("/apps/x.AppImage"), (0, 6, 0))
     getattr(window, how)()
     window.quit_requested.connect(lambda: quits.append(None))
     waiter.ends()
@@ -11596,7 +11596,7 @@ def test_a_relaunch_that_cannot_start_says_so_and_still_closes(
     window.show()
     qtbot.waitExposed(window)
     _offer(window, (0, 6, 0))
-    window._on_update_installed(Path("/apps/x.AppImage"))
+    window._on_update_installed(Path("/apps/x.AppImage"), (0, 6, 0))
 
     assert len(told) == 1, "a relaunch that could not start was not reported"
     text, shown = told[0]
@@ -11617,7 +11617,7 @@ def test_an_installed_update_quits_even_with_a_tray(
     qtbot.waitExposed(window)
 
     with qtbot.waitSignal(window.quit_requested, timeout=1000):
-        window._on_update_installed(Path("/apps/x.AppImage"))
+        window._on_update_installed(Path("/apps/x.AppImage"), (0, 6, 0))
         waiter.runs()
 
 
@@ -11693,6 +11693,29 @@ def test_an_update_does_not_quit_over_what_the_user_keeps_editing(
     assert not update_window.isVisible()
     dialog.keep = False
     dialog.close()
+
+
+@pytest.mark.parametrize("since", [[(0, 7, 0)], []], ids=["newer", "withdrawn"])
+def test_a_check_during_the_download_does_not_change_what_was_installed(
+    qtbot, built, release_key, waiter: Waiter, since: list[update.Version]
+) -> None:
+    """LWSM-1699. The version of the last offer was recorded, not the one the
+    Update window installed: a newer release was then said not to be there, and
+    one withdrawn since was offered again."""
+    window = _update_window(qtbot, built, check_on_start=False)
+    _offer(window, (0, 6, 0))
+    window.open_update_window()
+    installing = window._update_dialog
+    assert installing is not None
+    window.on_update_releases([_update_release(v) for v in since], False)
+
+    installing.installed.emit(Path("/apps/x.AppImage"))
+
+    _offer(window, (0, 6, 0), manual=True)
+    assert window._banner_text.text() == "No update is ready to install."
+    _offer(window, (0, 7, 0), manual=True)
+    assert "0.7.0" in window._update_banner_text.text()
+    assert not window._update_banner.isHidden()
 
 
 # --- LWSM-1017: closing hides to the tray; Quit quits -------------------------
