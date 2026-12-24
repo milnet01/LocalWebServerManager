@@ -13,11 +13,15 @@ so a test that asserted the script's text would have agreed with the defect.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+
+# The installer refreshes KDE's menu with `kbuildsycoca6`; a stand-in answers.
+pytestmark = pytest.mark.usefixtures("scratch_machine")
 
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "install-desktop-entry.sh"
@@ -36,7 +40,7 @@ def install(tmp_path: Path, exec_name: str) -> str:
         [str(SCRIPT), str(target)],
         cwd=REPO,
         env={
-            "PATH": "/usr/bin:/bin",
+            "PATH": os.environ["PATH"],
             "HOME": str(tmp_path),
             "XDG_DATA_HOME": str(data_home),
         },
@@ -58,13 +62,14 @@ def unescape_exec(value: str) -> str:
 
     Written out rather than approximated by stripping backslashes: that
     shortcut cannot tell a path containing a backslash from one that does not,
-    which is exactly the case it would be asked about.
+    which is exactly the case it would be asked about. A reserved character with
+    no backslash before it fails here: the launcher may read it as syntax.
     """
     if value.startswith('"') and value.endswith('"'):
         value = value[1:-1]
     out: list[str] = []
     index = 0
-    for _layer in range(2):
+    for layer in ("string value", "quoting"):
         out, index = [], 0
         while index < len(value):
             char = value[index]
@@ -72,6 +77,9 @@ def unescape_exec(value: str) -> str:
                 out.append(value[index + 1])
                 index += 2
             else:
+                assert layer == "string value" or char not in '"`$', (
+                    f"an unescaped {char} in Exec: {value!r}"
+                )
                 out.append(char)
                 index += 1
         value = "".join(out)
@@ -120,6 +128,7 @@ def field(entry: str, key: str) -> str:
         'quote"d/lwsm',
         "back\\slash/lwsm",
         "dollar$x/lwsm",
+        "back`tick/lwsm",
         # The spec reserves `%` for field codes; undoubled, `%u` here is
         # replaced by a URL at launch (2026-10-01 review, L7-L5).
         "50%u/lwsm",
@@ -219,7 +228,7 @@ def run_installer(
         [str(SCRIPT), str(target)],
         cwd=REPO,
         env={
-            "PATH": f"{shims}:/usr/bin:/bin",
+            "PATH": f"{shims}:{os.environ['PATH']}",
             "HOME": str(tmp_path),
             "XDG_DATA_HOME": str(tmp_path / "data"),
         },
@@ -249,6 +258,8 @@ def test_an_entry_that_fails_validation_never_reaches_the_launcher(
     assert list(apps.glob("*")) == [], (
         f"the installer left files behind: {[p.name for p in apps.glob('*')]}"
     )
+    # Where it writes the entry before publishing it, beside `applications/`.
+    assert list(apps.parent.glob(".lwsm-install.*")) == [], "the staging folder stayed"
 
 
 def test_an_entry_that_validates_is_published(tmp_path: Path) -> None:
@@ -280,7 +291,7 @@ def test_a_relative_path_is_written_as_the_absolute_path_it_named(
         [str(SCRIPT), "bin/lwsm"],
         cwd=tmp_path,
         env={
-            "PATH": "/usr/bin:/bin",
+            "PATH": os.environ["PATH"],
             "HOME": str(tmp_path),
             "XDG_DATA_HOME": str(data_home),
         },
@@ -449,7 +460,7 @@ def test_an_lwsm_found_through_a_relative_path_entry_is_written_absolute(
         [str(checkout / "scripts" / SCRIPT.name)],
         cwd=tmp_path,
         env={
-            "PATH": "rel:/usr/bin:/bin",
+            "PATH": f"rel:{os.environ['PATH']}",
             "HOME": str(tmp_path),
             "XDG_DATA_HOME": str(tmp_path / "data"),
         },
@@ -478,7 +489,7 @@ def test_a_relative_xdg_data_home_is_ignored_as_the_spec_says(
         [str(checkout / "scripts" / SCRIPT.name), str(target)],
         cwd=tmp_path,
         env={
-            "PATH": "/usr/bin:/bin",
+            "PATH": os.environ["PATH"],
             "HOME": str(tmp_path),
             "XDG_DATA_HOME": "reldata",
         },
@@ -569,7 +580,7 @@ def test_only_the_main_group_gets_the_installed_exec(tmp_path: Path) -> None:
         [str(root / "scripts" / SCRIPT.name), str(target)],
         cwd=root,
         env={
-            "PATH": "/usr/bin:/bin",
+            "PATH": os.environ["PATH"],
             "HOME": str(tmp_path),
             "XDG_DATA_HOME": str(tmp_path / "data"),
         },

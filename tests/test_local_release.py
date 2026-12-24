@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -143,9 +144,10 @@ def _repo_with_remote(tmp_path: Path, *, reachable: bool) -> Path:
     return work
 
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("bash") is None, reason="bash is not installed"
-)
+pytestmark = [
+    pytest.mark.skipif(shutil.which("bash") is None, reason="bash is not installed"),
+    pytest.mark.usefixtures("scratch_machine"),
+]
 
 
 def test_an_unreachable_remote_is_a_skip_and_never_an_all_clear(tmp_path) -> None:
@@ -218,6 +220,27 @@ def test_a_tag_that_exists_blocks(tmp_path) -> None:
 
     assert any(v.startswith("BLOCK") for v in verdicts), verdicts
     assert not any(v.startswith("OK") for v in verdicts), verdicts
+
+
+def test_a_tag_only_the_remote_has_blocks(tmp_path) -> None:
+    """Pushed from another clone, so this one has no such tag."""
+    repo = _repo_with_remote(tmp_path, reachable=True)
+    _run("git", "tag", "v9.9.9", cwd=repo)
+    _run("git", "push", "-q", "origin", "v9.9.9", cwd=repo)
+    _run("git", "tag", "-d", "v9.9.9", cwd=repo)
+
+    assert _tag_status(repo, "v9.9.9", "clean", tmp_path) == [
+        "BLOCK tag v9.9.9 is already on the remote — people may have fetched it"
+    ]
+
+
+def test_a_release_already_published_blocks(tmp_path) -> None:
+    """With no tag anywhere, so only GitHub's answer can stop it."""
+    repo = _repo_with_remote(tmp_path, reachable=True)
+
+    assert _tag_status(repo, "v9.9.9", "published", tmp_path) == [
+        "BLOCK release v9.9.9 is already published"
+    ]
 
 
 def test_a_failed_local_tag_query_is_a_skip_and_never_an_all_clear(
@@ -760,30 +783,50 @@ def test_the_em_dash_heading_is_found_under_the_c_locale(tmp_path) -> None:
 # --- LWSM-1284: what the argument loop admits ---------------------------------
 
 
+def _run_release_alone(
+    tmp_path: Path, *args: str, path: str | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run a copy of the script with nothing of the project beside it but
+    `lib.sh`, so one that gets past the guard under test finds nothing to check,
+    build or sign, and stops there."""
+    scripts = tmp_path / "alone/scripts"
+    scripts.mkdir(parents=True)
+    for script in (RELEASE, REPO / "scripts/lib.sh"):
+        shutil.copy(script, scripts)
+    bash = shutil.which("bash")
+    assert bash, "bash is not on PATH"
+    return subprocess.run(
+        [bash, str(scripts / RELEASE.name), *args],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=None if path is None else {**os.environ, "PATH": path},
+    )
+
+
 @pytest.mark.parametrize(
     "arg",
     ["1.2.3'+__import__('os').getcwd()+'", "1.2.3|.*", "1x.2.3", "1.2.3-beta"],
 )
-def test_a_version_that_is_not_one_is_refused_before_anything_runs(arg) -> None:
+def test_a_version_that_is_not_one_is_refused_before_anything_runs(
+    tmp_path, arg
+) -> None:
     """The old `[0-9]*.[0-9]*.[0-9]*` glob admitted each of these, and the
     first then reached Python source through string interpolation. The loop
     refuses before any check runs, so this touches nothing."""
-    result = subprocess.run(
-        ["bash", str(RELEASE), arg], cwd=REPO, capture_output=True, text=True
-    )
+    result = _run_release_alone(tmp_path, arg)
     assert result.returncode == 2, result.stderr
     assert "unknown argument" in result.stderr
 
 
 @pytest.mark.parametrize("arg", ["0.2.0-rc.1", "1.0.0-rc.12"])
-def test_a_release_candidate_is_refused_with_its_reason(arg) -> None:
+def test_a_release_candidate_is_refused_with_its_reason(tmp_path, arg) -> None:
     """LWSM-1355, decided by the user 2026-10-01: refuse `-rc.N` until a
     pre-release is wanted. The loop used to admit it, and the version recipe
     and `check-version-drift.sh` read `X.Y.Z` only, so the post-check then
     reported "no version found" and a pre-release could never pass."""
-    result = subprocess.run(
-        ["bash", str(RELEASE), arg], cwd=REPO, capture_output=True, text=True
-    )
+    result = _run_release_alone(tmp_path, arg)
     assert result.returncode == 2, result.stderr
     assert "release candidates are not supported" in result.stderr
     assert "unknown argument" not in result.stderr
@@ -796,13 +839,7 @@ def test_a_missing_python_is_named_rather_than_blamed_on_the_recipe(tmp_path) ->
     bin_dir.mkdir()
     for tool in ("bash", "dirname", "git"):
         (bin_dir / tool).symlink_to(shutil.which(tool))
-    result = subprocess.run(
-        [str(bin_dir / "bash"), str(RELEASE)],
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-        env={"PATH": str(bin_dir)},
-    )
+    result = _run_release_alone(tmp_path, path=str(bin_dir))
     assert result.returncode == 2, result.stderr
     assert "python3 is not on PATH" in result.stderr
 
@@ -829,6 +866,7 @@ def _pin_status(tmp_path: Path, answer: str | None, pinned: str = "1.2.3") -> li
     stub = binaries / "gh"
     stub.write_text(
         "#!/usr/bin/env bash\n"
+        '[ "$*" = "api repos/owner/tool/releases/latest --jq .tag_name" ] || exit 1\n'
         + (
             f"echo {answer}\n"
             if answer is not None
@@ -1028,20 +1066,13 @@ def _function(script: Path, name: str) -> str:
     return body.group(0)
 
 
-def _take_lock(lock: Path) -> subprocess.CompletedProcess[str]:
-    """Run the script's OWN `take_build_lock()`, giving up after two seconds.
-
-    Exit 124 is `timeout`'s: the function was still waiting.
-    """
-    bash = shutil.which("bash")
-    timeout = shutil.which("timeout")
-    assert bash and timeout, "bash and timeout are needed"
-    script = f'{_function(BUILD, "take_build_lock")}\ntake_build_lock "$1"'
-    return subprocess.run(
-        [timeout, "2", bash, "-c", script, "_", str(lock)],
-        capture_output=True,
-        text=True,
-        check=False,
+def _waits_for(lock: Path) -> bool:
+    """Whether some process is blocked asking for `lock`, as the kernel lists it
+    (`-> FLOCK ... <device>:<inode>`)."""
+    inode = f":{lock.stat().st_ino} "
+    return any(
+        "-> FLOCK" in line and inode in line
+        for line in Path("/proc/locks").read_text().splitlines()
     )
 
 
@@ -1054,12 +1085,19 @@ def test_a_second_build_waits_for_the_first(tmp_path) -> None:
     import fcntl
 
     lock = tmp_path / "build.lock"
+    script = f'{_function(BUILD, "take_build_lock")}\ntake_build_lock "$1"'
+    argv = ["bash", "-c", script, "_", str(lock)]
     with lock.open("w") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
-        waiting = _take_lock(lock)
-    assert waiting.returncode == 124, waiting.stderr
-    assert "waiting" in waiting.stderr
-    free = _take_lock(lock)
+        second = subprocess.Popen(argv, stderr=subprocess.PIPE, text=True)
+        while second.poll() is None and not _waits_for(lock):
+            time.sleep(0.05)
+        assert second.returncode is None, "the second build did not wait"
+    _, said = second.communicate()
+    assert second.returncode == 0, said
+    assert "waiting" in said
+
+    free = subprocess.run(argv, capture_output=True, text=True, check=False)
     assert free.returncode == 0, free.stderr
     assert free.stderr == ""
 
@@ -1068,7 +1106,8 @@ def test_a_build_hands_its_files_back_to_the_user_who_ran_it(tmp_path) -> None:
     """LWSM-1545. Under rootful docker the container's root owns what it
     writes. The function must give /work and the AppImage the owner of the
     bind-mounted /work, which is the host user's under docker and root's (a
-    no-op) under rootless podman. A stand-in `chown` records its arguments.
+    no-op) under rootless podman. Stand-ins record what `stat` and `chown` were
+    asked, and `stat` answers an owner nothing here has.
 
     Dies on dropping the chown, on chowning the wrong paths, or on taking the
     owner from anywhere but the mount.
@@ -1080,13 +1119,15 @@ def test_a_build_hands_its_files_back_to_the_user_who_ran_it(tmp_path) -> None:
     (out / "x.AppImage").write_text("")
     binaries = tmp_path / "bin"
     binaries.mkdir()
-    record = tmp_path / "chown.args"
-    (binaries / "chown").write_text(f'#!/bin/sh\necho "$@" >> {record}\n')
+    record = tmp_path / "calls"
+    (binaries / "chown").write_text(f'#!/bin/sh\necho chown "$@" >> {record}\n')
     (binaries / "chown").chmod(0o755)
+    (binaries / "stat").write_text(
+        f'#!/bin/sh\necho stat "$@" >> {record}\necho 4242:4343\n'
+    )
+    (binaries / "stat").chmod(0o755)
     bash = shutil.which("bash")
-    stat = shutil.which("stat")
-    assert bash and stat, "bash and stat are needed"
-    (binaries / "stat").symlink_to(stat)
+    assert bash, "bash is not on PATH"
     script = (
         f"{_function(IN_CONTAINER, 'hand_back_ownership')}\n"
         'hand_back_ownership "$1" "$2" "$3"'
@@ -1096,10 +1137,11 @@ def test_a_build_hands_its_files_back_to_the_user_who_ran_it(tmp_path) -> None:
         check=True,
         env={**os.environ, "PATH": f"{binaries}:/usr/bin"},
     )
-    uid_gid = f"{os.getuid()}:{os.getgid()}"
-    args = record.read_text().split()
-    assert args[:2] == ["-R", uid_gid], args
-    assert str(work) in args and str(out / "x.AppImage") in args, args
+    assert record.read_text().splitlines() == [
+        f"stat -c %u:%g {work}",
+        f"chown -R 4242:4343 {work}",
+        f"chown 4242:4343 {out / 'x.AppImage'}",
+    ]
 
 
 def test_the_container_script_hands_ownership_back_even_when_it_fails() -> None:
@@ -1195,16 +1237,25 @@ def test_the_signing_key_check_cannot_rewrite_the_lock_file(tmp_path) -> None:
     """LWSM-1639: plain `uv run` re-locks a stale `uv.lock`, a tracked file, and
     this script promises to change nothing git tracks.
 
-    Dies on dropping `--locked`.
+    Dies on dropping `--locked`, and on asking for anything but the key check:
+    the stand-in `uv` answers whatever it is asked.
     """
     line = _signing_key_status(tmp_path, uv_exit=0)
     assert line[-1].startswith("OK "), line
-    assert "--locked" in (tmp_path / "uv-args").read_text().split()
+    asked = (tmp_path / "uv-args").read_text().split()
+    assert "--locked" in asked
+    assert asked[-2:] == ["scripts/sign-release.py", "check-key"]
 
 
 # --- LWSM-1544: the smoke checks the display plugins and both Debians --------
 
 SMOKE = REPO / "scripts/_appimage-smoke.sh"
+
+
+def _code(script: Path) -> str:
+    """The script without its comment lines, which run nothing."""
+    lines = script.read_text().splitlines(keepends=True)
+    return "".join(line for line in lines if not line.lstrip().startswith("#"))
 
 
 def _check_plugins(tmp_path: Path, *, ldd_says: str, plugins: bool = True):
@@ -1265,10 +1316,10 @@ def test_a_bundle_with_no_platform_plugin_fails_the_smoke(tmp_path) -> None:
 
 def test_the_smoke_runs_the_plugin_check_after_the_launch() -> None:
     """The function is useless unless it is called, on the extracted bundle."""
-    text = SMOKE.read_text()
-    call = text.index('check_platform_plugins "$EXTRACT')
+    text = _code(SMOKE)
+    call = text.find('\ncheck_platform_plugins "$EXTRACT')
     assert call > text.index('echo "smoke: launch OK'), (
-        "the check runs before the launch"
+        "the check does not run, or runs before the launch"
     )
     assert "--appimage-extract" in text
 
@@ -1276,7 +1327,7 @@ def test_the_smoke_runs_the_plugin_check_after_the_launch() -> None:
 def test_the_smoke_looks_for_qt_s_own_translations() -> None:
     """LWSM-1554. Without them a message box's buttons stay English, and the app
     says nothing. The folder is where PyInstaller's PySide6 hook puts them."""
-    assert "PySide6/Qt/translations/qtbase_*.qm" in SMOKE.read_text()
+    assert "PySide6/Qt/translations/qtbase_*.qm" in _code(SMOKE)
 
 
 def test_the_appimage_carries_the_translations() -> None:
@@ -1285,7 +1336,7 @@ def test_the_appimage_carries_the_translations() -> None:
     from lwsm import language
 
     where = "/".join(language.TRANSLATIONS_DIR.parts[-2:])
-    text = IN_CONTAINER.read_text()
+    text = _code(IN_CONTAINER)
     built = text.index("scripts/translations.sh build")
     added = text.index(f"--add-data /tmp/translations:{where}")
     assert built < added < text.index("\npyinstaller --onedir")
@@ -1295,9 +1346,12 @@ def test_the_appimage_carries_the_translations() -> None:
 
 def test_the_smoke_image_carries_the_two_host_libraries() -> None:
     """The xcb and wayland plugins are otherwise left to the host by design."""
-    text = BUILD.read_text()
-    assert "libxkbcommon-x11-0" in text
-    assert "libwayland-cursor0" in text
+    lines = re.findall(r"^SMOKE_PACKAGES\+?=.*$", BUILD.read_text(), re.M)
+    script = "\n".join([*lines, 'echo "$SMOKE_PACKAGES"'])
+    done = subprocess.run(
+        ["bash", "-c", script], capture_output=True, text=True, check=True
+    )
+    assert {"libxkbcommon-x11-0", "libwayland-cursor0"} <= set(done.stdout.split())
 
 
 def _smoke_on(tmp_path: Path, release: str, base: str) -> list[str]:
@@ -1405,3 +1459,140 @@ def test_a_failed_build_leaves_no_partial_file_behind(tmp_path) -> None:
         [bash, "-c", script, "_", str(work), str(out), "x.AppImage"], check=True
     )
     assert not (out / "x.AppImage.part").exists()
+
+
+# --- LWSM-1709: the whole script, so each check above is one it really makes --
+
+
+def _release_checkout(tmp_path: Path, *, ready: bool) -> Path:
+    """A committed project at 0.1.0 with a dated 0.2.0 section and a bare
+    `origin` on disk. With `ready` false, everything a release stops on is wrong
+    at once."""
+    root = tmp_path / "project"
+    (root / "scripts").mkdir(parents=True)
+    for name in ("local-release.sh", "lib.sh", "check-version-drift.sh"):
+        shutil.copy(REPO / "scripts" / name, root / "scripts")
+    (root / ".claude").mkdir()
+    shutil.copy(REPO / ".claude/bump.json", root / ".claude")
+    cited = "LWSM-1" if ready else "LWSM-2, LWSM-3"
+    files = {
+        "scripts/build-appimage.sh": f"exit {0 if ready else 1}\n",
+        "scripts/ci-tools.env": (
+            "SHELLCHECK_VERSION=1.0.0\nACTIONLINT_VERSION=1.0.0\nUV_VERSION=1.0.0\n"
+        ),
+        ".python-version": "3.13.1\n",
+        ".github/workflows/release.yml": "on:\n  release:\njobs:\n",
+        "pyproject.toml": 'version = "0.1.0"\n',
+        "src/lwsm/__init__.py": '__version__ = "0.1.0"\n',
+        "README.md": "Current version: **0.1.0**\n",
+        "ROADMAP.md": (
+            "> **Current version:** 0.1.0\n\n"
+            "- ✅ [LWSM-1] **Shipped.**\n- 📋 [LWSM-2] **Open.**\n"
+        ),
+        "CHANGELOG.md": f"## [0.2.0] — 2026-10-01\n\n- **A thing** ({cited}).\n",
+    }
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+    identity = ("-c", "user.email=t@t", "-c", "user.name=t")
+    _run("git", "init", "-q", ".", cwd=root)
+    _run("git", "add", "-A", cwd=root)
+    _run("git", *identity, "commit", "-q", "-m", "first", cwd=root)
+    _run("git", "init", "-q", "--bare", "origin.git", cwd=tmp_path)
+    _run("git", "remote", "add", "origin", str(tmp_path / "origin.git"), cwd=root)
+    if not ready:
+        _run("git", "tag", "v0.2.0", cwd=root)
+        _run("git", "push", "-q", "origin", "v0.2.0", cwd=root)
+        (root / "README.md").write_text("Current version: **0.1.0** edited\n")
+    return root
+
+
+def _preflight(
+    tmp_path: Path, *args: str, ready: bool
+) -> subprocess.CompletedProcess[str]:
+    """Run the whole script in `_release_checkout`, with `gh`, `uv` and `podman`
+    answering for a release that is ready, or for one that is not. Each stand-in
+    fails on a question the script is not known to ask."""
+    root = _release_checkout(tmp_path, ready=ready)
+    python_versions = '[{"implementation": "cpython", "version": "3.13.1"}]'
+    answers = {
+        "gh": (
+            f"'release view v0.2.0') exit {1 if ready else 0} ;;\n"
+            "'release list --limit 1') ;;\n"
+            "'repo view --json visibility -q .visibility') echo PUBLIC ;;\n"
+            "'api repos/'*'/releases/latest --jq .tag_name')"
+            f" echo v{'1.0.0' if ready else '1.0.1'} ;;\n"
+        ),
+        "uv": (
+            "'python list 3.13 --only-downloads --output-format json')"
+            f" echo '{python_versions}' ;;\n"
+            "'run --locked --quiet scripts/sign-release.py check-key')"
+            f" {'exit 0' if ready else f"echo '{MISMATCH}'; exit 1"} ;;\n"
+        ),
+        "podman": "info) ;;\n",
+    }
+    binaries = tmp_path / "answers"
+    binaries.mkdir()
+    for name, cases in answers.items():
+        stub = binaries / name
+        stub.write_text(f'#!/bin/sh\ncase "$*" in\n{cases}*) exit 97 ;;\nesac\n')
+        stub.chmod(0o755)
+    return subprocess.run(
+        ["bash", str(root / "scripts" / RELEASE.name), *args],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "PATH": f"{binaries}{os.pathsep}{os.environ['PATH']}"},
+    )
+
+
+@pytest.mark.integration
+def test_everything_that_must_stop_a_release_does(tmp_path) -> None:
+    """The functions above run alone, with `block` a stand-in, so a check the
+    script never made, or a stop that did not fail it, passed them all.
+
+    Dies on dropping any one check's call, and on a blocked run exiting 0.
+    """
+    done = _preflight(tmp_path, "0.2.0", ready=False)
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    _, _, blocked = done.stdout.partition("NOT READY")
+    said = [line[4:] for line in blocked.splitlines() if line.startswith("  - ")]
+    expected = [
+        "uncommitted changes",
+        "local tag v0.2.0 already exists",
+        "tag v0.2.0 is already on the remote",
+        "release v0.2.0 is already published",
+        "LWSM-2 is cited as shipped but is not ✅",
+        "LWSM-3 is cited as shipped but appears in no roadmap",
+        "the AppImage did not build",
+        "the release signing key is missing",
+    ]
+    missing = [e for e in expected if not any(line.startswith(e) for line in said)]
+    assert missing == [], done.stdout
+    assert len(said) == len(expected), said
+    assert "3 warning(s), none of them a blocker" in done.stdout, done.stdout
+
+
+@pytest.mark.integration
+def test_a_release_with_nothing_wrong_is_ready(tmp_path) -> None:
+    """The other half: every check ran, answered, and stopped nothing."""
+    done = _preflight(tmp_path, "0.2.0", "--dry-bump", ready=True)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "READY to cut 0.2.0" in done.stdout, done.stdout
+    assert "SKIPPED" not in done.stdout and "WARNING" not in done.stdout, done.stdout
+    for answer in (
+        "clean",
+        "v0.2.0 is free — no local tag, no remote tag, no release",
+        "dated section present, 1 lines of content",
+        "all 1 cited IDs are ✅",
+        "release-relevant triggers declared: release published",
+        "SHELLCHECK_VERSION 1.0.0 is the latest release",
+        ".python-version 3.13.1 is the newest Python 3.13 uv can install",
+        "the AppImage builds and starts",
+        "the release signing key matches the committed public key",
+        "bumped a scratch worktree to 0.2.0; your tree was not written",
+    ):
+        assert f"  {answer}\n" in done.stdout, answer

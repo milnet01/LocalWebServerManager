@@ -16,6 +16,8 @@ import pytest
 from lwsm import update, update_key
 from lwsm.update import UpdateVerificationError
 
+pytestmark = pytest.mark.usefixtures("scratch_machine")
+
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "sign-release.py"
 
@@ -95,7 +97,9 @@ def test_check_key_answers_without_printing_key_material(
     monkeypatch.setattr(update_key, "RELEASE_PUBLIC_KEY_B64", signer.public_b64(other))
     assert signer.main(["check-key"]) == 1
 
-    printed = capsys.readouterr().out
+    # Both streams: `local-release.sh` captures and may print either.
+    streams = capsys.readouterr()
+    printed = streams.out + streams.err
     assert public not in printed
     assert pem.splitlines()[1] not in printed
 
@@ -113,9 +117,12 @@ def test_a_failed_key_write_leaves_no_partial_file(signer, monkeypatch) -> None:
 
 
 @pytest.mark.parametrize("version", ["00.6.0", "0.06.0", "v0.6.0", "0.6", "x"])
-def test_publish_refuses_a_version_that_is_not_canonical(signer, version) -> None:
+def test_publish_refuses_a_version_that_is_not_canonical(
+    signer, monkeypatch, version
+) -> None:
+    monkeypatch.setattr(signer, "_gh", _fake_gh("", [[]]))
     with pytest.raises(SystemExit, match="not a version"):
-        signer.canonical_version(version)
+        signer.main(["publish", version])
 
 
 def test_publish_accepts_a_canonical_version(signer) -> None:
@@ -215,3 +222,68 @@ def test_publish_gives_up_when_no_run_for_this_publish_appears(
 
     with pytest.raises(SystemExit, match="no release.yml run"):
         signer._release_run("v0.6.1")
+
+
+@pytest.fixture
+def publish(signer, monkeypatch, tmp_path: Path):
+    """Run `publish 0.6.1` with a throwaway key and GitHub played by a stand-in.
+    Returns what it uploaded, `(file name, content)` each. The caller says which
+    bytes the watched run built and which are attached to the release."""
+    monkeypatch.setattr(
+        update_key, "RELEASE_PUBLIC_KEY_B64", signer.generate(signer.key_path())
+    )
+    # `publish` works beside the git directory of the folder it is run from.
+    work = tmp_path / "work"
+    work.mkdir()
+    subprocess.run(["git", "init", "-q", "."], cwd=work, check=True)
+    monkeypatch.chdir(work)
+    uploads: list[tuple[str, bytes]] = []
+
+    def run(*, built: bytes, attached: bytes) -> list[tuple[str, bytes]]:
+        listing = _fake_gh("2026-11-18T12:00:00Z", [[_run(7, "2026-11-18T12:00:05Z")]])
+        downloads = _downloads(built, attached, [])
+
+        def gh(*args: str, capture: bool = False) -> str:
+            if args[1] == "download":
+                return downloads(*args, capture=capture)
+            if args[:2] == ("run", "watch"):
+                assert args[2:] == ("7", "--exit-status")
+                return ""
+            if args[:3] == ("release", "upload", "v0.6.1"):
+                uploads.append((Path(args[3]).name, Path(args[3]).read_bytes()))
+                return ""
+            return listing(*args, capture=capture)
+
+        monkeypatch.setattr(signer, "_gh", gh)
+        assert signer.main(["publish", "0.6.1"]) == 0
+        return uploads
+
+    run.uploads = uploads  # type: ignore[attr-defined]
+    return run
+
+
+def test_publish_uploads_a_signature_the_app_accepts(publish) -> None:
+    ((name, signature),) = publish(built=b"built", attached=b"built")
+
+    assert name == "LocalWebServerManager-0.6.1-x86_64.AppImage.sig"
+    update.verify(b"built", signature, "0.6.1")
+
+
+def test_publish_uploads_nothing_for_a_swapped_file(publish) -> None:
+    """LWSM-1709. `signable_bytes` was tested alone, so `publish` could stop
+    calling it and sign whatever was attached.
+
+    Dies on reading the attached file without comparing it."""
+    with pytest.raises(SystemExit, match="not the file"):
+        publish(built=b"built", attached=b"swapped")
+    assert publish.uploads == []
+
+
+def test_publish_uploads_nothing_the_app_would_refuse(
+    publish, signer, monkeypatch
+) -> None:
+    """Dies on dropping the check of the signature against the committed key."""
+    monkeypatch.setattr(signer, "sign", lambda key, data, version: b"\0" * 64)
+    with pytest.raises(UpdateVerificationError):
+        publish(built=b"built", attached=b"built")
+    assert publish.uploads == []
