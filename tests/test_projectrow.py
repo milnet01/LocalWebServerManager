@@ -894,7 +894,7 @@ def test_an_unmapped_state_does_not_crash_the_row(qtbot, built) -> None:
         # ADR-0004's seven states; LWSM-1011 splits the collapsed `running` into
         # these. A separate enum rather than a bare string, so the row is handed
         # the same shape a real new member would have.
-        FOREIGN = "running (foreign)"
+        NEW = "running (sideways)"
 
     window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe(5005))
     row = rows_of(window)[0]
@@ -903,12 +903,14 @@ def test_an_unmapped_state_does_not_crash_the_row(qtbot, built) -> None:
         path=Path("/srv/a"),
         name="a",
         effective_port=5005,
-        status=FutureStatus.FOREIGN,
+        status=FutureStatus.NEW,
     )
+    # A value a real member has would be found by every lookup.
+    assert invented.status not in STATE_GLYPHS
     row.update_from(invented)
 
     # The word still carries the state, which is the signal that must survive.
-    assert row._state.text() == "running\n(foreign)"
+    assert row._state.text() == "running\n(sideways)"
 
 
 def test_the_row_resizes_its_cells_when_the_font_grows(qtbot, built) -> None:

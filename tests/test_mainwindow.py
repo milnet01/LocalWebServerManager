@@ -5276,7 +5276,11 @@ def clickable(window: MainWindow) -> dict[str, object]:
         if not widget.isVisibleTo(window):
             continue
         label = widget.text() if hasattr(widget, "text") else ""
-        found[f"{type(widget).__name__}({label or widget.accessibleName()})"] = widget
+        name = f"{type(widget).__name__}({label or widget.accessibleName()})"
+        # Every row's buttons read the same, and none may hide another.
+        if name in found:
+            name = f"{name} #{len(found)}"
+        found[name] = widget
     return found
 
 
