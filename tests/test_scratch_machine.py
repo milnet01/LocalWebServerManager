@@ -1,9 +1,11 @@
 """LWSM-1709 — `conftest.py`'s `scratch_machine` keeps the scripts a test runs off
-the user's git settings, other repositories, the network and the desktop.
+the user's git settings, other repositories, the network and the desktop. And the
+session bus every test is kept off, which no test asks for (LWSM-1710).
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -51,3 +53,10 @@ def test_a_program_that_leaves_the_test_fails_instead(
     done = _run("sh", "-c", f"{program} anything", cwd=tmp_path)
     assert done.returncode == 97, done.stderr
     assert f"test stand-in: {program}" in done.stderr
+
+
+def test_no_test_is_given_the_users_session_bus() -> None:
+    """A window that follows the system's theme asks the bus on every build."""
+    kind, _, path = os.environ["DBUS_SESSION_BUS_ADDRESS"].partition("=")
+    assert kind == "unix:path"
+    assert not Path(path).exists(), "a program a test starts reaches the user's bus"

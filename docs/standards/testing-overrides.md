@@ -15,7 +15,7 @@ A test may not read or write the user's real `~/.config/localwebservermanager/`,
 nor read, write or launch any project in a configured scan root other than this
 repository. Config paths are injected, every fixture builds its project tree in
 its own `tmp_path`, and `tests/conftest.py` pins every `XDG_*` variable the code
-reads to a directory the test owns. Reading and writing inside its own
+reads to a directory the test owns, and the session bus's address to none. Reading and writing inside its own
 `tmp_path` is not the I/O the global unit-test row forbids.
 
 Why: this app supervises the user's real servers. A test that starts one is a
@@ -178,7 +178,7 @@ the contracts, and the global `spec-format.md` § 3.7 binds them in full.
 
 | Rule | What checks it |
 |---|---|
-| T1 | Partial: the autouse fixtures in `tests/conftest.py` pin every `XDG_*`, and `tests/test_layering.py::test_no_test_undoes_its_monkeypatch` keeps a test from removing them; `scratch_machine` there keeps a script's git, home folder and network off the user's, and `::test_every_test_file_that_runs_git_is_kept_off_the_users_own` holds every file that runs git to it — nothing catches a test that walks a sibling project by path |
+| T1 | Partial: the autouse fixtures in `tests/conftest.py` pin every `XDG_*` and the session bus's address, and `tests/test_layering.py::test_no_test_undoes_its_monkeypatch` keeps a test from removing them; `scratch_machine` there keeps a script's git, home folder and network off the user's, and `::test_every_test_file_that_runs_git_is_kept_off_the_users_own` holds every file that runs git to it — nothing catches a test that walks a sibling project by path |
 | T2 | nothing — a reviewer |
 | T3 | nothing — a reviewer |
 | T4 | Partial: the polling helpers exist — nothing flags a duration sleep, and some tests still use one |

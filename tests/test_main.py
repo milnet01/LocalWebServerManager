@@ -18,6 +18,7 @@ import os
 import signal
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -121,6 +122,12 @@ def _no_event_loop(monkeypatch):
     monkeypatch.setattr(QApplication, "exec", lambda self: 0)
 
 
+@pytest.fixture
+def _run_may_set_path(monkeypatch) -> None:
+    """`run()` rewrites `PATH` without its relative entries; undone afterwards."""
+    monkeypatch.setenv("PATH", os.environ["PATH"])
+
+
 @pytest.mark.gui
 @pytest.mark.usefixtures("_no_event_loop")
 def test_starts_even_when_the_state_directory_is_unusable(
@@ -140,8 +147,17 @@ def test_starts_even_when_the_state_directory_is_unusable(
     monkeypatch.setenv("XDG_STATE_HOME", str(blocker))
     # Keep the run off the real config directory too (§ T1).
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    from lwsm import mainwindow as mainwindow_module
+
+    shown: list[object] = []
+    monkeypatch.setattr(
+        mainwindow_module.MainWindow, "show", lambda self: shown.append(self)
+    )
 
     assert main([]) == 0, "an unusable log directory must not stop the app starting"
+
+    # The stubbed loop returns 0 as an early exit would, so ask for the window.
+    assert len(shown) == 1, "no window was shown"
 
     captured = capsys.readouterr()
     assert "log" in captured.err.lower(), (
@@ -238,6 +254,8 @@ def test_no_home_directory_offers_no_rescan_it_cannot_perform(
 
     assert window._rescan is None, "a rescan context was built with no path to save to"
     assert window._rescan_button is None, "Rescan is offered and cannot work"
+    assert window._export_action is None, "Export is offered and cannot work"
+    assert window._import_action is None, "Import is offered and cannot work"
 
 
 def test_the_console_script_names_run_not_main() -> None:
@@ -258,6 +276,10 @@ def test_the_console_script_names_run_not_main() -> None:
         if entry.dist and entry.dist.name == "localwebservermanager"
     ]
     assert [entry.value for entry in entry_points] == ["lwsm.__main__:run"]
+    # The installed metadata can be older than the checkout.
+    pyproject = Path(__file__).resolve().parent.parent / "pyproject.toml"
+    declared = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]
+    assert declared["scripts"] == {"lwsm": "lwsm.__main__:run"}
 
 
 @pytest.mark.integration
@@ -315,6 +337,7 @@ def test_help_needs_no_display():
 # --- LWSM-1113: the two shutdown promises, wired rather than assumed ----------
 
 
+@pytest.mark.usefixtures("_run_may_set_path")
 def test_run_bounds_the_process_exit(monkeypatch) -> None:
     """`run()` must actually call the bound, not merely be named in the metadata.
 
@@ -345,6 +368,7 @@ def test_run_bounds_the_process_exit(monkeypatch) -> None:
     )
 
 
+@pytest.mark.usefixtures("_run_may_set_path")
 @pytest.mark.parametrize(
     ("frozen", "original", "expected"),
     [
@@ -494,6 +518,7 @@ def test_forget_bundle_environment_keeps_a_qt_path_the_user_set(monkeypatch) -> 
     assert os.environ.get("QT_PLUGIN_PATH") == "/home/u/qt-plugins"
 
 
+@pytest.mark.usefixtures("_run_may_set_path")
 def test_run_bounds_the_exit_when_main_raises(monkeypatch) -> None:
     """known-issue-008 (LWSM-1323): an exception must not skip the bound.
 
@@ -520,7 +545,7 @@ def test_run_bounds_the_exit_when_main_raises(monkeypatch) -> None:
 
 
 @pytest.mark.gui
-@pytest.mark.usefixtures("qapp")
+@pytest.mark.usefixtures("qapp", "_run_may_set_path")
 def test_what_a_slot_raises_reaches_the_app_log(monkeypatch, caplog) -> None:
     """LWSM-1640 (review 01.4). PySide6 prints it and goes on, on a stderr nobody
     sees where the app was started from a menu. The hook that was there still runs,
@@ -560,6 +585,7 @@ def test_what_a_slot_raises_reaches_the_app_log(monkeypatch, caplog) -> None:
     assert sys.excepthook is before
 
 
+@pytest.mark.usefixtures("_run_may_set_path")
 @pytest.mark.parametrize("flag", ["--version", "--help"])
 def test_version_and_help_print_no_crash_traceback(monkeypatch, caplog, flag) -> None:
     """argparse ends `--version` and `--help` by raising `SystemExit(0)`.
@@ -1544,16 +1570,19 @@ def test_an_oversized_scan_roots_file_falls_back_rather_than_being_read_whole(
     assert scanroots.default_scan_roots(config) == (Path.home() / "projects",)
 
 
-def test_a_leading_bom_leaves_the_header_a_comment(tmp_path) -> None:
-    """Both readers of this file must agree on the decode, or a BOM makes one
-    see a header and the other a path. `U+FEFF` decodes fine and `lstrip()`
-    leaves it alone, so under plain `utf-8` the user's own comment line becomes
-    a scan root — LWSM-1182's class, on the one reader that sweep did not
-    reach because it was scoped to `read_bounded` consumers."""
+def test_a_leading_bom_does_not_cost_the_first_folder(tmp_path) -> None:
+    """Both readers of this file must agree on the decode. `U+FEFF` decodes fine
+    and `lstrip()` leaves it alone, so under plain `utf-8` a folder on the first
+    line reads as a relative path, which is skipped — LWSM-1182's class, on the
+    one reader that sweep did not reach because it was scoped to `read_bounded`
+    consumers."""
     config = tmp_path / "scan-roots"
-    config.write_bytes("﻿# where my projects live\n/srv/first\n".encode())
+    config.write_text("/srv/first\n/srv/second\n", encoding="utf-8-sig")
 
-    assert scanroots.default_scan_roots(config) == (Path("/srv/first"),)
+    assert scanroots.default_scan_roots(config) == (
+        Path("/srv/first"),
+        Path("/srv/second"),
+    )
 
 
 # --- LWSM-1031: the theme survives a restart ---------------------------------
@@ -2162,6 +2191,9 @@ def test_clearing_every_scan_root_means_the_same_thing_after_a_restart(
 
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    configured = tmp_path / "configured"
+    configured.mkdir()
+    scanroots.save_scan_roots((configured,))
 
     class ClearingDialog:
         DialogCode = dialog_module.SettingsDialog.DialogCode
@@ -2196,8 +2228,10 @@ def test_clearing_every_scan_root_means_the_same_thing_after_a_restart(
     window, controller = build_window(tmp_path / "projects.json")
     qtbot.addWidget(window)
     try:
+        assert tuple(window.scan_roots()) == (configured,), "precondition"
         window._settings_action.trigger()
         after_restart = default_scan_roots()
+        assert configured not in after_restart, "the cleared folder is still listed"
         assert tuple(window.scan_roots()) == tuple(after_restart), (
             f"this session scans {tuple(window.scan_roots())} and the next one "
             f"will scan {tuple(after_restart)}"
@@ -2257,6 +2291,7 @@ def test_a_settings_save_that_works_says_nothing(qtbot, monkeypatch, tmp_path) -
     finally:
         controller.stop()
 
+    assert scanroots.default_scan_roots() == chosen, "nothing was saved"
     assert "could not be saved" not in message_of(window)
 
 
@@ -2669,6 +2704,7 @@ def test_cancelling_the_dialog_changes_nothing(qtbot, tmp_path, monkeypatch) -> 
 
     Dies on dropping the `!= Accepted` early return.
     """
+    from lwsm.settings import default_settings_path
     from lwsm.settingsdialog import SettingsDialog
 
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
@@ -2688,6 +2724,8 @@ def test_cancelling_the_dialog_changes_nothing(qtbot, tmp_path, monkeypatch) -> 
 
         assert controller._timer.interval() == before
         assert window.scan_roots() != (Path("/never"),)
+        assert not default_settings_path().exists()
+        assert not scanroots.scan_roots_path().exists()
     finally:
         controller.stop()
 
@@ -3955,7 +3993,7 @@ def test_a_profiles_preferences_apply_only_on_yes(qtbot, tmp_path, monkeypatch) 
 
         assert "Preferences loaded." in said
         # Already there, so nothing is added a second time.
-        assert "Added" not in said
+        assert "Scan folders added" not in said
         assert window.scan_roots() == (current, new_root)
         stored = load_settings(default_settings_path()).settings
         for key, value in PROFILE_VALUES.items():
@@ -4016,9 +4054,12 @@ def test_applying_a_profile_never_trusts_or_starts_anything(
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     new_root = tmp_path / "from-profile"
     new_root.mkdir()
-    window, controller = build_window(tmp_path / "projects.json")
+    # A project that Start would hand to the supervisor.
+    site = {"path": str(tmp_path / "site"), "name": "site", "argv": ["./start.sh"]}
+    window, controller = build_window(_project_list(tmp_path, "projects.json", [site]))
     qtbot.addWidget(window)
     try:
+        assert [record.name for record in controller.records()] == ["site"]
         said = window._apply_profile_extras(
             _profile_extras_for(new_root, PROFILE_VALUES),
             True,
@@ -4787,20 +4828,23 @@ def test_why_the_list_or_its_backup_could_not_be_read_is_said_translated(
 
     projects = _damaged_with_backup(tmp_path)
 
-    def refuse(_path: Path) -> None:
-        raise registry.RegistryError(Message("%1 is damaged", "it"))
+    def refuse(what: str) -> Callable[[Path], None]:
+        def refused(_path: Path) -> None:
+            raise registry.RegistryError(Message("%1 is damaged", what))
 
-    monkeypatch.setattr(registry, "load_projects", refuse)
-    monkeypatch.setattr(registry, "restore_backup", refuse)
+        return refused
+
+    monkeypatch.setattr(registry, "load_projects", refuse("the list"))
+    monkeypatch.setattr(registry, "restore_backup", refuse("the backup"))
 
     with marked():
-        for agrees in (True, False):
+        for agrees, what in ((True, "the backup"), (False, "the list")):
             window, controller = build_window(
                 projects, ask_restore=lambda _at, yes=agrees: yes
             )
             qtbot.addWidget(window)
             controller.stop()
-            assert message_of(window) == "«it is damaged»"
+            assert message_of(window) == f"«{what} is damaged»"
 
 
 @pytest.mark.gui

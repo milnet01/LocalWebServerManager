@@ -684,14 +684,14 @@ widget later removed from that sub-layout leaves the same stale wrapper. Measure
 2026-10-07; `gc.get_referents(layout)` lists the wrappers a layout holds.
 
 **Trap: a test reaching the real user systemd must pass the real
-`XDG_RUNTIME_DIR`.** `conftest`'s autouse fixture points it at an empty
-directory. This machine also exports `DBUS_SESSION_BUS_ADDRESS`, so
-`systemd-run --user` still finds the bus here. The GitHub runner does not, so
-there it fails with "Failed to connect to bus" — while a skip guard evaluated
-at collection, before the fixture, says the manager is reachable. CI run
-39312566342 (LWSM-1420). Read the variable at import, as
-`test_a_server_outlives_a_manager_whose_desktop_unit_ends` does, and reproduce
-the runner locally with `env -u DBUS_SESSION_BUS_ADDRESS`. Ask whether the
+`XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`.** `conftest`'s autouse
+fixture points both at nothing (the second since LWSM-1710), so
+`systemd-run --user` fails with "Failed to connect to bus" — while a skip guard
+evaluated at collection, before the fixture, says the manager is reachable. CI
+run 39312566342 (LWSM-1420). Read them at import, as
+`test_a_server_outlives_a_manager_whose_desktop_unit_ends` does. The GitHub
+runner has no `DBUS_SESSION_BUS_ADDRESS`; reproduce it locally with
+`env -u DBUS_SESSION_BUS_ADDRESS`. Ask whether the
 manager answers in a fixture, as that test's `user_manager_env` does: a `skipif`
 runs at collection, so every run that lists the file reaches the real manager
 (LWSM-1703).

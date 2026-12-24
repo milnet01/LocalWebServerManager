@@ -43,6 +43,12 @@ and a test run would leave its own socket where the real app looks.
 
 `XDG_STATE_HOME`, `XDG_CONFIG_DIRS` and `XDG_CURRENT_DESKTOP` complete the set:
 every `XDG_*` variable `src/` reads is pinned here (LWSM-1330).
+
+`DBUS_SESSION_BUS_ADDRESS` names a bus that is not there (LWSM-1710). A window
+that follows the system's theme asks the desktop's settings portal through
+`dbus-send`, and one under Wayland asks whether KWin runs, each for up to three
+seconds. `XDG_ACTIVATION_TOKEN` is dropped: `main()` takes it out of the
+environment, so a run started from a launcher read as a test that left it changed.
 """
 
 from __future__ import annotations
@@ -284,6 +290,8 @@ def _isolated_config_home(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path_factory.mktemp("xdg-state")))
     monkeypatch.setenv("XDG_CONFIG_DIRS", str(empty))
     monkeypatch.delenv("XDG_CURRENT_DESKTOP", raising=False)
+    monkeypatch.delenv("XDG_ACTIVATION_TOKEN", raising=False)
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", f"unix:path={empty / 'no-bus'}")
 
 
 @pytest.fixture(autouse=True)
@@ -309,6 +317,25 @@ def _no_download(monkeypatch) -> Iterator[None]:
     monkeypatch.setattr(update_fetch.Download, "start", this_machine_only)
     yield
     assert asked == [], "a test asked the network"
+
+
+@pytest.fixture(autouse=True)
+def _speaks_english(monkeypatch) -> None:
+    """Offer none of the translations built beside the sources (LWSM-1710).
+
+    `main()` speaks the system's language where one is there, and its translator
+    outlives the test, so on a German machine every later sentence was German. A
+    test of another language names a folder of its own.
+    """
+    from lwsm import language
+
+    read = language.available
+
+    def available(folder: Path = language.TRANSLATIONS_DIR) -> tuple[str, ...]:
+        built_here = folder == language.TRANSLATIONS_DIR
+        return (language.ENGLISH,) if built_here else read(folder)
+
+    monkeypatch.setattr(language, "available", available)
 
 
 @pytest.fixture(autouse=True)

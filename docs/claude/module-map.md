@@ -1063,7 +1063,10 @@ pass or fail depending on which palette the author last chose in the real
 app; and since LWSM-1033 **pins `XDG_SESSION_TYPE` to `x11`**, because
 `placement.py` branches on it — this machine runs Wayland and the CI runner
 has it unset, so an unpinned test asserting either branch passes on one
-and fails on the other; and **pins the umask to 022**, since under 002 the
+and fails on the other; and **names a session bus that is not there**, since a
+window that follows the system's theme asks the desktop over it, and **offers `main()` English alone** where
+translations are built beside the sources (LWSM-1710);
+and **pins the umask to 022**, since under 002 the
 trust gate refuses a fixture's folder as group-writable (LWSM-1703); its
 `scratch_machine`, which a file that runs git or a project script asks for,
 keeps them off the user's git settings, home folder and network (LWSM-1709;
