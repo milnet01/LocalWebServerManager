@@ -19,9 +19,10 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QGuiApplication, QKeyEvent
 from PySide6.QtWidgets import QApplication, QDialogButtonBox, QPushButton
 
+import lwsm
 from core_translator import in_capitals
 from lwsm.mainwindow import MIN_TARGET_PX
 from lwsm.settings import (
@@ -57,6 +58,7 @@ def build(
     update_check=None,
     language=None,
     languages=("en",),
+    start_at_login=None,
 ) -> SettingsDialog:
     dialog = SettingsDialog(
         roots=[Path(root) for root in roots],
@@ -65,6 +67,7 @@ def build(
         single_key_shortcuts=shortcuts,
         error_markers=markers if markers is not None else DEFAULT_ERROR_MARKERS,
         update_check=update_check,
+        start_at_login=start_at_login,
         language=language,
         languages=languages,
         choose_directory=chooser if chooser is not None else (lambda: None),
@@ -105,12 +108,21 @@ def test_every_control_in_the_dialog_clears_the_target_floor(
         font.setPointSizeF(base_point_size)
         app.setFont(font)
 
-    dialog = build(qtbot, roots=("/srv/one",), languages=("en", "de"))
+    dialog = build(
+        qtbot,
+        roots=("/srv/one",),
+        languages=("en", "de"),
+        update_check=True,
+        start_at_login=False,
+    )
     with qtbot.waitExposed(dialog):
         dialog.show()
 
     targets = {
         "language": dialog._language,
+        "Copy address": dialog._copy_address,
+        "update check": dialog._update_check,
+        "start at login": dialog._start_at_login,
         "Add": dialog._add,
         "Remove": dialog._remove,
         "poll interval": dialog._poll,
@@ -130,13 +142,24 @@ def test_every_control_in_the_dialog_clears_the_target_floor(
     assert not too_small, f"below {MIN_TARGET_PX}x{MIN_TARGET_PX}: {too_small}"
 
 
-def test_what_goes_in_comes_back_out_untouched(qtbot) -> None:
+def test_what_goes_in_comes_back_out_untouched(qtbot, tmp_path: Path) -> None:
     """The dialog is a form, and a form that edits nothing changes nothing.
 
     Dies on any normalisation in `values()` — resolving the paths, sorting
     them, or de-duplicating a list the user already had.
     """
-    roots = ("/srv/one", "/home/me/projects", "/srv/one/nested")
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real)
+    # A repeated folder and a linked one, for the two other breaks.
+    roots = (
+        "/srv/one",
+        "/home/me/projects",
+        "/srv/one/nested",
+        str(link),
+        "/srv/one",
+    )
 
     dialog = build(qtbot, roots=roots, poll=2500, log=64)
 
@@ -395,23 +418,28 @@ def test_every_control_can_be_reached_from_the_keyboard(qtbot) -> None:
     """
     from PySide6.QtCore import Qt
 
+    tab = Qt.FocusPolicy.TabFocus.value
     for languages in (("en",), ("en", "de")):
-        for policy in keyboard_focus_order(build(qtbot, languages=languages)):
-            assert policy != Qt.FocusPolicy.NoFocus
+        dialog = build(
+            qtbot, languages=languages, update_check=True, start_at_login=False
+        )
+        for policy in keyboard_focus_order(dialog):
+            # Click focus alone is not NoFocus either, and Tab passes it by.
+            assert policy.value & tab, policy
 
 
 def test_every_label_carries_a_mnemonic(qtbot) -> None:
     """A buddy label with no `&` is a label the keyboard cannot jump to."""
     dialog = build(qtbot, languages=("en", "de"))
 
-    for label in (
-        dialog._language_label,
-        dialog._roots_label,
-        dialog._poll_label,
-        dialog._log_label,
+    for label, control in (
+        (dialog._language_label, dialog._language),
+        (dialog._roots_label, dialog._roots),
+        (dialog._poll_label, dialog._poll),
+        (dialog._log_label, dialog._log),
     ):
         assert "&" in label.text(), f"{label.text()!r} has no mnemonic"
-        assert label.buddy() is not None, f"{label.text()!r} has no buddy"
+        assert label.buddy() is control, f"{label.text()!r} has the wrong buddy"
 
 
 def test_a_language_change_retranslates_the_form(qtbot) -> None:
@@ -637,12 +665,18 @@ print("end", len(asked), code, app.ending)
 """
 
 
+@pytest.mark.integration
 def test_the_end_of_the_session_asks_nothing() -> None:
     """The app ends whatever is answered, and the question held up the logout. In
     a process of its own: the suite's application is not this one."""
     ran = subprocess.run(
         [sys.executable, "-c", _ENDED_BY_THE_SESSION],
-        env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+        env={
+            **os.environ,
+            "QT_QPA_PLATFORM": "offscreen",
+            # The copy of `lwsm` under test, not whichever one is installed.
+            "PYTHONPATH": str(Path(lwsm.__file__).resolve().parents[1]),
+        },
         capture_output=True,
         text=True,
         timeout=60,
@@ -692,11 +726,13 @@ def test_a_held_enter_acts_once_in_preferences(qtbot) -> None:
         dialog.show()
     dialog._roots.setCurrentRow(0)
     ok = dialog._buttons.button(QDialogButtonBox.StandardButton.Ok)
+    qtbot.keyClick(dialog._add, Qt.Key.Key_Return)
+    assert len(chosen) == 1, "a first press of Enter did nothing"
 
     for where in (dialog._add, dialog._remove, dialog._poll, ok, dialog):
         _hold_enter(where)
 
-    assert not chosen
+    assert len(chosen) == 1
     assert dialog._roots.count() == 1
     assert dialog.isVisible()
 
@@ -859,6 +895,8 @@ def test_the_address_for_a_translation_mistake_is_copied_by_keyboard(qtbot) -> N
     Dies on a note with no button, and on one outside the tab order."""
     from lwsm.settingsdialog import CORRECTIONS_URL
 
+    if QGuiApplication.platformName() != "offscreen":
+        pytest.skip("it would overwrite the real clipboard")
     dialog = build(qtbot, languages=("en", "de"))
     with qtbot.waitExposed(dialog):
         dialog.show()

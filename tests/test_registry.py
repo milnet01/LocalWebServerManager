@@ -358,11 +358,11 @@ def test_a_file_at_the_size_limit_still_loads(tmp_path: Path) -> None:
     ordinary files."""
     payload = {"schema_version": 1, "projects": [one_good()]}
     body = json.dumps(payload)
-    padding = configfile.MAX_FILE_BYTES - len(body) - len('{"pad": "", ')
+    padding = configfile.MAX_FILE_BYTES - len(body) - len('"pad": "", ')
     payload = {"pad": "x" * padding, **payload}
     path = tmp_path / "projects.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
-    assert path.stat().st_size <= configfile.MAX_FILE_BYTES
+    assert path.stat().st_size == configfile.MAX_FILE_BYTES
 
     records, _ = load(path)
     assert len(records) == 1
@@ -1361,7 +1361,8 @@ def test_a_writer_refusal_reason_is_clipped_and_escaped(tmp_path: Path) -> None:
 
     message = str(caught.value)
     assert "\n" not in message
-    assert len(message) <= len(str(path)) + 3 * configfile.MAX_REASON_CHARS
+    # The path is nested 200-long names, so no whole one survives the clip.
+    assert "x" * 200 not in message
 
 
 @pytest.mark.parametrize(
@@ -1611,7 +1612,14 @@ def test_a_rescan_never_writes_a_user_field(tmp_path: Path) -> None:
         # LWSM-1034 INV-4: a rescan that cleared these would turn checking off.
         health_check=True,
         health_path="/health",
+        browser="firefox.desktop",
+        socket_path="/run/user/1000/web.sock",
+        unknown=(("later_key", "1"),),
     )
+    # A field left at its default survives a merge that resets it.
+    untouched = ProjectRecord(path=project, name="web")
+    for field in registry.USER_FIELDS:
+        assert getattr(stored, field) != getattr(untouched, field), field
 
     result = registry.merge(
         [stored], FakeScan((FakeProject(project, "web"),)), (root,), stamp
@@ -1867,7 +1875,15 @@ def test_a_first_detection_is_changed_not_silent(tmp_path: Path) -> None:
     root = a_root(tmp_path)
     project = root / "web"
     project.mkdir()
-    stored = ProjectRecord(path=project, name="web", port=None)
+    # The launcher half matches `FakeProject`'s defaults, so the port is the
+    # only thing a merge could change.
+    stored = ProjectRecord(
+        path=project,
+        name="web",
+        port=None,
+        kind=LauncherKind.SHELL,
+        argv=("./start.sh",),
+    )
 
     result = registry.merge(
         [stored],
@@ -2264,22 +2280,43 @@ def _merge_outcome(root: Path, outcome: str) -> registry.MergeResult:
             ProjectRecord(path=other, name=HOSTILE + "2", port=3000),
         ]
         return registry.merge(claims, FakeScan((), timed_out=True), (root,), stamp)
-    stored = ProjectRecord(path=web, name=HOSTILE)
-    return registry.merge([stored], FakeScan((), timed_out=True), (root,), stamp)
+    if outcome == "override differs":
+        stored = ProjectRecord(path=web, name=HOSTILE, port=3000, port_override=8080)
+        found = FakeProject(web, "web", port=FakeFinding(4000))
+        return registry.merge([stored], FakeScan((found,)), (root,), stamp)
+    if outcome == "duplicate identity":
+        twins = [
+            ProjectRecord(path=web, name="web"),
+            ProjectRecord(path=web, name=HOSTILE),
+        ]
+        return registry.merge(twins, FakeScan((), timed_out=True), (root,), stamp)
+    assert outcome == "not re-observed"
+    stored = ProjectRecord(path=web, name=HOSTILE, port=3000)
+    return registry.merge(
+        [stored], FakeScan((FakeProject(web, "web"),)), (root,), stamp
+    )
 
 
 @pytest.mark.parametrize(
-    "outcome",
-    ["new, named by the scan", "changed", "duplicate port", "not re-observed"],
+    ("outcome", "counted_as"),
+    [
+        ("new, named by the scan", registry.NEW),
+        ("changed", registry.CHANGED),
+        ("duplicate port", registry.DUPLICATE_PORT),
+        ("not re-observed", registry.NOT_REOBSERVED),
+        ("override differs", registry.OVERRIDE_DIFFERS),
+        ("duplicate identity", registry.DUPLICATE_IDENTITY),
+    ],
 )
 def test_every_merge_outcome_clips_and_escapes_the_names_it_reports(
-    tmp_path: Path, outcome: str
+    tmp_path: Path, outcome: str, counted_as: str
 ) -> None:
     """INV-10 beyond *missing* (LWSM-1398): a name from the scan as well as the
     file, in each outcome that writes one into the report."""
     result = _merge_outcome(a_root(tmp_path), outcome)
 
-    assert result.reasons, "the outcome reported nothing"
+    assert result.counts[counted_as], "the outcome was never reached"
+    assert any("evil" in reason for reason in result.reasons), "no name reported"
     assert all("\n" not in reason for reason in result.reasons), result.reasons
     assert all("y" * 200 not in reason for reason in result.reasons)
 
@@ -2637,16 +2674,31 @@ def test_an_import_restores_every_user_field_and_no_detected_one() -> None:
         start_at_login=False,
         actions=(),
         added=None,
+        unknown=(("mine", "1"),),
+        port_from=registry.PortFinding(3001, registry.PortRule.EXPLICIT, "serve.py"),
+        port_conflicts=(
+            registry.PortFinding(5000, registry.PortRule.EXPLICIT, ".env"),
+        ),
+        usual_start_seconds=12,
     )
-    profile = every_field_record()
+    profile = dataclasses.replace(
+        every_field_record(), port=4000, unknown=(("theirs", "2"),)
+    )
+    # A field equal on both sides cannot show which side it came from.
+    # `confirmed_port` follows `port_override` and has tests of its own, and
+    # `path` is the identity.
+    compared = registry.USER_FIELDS | registry.DETECTED_FIELDS
+    for name in compared - {"confirmed_port", "path"}:
+        assert getattr(stored, name) != getattr(profile, name), name
 
     merged = registry.merge_imported([stored], [profile])
     assert len(merged.records) == 1
     restored = merged.records[0]
 
-    # The fields that run something are never imported (LWSM-1344,
-    # LWSM-1369); their own tests are below.
-    for name in registry.USER_FIELDS - registry.NEVER_IMPORTED_FIELDS:
+    # `unknown` is never restored, and neither are the fields that run something
+    # (LWSM-1344, LWSM-1369); their own tests are below.
+    assert restored.unknown == stored.unknown
+    for name in registry.USER_FIELDS - registry.NEVER_IMPORTED_FIELDS - {"unknown"}:
         assert getattr(restored, name) == getattr(profile, name), (
             f"user field {name!r} was not restored from the profile"
         )
@@ -2911,15 +2963,19 @@ def test_an_import_clears_a_user_field_the_profile_left_unset() -> None:
     assert restored.notes == ""
 
 
-def test_an_import_never_rewrites_a_stored_path() -> None:
+def test_an_import_never_rewrites_a_stored_path(tmp_path: Path) -> None:
     """LWSM-1131 INV-8's rule on the second merge. `path` is a detected field,
     and the stored spelling is whatever the user wrote."""
-    stored = ProjectRecord(path=Path("/srv/./project-a/"), name="a")
-    profile = ProjectRecord(path=Path("/srv/project-a"), name="renamed")
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real)
+    stored = ProjectRecord(path=link, name="a")
+    profile = ProjectRecord(path=real, name="renamed")
 
     restored = registry.merge_imported([stored], [profile]).records[0]
 
-    assert restored.path == Path("/srv/./project-a/")
+    assert restored.path == link
     assert restored.name == "renamed"
 
 
@@ -3019,21 +3075,36 @@ def test_the_import_report_is_bounded() -> None:
     assert str(len(profile) - registry.MAX_REASONS) in merged.reasons[-1]
 
 
-def test_no_imported_value_is_interpolated_without_the_clip() -> None:
+def test_no_imported_value_is_interpolated_without_the_clip(monkeypatch) -> None:
     """LWSM-1131 INV-10 on the second merge. Every value reaching a reason is
     file-sourced, so a hand-edited newline in a profile must not forge a log
     line at the call site."""
+    monkeypatch.setattr(registry, "MAX_RECORDS", 2)
+    name = "x" * 5000 + "\nforged"
     stored = ProjectRecord(path=Path("/srv/a"), name="a")
-    hostile = ProjectRecord(
-        path=Path("/srv/a"), name="x" * 5000 + "\nforged", notes="changed"
+    new = ProjectRecord(
+        path=Path("/srv/b"),
+        name=name,
+        launcher_override="./theirs.sh",
+        unknown=(("theirs", "1"),),
     )
+    one_too_many = ProjectRecord(path=Path("/srv/c"), name=name)
 
-    merged = registry.merge_imported([stored], [hostile])
+    merged = registry.merge_imported([stored], [new, new, one_too_many])
 
-    assert merged.reasons
-    for reason in merged.reasons:
-        assert "\n" not in reason
-        assert len(reason) < 5000
+    # Each reason that quotes the profile's own name.
+    for words in (
+        "added from the profile",
+        "a second profile entry",
+        "start command was not imported",
+        "unrecognised fields",
+        "list is full",
+    ):
+        found = [reason for reason in merged.reasons if words in reason]
+        assert found, f"nothing said {words!r}"
+        for reason in found:
+            assert "xxx" in reason, reason
+            assert "\n" not in reason and "x" * 200 not in reason
 
 
 # --- LWSM-1236: the size cap is the writer's, not each caller's ---------------
@@ -3678,6 +3749,11 @@ def test_a_failed_save_retried_keeps_one_set_aside_copy(
     path, _raw = _startup_file(tmp_path)
     loaded = load_projects(path)
     path.write_bytes(_HAND_EDIT)
+    # An earlier edit's copy: the retry's own is the newest, and is the one
+    # to reuse.
+    older = path.with_name(f"{path.name}.edited-20260101-000000")
+    older.write_bytes(b"an earlier edit")
+    os.utime(older, (1000, 1000))
     real = registry.write_atomically
 
     def full_for_the_save(target, data, **kwargs):
@@ -3693,7 +3769,7 @@ def test_a_failed_save_retried_keeps_one_set_aside_copy(
             save_projects(path, [], load=loaded)
         messages.append(str(caught.value))
 
-    (aside,) = _set_aside(path)
+    (aside,) = [copy for copy in _set_aside(path) if copy != older]
     assert aside.read_bytes() == _HAND_EDIT
     assert all(str(aside) in message for message in messages)
 
@@ -3727,7 +3803,8 @@ def test_an_edit_detecting_save_reads_at_most_the_newest_set_aside(
 
     save_projects(path, [], load=loaded)
 
-    assert len(reads) <= 1
+    # None of the old copies has the edit's size.
+    assert reads == []
 
 
 def test_a_restore_whose_backup_will_not_load_puts_the_damaged_file_back(

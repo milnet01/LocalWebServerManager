@@ -514,11 +514,14 @@ def test_the_text_scale_defaults_to_a_hundred_percent(tmp_path: Path) -> None:
 def test_a_stored_text_scale_survives_the_round_trip(tmp_path: Path) -> None:
     path = tmp_path / "settings.json"
 
-    settings.save(path, Settings(theme="graphite", text_scale=175))
+    # The largest size, which a narrowed limit would refuse.
+    chosen = Settings(theme="graphite", text_scale=settings.MAX_TEXT_SCALE)
+
+    settings.save(path, chosen)
 
     result = settings.load(path)
     assert result.reasons == []
-    assert result.settings == Settings(theme="graphite", text_scale=175)
+    assert result.settings == chosen
 
 
 @pytest.mark.parametrize(
@@ -600,15 +603,15 @@ BOUNDED = [
 def test_a_bounded_number_survives_a_round_trip(
     tmp_path: Path, field: str, low: int, high: int
 ) -> None:
-    """Saved, re-read, and the same value comes back with no complaint."""
+    """Saved, re-read, and the same value comes back with no complaint. The two
+    limits themselves, which the dialog offers."""
     path = tmp_path / "settings.json"
-    chosen = high - 1
+    for chosen in (low, high):
+        settings.save(path, replace(Settings(), **{field: chosen}))
+        result = settings.load(path)
 
-    settings.save(path, replace(Settings(), **{field: chosen}))
-    result = settings.load(path)
-
-    assert getattr(result.settings, field) == chosen
-    assert result.reasons == []
+        assert getattr(result.settings, field) == chosen
+        assert result.reasons == []
 
 
 @pytest.mark.parametrize(("field", "low", "high"), BOUNDED)
