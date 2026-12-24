@@ -137,9 +137,14 @@ def supervisor(tmp_path: Path):
     try:
         yield sup
     finally:
-        for path in sup.running():
-            sup.stop(path, grace=0.5)
-        sup.close()
+        end_session(sup)
+
+
+def end_session(sup: Supervisor) -> None:
+    """Stop what `sup` still runs, then close it: `close()` alone leaves servers up."""
+    for path in sup.running():
+        sup.stop(path, grace=0.5)
+    sup.close()
 
 
 def await_ready(project: Path, timeout: float = 5.0) -> None:
@@ -162,6 +167,25 @@ def await_ready(project: Path, timeout: float = 5.0) -> None:
             return
         time.sleep(0.02)
     raise AssertionError("the launcher never signalled that it had started")
+
+
+def child_running(pid: int, *argv: str) -> psutil.Process:
+    """The child of `pid` running `argv`, once it is.
+
+    `await_ready` proves the fork alone: until its exec, a background child still
+    has the shell's name and command line.
+    """
+    found: list[psutil.Process] = []
+
+    def look() -> bool:
+        for child in psutil.Process(pid).children():
+            with contextlib.suppress(psutil.Error):
+                if child.cmdline() == list(argv):
+                    found.append(child)
+        return bool(found)
+
+    assert wait_until(look, timeout=30), f"{pid} never had a child running {argv}"
+    return found[0]
 
 
 def write_launcher(project: Path, body: str, name: str = "start.sh") -> Path:
@@ -1775,10 +1799,13 @@ def test_close_reaps_every_descriptor_and_leaves_the_servers_running(
         _reap(managed.popen)
 
 
-# Read at import, before `conftest`'s autouse fixture points XDG_RUNTIME_DIR at
-# an empty directory. Where DBUS_SESSION_BUS_ADDRESS is unset, as on GitHub's
-# runner, `systemd-run --user` finds the bus through this variable alone.
-_REAL_RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR")
+# Read at import, before `conftest`'s autouse fixture points both at nothing.
+# `systemd-run --user` finds the bus through either; GitHub's runner sets only the
+# first.
+_REAL_BUS = {
+    name: os.environ.get(name)
+    for name in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
+}
 
 
 def _user_manager_runs_scopes(env: dict[str, str]) -> bool:
@@ -1806,8 +1833,11 @@ def user_manager_env() -> dict[str, str]:
     (LWSM-1703).
     """
     env = dict(os.environ)
-    if _REAL_RUNTIME_DIR is not None:
-        env["XDG_RUNTIME_DIR"] = _REAL_RUNTIME_DIR
+    for name, real in _REAL_BUS.items():
+        if real is None:
+            env.pop(name, None)
+        else:
+            env[name] = real
     if not _user_manager_runs_scopes(env):
         pytest.skip("no systemd user manager to run units in")
     return env
@@ -2275,20 +2305,27 @@ def launcher_factory(project: Path, tmp_path: Path, monkeypatch):
     The `npm` case uses a stand-in on `PATH` rather than the real one: the
     behaviour under test is this supervisor's refusal path, not npm's, and a
     real `npm run` would make the test slow and dependent on a node toolchain.
+
+    Each writes `ran` once its own code runs, the `npm` one only where it was
+    given the script to run.
     """
 
     def build(kind: str) -> tuple[str, ...]:
         if kind == "shell":
-            write_launcher(project, "exec sleep 30\n")
+            write_launcher(project, "touch ran\nexec sleep 30\n")
             return ("./start.sh",)
         if kind == "python":
             (project / "serve.py").write_text(
-                "import time\n\ntime.sleep(30)\n", encoding="utf-8"
+                'import time\n\nopen("ran", "w").close()\ntime.sleep(30)\n',
+                encoding="utf-8",
             )
             return ("python3", "serve.py")
         if kind == "node":
             (project / "serve.mjs").write_text(
-                "setTimeout(() => {}, 30000);\n", encoding="utf-8"
+                'import { writeFileSync } from "node:fs";\n'
+                'writeFileSync("ran", "");\n'
+                "setTimeout(() => {}, 30000);\n",
+                encoding="utf-8",
             )
             return ("node", "serve.mjs")
         if kind == "npm":
@@ -2298,7 +2335,10 @@ def launcher_factory(project: Path, tmp_path: Path, monkeypatch):
             fake_bin = tmp_path / "bin"
             fake_bin.mkdir(exist_ok=True)
             npm = fake_bin / "npm"
-            npm.write_text("#!/bin/sh\nexec sleep 30\n", encoding="utf-8")
+            npm.write_text(
+                '#!/bin/sh\n[ "$*" = "run dev" ] || exit 1\ntouch ran\nexec sleep 30\n',
+                encoding="utf-8",
+            )
             npm.chmod(0o700)
             monkeypatch.setenv("PATH", f"{fake_bin}{os.pathsep}{os.environ['PATH']}")
             return ("npm", "run", "dev")
@@ -2322,9 +2362,10 @@ def test_every_launcher_kind_the_scanner_emits_can_start(
     argv = launcher_factory(kind)
     supervisor.trust.confirm(project, launcher_fingerprint(project, argv))
 
-    managed = supervisor.start(project, name="demo", argv=list(argv), port=None)
+    supervisor.start(project, name="demo", argv=list(argv), port=None)
 
-    assert psutil.pid_exists(managed.pid)
+    assert wait_until((project / "ran").exists, timeout=30), "its code never ran"
+    assert not supervisor.exited(project)
 
 
 def test_a_path_resolved_command_names_no_file_inside_the_project(
@@ -2471,7 +2512,6 @@ def test_npm_run_refuses_a_package_json_others_can_rewrite(
     argv = ["npm", "run", "dev"]
     package.write_text(json.dumps({"scripts": {"dev": "sleep 30"}}), encoding="utf-8")
     package.chmod(0o664)
-    supervisor.trust.confirm(project, launcher_fingerprint(project, tuple(argv)))
 
     with pytest.raises(LauncherRefused, match="group- or other-writable"):
         supervisor.start(project, name="demo", argv=argv, port=None)
@@ -3038,21 +3078,29 @@ def test_owns_pid_accepts_a_grandchild_in_the_group(
 
 
 def test_owns_pid_refuses_everything_once_the_child_is_gone(
-    supervisor: Supervisor, project: Path
+    supervisor: Supervisor, project: Path, monkeypatch
 ) -> None:
     """The PID-reuse guard, which is why this cannot be a bare getpgid compare.
 
     Once our child is gone its pid is free to be reallocated as some unrelated
-    process's group id. `_alive` on the handle captured at spawn is what tells
-    them apart -- ADR-0004's "the recorded child PID **plus its create_time**".
-    Asserted by killing the child and re-asking with the very pid that was ours
-    a moment ago.
+    process's group id. `is_running()` on the handle captured at spawn is what
+    tells them apart -- ADR-0004's "the recorded child PID **plus its
+    create_time**". A reused PID cannot be had on demand, so the handle is made to
+    say so while a live process sits in the group: the `getpgid` compare alone
+    would call that one ours. After a stop the entry itself is gone.
     """
     write_launcher(project, "sleep 30 &\ntouch ready\nwait\n")
     supervisor.trust.confirm(project, launcher_fingerprint(project, ("./start.sh",)))
     managed = supervisor.start(project, name="demo", argv=["./start.sh"], port=None)
     await_ready(project)
+    server = child_running(managed.pid, "sleep", "30")
     assert supervisor.owns_pid(project, managed.pid), "precondition"
+    assert supervisor.owns_pid(project, server.pid), "precondition"
+
+    with monkeypatch.context() as reused:
+        gone = SimpleNamespace(pid=managed.pid, is_running=lambda: False)
+        reused.setattr(managed, "handle", gone)
+        assert not supervisor.owns_pid(project, server.pid)
 
     supervisor.stop(project, grace=0.5)
 
@@ -3185,7 +3233,6 @@ def test_a_project_that_respawns_itself_detached_leaves_our_group(
     )
     supervisor.trust.confirm(project, launcher_fingerprint(project, ("./start.sh",)))
     managed = supervisor.start(project, name="demo", argv=["./start.sh"], port=None)
-    copy_pid: int | None = None
     try:
         await_ready(project)
         copy_pid = int((project / "copy.pid").read_text(encoding="utf-8"))
@@ -3197,9 +3244,12 @@ def test_a_project_that_respawns_itself_detached_leaves_our_group(
         assert _pgid(copy_pid) not in (None, managed.pid), "the copy left our group"
         assert PortProbe().snapshot().holder(port) == copy_pid
     finally:
-        if copy_pid is not None and Path(f"/proc/{copy_pid}/cwd").resolve() == project:
-            os.kill(copy_pid, signal.SIGTERM)
-            wait_until(lambda: not psutil.pid_exists(copy_pid) or _gone(copy_pid))
+        # Read again: the copy may be up where `await_ready` gave up on it.
+        with contextlib.suppress(OSError, ValueError):
+            left = int((project / "copy.pid").read_text(encoding="utf-8"))
+            if Path(f"/proc/{left}/cwd").resolve() == project:
+                os.kill(left, signal.SIGTERM)
+                wait_until(lambda: _gone(left))
 
 
 def _gone(pid: int) -> bool:
@@ -3280,7 +3330,7 @@ def test_rotation_does_not_truncate_a_file_a_concurrent_stop_freed_the_fd_for(
 
 
 def test_the_duplicate_is_taken_while_the_lock_still_proves_the_entry_is_held(
-    supervisor: Supervisor, project: Path, tmp_path: Path, monkeypatch
+    supervisor: Supervisor, project: Path, monkeypatch
 ) -> None:
     """Looking the entry up and duplicating its descriptor is one step.
 
@@ -3291,17 +3341,11 @@ def test_the_duplicate_is_taken_while_the_lock_still_proves_the_entry_is_held(
     so the whole rotation runs against a bystander rather than merely ending
     on one.
 
-    The stop runs on its own thread and is given a bounded wait, because that
-    is the only shape that reads both ways: with the lookup and the `dup`
-    under one lock it blocks and the wait expires, and without the lock it
-    completes and the descriptor is freed inside the window.
+    The lock is asked about at the `dup` itself. A stop run in that gap shows
+    the same only where it finishes in time, which a loaded machine's may not.
 
     Dies on widening the lock to the lookup alone.
     """
-    sentinel = b"another project's log\n" * 64
-    bystander = tmp_path / "bystander.log"
-    bystander.write_bytes(sentinel)
-
     write_launcher(project, "sleep 30 &\ntouch ready\nwait\n")
     supervisor.trust.confirm(project, launcher_fingerprint(project, ("./start.sh",)))
     managed = supervisor.start(project, name="demo", argv=["./start.sh"], port=None)
@@ -3311,36 +3355,23 @@ def test_the_duplicate_is_taken_while_the_lock_still_proves_the_entry_is_held(
     supervisor.max_log_bytes = lowered
     os.pwrite(managed.log_fd, b"x" * (lowered + 1), 0)
 
+    lock = supervisor._registry.lock
     real_dup = os.dup
-    fired: list[int] = []
-    stopper = threading.Thread(
-        target=supervisor.stop, args=(project,), kwargs={"grace": 0.5}, daemon=True
-    )
+    held: list[bool] = []
 
-    def dup_inside_the_window(fd: int) -> int:
-        if not fired:
-            fired.append(fd)
-            stopper.start()
-            # Bounded: it can only finish here if nothing holds the lock.
-            stopper.join(timeout=1.0)
-            if not stopper.is_alive():
-                fired.append(os.open(bystander, os.O_RDWR))
+    def dup(fd: int) -> int:
+        if fd == managed.log_fd:
+            held.append(not lock.acquire(blocking=False))
+            if not held[-1]:
+                lock.release()
         return real_dup(fd)
 
-    monkeypatch.setattr(os, "dup", dup_inside_the_window)
-    try:
-        rotated_now = supervisor.rotate_if_needed(project)
-    finally:
-        monkeypatch.setattr(os, "dup", real_dup)
-        stopper.join(timeout=5.0)
-        for stolen in fired[1:]:
-            os.close(stolen)
+    with monkeypatch.context() as watched:
+        watched.setattr(os, "dup", dup)
+        rotated = supervisor.rotate_if_needed(project)
 
-    assert fired, "the window never opened, so this test proved nothing"
-    assert rotated_now is True, "the log over the cap was not rotated at all"
-    assert bystander.read_bytes() == sentinel, (
-        "the rotation ran against a file that was not the log"
-    )
+    assert held == [True], "the descriptor was copied with the lock let go"
+    assert rotated, "the log over the cap was not rotated at all"
 
 
 # --------------------------------------------------------------------------
@@ -3374,6 +3405,7 @@ def test_a_revocation_survives_a_restart(project: Path, tmp_path: Path) -> None:
     assert not TrustStore(path).is_confirmed(project, FINGERPRINT)
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root writes in a mode-0500 folder")
 def test_a_revocation_that_was_not_saved_says_so(project: Path, tmp_path: Path) -> None:
     """LWSM-1474: a failed save only logged "not saved", so the window promised
     the next start would ask while `trust.json` still held the confirmation —
@@ -3574,10 +3606,10 @@ def test_a_started_record_written_but_not_durable_is_not_called_unsaved(
     assert [entry.pid for entry in StartedStore(path).entries()] == [4242]
 
 
-def test_a_store_with_no_path_writes_nothing(project: Path, tmp_path: Path) -> None:
+def test_a_store_with_no_path_writes_nothing(project: Path) -> None:
     """The default every test's `Supervisor` gets: memory only."""
     TrustStore().confirm(project, FINGERPRINT)
-    assert list(tmp_path.rglob("trust.json")) == []
+    assert not stores_module.default_trust_path().exists()
 
 
 def test_a_stop_that_fails_with_any_error_before_signalling_keeps_the_project(
@@ -3903,7 +3935,6 @@ def test_npm_run_refuses_an_npmrc_others_can_rewrite(supervisor, project: Path) 
     npmrc.write_text("fund=false\n", encoding="utf-8")
     npmrc.chmod(0o666)
     argv = ["npm", "run", "dev"]
-    supervisor.trust.confirm(project, launcher_fingerprint(project, tuple(argv)))
 
     with pytest.raises(LauncherRefused, match="group- or other-writable"):
         supervisor.start(project, name="demo", argv=argv, port=None)
@@ -4035,7 +4066,7 @@ def test_a_start_is_recorded_and_a_stop_forgets_it(
         sup.stop(project, grace=0.5)
         assert stored(record) == []
     finally:
-        sup.close()
+        end_session(sup)
 
 
 def test_a_start_whose_boot_time_cannot_be_read_still_succeeds(
@@ -4059,9 +4090,8 @@ def test_a_start_whose_boot_time_cannot_be_read_still_succeeds(
         (entry,) = stored(record)
         assert entry["pid"] == managed.pid
         assert "since_boot" not in entry
-        sup.stop(project, grace=0.5)
     finally:
-        sup.close()
+        end_session(sup)
 
 
 def test_an_adoption_whose_boot_time_cannot_be_read_is_refused_not_raised(
@@ -4133,7 +4163,7 @@ def test_a_stop_after_quit_began_leaves_a_relaunch_s_record_alone(
             "the frozen store stopped tracking its own entries"
         )
     finally:
-        quitting.close()
+        end_session(quitting)
 
 
 def test_a_stop_still_queued_at_quit_is_not_left_for_a_relaunch(
@@ -4169,7 +4199,7 @@ def test_a_stop_still_queued_at_quit_is_not_left_for_a_relaunch(
         future.result(timeout=30)
     finally:
         release.set()
-        quitting.close()
+        end_session(quitting)
 
 
 @pytest.mark.parametrize("stop_is", ["queued", "over"])
@@ -4212,7 +4242,7 @@ def test_a_quit_in_a_restart_leaves_the_project_to_be_offered(
         future.result(timeout=30)
     finally:
         release.set()
-        quitting.close()
+        end_session(quitting)
 
 
 def test_a_group_that_ended_on_its_own_is_forgotten(
@@ -4382,7 +4412,8 @@ def test_adoption_keeps_what_it_could_not_take_back(
     "text",
     [
         "not json",
-        '{"schema_version": 2, "started": []}',
+        '{"schema_version": 2, "started": [{"project": "/srv/a", "name": "a",'
+        ' "pid": 4242, "create_time": 1.0, "port": null}]}',
         '{"schema_version": 1}',
         '{"schema_version": 1, "started": [{"project": "rel", "name": "a",'
         ' "pid": 4242, "create_time": 1.0, "port": null}]}',
@@ -4413,6 +4444,8 @@ def test_a_bad_record_adopts_nothing(tmp_path: Path, text: str) -> None:
 
     sup = started_session(tmp_path, record)
     try:
+        # Asked of the reader: `adopt` refuses a made-up PID whatever was read.
+        assert sup.started.entries() == []
         assert sup.adopt() == frozenset()
         assert not sup.running()
     finally:
@@ -4442,12 +4475,10 @@ def test_an_adopted_server_is_owned_and_stops(tmp_path: Path, project: Path) -> 
     first = started_session(tmp_path, record)
     managed = start_sleeper(first, project)
     first.close()
-    grandchild = next(
-        p for p in psutil.Process(managed.pid).children() if p.name() == "sleep"
-    )
-    await_older_than_a_tick(grandchild)
     second = started_session(tmp_path, record)
     try:
+        grandchild = child_running(managed.pid, "sleep", "30")
+        await_older_than_a_tick(grandchild)
         second.adopt()
         assert second.owns_pid(project, grandchild.pid), "the server is not ours"
 
@@ -4508,6 +4539,8 @@ def test_a_record_that_repeats_a_project_adopts_nothing(
     )
     second = started_session(tmp_path, record)
     try:
+        # Neither the last nor the first, whose PID `adopt` would refuse anyway.
+        assert second.started.entries() == []
         assert second.adopt() == frozenset()
         assert not second.running()
     finally:
@@ -4648,17 +4681,13 @@ def test_an_adopted_server_stays_ours_after_its_launcher_exits(
     argv = ("./start.sh",)
     first.trust.confirm(project, launcher_fingerprint(project, argv))
     managed = first.start(project, name="demo", argv=list(argv), port=None)
-    await_ready(project)
     first.close()
-    # By argument, not name: the wait loop's own `sleep 0.02` is a child too.
-    server = next(
-        p
-        for p in psutil.Process(managed.pid).children()
-        if p.cmdline() == ["sleep", "30"]
-    )
-    await_older_than_a_tick(server)
     second = started_session(tmp_path, record)
     try:
+        await_ready(project)
+        # By argument, not name: the wait loop's own `sleep 0.02` is a child too.
+        server = child_running(managed.pid, "sleep", "30")
+        await_older_than_a_tick(server)
         assert second.adopt() == {project.resolve()}
         (project / "go").touch()
         managed.popen.wait(timeout=5)
@@ -4678,7 +4707,7 @@ def test_a_name_with_control_characters_cannot_forge_a_log_line(
     supervisor: Supervisor, project: Path, caplog
 ) -> None:
     """Row 05.6: a project name is outside text, and `app.log` is one record
-    per line. Every line this module writes about the project is cleaned."""
+    per line. The lines on its start, its stop and its own exit are cleaned."""
     hostile = "demo\nFORGED record\x1b[31m"
     write_launcher(project, "exit 0\n")
     argv = ["./start.sh"]
@@ -4687,9 +4716,11 @@ def test_a_name_with_control_characters_cannot_forge_a_log_line(
     with caplog.at_level("INFO", logger=supervisor_module.log.name):
         supervisor.start(project, name=hostile, argv=argv, port=None)
         supervisor.stop(project)
+        supervisor.start(project, name=hostile, argv=argv, port=None)
+        assert wait_until(lambda: bool(supervisor.reap_exited()))
 
     messages = [r.getMessage() for r in caplog.records]
-    assert any("demo" in m for m in messages)
+    assert any("demo" in m and "exited on its own" in m for m in messages)
     for message in messages:
         assert "\n" not in message, message
         assert "\x1b" not in message, message
@@ -4999,7 +5030,8 @@ import os, pathlib, signal, subprocess, sys, time
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 IGNORE = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN)"
 child = subprocess.Popen([sys.executable, "-c", IGNORE + "; time.sleep(120)"])
-pathlib.Path("pids").write_text(f"{os.getpid()} {child.pid}")
+pathlib.Path("pids.new").write_text(f"{os.getpid()} {child.pid}")
+os.rename("pids.new", "pids")
 time.sleep(120)
 """
 
@@ -5014,24 +5046,48 @@ def _pids(project: Path) -> list[int]:
     return [int(pid) for pid in (project / "pids").read_text().split()]
 
 
+class LimitClock:
+    """A supervisor's clock, which a test moves past a command's limit.
+
+    A limit short enough to wait for runs out while a loaded machine is still
+    starting the command.
+    """
+
+    def __init__(self) -> None:
+        self.moved = 0.0
+        self.read = threading.Event()
+
+    def __call__(self) -> float:
+        now = time.monotonic() + self.moved
+        self.read.set()
+        return now
+
+    def pass_limit(self, seconds: float) -> None:
+        # The first reading is the watcher's, and the limit counts from it.
+        assert self.read.wait(30), "nothing watches the command"
+        self.moved = seconds
+
+
 @pytest.mark.integration
 def test_a_command_past_its_limit_is_stopped_as_a_group(
     supervisor: Supervisor, project: Path, monkeypatch
 ) -> None:
     """INV-6 of LWSM-1029: SIGTERM ignored, a grandchild spawned, both gone."""
     monkeypatch.setattr(supervisor_module, "GRACE_SECONDS", 0.3)
+    monkeypatch.setattr(supervisor, "_clock", clock := LimitClock())
     done = _Done()
 
     supervisor.run_action(
-        project, "demo", "Slow", _stubborn(project), None, timeout=1.0, on_done=done
+        project, "demo", "Slow", _stubborn(project), None, timeout=60, on_done=done
     )
     pids = _pids(project)
+    clock.pass_limit(60)
 
     assert done.event.wait(30), "the command was never stopped"
     assert done.outcome.timed_out
     assert all(wait_until(lambda pid=pid: _gone(pid)) for pid in pids), pids
     log_text = supervisor.log_path_for(project, "demo").read_text(encoding="utf-8")
-    assert "--- Slow: stopped after 1 s ---" in log_text
+    assert "--- Slow: stopped after 60 s ---" in log_text
 
 
 @pytest.mark.integration
@@ -5054,20 +5110,23 @@ def test_a_command_that_outlives_its_stop_is_named(
             said = (
                 "Slow: stopped: the app is closing"
                 if closing
-                else "Slow: stopped after 1 s"
+                else "Slow: stopped after 60 s"
             )
+            monkeypatch.setattr(supervisor, "_clock", clock := LimitClock())
             supervisor.run_action(
                 project,
                 "demo",
                 "Slow",
                 _stubborn(project),
                 None,
-                timeout=60 if closing else 1.0,
+                timeout=60,
                 on_done=done,
             )
             pids = _pids(folder)
             if closing:
                 supervisor.close()
+            else:
+                clock.pass_limit(60)
         else:
             folder, said = composed, "docker compose up: stopped"
             docker = shutil.which("docker")
@@ -5107,30 +5166,37 @@ def test_close_stops_commands_and_leaves_servers_running(
     sup = Supervisor(probe=FakeProbe(), log_dir=tmp_path / "logs")
     server_dir = tmp_path / "server"
     server_dir.mkdir()
-    write_launcher(server_dir, "sleep 120 &\ntouch ready\nwait\n")
+    # Answers a USR1, which a launcher that was signalled to end does not live to do.
+    write_launcher(
+        server_dir,
+        "trap 'touch answered' USR1\nsleep 120 &\ntouch ready\n"
+        "while kill -0 $! 2>/dev/null; do wait; done\n",
+    )
     sup.trust.confirm(
         server_dir, launcher_fingerprint(server_dir.resolve(), ("./start.sh",))
     )
     server = sup.start(server_dir, "server", ["./start.sh"], None)
-    await_ready(server_dir)
     done = _Done()
-    sup.run_action(
-        project, "demo", "Slow", _stubborn(project), None, timeout=60, on_done=done
-    )
-    pids = _pids(project)
     try:
+        await_ready(server_dir)
+        child = child_running(server.pid, "sleep", "120")
+        sup.run_action(
+            project, "demo", "Slow", _stubborn(project), None, timeout=60, on_done=done
+        )
+        pids = _pids(project)
+
         sup.close()
 
         assert done.event.is_set(), (
             "close returned with the command's watcher still running"
         )
         assert all(wait_until(lambda pid=pid: _gone(pid)) for pid in pids), pids
-        assert server.handle.is_running(), "close stopped a server"
+        os.kill(server.pid, signal.SIGUSR1)
+        assert wait_until((server_dir / "answered").exists), "close stopped a server"
+        assert _alive(child.pid), "close stopped what a server started"
     finally:
-        with contextlib.suppress(psutil.Error):
-            for proc in [server.handle, *server.handle.children(recursive=True)]:
-                proc.kill()
-        server.popen.wait(timeout=5)
+        sup.close()
+        _reap(server.popen)
 
 
 @pytest.mark.integration
@@ -5487,12 +5553,12 @@ def test_an_adopted_socket_server_keeps_its_socket(
     argv = ("./start.sh",)
     first.trust.confirm(project, launcher_fingerprint(project, argv))
     managed = first.start(project, name="demo", argv=argv, port=None, socket=SOCKET)
-    await_ready(project)
     first.close()
     second = Supervisor(
         probe=probe, log_dir=tmp_path / "logs", started=StartedStore(record)
     )
     try:
+        await_ready(project)
         (entry,) = stored(record)
         assert (entry["port"], entry["socket"]) == (None, SOCKET)
         await_older_than_a_tick(psutil.Process(managed.pid))
@@ -5962,11 +6028,13 @@ def test_the_window_s_question_for_each_row_never_looks_at_the_disk(
     Dies on resolving the folder, within a time limit or not."""
     held = project.resolve()
     supervisor._registry.stopping.add(held)
-    monkeypatch.setattr(
-        supervisor_module.boundedpath,
-        "resolve",
-        lambda *_a: pytest.fail("asked the disk"),
-    )
+
+    def disk(*_a, **_k) -> None:
+        pytest.fail("asked the disk")
+
+    monkeypatch.setattr(supervisor_module.boundedpath, "resolve", disk)
+    monkeypatch.setattr(Path, "resolve", disk)
+    monkeypatch.setattr(os.path, "realpath", disk)
     assert supervisor.is_stopping(held)
     assert not supervisor.is_stopping(project / "other")
     assert not supervisor.compose_up_running(project / "other")

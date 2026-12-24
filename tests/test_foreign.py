@@ -9,6 +9,7 @@ refusal can be forced; one test runs a real process tree end to end.
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import threading
 import time
@@ -284,6 +285,8 @@ def test_an_unreadable_lineage_refuses_the_set(monkeypatch) -> None:
 
     with pytest.raises(TreeRefused, match="this manager's own processes"):
         foreign._own_lineage()
+    with pytest.raises(TreeRefused, match="this manager's own processes"):
+        enumerate_tree(10, process=lookup(FakeProcess(10)))
 
 
 # --- stopping exactly that set ------------------------------------------------
@@ -426,7 +429,9 @@ def test_a_real_tree_is_stopped_and_a_bystander_is_not(tmp_path: Path) -> None:
     finally:
         for proc in (server, bystander):
             if proc.poll() is None:
-                proc.kill()
+                # The group, which `start_new_session` made the shell's own: its
+                # sleeps outlive a kill of the shell alone.
+                os.killpg(proc.pid, signal.SIGKILL)
             proc.wait(timeout=5)
 
 
