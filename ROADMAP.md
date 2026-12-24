@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1708 -->
+<!-- ants-roadmap-id-high-water: LWSM=1712 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18697,6 +18697,59 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   medium, among them: the test of a cancelled download delivers nothing after the
   cancel, so nothing could have been installed.
   **Layman:** The checks on updating the app would notice if updating went wrong.
+  Kind: test.
+  Source: review-tests-2026-12-24.
+  Priority: 2.
+  Lanes: tests.
+
+- 📋 [LWSM-1709] **Tests of the release, the signing and the push gate fail when what they name breaks.**
+  From the review of test_local_release.py, test_sign_release.py,
+  test_ci_contract.py, test_layering.py and test_desktop_entry.py; five high,
+  seventeen medium, none tried yet. High:
+  - No test runs publish(), so the guard against signing a swapped file can go.
+  - Each release check is tested alone; nothing shows the script calls it, or that
+    a block stops a release.
+  - A push that breaks only docs/making-a-theme.md skips the suite: a real gap.
+  - One test runs the user's own secrets hook; one reads a comment as the code.
+  Also: several run git with the user's own settings, so signing may start.
+  **Layman:** The checks that guard a release would notice if one of the guards stopped working.
+  Kind: test.
+  Source: review-tests-2026-12-24.
+  Priority: 2.
+  Lanes: tests.
+
+- 📋 [LWSM-1710] **Tests of the supervisor and of start-up fail when what they name breaks.**
+  From the review of test_supervisor.py's second and third parts, test_foreign.py,
+  test_main.py, test_scanroots.py and test_maincollect.py; three high, twenty-one
+  medium, none tried yet. High: five of eight damaged-record cases pass with the
+  record accepted; a file is looked for where it could never be written; the test
+  of a scan-roots file with a byte order mark cannot lose the first folder.
+  Several ask the real session bus or systemd a question; they change nothing.
+  **Layman:** The checks on running servers and on opening the app would notice if those parts broke.
+  Kind: test.
+  Source: review-tests-2026-12-24.
+  Priority: 2.
+  Lanes: tests.
+
+- 📋 [LWSM-1711] **Tests of the scanner, services and logs fail when what they name breaks.**
+  From the review of test_scanner.py, test_service.py, test_ports.py,
+  test_compose.py, test_logbuffer.py, test_logpanel.py and their neighbours; five
+  high, twenty medium, none tried yet. High: two time-limit tests run out before
+  the step they name; the over-long line and the Node wrapper cases pass either
+  way; a holder that has gone is never described.
+  **Layman:** The checks on finding projects and reading their output would notice if those parts broke.
+  Kind: test.
+  Source: review-tests-2026-12-24.
+  Priority: 3.
+  Lanes: tests.
+
+- 📋 [LWSM-1712] **Tests of the window and the rows fail when what they name breaks.**
+  From the review of test_mainwindow.py, test_projectrow.py, test_tray.py,
+  test_message.py and their neighbours; three high, twenty medium, none tried yet.
+  High: one test asks GitHub for the releases on every run; the tests of Tab,
+  names and hover see the buttons of one row out of two; the unknown state is now a
+  known one. Three ask the real session bus about KWin.
+  **Layman:** The checks on the window, on the keyboard and for a screen reader would notice if those parts broke.
   Kind: test.
   Source: review-tests-2026-12-24.
   Priority: 2.
