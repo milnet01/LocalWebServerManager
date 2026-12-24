@@ -33,6 +33,8 @@ import pytest
 
 from test_docs import ASSERTED, GOVERNED
 
+pytestmark = pytest.mark.usefixtures("scratch_machine")
+
 REPO = Path(__file__).resolve().parents[1]
 WORKFLOW = REPO / ".github/workflows/ci.yml"
 # LWSM-1021: builds and attaches the AppImage when a release is published.
@@ -138,18 +140,24 @@ def test_the_workflow_verifies_each_downloaded_tarball(tool: str) -> None:
     checkout, in a job that SHA-pins its two actions precisely to stop that.
     `zizmor` does not read `run:` payloads, so no tool asks this question.
 
-    The third assertion is the load-bearing one: a stream piped straight into
-    `tar` cannot be verified by anything, so the checksum has to be checked
-    against a file on disk.
+    A stream piped straight into `tar` cannot be verified by anything, so the
+    checksum has to be checked against a file on disk, before that file is
+    extracted.
     """
     text = WORKFLOW.read_text()
 
     assert f"{tool}_SHA256" in pins(), (
         f"scripts/ci-tools.env pins no checksum for the {tool.lower()} tarball"
     )
-    assert f"${{{tool}_SHA256}}" in text, (
+    verified = re.search(
+        rf'^ +echo "\$\{{{tool}_SHA256\}}  (\S+)" \| sha256sum -c -$', text, re.M
+    )
+    assert verified, (
         "the workflow does not verify the tarball against the pinned checksum"
     )
+    extracted = re.search(rf'^ +tar -\w+ "{re.escape(verified[1])}"', text, re.M)
+    assert extracted, f"the verified file {verified[1]} is not the one extracted"
+    assert verified.start() < extracted.start(), "extracted before it was verified"
     assert not re.search(r"\| *tar ", text), (
         "a tarball is extracted straight out of the pipe, so nothing can "
         "have verified it"
@@ -192,9 +200,21 @@ def test_the_workflow_runs_no_check_of_its_own() -> None:
     A check added here and not to `scripts/local-ci.sh` cannot be run before a
     push, which is precisely what having a local gate is for.
     """
-    named_steps = re.findall(r"^      - name: (.+)$", WORKFLOW.read_text(), re.M)
+    text = WORKFLOW.read_text()
+    named_steps = re.findall(r"^      - name: (.+)$", text, re.M)
 
     assert GATE_STEP in named_steps, "the workflow never runs the gate"
+    # A step needs no name, and an allowed one could grow a second command.
+    _, *steps = re.split(r"^      - ", text, flags=re.M)
+    for step in steps:
+        commands = "\n".join(
+            line for line in step.splitlines() if not line.lstrip().startswith("#")
+        )
+        if "run:" in commands:
+            assert commands.startswith("name: "), f"an unnamed step runs: {commands}"
+        if not commands.startswith(f"name: {GATE_STEP}\n"):
+            ran = re.search(r"\buvx?\b +(tool +)?run\b|\buvx\b|\./scripts/", commands)
+            assert not ran, f"a preparation step runs the project's code: {commands}"
     unexpected = [s for s in named_steps if s not in PREPARATION_STEPS | {GATE_STEP}]
     assert not unexpected, (
         f"ci.yml grew step(s) the local gate does not have: {unexpected}. "
@@ -205,7 +225,10 @@ def test_the_workflow_runs_no_check_of_its_own() -> None:
 
 def test_the_gate_step_runs_the_script_and_nothing_else() -> None:
     """The handover itself. A `run:` block that did more than call the script
-    would be a check the developer cannot reproduce, however short."""
+    would be a check the developer cannot reproduce, however short.
+
+    And with `LWSM_REQUIRE_ALL_TOOLS` at 1, which turns a check that did not run
+    into a failure; the hook's side of that is tested below."""
     text = WORKFLOW.read_text()
     tail = text[text.index(f"- name: {GATE_STEP}") :]
     # Bounded at the next step, so a step after the gate is judged as its own
@@ -218,6 +241,7 @@ def test_the_gate_step_runs_the_script_and_nothing_else() -> None:
     ]
 
     assert GATE_COMMAND in " ".join(commands), "the gate step does not call the script"
+    assert "LWSM_REQUIRE_ALL_TOOLS: 1" in commands, "a skipped check passes on GitHub"
     extra = [c for c in commands if not re.fullmatch(r"(run: )?[\w:./-]+ ?\d*", c)]
     assert not extra, f"the gate step does more than call the script: {extra}"
 
@@ -672,9 +696,10 @@ def test_the_recipe_post_check_is_the_drift_script() -> None:
 def test_the_gate_runs_the_drift_check_too() -> None:
     """Not only at release time. A drift introduced today should fail today's
     push, rather than surfacing weeks later as a stopped release."""
-    assert "check-version-drift.sh" in LOCAL_CI.read_text(), (
-        "scripts/local-ci.sh does not run the version lockstep check"
+    ran = re.search(
+        r"^bash scripts/check-version-drift\.sh$", LOCAL_CI.read_text(), re.M
     )
+    assert ran, "scripts/local-ci.sh does not run the version lockstep check"
 
 
 def test_the_recipe_does_not_bump_a_historical_marker() -> None:
@@ -695,7 +720,18 @@ def test_the_recipe_does_not_bump_a_historical_marker() -> None:
 
 @pytest.mark.parametrize(
     "path",
-    [WORKFLOW, TOOLS_ENV, LOCAL_CI, LIB, HOOK, RECIPE, DRIFT],
+    [
+        WORKFLOW,
+        RELEASE_WORKFLOW,
+        TOOLS_ENV,
+        LOCAL_CI,
+        LIB,
+        HOOK,
+        RECIPE,
+        DRIFT,
+        REPO / ".python-version",
+        REPO / ".yamllint.yml",
+    ],
     ids=lambda p: p.name,
 )
 def test_every_file_the_gate_depends_on_is_committed(path) -> None:
@@ -921,9 +957,9 @@ def test_the_hook_asks_about_the_remote_git_named(tmp_path) -> None:
     is picked up outside it — a mutant replacing `${1:-origin}` with `origin`
     survives every test that calls the function directly.
 
-    Neither case runs the gate: the scratch repo has no `scripts/local-ci.sh`,
-    so "would have run it" shows up as a failure to launch, which is precisely
-    the distinction under test.
+    The scratch repo has no `scripts/local-ci.sh`, so the gate cannot start; the
+    hook says it is about to run it, which is precisely the distinction under
+    test.
     """
     repo, sha = _two_remote_repo(tmp_path)
     line = f"refs/heads/main {sha} refs/heads/main {'0' * 40}\n"
@@ -943,7 +979,7 @@ def test_the_hook_asks_about_the_remote_git_named(tmp_path) -> None:
     assert "nothing to check" in backup.stderr, backup.stderr
 
     origin = run_hook("origin")
-    assert "nothing to check" not in origin.stderr, (
+    assert "running ./scripts/local-ci.sh" in origin.stderr, (
         "the hook ignored the remote git named it and exempted a push origin "
         "has never seen"
     )
@@ -966,19 +1002,35 @@ def test_a_gate_worktree_a_killed_hook_left_behind_is_swept(tmp_path: Path) -> N
     """15.2: SIGKILL or power loss skips `cleanup`, so `.git/lwsm-gate.*` and its
     `.venv` stayed for good. A day-old one goes at the next push; a fresh one,
     which a concurrent push may be using, stays.
+
+    Two old ones: a checkout with files in it, which only git removes, and the
+    empty folder of a hook killed before `git worktree add`.
     """
 
-    def leave_two(repo: Path) -> None:
-        for name, age in (("lwsm-gate.OLD000", 2 * 86400), ("lwsm-gate.NEW000", 0)):
+    def leave_three(repo: Path) -> None:
+        checkout = repo / ".git/lwsm-gate.OLD000"
+        subprocess.run(
+            ["git", "worktree", "add", "--detach", "--quiet", str(checkout)],
+            cwd=repo,
+            check=True,
+        )
+        (checkout / ".venv").mkdir()
+        (checkout / ".venv/python").write_text("")
+        for name, age in (
+            ("lwsm-gate.OLD000", 2 * 86400),
+            ("lwsm-gate.OLD111", 2 * 86400),
+            ("lwsm-gate.NEW000", 0),
+        ):
             leftover = repo / ".git" / name
-            leftover.mkdir()
+            leftover.mkdir(exist_ok=True)
             when = time.time() - age
             os.utime(leftover, (when, when))
 
-    _hook_verdict(tmp_path, "src/x.py", before_push=leave_two)
+    _hook_verdict(tmp_path, "src/x.py", before_push=leave_three)
 
     git_dir = tmp_path / "clone" / ".git"
-    assert not (git_dir / "lwsm-gate.OLD000").exists(), "a stale gate directory stayed"
+    assert not (git_dir / "lwsm-gate.OLD000").exists(), "a stale checkout stayed"
+    assert not (git_dir / "lwsm-gate.OLD111").exists(), "a stale empty folder stayed"
     assert (git_dir / "lwsm-gate.NEW000").exists(), "a fresh gate directory was swept"
 
 
@@ -996,11 +1048,14 @@ def test_a_failed_worktree_add_leaves_no_directory_behind(tmp_path: Path) -> Non
     )
     (shim / "git").chmod(0o755)
 
-    _hook_verdict(
+    out = _hook_verdict(
         tmp_path,
         "src/x.py",
         env_extra={"PATH": f"{shim}:{os.environ['PATH']}"},
         must_succeed=False,
+    )
+    assert "running ./scripts/local-ci.sh" in out and "GATE-RAN" not in out, (
+        f"the stand-in git never refused the worktree: {out}"
     )
 
     left = list((tmp_path / "clone" / ".git").glob("lwsm-gate.*"))
@@ -1291,7 +1346,7 @@ def test_the_gate_checks_the_interpreter_and_takes_uv_s_build() -> None:
     checks is decoration."""
     text = LOCAL_CI.read_text()
 
-    assert "export UV_PYTHON_PREFERENCE=only-managed" in text
+    assert re.search(r"^export UV_PYTHON_PREFERENCE=only-managed$", text, re.M)
     # Read on a line of its own, then checked (LWSM-1614).
     assert re.search(r"pinned_python=\$\(tr [^)]*< \.python-version\)", text) and (
         'check_version python "$pinned_python"' in text
@@ -1303,7 +1358,7 @@ def test_the_gate_pins_the_environment_the_runner_has() -> None:
     runner's does not."""
     text = LOCAL_CI.read_text()
 
-    assert "export LC_ALL=C.UTF-8 TZ=UTC" in text
+    assert re.search(r"^export LC_ALL=C\.UTF-8 TZ=UTC$", text, re.M)
     unset = re.search(r"^unset PYTEST_ADDOPTS .*$", text, re.MULTILINE)
     assert unset, "local-ci.sh does not clear PYTEST_ADDOPTS"
     # PYTHONOPTIMIZE strips `assert`, so a gate step written as one would pass
@@ -1328,13 +1383,25 @@ def test_the_test_order_is_seeded_from_the_commit() -> None:
 
     assert "git rev-parse --short=8 HEAD" in text
     assert "--randomly-seed=$((16#$head))" in text
+    runs = re.findall(r"^ *uv run pytest .*$", text, re.M)
+    assert runs, "the gate runs no tests"
+    for run in runs:
+        assert '"${order[@]}"' in run, f"this run is not given the seed: {run}"
 
 
 def test_the_runner_has_every_tool_a_test_skips_without() -> None:
     """A test skipped on GitHub and run here is a check GitHub does not make.
     `desktop-file-validate` was the one (LWSM-1413)."""
-    assert "desktop-file-validate" in (REPO / "tests/test_desktop_entry.py").read_text()
-    assert "desktop-file-utils" in WORKFLOW.read_text()
+    skipped_without = {
+        tool
+        for path in (REPO / "tests").glob("test_*.py")
+        for tool in re.findall(
+            r'which\("([^"]+)"\) is None', path.read_text(encoding="utf-8")
+        )
+    }
+    # The runner image has bash. A tool added here needs a package in the workflow.
+    assert skipped_without == {"bash", "desktop-file-validate"}
+    assert re.search(r"^ +desktop-file-utils$", WORKFLOW.read_text(), re.M)
 
 
 def test_the_usage_line_names_every_flag_the_gate_accepts() -> None:
