@@ -18613,7 +18613,7 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Priority: 3.
   Lanes: ui.
 
-- 📋 [LWSM-1703] **Twenty-one test faults, the worst reaching the real desktop session.**
+- ✅ [LWSM-1703] **Twenty-one test faults, the worst reaching the real desktop session.**
   From 2 of 31 planned review parts; the other 29 were not looked at.
   - monkeypatch.undo() in test_supervisor.py also removes conftest's safety
     pins, and one test then starts a server without them. Use
@@ -18626,6 +18626,8 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   - Six more medium and nine low findings, unproven by a run.
   Also fixed (2026-12-24, 3637819): four tests that failed on a busy machine,
   two of which stopped a push.
+  Shipped (2026-12-24, five commits): all twenty-one, with fourteen deliberate
+  breaks each caught by a new test. The other review parts have items of their own.
   **Layman:** The app's own checks stay inside their sandbox and really check what they say.
   Kind: test.
   Source: review-tests-2026-12-23.
@@ -18644,12 +18646,14 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Priority: 3.
   Lanes: ui.
 
-- 📋 [LWSM-1705] **The question before stopping a project's own service says that it is one.**
+- ✅ [LWSM-1705] **The question before stopping a project's own service says that it is one.**
   Stop, Restart or Open on a project that runs as its own systemd service asks
   first, and the question says that the port or socket "is held by a server this
   manager did not start", under the title "This server was not started here".
   LWSM-1698 corrected the buttons' tooltips only. Needs a sentence each for a port
   and a socket, a title, and the twelve translations.
+  Shipped (2026-12-24). One sentence serves a port and a socket. Test seen red
+  then green; twelve translations by machine.
   **Layman:** When you stop a project that runs as its own service, the question no longer sounds as if a stranger's server were in the way.
   Kind: ux.
   Source: review-fix-LWSM-1698.
