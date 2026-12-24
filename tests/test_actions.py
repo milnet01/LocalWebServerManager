@@ -134,6 +134,9 @@ def test_unknown_keys_are_ignored() -> None:
     assert entry.argv == ("python3", "refresh.py")
 
 
+KEYS = ["label", "kind", "path", "url", "argv", "with_port", "needs_server", "x"]
+
+
 def _random_json(rng: random.Random, depth: int = 0) -> object:
     choice = rng.randrange(9 if depth < 3 else 6)
     if choice == 0:
@@ -150,9 +153,8 @@ def _random_json(rng: random.Random, depth: int = 0) -> object:
         return rng.choice(["open_file", "open_url", "run_command", "label", "argv"])
     if choice == 6:
         return [_random_json(rng, depth + 1) for _ in range(rng.randrange(4))]
-    keys = ["label", "kind", "path", "url", "argv", "with_port", "needs_server", "x"]
     return {
-        rng.choice(keys): _random_json(rng, depth + 1) for _ in range(rng.randrange(6))
+        rng.choice(KEYS): _random_json(rng, depth + 1) for _ in range(rng.randrange(6))
     }
 
 
@@ -165,6 +167,18 @@ def test_parse_never_raises_on_any_json_value() -> None:
         assert len(parsed) == 3
         assert isinstance(parsed[1], Broken)
         assert isinstance(parsed[2], Broken)
+
+
+def test_parse_never_raises_on_an_action_with_one_random_field() -> None:
+    """INV-1's property half again. A wholly random value rarely holds a usable
+    label and kind, and `parse` looks at no other field without them."""
+    rng = random.Random(1703)  # noqa: S311 - a test generator, not a secret
+    valid = 0
+    for _ in range(3000):
+        fields = dict(VALID[rng.choice(sorted(VALID))])
+        fields[rng.choice(KEYS)] = _random_json(rng)
+        valid += not isinstance(only(**fields), Broken)
+    assert valid, "no action got past its checks"
 
 
 # --- INV-2: an unedited save changes nothing ------------------------------------
@@ -321,6 +335,7 @@ def test_a_desktop_entry_is_known_however_far_down_its_header_is(
         assert resolve_file(project, _file("entry")) == project / "entry"
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file whatever its mode")
 def test_a_file_whose_content_cannot_be_read_is_refused(project: Path) -> None:
     """INV-4 of LWSM-1029: the desktop-entry check reads the file's content,
     so one it cannot read is refused, never assumed safe."""
@@ -488,11 +503,14 @@ def test_the_system_s_python_asks_again_only_where_the_link_changes(
     project: Path, environment: Path, monkeypatch
 ) -> None:
     """An update of the system's own Python would ask about every command."""
+    other = environment.with_name("python3.14")
+    shutil.copy2(environment, other)
+    system = {os.fspath(environment), os.fspath(other)}
     real = os.stat
 
     def owned_by_root(path, *args, **kwargs):
         info = real(path, *args, **kwargs)
-        if os.fspath(path) != os.fspath(environment):
+        if os.fspath(path) not in system:
             return info
         fields = list(info)
         fields[stat.ST_UID] = 0
@@ -504,6 +522,11 @@ def test_the_system_s_python_asks_again_only_where_the_link_changes(
     environment.write_bytes(b"\x7fELF two, longer")
 
     assert command_fingerprint(project, argv) == before
+
+    (project / ".venv/bin/python").unlink()
+    (project / ".venv/bin/python").symlink_to(other)
+
+    assert command_fingerprint(project, argv) != before
 
 
 def test_an_argument_too_long_to_be_a_path_names_no_file(project: Path) -> None:
@@ -739,6 +762,7 @@ def _entries(root: Path) -> dict[str, str]:
 
 
 @pytest.mark.gui
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file whatever its mode")
 def test_a_file_not_opened_is_told_in_the_users_language(qapp, tmp_path: Path) -> None:
     for name, said in _entries(tmp_path).items():
         with pytest.raises(ActionRefused) as refused:
@@ -764,6 +788,7 @@ def test_a_page_not_opened_is_told_in_the_users_language(qapp) -> None:
 
 
 @pytest.mark.gui
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file whatever its mode")
 def test_an_unreadable_command_file_is_told_in_the_users_language(
     qapp, tmp_path: Path
 ) -> None:

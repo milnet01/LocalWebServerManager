@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shlex
 import subprocess
 from collections.abc import Collection, Iterator
@@ -558,24 +559,26 @@ def test_a_compose_file_the_gate_refuses_refuses_the_project(
 
 
 @pytest.mark.parametrize(
-    "words",
+    ("words", "main_file", "said"),
     [
-        "docker compose up",
-        "docker up",
-        "docker compose --file other.yaml up",
-        "docker compose up web",
+        ("docker compose up", False, "holds no Compose file"),
+        ("docker up", True, "cannot check"),
+        ("docker compose --file other.yaml up", True, "cannot check"),
+        ("docker compose up web", True, "cannot check"),
     ],
 )
 def test_compose_without_a_main_file_or_in_another_form_is_refused(
-    supervisor: Supervisor, project: Path, words: str
+    supervisor: Supervisor, project: Path, words: str, main_file: bool, said: str
 ) -> None:
     """INV-5 of LWSM-1628: Compose would search the parent folders, or read a
     file the gate never saw. `up` and `web` exist, to be taken for a launcher."""
     (project.parent / "compose.yaml").touch()
+    if main_file:
+        (project / "compose.yaml").touch()
     for name in ("up", "web", "other.yaml"):
         (project / name).touch()
 
-    with pytest.raises(LauncherRefused):
+    with pytest.raises(LauncherRefused, match=said):
         supervisor.check_launcher(project, tuple(words.split()))
 
 
@@ -1068,7 +1071,12 @@ def _unreadable(project: Path) -> str:
         _huge,
         _writable,
         _writable_folder,
-        _unreadable,
+        pytest.param(
+            _unreadable,
+            marks=pytest.mark.skipif(
+                os.geteuid() == 0, reason="root reads a file whatever its mode"
+            ),
+        ),
     ],
 )
 def test_a_refused_launcher_is_told_in_the_users_language(

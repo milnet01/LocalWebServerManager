@@ -607,7 +607,7 @@ def test_a_group_or_other_writable_launcher_is_refused(
     assert "writable" in str(caught.value)
 
 
-@pytest.mark.parametrize("mode", [0o775, 0o777], ids=["group", "other"])
+@pytest.mark.parametrize("mode", [0o775, 0o757], ids=["group", "other"])
 def test_a_launcher_in_a_writable_directory_is_refused(
     project: Path, mode: int
 ) -> None:
@@ -1024,13 +1024,18 @@ def test_the_pre_flight_refusal_carries_the_port_s_holder(
 
 
 def test_a_start_with_no_known_port_skips_the_pre_flight_check(
-    supervisor: Supervisor, project: Path
+    supervisor: Supervisor, project: Path, monkeypatch
 ) -> None:
     """`port is None` means *unknown*, and unknown is not a conflict.
 
     The same rule the scanner holds: a project whose port could not be read is
     still startable, and the poll classifies it afterwards.
     """
+
+    def asked(sockets: Collection[str] = ()) -> PortSnapshot:
+        raise AssertionError("a start with no known port read the port table")
+
+    monkeypatch.setattr(supervisor._probe, "snapshot", asked)
     write_launcher(project, "exit 0\n")
     supervisor.trust.confirm(project, launcher_fingerprint(project, ("./start.sh",)))
     managed = supervisor.start(project, name="demo", argv=["./start.sh"], port=None)
@@ -1148,8 +1153,10 @@ def test_a_wrapper_script_and_its_child_are_fully_reaped(
     binding_wrapper(project, port)
     supervisor.trust.confirm(project, launcher_fingerprint(project, ("./start.sh",)))
 
-    managed = supervisor.start(project, name="demo", argv=["./start.sh"], port=port)
+    # The real table, or `port_still_bound` is False whatever the stop did.
     probe = PortProbe()
+    supervisor._probe = probe
+    managed = supervisor.start(project, name="demo", argv=["./start.sh"], port=port)
     assert wait_until(lambda: probe.snapshot().is_bound(port)), (
         "the fixture never bound its port, so the reaping assertion would be vacuous"
     )
@@ -1348,7 +1355,9 @@ def test_a_process_forked_during_the_grace_window_is_still_stopped(
         lambda: "trap-installed" in managed.log_path.read_text(encoding="utf-8")
     ), "the launcher never reported installing its SIGTERM trap"
 
-    outcome = supervisor.stop(project, grace=0.5)
+    # Ends when the launcher does. Long, so a busy machine gives the trap time to
+    # run before the SIGKILL.
+    outcome = supervisor.stop(project, grace=30)
 
     marker = project / "respawned.pid"
     assert wait_until(lambda: marker.exists()), "the trap never ran"
@@ -1361,10 +1370,64 @@ def test_a_process_forked_during_the_grace_window_is_still_stopped(
     finally:
         # Never leave it behind: an escaped `sleep 30` is the leak this file's
         # own fixture exists to prevent, and a failing assertion above would
-        # otherwise hand one to every later run.
+        # otherwise hand one to every later run. Ours by its directory: when the
+        # test passes the process is gone and its PID may be anyone's.
         with contextlib.suppress(OSError, psutil.Error):
-            psutil.Process(respawned).kill()
-    assert outcome.warning is None or "still" in outcome.warning
+            stray = psutil.Process(respawned)
+            if stray.cwd() == str(project.resolve()):
+                stray.kill()
+    assert outcome.warning is None
+
+
+class Unsignallable:
+    """A group member that answers every signal with `error`."""
+
+    pid = 4242424
+
+    def __init__(self, error: type[psutil.AccessDenied | psutil.NoSuchProcess]) -> None:
+        self.error = error
+
+    def terminate(self) -> None:
+        raise self.error(self.pid)
+
+    def kill(self) -> None:
+        raise self.error(self.pid)
+
+    def is_running(self) -> bool:
+        return False
+
+    def status(self) -> str:
+        return "dead"
+
+
+def _stop_with_a_member(
+    supervisor: Supervisor,
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    member: Unsignallable,
+    phase: int,
+) -> StopOutcome:
+    """Stop a real server whose group also holds `member` in one phase:
+    1 is the terminate, 2 the kill."""
+    write_launcher(project, "echo up\nwhile true; do sleep 0.05; done")
+    supervisor.trust.confirm(project, launcher_fingerprint(project, ("./start.sh",)))
+    managed = supervisor.start(project, name="demo", argv=["./start.sh"], port=None)
+    assert wait_until(lambda: "up" in managed.log_path.read_text(encoding="utf-8")), (
+        "the launcher never started"
+    )
+    real = supervisor._group_members
+    calls: list[int] = []
+
+    def with_the_member(m):
+        calls.append(1)
+        # Call 3 is the straggler sweep, which answers honestly either way, so
+        # this stays about the SIGNAL rather than about stragglers.
+        return [*real(m), member] if len(calls) == phase else real(m)
+
+    monkeypatch.setattr(supervisor, "_group_members", with_the_member)
+    outcome = supervisor.stop(project, grace=0.2)
+    assert len(calls) == 3, "the stop no longer asks once per phase"
+    return outcome
 
 
 @pytest.mark.integration
@@ -1388,46 +1451,26 @@ def test_a_process_we_could_not_signal_is_named_in_the_outcome(
     enumeration and the signal is the ordinary case, and the sibling test
     below pins that it stays silent.
     """
-    write_launcher(project, "echo up\nwhile true; do sleep 0.05; done")
-    supervisor.trust.confirm(project, launcher_fingerprint(project, ("./start.sh",)))
-    managed = supervisor.start(project, name="demo", argv=["./start.sh"], port=None)
-    assert wait_until(lambda: "up" in managed.log_path.read_text(encoding="utf-8")), (
-        "the launcher never started"
-    )
+    member = Unsignallable(psutil.AccessDenied)
 
-    class Unsignallable:
-        """A group member the kernel will not let us touch."""
-
-        pid = 4242424
-
-        def terminate(self) -> None:
-            raise psutil.AccessDenied(self.pid)
-
-        def kill(self) -> None:
-            raise psutil.AccessDenied(self.pid)
-
-        def is_running(self) -> bool:
-            return False
-
-        def status(self) -> str:
-            return "dead"
-
-    real = supervisor._group_members
-    calls: list[int] = []
-
-    def with_an_unsignallable_member(m):
-        calls.append(1)
-        # Call 1 is the terminate phase, call 2 the kill phase, call 3 the
-        # straggler sweep — which answers honestly either way, so this stays
-        # a test about the SIGNAL rather than about stragglers.
-        return [*real(m), Unsignallable()] if len(calls) == phase else real(m)
-
-    monkeypatch.setattr(supervisor, "_group_members", with_an_unsignallable_member)
-
-    outcome = supervisor.stop(project, grace=0.2)
+    outcome = _stop_with_a_member(supervisor, project, monkeypatch, member, phase)
 
     assert outcome.warning is not None, "a member we could not signal went unreported"
     assert "4242424" in outcome.warning, outcome.warning
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("phase", [1, 2], ids=["terminate", "kill"])
+def test_a_process_gone_before_its_signal_is_not_reported(
+    supervisor: Supervisor, project: Path, monkeypatch, phase: int
+) -> None:
+    """The ordinary case, and the outcome wanted: a warning for it would come
+    with most stops, and stop being read."""
+    member = Unsignallable(psutil.NoSuchProcess)
+
+    outcome = _stop_with_a_member(supervisor, project, monkeypatch, member, phase)
+
+    assert outcome.warning is None
 
 
 def test_the_bound_port_warning_does_not_name_an_owner(
@@ -1456,11 +1499,10 @@ def test_the_bound_port_warning_does_not_name_an_owner(
         outcome = sup.stop(project)
 
         assert outcome.port_still_bound
-        assert outcome.warning is not None
-        assert "did not start" not in outcome.warning, (
-            f"the warning claims an owner nothing checked: {outcome.warning}"
+        assert outcome.warning == (
+            "demo stopped, but port 9999 is still bound; "
+            "nothing was signalled for whatever holds it"
         )
-        assert "9999" in outcome.warning, outcome.warning
     finally:
         sup.close()
 
@@ -1714,17 +1756,23 @@ def test_close_reaps_every_descriptor_and_leaves_the_servers_running(
     pipe would die of SIGPIPE the moment it wrote after we exited.
     """
     sup = Supervisor(probe=FakeProbe(), log_dir=tmp_path / "logs")
-    write_launcher(project, "sleep 30\n")
+    write_launcher(project, "while true; do echo tick; sleep 0.05; done\n")
     sup.trust.confirm(project, launcher_fingerprint(project, ("./start.sh",)))
     managed = sup.start(project, name="demo", argv=["./start.sh"], port=None)
+    try:
+        sup.close()
 
-    sup.close()
-
-    assert _alive(managed.pid), "close() stopped a server it was meant to leave running"
-    with pytest.raises(OSError):
-        os.fstat(managed.log_fd)
-    # Not part of the assertion — the fixture cleanup this test opts out of.
-    _reap(managed.popen)
+        with pytest.raises(OSError):
+            os.fstat(managed.log_fd)
+        # Several lines, not one look at the process: a signal sent by `close()`
+        # may take a moment to end it, and one line may be under way.
+        enough = managed.log_path.stat().st_size + 5 * len("tick\n")
+        assert wait_until(lambda: managed.log_path.stat().st_size >= enough), (
+            "close() stopped a server it was meant to leave running"
+        )
+    finally:
+        # Not part of the assertion — the fixture cleanup this test opts out of.
+        _reap(managed.popen)
 
 
 # Read at import, before `conftest`'s autouse fixture points XDG_RUNTIME_DIR at
@@ -2098,12 +2146,11 @@ def test_the_record_is_written_before_a_stop_can_find_the_entry(
         real(managed)
 
     monkeypatch.setattr(sup, "_record", record)
-    managed = sup.start(project, name="demo", argv=["./start.sh"], port=None)
+    sup.start(project, name="demo", argv=["./start.sh"], port=None)
     try:
         assert published == [False]
     finally:
         sup.stop(project)
-        _reap(managed.popen)
 
 
 def test_a_failed_scope_check_is_asked_again_at_the_next_start(

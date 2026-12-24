@@ -6,6 +6,7 @@ which would block.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -396,6 +397,7 @@ def test_a_file_that_start_would_refuse_is_refused_here_too(tmp_path: Path) -> N
     assert startcommanddialog._file_refusal(tmp_path, argv) is not None
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file whatever its mode")
 def test_ok_refuses_a_file_that_can_be_run_but_not_read(tmp_path: Path) -> None:
     """LWSM-1670. Every Start refuses it: a change to it could not be noticed."""
     tool = tmp_path / "tool"

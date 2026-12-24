@@ -265,7 +265,11 @@ def test_malformed_command_entries_confirm_nothing(tmp_path: Path) -> None:
     for bad in ("z" * 64, "a" * 63):
         assert not store.is_command_confirmed(Path("/srv/a"), bad)
     assert not store.is_command_confirmed(Path("/srv/c"), FINGERPRINT)
-    assert len(store.reasons) >= 4, store.reasons
+    assert store.reasons == [
+        *["'/srv/a': not a command fingerprint; dropped"] * 3,
+        "'relative': not an absolute path; commands dropped",
+        "'/srv/c': commands are not a list; dropped",
+    ]
 
 
 def test_a_commands_value_that_is_not_an_object_keeps_the_launchers(
@@ -303,10 +307,19 @@ def test_at_most_64_commands_per_project_oldest_dropped(tmp_path: Path) -> None:
     for fingerprint in prints:
         store.confirm_command(Path("/srv/a"), fingerprint)
 
-    reread = TrustStore(tmp_path / "trust.json")
+    assert not store.is_command_confirmed(Path("/srv/a"), prints[0])
+    written = json.loads((tmp_path / "trust.json").read_text(encoding="utf-8"))
+    assert written["commands"] == {"/srv/a": prints[1:]}
 
-    assert not reread.is_command_confirmed(Path("/srv/a"), prints[0])
-    assert all(reread.is_command_confirmed(Path("/srv/a"), p) for p in prints[1:])
+
+def test_a_file_with_more_than_64_commands_keeps_the_newest(tmp_path: Path) -> None:
+    """§ 4.7 again, for a file this store did not write."""
+    prints = [f"{n:064x}" for n in range(65)]
+
+    store = TrustStore(_trust_file(tmp_path, {"/srv/a": prints}))
+
+    assert not store.is_command_confirmed(Path("/srv/a"), prints[0])
+    assert all(store.is_command_confirmed(Path("/srv/a"), p) for p in prints[1:])
 
 
 def test_forgetting_trust_clears_commands_too(tmp_path: Path) -> None:
