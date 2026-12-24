@@ -18785,6 +18785,11 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   waiting for a review lane: the confirmed Restart, the mark left behind, the start
   whose project has left the list, and the restore loop after Quit. The refused
   service Restart was already fixed by LWSM-1693.
+  Merged (2026-12-24) after a cold review lane, whose one medium finding was proven and
+  fixed: a yes after the app's own server ended now only starts the project. Still
+  open here: the job still queued after a timed-out Restart, the unread socket at
+  log-in, the Open link of a server whose log cannot be opened, the link folder of a
+  quitting copy, and the thread that cannot be made.
   **Layman:** Rare timing cases: a Restart, a Quit or a start at log-in can end differently from what the app says.
   Kind: fix.
   Source: review-code-2026-12-23.
