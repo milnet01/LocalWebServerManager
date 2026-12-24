@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1720 -->
+<!-- ants-roadmap-id-high-water: LWSM=1721 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18679,13 +18679,16 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Priority: 2.
   Lanes: tests.
 
-- 📋 [LWSM-1707] **Tests of the saved project list and settings fail when what they name breaks.**
+- ✅ [LWSM-1707] **Tests of the saved project list and settings fail when what they name breaks.**
   From the review of test_registry.py, test_settings.py and their neighbours;
   each names a break that stays green, none was tried yet. Two high: the test that
   an import never rewrites a stored path compares a path with itself, and the one
   that a hostile name is clipped never puts the name in a message. Fifteen medium,
   among them: a Rescan that lost the browser choice, socket path or unknown keys
   would pass, and no test loads a setting at its highest allowed value.
+  Shipped (2026-12-24): the serious and medium findings, each named break seen green on
+  the old test and red on the new one but one, which was refuted. The minor ones are in
+  LWSM-1721.
   **Layman:** The checks on your saved projects and settings would notice if something were lost.
   Kind: test.
   Source: review-tests-2026-12-24.
@@ -18946,6 +18949,25 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Kind: test.
   Source: review-tests-2026-12-24.
   Priority: 3.
+  Lanes: tests.
+
+- 📋 [LWSM-1721] **Minor weak spots left from the test review**
+  Left by LWSM-1707 and LWSM-1710; the full text is in the private review folder.
+
+  - test_settings: the update window's size is missing from the bounded numbers;
+    several refusal sentences are not checked for translation; one wait of 0.3 s could
+    fail on a busy machine.
+  - test_settingsdialog: the change of language is checked on one label.
+  - test_registry: nothing reads the backup after a second save, that the read of a
+    grown file is bounded, or the mode a file is made with; the "not a regular file" test
+    passes without the writer's own refusal; one of six never-imported fields is tried
+    against an export; one docstring names a `reverse=True` that has gone.
+  - test_foreign: made-up process numbers may clash with real ones in a container.
+  - Many tests that start programs lack the `integration` mark, so `--fast` runs them.
+  **Layman:** Small gaps in the tests, kept for a quiet moment. No fault in the app is known behind them.
+  Kind: test.
+  Source: review-tests-2026-12-24.
+  Priority: 5.
   Lanes: tests.
 
 ## After 1.0.0
