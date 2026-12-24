@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1705 -->
+<!-- ants-roadmap-id-high-water: LWSM=1708 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18659,6 +18659,48 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Source: review-fix-LWSM-1698.
   Priority: 3.
   Lanes: ui.
+
+- 📋 [LWSM-1706] **Tests of starting, stopping and polling fail when what they name breaks.**
+  From the review of test_controller.py; each names a break to the code that
+  stays green, none was tried yet. Six high:
+  - Nothing checks that the health timer asks for a check.
+  - The test of a Stop that clears a pending Restart never makes one pending.
+  - Losing the immediate first poll, the wait for the last task in stop(), the
+    LAN-only check at its second call site, or the guard that keeps a stopping
+    row, is not seen.
+  Nineteen medium, among them: a made-up PID is looked up on the real machine, so
+  the login decides the result; several fixed waits of 10 and 50 ms. The lane
+  results are kept with the author's private review records.
+  **Layman:** The checks on starting and stopping servers would notice if those parts stopped working.
+  Kind: test.
+  Source: review-tests-2026-12-24.
+  Priority: 2.
+  Lanes: tests.
+
+- 📋 [LWSM-1707] **Tests of the saved project list and settings fail when what they name breaks.**
+  From the review of test_registry.py, test_settings.py and their neighbours;
+  each names a break that stays green, none was tried yet. Two high: the test that
+  an import never rewrites a stored path compares a path with itself, and the one
+  that a hostile name is clipped never puts the name in a message. Fifteen medium,
+  among them: a Rescan that lost the browser choice, socket path or unknown keys
+  would pass, and no test loads a setting at its highest allowed value.
+  **Layman:** The checks on your saved projects and settings would notice if something were lost.
+  Kind: test.
+  Source: review-tests-2026-12-24.
+  Priority: 2.
+  Lanes: tests.
+
+- 📋 [LWSM-1708] **Tests of the self-update and its dialogs fail when what they name breaks.**
+  From the review of test_update.py, test_updatedialog.py, test_actionsdialog.py
+  and test_firstrun.py; none was tried yet. One high: the test that the update
+  window is never opened with exec() reads a file that does not open it. Five
+  medium, among them: the test of a cancelled download delivers nothing after the
+  cancel, so nothing could have been installed.
+  **Layman:** The checks on updating the app would notice if updating went wrong.
+  Kind: test.
+  Source: review-tests-2026-12-24.
+  Priority: 2.
+  Lanes: tests.
 
 ## After 1.0.0
 
