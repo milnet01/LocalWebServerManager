@@ -691,7 +691,10 @@ there it fails with "Failed to connect to bus" — while a skip guard evaluated
 at collection, before the fixture, says the manager is reachable. CI run
 39312566342 (LWSM-1420). Read the variable at import, as
 `test_a_server_outlives_a_manager_whose_desktop_unit_ends` does, and reproduce
-the runner locally with `env -u DBUS_SESSION_BUS_ADDRESS`.
+the runner locally with `env -u DBUS_SESSION_BUS_ADDRESS`. Ask whether the
+manager answers in a fixture, as that test's `user_manager_env` does: a `skipif`
+runs at collection, so every run that lists the file reaches the real manager
+(LWSM-1703).
 
 **Trap: swapping the PySide6 meta-package for PySide6-Essentials breaks an
 existing `.venv`.** Both packages list `PySide6/__init__.py`, so `uv sync`

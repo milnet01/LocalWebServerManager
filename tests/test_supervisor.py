@@ -1733,10 +1733,11 @@ def test_close_reaps_every_descriptor_and_leaves_the_servers_running(
 _REAL_RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR")
 
 
-def _user_manager_runs_scopes() -> bool:
+def _user_manager_runs_scopes(env: dict[str, str]) -> bool:
     try:
         done = subprocess.run(
             ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--", "true"],
+            env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
             timeout=10,
@@ -1747,11 +1748,27 @@ def _user_manager_runs_scopes() -> bool:
     return done.returncode == 0
 
 
+@pytest.fixture
+def user_manager_env() -> dict[str, str]:
+    """The environment that reaches the user's real systemd, for a test that
+    needs it; skips where none answers.
+
+    Asked here and not in a `skipif`, which pytest runs while it collects: every
+    run that so much as listed this file put a unit on the real manager
+    (LWSM-1703).
+    """
+    env = dict(os.environ)
+    if _REAL_RUNTIME_DIR is not None:
+        env["XDG_RUNTIME_DIR"] = _REAL_RUNTIME_DIR
+    if not _user_manager_runs_scopes(env):
+        pytest.skip("no systemd user manager to run units in")
+    return env
+
+
 @pytest.mark.integration
-@pytest.mark.skipif(
-    not _user_manager_runs_scopes(), reason="no systemd user manager to run units in"
-)
-def test_a_server_outlives_a_manager_whose_desktop_unit_ends(tmp_path: Path) -> None:
+def test_a_server_outlives_a_manager_whose_desktop_unit_ends(
+    tmp_path: Path, user_manager_env: dict[str, str]
+) -> None:
     """LWSM-1420: quitting the app killed RetroDB, which the app had started.
 
     The test above holds inside one process and missed it. Plasma runs a
@@ -1764,10 +1781,13 @@ def test_a_server_outlives_a_manager_whose_desktop_unit_ends(tmp_path: Path) -> 
 
     This reaches the developer's real user manager, which the suite otherwise
     keeps away from (`conftest.reloads`). A transient unit with `--collect`
-    leaves nothing behind once it ends, which is why this one test may.
+    leaves nothing behind once it ends, which is why this one test may. The
+    unit gets the user's real runtime folder too, so the manager is told to
+    keep its Open link folder in the test's own (LWSM-1703).
     """
     project = tmp_path / "proj"
     project.mkdir()
+    (tmp_path / "runtime").mkdir()
     write_launcher(project, "exec sleep 120\n")
     pid_file = tmp_path / "pid"
     manager = tmp_path / "manager.py"
@@ -1776,6 +1796,7 @@ def test_a_server_outlives_a_manager_whose_desktop_unit_ends(tmp_path: Path) -> 
             """
             import sys
             from pathlib import Path
+            from lwsm import openlink
             from lwsm.ports import PortSnapshot
             from lwsm.stores import TrustStore
             from lwsm.supervisor import Supervisor
@@ -1787,6 +1808,7 @@ def test_a_server_outlives_a_manager_whose_desktop_unit_ends(tmp_path: Path) -> 
 
             work = Path(sys.argv[1])
             project = work / "proj"
+            openlink._runtime_root = lambda: work / "runtime"
             sup = Supervisor(
                 probe=NothingListening(),
                 log_dir=work / "logs",
@@ -1806,34 +1828,44 @@ def test_a_server_outlives_a_manager_whose_desktop_unit_ends(tmp_path: Path) -> 
     # The unit's own output goes to the journal, not to us, so it is sent to
     # a file: without it a failing manager reads as a bare exit status.
     output = tmp_path / "manager.out"
-    env = dict(os.environ)
-    if _REAL_RUNTIME_DIR is not None:
-        env["XDG_RUNTIME_DIR"] = _REAL_RUNTIME_DIR
-    unit = subprocess.run(
-        [
-            "systemd-run",
-            "--user",
-            "--quiet",
-            "--collect",
-            "--wait",
-            f"--unit=lwsm-test-{os.getpid()}-{time.monotonic_ns()}",
-            "-p",
-            "KillMode=control-group",
-            "-p",
-            f"StandardOutput=file:{output}",
-            "-p",
-            f"StandardError=file:{output}",
-            sys.executable,
-            str(manager),
-            str(tmp_path),
-        ],
-        env=env,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
+    name = f"lwsm-test-{os.getpid()}-{time.monotonic_ns()}"
+    try:
+        unit = subprocess.run(
+            [
+                "systemd-run",
+                "--user",
+                "--quiet",
+                "--collect",
+                "--wait",
+                f"--unit={name}",
+                "-p",
+                "KillMode=control-group",
+                "-p",
+                f"StandardOutput=file:{output}",
+                "-p",
+                f"StandardError=file:{output}",
+                sys.executable,
+                str(manager),
+                str(tmp_path),
+            ],
+            env=user_manager_env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        # Only our `systemd-run` is gone; the unit it asked for runs on.
+        subprocess.run(
+            ["systemctl", "--user", "stop", name],
+            env=user_manager_env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+        raise
     if unit.returncode != 0:
         said = output.read_text(errors="replace") if output.exists() else "(no output)"
         pytest.fail(
@@ -1851,6 +1883,9 @@ def test_a_server_outlives_a_manager_whose_desktop_unit_ends(tmp_path: Path) -> 
         server, alive = None, False
     try:
         assert alive, "the server died with the unit of the manager that started it"
+        assert list((tmp_path / "runtime").glob("lwsm/open/*")), (
+            "the Open link folder was made in the real runtime folder"
+        )
     finally:
         if server is not None and alive:
             server.kill()
