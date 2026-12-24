@@ -1372,8 +1372,10 @@ class MainWindow(QMainWindow):
         self._opening: dict[Path, tuple[RowView, HolderIdentity | None]] = {}
         # What each row says of an Open or menu entry that failed.
         self._click_failures: dict[Path, str] = {}
+        # The project whose Open or menu entry the controller is asked about now.
+        self._clicked: Path | None = None
         controller.scheme_found.connect(self._finish_open)
-        controller.action_failed.connect(self._report_failure)
+        controller.action_failed.connect(self._on_action_failed)
         controller.port_taken.connect(self._offer_port_change)
         controller.action_done.connect(self._report_done)
         controller.confirmation_required.connect(self._ask_to_trust)
@@ -3357,6 +3359,22 @@ class MainWindow(QMainWindow):
 
             self.set_status_message(naming_it)
 
+    def _on_action_failed(self, path: Path, message: str) -> None:
+        """A failure the controller tells of: a click's, if one is asked about."""
+        if path == self._clicked:
+            self._report_click_failure(path, message)
+        else:
+            self._report_failure(path, message)
+
+    def _asked_by_click(self, path: Path, ask: Callable[[], bool]) -> bool:
+        """`ask` the controller for an Open or a menu entry of `path`, so that a
+        refusal goes with the next click."""
+        self._clicked = path
+        try:
+            return ask()
+        finally:
+            self._clicked = None
+
     def _report_click_failure(self, path: Path, message: str) -> None:
         """`_report_failure` for an Open or a menu entry, until the next one.
 
@@ -4575,7 +4593,9 @@ class MainWindow(QMainWindow):
             return False, None
         view = self._controller.row(path)
         if disclosing and before is not None:
-            if self._controller.holder_changed(path, shown):
+            if self._asked_by_click(
+                path, lambda: self._controller.holder_changed(path, shown)
+            ):
                 return False, None  # the controller has said why, as for Stop
             if (
                 view is None
@@ -5157,7 +5177,7 @@ class MainWindow(QMainWindow):
         record = self._record_at(path)
         action = None if record is None else project_actions.at(record.actions, index)
         if isinstance(action, project_actions.RunCommand):
-            self._controller.run_action(path, index)
+            self._run_command(path, index)
             return
         name = self._name_at(path)
         try:
@@ -5203,6 +5223,9 @@ class MainWindow(QMainWindow):
             ),
         )
 
+    def _run_command(self, path: Path, index: int) -> None:
+        self._asked_by_click(path, lambda: self._controller.run_action(path, index))
+
     def _open_custom_page(self, path: Path, action: project_actions.OpenUrl) -> None:
         """A page entry. On the project's port it goes through Open's
         disclosure first, since it is the same server (§ 4.3)."""
@@ -5219,6 +5242,8 @@ class MainWindow(QMainWindow):
 
     def _ask_to_run_command(self, path: Path, index: int, fingerprint: str) -> None:
         """A command not confirmed here: ask, and on Run confirm and run (§ 4.7)."""
+        # Polls run under the question, and what fails there is not the click's.
+        self._clicked = None
         record = self._record_at(path)
         action = None if record is None else project_actions.at(record.actions, index)
         if not isinstance(action, project_actions.RunCommand):
@@ -5234,13 +5259,13 @@ class MainWindow(QMainWindow):
         self._report_unsaved_yes(
             path, self._controller.confirm_command(path, fingerprint)
         )
-        self._controller.run_action(path, index)
+        self._run_command(path, index)
 
     def _report_unsaved_yes(self, path: Path, problem: str | None) -> None:
         """Say that a command will be asked about again, where `problem` is why
         its yes was not saved (§ 6). `_ask_to_trust` does it for a launcher."""
         if problem is not None:
-            self._report_failure(path, self._unsaved_yes(path, problem))
+            self._report_click_failure(path, self._unsaved_yes(path, problem))
 
     def _unsaved_yes(self, path: Path, problem: str) -> str:
         name = self._name_at(path)

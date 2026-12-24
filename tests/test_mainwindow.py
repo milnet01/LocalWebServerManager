@@ -14654,6 +14654,98 @@ def test_a_failed_command_is_reported_at_its_row_until_the_next_try(
     assert message_of(window) == "Refresh finished"
 
 
+def _refusing_then_not(controller, monkeypatch, name: str, refused: bool) -> None:
+    """The controller's `name` fails once, telling why, and works after that."""
+    answers = [refused]
+
+    def ask(path: Path, *_args: object) -> bool:
+        if not answers:
+            return not refused
+        controller.action_failed.emit(path, f"{name} was refused")
+        return answers.pop()
+
+    monkeypatch.setattr(controller, name, ask)
+
+
+def test_a_command_the_controller_refused_is_forgotten_at_the_next_try(
+    qtbot, built, monkeypatch
+) -> None:
+    """LWSM-1698. The row said that the command failed after it had worked."""
+    entry = '{"kind": "run_command", "label": "Refresh", "argv": ["true"]}'
+    rec = dataclasses.replace(record("a", 5005), actions=(entry,))
+    window, controller = window_for(qtbot, built, [rec], FakeProbe())
+    _refusing_then_not(controller, monkeypatch, "run_action", refused=False)
+
+    window.run_custom_action(rec.path, 0)
+    assert row_error(window, rec.path) == "run_action was refused"
+
+    window.run_custom_action(rec.path, 0)
+    assert row_error(window, rec.path) == ""
+
+
+def test_an_open_refused_for_its_holder_is_forgotten_at_the_next_try(
+    qtbot, built, monkeypatch
+) -> None:
+    opened: list = []
+    window = opening_window(
+        qtbot,
+        built,
+        [record("a", 5005)],
+        FakeProbe(5005, holder=os.getpid()),
+        opened,
+        managed=[],
+        disclose=lambda path, holder: True,
+    )
+    path = Path("/srv/a")
+    controller = window._controller
+    _refusing_then_not(controller, monkeypatch, "holder_changed", refused=True)
+
+    window._open_project(path)
+    assert row_error(window, path) == "holder_changed was refused"
+    assert opened == []
+
+    window._open_project(path)
+    assert row_error(window, path) == ""
+
+
+def test_a_failure_while_a_command_is_asked_about_is_not_the_clicks(
+    qtbot, built, monkeypatch
+) -> None:
+    """Polls run under the question. What one of them reports stays at the row."""
+    entry = '{"kind": "run_command", "label": "Refresh", "argv": ["true"]}'
+    rec = dataclasses.replace(record("a", 5005), actions=(entry,))
+    window, controller = window_for(qtbot, built, [rec], FakeProbe())
+
+    def ask(path: Path, index: int) -> bool:
+        controller.command_confirmation_required.emit(path, index, "fp")
+        return False
+
+    def answer(path: Path, _argv: tuple[str, ...]) -> bool:
+        controller.action_failed.emit(path, "cannot start a")
+        return False
+
+    monkeypatch.setattr(controller, "run_action", ask)
+    window._confirm_command = answer
+
+    window.run_custom_action(rec.path, 0)
+    window._forget_click_failure(rec.path)
+
+    assert row_error(window, rec.path) == "cannot start a"
+
+
+def test_a_command_s_yes_that_was_not_saved_is_forgotten_at_the_next_click(
+    qtbot, built
+) -> None:
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+    path = Path("/srv/a")
+    window._report_unsaved_yes(path, "disk is full")
+    assert "disk is full" in row_error(window, path)
+
+    window._forget_click_failure(path)
+
+    assert row_error(window, path) == ""
+
+
 def test_a_new_click_leaves_another_failure_of_the_row(qtbot, built) -> None:
     window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
     path = Path("/srv/a")
