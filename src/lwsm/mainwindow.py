@@ -3237,6 +3237,9 @@ class MainWindow(QMainWindow):
             # column needs a wider floor under it (LWSM-1200).
             self._align_columns()
             self._schedule_size_floor()
+        elif event.type() == QEvent.Type.WindowStateChange:
+            # Maximised or restored: the size that follows is not a cut.
+            self._expect_no_cut()
         elif event.type() == QEvent.Type.FontChange:
             # Same shape, same reason, and a second consequence of the style
             # sheet. QStyleSheetStyle resolves a font onto every descendant,

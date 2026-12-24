@@ -14783,6 +14783,36 @@ def test_a_size_placement_cut_is_not_saved_as_the_users(
     assert (saved[-1].width, saved[-1].height) == (REMEMBERED_WIDTH, 700)
 
 
+@pytest.mark.parametrize("opened", ["maximised", "at its size"])
+def test_a_window_just_restored_is_not_taken_for_cut(
+    qtbot, built, monkeypatch, opened
+) -> None:
+    """LWSM-1698. Restored within a moment of opening, the window got smaller, so
+    the whole screen was saved as the size the user had chosen."""
+    monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")
+    # The moment lasts however slow the machine is.
+    monkeypatch.setattr(placement, "KWIN_SCRIPT_KEEP_S", 600)
+    saved: list[Rect] = []
+    window = geometry_window(
+        qtbot,
+        built,
+        two_rows(),
+        size=(700, 500),
+        maximized=opened == "maximised",
+        place=lambda target, **_kwargs: target,
+        save_geometry=lambda rect, *_rest: saved.append(rect),
+    )
+    if opened == "at its size":
+        window.showMaximized()
+    qtbot.waitUntil(lambda: window.height() > 500)
+
+    window.showNormal()
+    qtbot.waitUntil(lambda: window.height() == 500)
+    window.close()
+
+    assert (saved[-1].width, saved[-1].height) == (700, 500)
+
+
 @pytest.mark.parametrize("then_the_user", [False, True])
 @pytest.mark.parametrize("cut", ["as it is shown", "as it is centred"])
 def test_a_size_kwin_cut_is_not_saved_as_the_users(
