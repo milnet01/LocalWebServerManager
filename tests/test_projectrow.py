@@ -1678,6 +1678,25 @@ def test_a_long_project_name_is_elided_and_keeps_its_full_name(qtbot, built) -> 
     )
 
 
+@pytest.mark.parametrize("percent", [100, 200])
+def test_a_long_name_is_cut_before_its_hidden_mark(qtbot, built, percent) -> None:
+    """LWSM-1698. The mark was cut off with the end of the name, so a hidden
+    project looked like any other while they were shown."""
+    long_name = "customer-dashboard-frontend-v2"
+    hidden = dataclasses.replace(record(long_name, 5005), hidden=True)
+    window, _ = window_for(qtbot, built, [hidden], FakeProbe(5005))
+    window.set_text_scale(percent)
+    window._show_hidden_action.trigger()
+    row = rows_of(window)[0]
+
+    drawn = row._name.text()
+
+    assert drawn.endswith("… (hidden)"), drawn
+    assert long_name.startswith(drawn.removesuffix("… (hidden)"))
+    assert row._name.fontMetrics().horizontalAdvance(drawn) <= row._name.width()
+    assert tooltip_text(row._name.toolTip()) == f"{long_name} (hidden)"
+
+
 def test_every_control_in_the_row_is_named_with_the_FULL_project_name(
     qtbot, built, tmp_path
 ) -> None:

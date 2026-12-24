@@ -1019,7 +1019,8 @@ class ProjectRow(QFrame):
         self._glyph_width = 0
         # The name as it should READ, before elision fits it to the column.
         # Set before `_apply_text_metrics`, which measures it.
-        self._name_display = display_text(row.name)
+        self._name_display = self._name_bare = display_text(row.name)
+        self._name_hidden = False
         # The column width `apply_column_widths` last handed down. Held rather
         # than read back from the label: `setFixedWidth` does not update
         # `width()` until Qt runs a layout pass, so eliding against `width()`
@@ -1667,6 +1668,10 @@ class ProjectRow(QFrame):
         self._elide_name()
         self._port.fit(widths[2])
 
+    def _with_mark(self, name: str) -> str:
+        """`name`, said to be hidden where the user hid this project."""
+        return hidden_name(name) if self._name_hidden else name
+
     def _elide_name(self) -> None:
         """Fit the displayed name to the name column, keeping the full one.
 
@@ -1679,6 +1684,7 @@ class ProjectRow(QFrame):
         """
         metrics = self.fontMetrics()
         width = self._name_width
+        bare = self._name_bare
         # A guard, not an optimisation: `elidedText` is free to cut a string
         # whose advance merely EQUALS the width it is given, and the column is
         # set to exactly that advance for any name under the cap -- which is
@@ -1686,8 +1692,13 @@ class ProjectRow(QFrame):
         if not width or metrics.horizontalAdvance(self._name_display) <= width:
             elided = self._name_display
         else:
-            elided = metrics.elidedText(
-                self._name_display, Qt.TextElideMode.ElideRight, width
+            # The mark is never what is cut, or a hidden project looks like any
+            # other.
+            marks = metrics.horizontalAdvance(self._name_display) - (
+                metrics.horizontalAdvance(bare)
+            )
+            elided = self._with_mark(
+                metrics.elidedText(bare, Qt.TextElideMode.ElideRight, width - marks)
             )
         self._name.setText(_isolated(elided))
         # Only when something was actually cut. A tooltip repeating the visible
@@ -2175,8 +2186,9 @@ class ProjectRow(QFrame):
         # string. Colour alone carries no meaning to a screen reader, and the
         # announcement below is built from the rendered cells precisely so no
         # accessibility string can drift from what is on screen.
-        name = display_text(row.name)
-        self._name_display = hidden_name(name) if row.hidden else name
+        self._name_bare = display_text(row.name)
+        self._name_hidden = row.hidden
+        self._name_display = self._with_mark(self._name_bare)
         self._elide_name()
         self.hide_action.setText(
             QCoreApplication.translate("ProjectRow", "&Show this project")
