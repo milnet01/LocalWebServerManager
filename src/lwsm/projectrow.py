@@ -71,7 +71,9 @@ from lwsm.controls import (
     MIN_TARGET_PX,
     WheelProofComboBox,
     WrappedLabel,
+    breakable,
     is_held_enter,
+    wrapped,
 )
 from lwsm.message import filled as _filled
 from lwsm.message import isolated as _isolated
@@ -279,30 +281,12 @@ def start_counter(row: RowView) -> tuple[str, ...]:
     )
 
 
-def wrapped(text: str, width: int, metrics: QFontMetrics) -> str:
-    """`text` with its lines broken at spaces, so that each fits `width`.
-
-    A single word wider than that keeps a line of its own, too wide.
-    """
-    lines = []
-    for line in text.split("\n"):
-        first, *words = line.split(" ")
-        kept = first
-        for word in words:
-            if metrics.horizontalAdvance(f"{kept} {word}") <= width:
-                kept = f"{kept} {word}"
-            else:
-                lines.append(kept)
-                kept = word
-        lines.append(kept)
-    return "\n".join(lines)
-
-
 def state_width(metrics: QFontMetrics) -> int:
     """The width the state column keeps, whatever state its rows are in.
 
     Every word an ordinary start and stop goes through fits it on one line. A
-    longer state wraps, so only its longest word counts. Kept wide enough for
+    longer state wraps, so only its longest word counts, or what Chinese keeps
+    together. Kept wide enough for
     one of those whole, the column would put the row's buttons past the one
     lens view `design-accessibility.md` holds a row to (LWSM-1659).
     """
@@ -313,7 +297,11 @@ def state_width(metrics: QFontMetrics) -> int:
         ProjectStatus.RUNNING,
         ProjectStatus.STOPPING,
     )
-    words = [word for status in ProjectStatus for word in state_word(status).split()]
+    words = [
+        piece.rstrip()
+        for status in ProjectStatus
+        for piece in breakable(state_word(status))
+    ]
     return max(
         metrics.horizontalAdvance(text)
         for text in ("stopped_", *map(state_word, ordinary), *words)
@@ -825,6 +813,20 @@ class PortCell(QLabel):
             )
         )
 
+    def widest_words(self) -> int:
+        """The widest anything under or in place of a port number gets."""
+        metrics = self.fontMetrics()
+        words = (
+            QCoreApplication.translate("ProjectRow", "(files: %1)").replace(
+                "%1", _isolated("65535")
+            ),
+            QCoreApplication.translate("ProjectRow", "(confirmed)"),
+            QCoreApplication.translate("ProjectRow", "(detected)"),
+        )
+        return max(
+            self.widest_port_line(), *(metrics.horizontalAdvance(w) for w in words)
+        )
+
     def fit(self, width: int) -> None:
         """Elide a socket path to a cell `width` wide, keeping its end, which
         names the file. The tooltip and the spoken text carry the whole path."""
@@ -1187,7 +1189,10 @@ class ProjectRow(QFrame):
         state_lines = max(
             2,
             *(
-                wrapped(state_word(status), self._state_floor, metrics).count("\n") + 1
+                wrapped(
+                    state_word(status), self._state_floor, metrics.horizontalAdvance
+                ).count("\n")
+                + 1
                 for status in ProjectStatus
             ),
         )
@@ -1288,7 +1293,8 @@ class ProjectRow(QFrame):
         """The state's word, wrapped to the width its column keeps."""
         if self._view is not None:
             word = state_word(self._view.status)
-            self._state.setText(wrapped(word, self._state_floor, self.fontMetrics()))
+            measure = self.fontMetrics().horizontalAdvance
+            self._state.setText(wrapped(word, self._state_floor, measure))
 
     def show_error(self, message: str, *, say: bool = True) -> None:
         """Put a failure under this row's controls, and announce it.
@@ -1620,7 +1626,7 @@ class ProjectRow(QFrame):
         ]
         widest_port = max(
             self._port_floor,
-            max(self._port.widest_port_line(), answer_width(self.fontMetrics()))
+            max(self._port.widest_words(), answer_width(self.fontMetrics()))
             + self._port.usage_reserve(),
         )
         frame = 2 * self.frameWidth()

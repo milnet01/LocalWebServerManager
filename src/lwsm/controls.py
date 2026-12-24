@@ -11,6 +11,7 @@ launch that only hands over to the first.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import cast
 
 from PySide6.QtCore import (
@@ -156,7 +157,7 @@ def act_once_on_enter(window: QWidget) -> None:
             widget.installEventFilter(repeats)
 
 
-def _breakable(text: str) -> list[str]:
+def breakable(text: str) -> list[str]:
     """`text` in the pieces a line may be broken between."""
     finder = QTextBoundaryFinder(QTextBoundaryFinder.BoundaryType.Line, text)
     # Qt counts in UTF-16 units, where Python counts characters.
@@ -167,6 +168,24 @@ def _breakable(text: str) -> list[str]:
         pieces.append(units[2 * start : 2 * end].decode("utf-16-le", "surrogatepass"))
         start = end
     return pieces
+
+
+def wrapped(text: str, width: int, measure: Callable[[str], int]) -> str:
+    """`text` with a line break wherever `width` pixels run out, by `measure`.
+
+    Broken only where the script allows it, which in Chinese is between most
+    letters. A piece wider than that keeps a line of its own, too wide.
+    """
+    lines = []
+    for paragraph in text.split("\n"):
+        line = ""
+        for piece in breakable(paragraph):
+            if line and measure((line + piece).rstrip()) > width:
+                lines.append(line.rstrip())
+                line = ""
+            line += piece
+        lines.append(line)
+    return "\n".join(lines)
 
 
 class WrappingCheckBox(QCheckBox):
@@ -186,21 +205,7 @@ class WrappingCheckBox(QCheckBox):
         return self.fontMetrics().size(Qt.TextFlag.TextShowMnemonic, words)
 
     def _wrapped(self, width: int) -> str:
-        """The words with a line break wherever `width` pixels run out.
-
-        Broken only where the script allows it, so a single long word stays
-        whole.
-        """
-        lines = []
-        for paragraph in self.text().split("\n"):
-            line = ""
-            for piece in _breakable(paragraph):
-                if line and self._text_size((line + piece).rstrip()).width() > width:
-                    lines.append(line.rstrip())
-                    line = ""
-                line += piece
-            lines.append(line)
-        return "\n".join(lines)
+        return wrapped(self.text(), width, lambda words: self._text_size(words).width())
 
     def _beside_the_words(self) -> int:
         """The width the style adds for the box, the gap and the focus ring."""

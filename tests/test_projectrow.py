@@ -21,6 +21,7 @@ from PySide6.QtCore import (
     QPoint,
     Qt,
 )
+from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QApplication, QWidget
 
 from core_translator import marked
@@ -2997,7 +2998,8 @@ def test_no_button_moves_in_any_state(
     assert_no_state_moves_a_button(window, monkeypatch, health_check=health_check)
 
 
-LONG_WORD = "someone-else-has-the-port"
+# No hyphen, where a line may break.
+LONG_WORD = "Portbelegungskonflikt"
 
 
 def _long_words(status) -> str:
@@ -3055,6 +3057,59 @@ def test_the_windows_smallest_size_holds_the_widest_answer(
 
     assert row._port.width() == needed
     assert row.plain_size().width() >= row.sizeHint().width()
+
+
+@pytest.mark.parametrize(
+    ("words", "changes"),
+    [
+        ("(files: %1)", {"port_override": 8000}),
+        ("(confirmed)", {"confirmed_port": 5005}),
+        ("(detected)", {}),
+    ],
+)
+def test_the_floor_has_room_for_the_words_under_a_port(
+    qtbot, built, words, changes
+) -> None:
+    """LWSM-1698. In Hebrew and five other languages one of these is wider than
+    "(sources differ)", and the smallest window got a sideways scroll bar."""
+    ours = dataclasses.replace(record("a", 5005), **changes)
+    longer = {words: f"{'m' * 20} {words}"}
+    with marked(longer, "ProjectRow"):
+        window, _ = window_for(qtbot, built, [ours], FakeProbe())
+        shown(qtbot, window)
+        row = rows_of(window)[0]
+        assert "m" * 20 in row._port.text(), "precondition"
+        row.apply_column_widths(row.natural_widths())
+        QApplication.processEvents()
+
+        assert row.plain_size().width() >= row.sizeHint().width()
+
+
+def test_a_long_state_breaks_where_its_script_allows(qtbot, qapp) -> None:
+    """LWSM-1698. Chinese has no spaces, so its longest state counted whole, and
+    every row had a wide gap after a state of three letters."""
+    chinese = {
+        "running": "运行中",
+        "stopped": "已停止",
+        "unknown": "未知",
+        "starting": "正在启动",
+        "stopping": "正在停止",
+        "running (wrong port)": "运行中（端口不符）",
+        "running (foreign)": "运行中（外部启动）",
+        "port blocked": "端口被占用",
+        "failed": "失败",
+    }
+    metrics = QFontMetrics(qapp.font())
+    with marked(chinese, "ProjectRow"):
+        width = projectrow.state_width(metrics)
+        long = projectrow.state_word(ProjectStatus.RUNNING_WRONG_PORT)
+        assert width < metrics.horizontalAdvance(long)
+        lines = projectrow.wrapped(long, width, metrics.horizontalAdvance).split("\n")
+
+    assert long == chinese["running (wrong port)"]
+    assert "".join(lines) == long
+    assert all(metrics.horizontalAdvance(line) <= width for line in lines)
+    assert not any(line.startswith("）") for line in lines)
 
 
 def test_a_row_keeps_room_for_an_answer_at_a_new_text_size(qtbot, built) -> None:
