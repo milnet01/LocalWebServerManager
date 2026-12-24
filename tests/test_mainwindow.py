@@ -45,7 +45,7 @@ from PySide6.QtWidgets import (
 )
 
 from banner import message_of
-from core_translator import in_capitals, marked, unmarked
+from core_translator import in_capitals, longer, marked, unmarked
 from fake_docker import FakeDocker, container
 from lwsm import (
     __version__,
@@ -14625,6 +14625,9 @@ LONG_QUESTIONS = {
     "port": lambda window: window._ask_port("a-long-project-name " * 5, "", ""),
     "socket": lambda window: window._ask_socket_path("a-long-project-name " * 5, ""),
     "health page": lambda window: window._ask_health_page("a-long-name " * 9, ""),
+    "port, one word": lambda window: window._ask_port("W" * 60, "", ""),
+    "socket, one word": lambda window: window._ask_socket_path("W" * 60, ""),
+    "health page, one word": lambda window: window._ask_health_page("W" * 60, ""),
 }
 
 
@@ -14656,6 +14659,35 @@ def test_every_question_with_a_long_text_fits_a_small_screen(
                 assert label.width() >= label.minimumSizeHint().width()
 
     shown_question(monkeypatch, lambda: ask(window), look)
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize("ask", ["port", "socket", "health page"])
+def test_a_prompt_in_a_much_longer_language_opens_whole(
+    qtbot, built, monkeypatch, app_font, ask
+) -> None:
+    """LWSM-1698. Qt opens a window over no more than two thirds of the screen."""
+    from PySide6.QtGui import QScreen
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    monkeypatch.setattr(
+        QScreen, "availableGeometry", lambda _screen: QRect(0, 0, 800, 800)
+    )
+    window, _ = window_for(qtbot, built, [record("a", 5005)], FakeProbe())
+    window.set_text_scale(200)
+    seen = []
+
+    def look(dialog) -> None:
+        seen.append(dialog)
+        (label,) = (w for w in dialog.findChildren(QLabel) if w.text())
+        assert label.height() >= label.heightForWidth(label.width())
+        for button in dialog.findChildren(QPushButton):
+            place = QRect(button.mapTo(dialog, QPoint(0, 0)), button.size())
+            assert dialog.rect().contains(place), button.text()
+
+    # Lines enough to pass two thirds of the screen, and to fit within it.
+    with longer(lambda source: f"{source} {'and more words ' * 14}", "ProjectRow"):
+        shown_question(monkeypatch, lambda: LONG_QUESTIONS[ask](window), look)
     assert len(seen) == 1
 
 

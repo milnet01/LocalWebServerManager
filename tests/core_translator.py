@@ -58,6 +58,11 @@ def marked(own: Mapping[str, str] | None = None, *contexts: str):
     )
 
 
+def longer(change: Callable[[str], str], *contexts: str):
+    """Each template of `contexts` as `change` words it."""
+    return _installed(change, contexts)
+
+
 def unmarked(text: str) -> str:
     """The English under the marks."""
     return text.replace("«", "").replace("»", "")

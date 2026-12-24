@@ -110,6 +110,7 @@ from lwsm.controls import (
     WrappedLabel,
     act_once_on_enter,
     announce,
+    open_within_screen,
 )
 from lwsm.foreign import HolderIdentity, Tree, TreeRefused, enumerate_tree
 from lwsm.logpanel import LogPanel
@@ -4994,7 +4995,7 @@ class MainWindow(QMainWindow):
                 "Port for %1, from %2 to %3. Leave it empty to use the "
                 "port the project's own files give:",
             ),
-            display_text(name),
+            self._name_in_prompt(name),
             str(low),
             str(high),
         )
@@ -5002,6 +5003,16 @@ class MainWindow(QMainWindow):
             QCoreApplication.translate("ProjectRow", "Change port"),
             f"{note}\n{question}" if note else question,
             entry,
+        )
+
+    def _name_in_prompt(self, name: str) -> str:
+        """`name` no wider than `_ask_text`'s field, which nothing can break where
+        it holds no space. Its end stays: that may be all that tells two apart."""
+        metrics = self.fontMetrics()
+        return metrics.elidedText(
+            display_text(name),
+            Qt.TextElideMode.ElideMiddle,
+            metrics.averageCharWidth() * PROMPT_CHARS,
         )
 
     def _ask_text(self, title: str, question: str, entry: str) -> str | None:
@@ -5034,6 +5045,7 @@ class MainWindow(QMainWindow):
         for widget in (label, edit, buttons):
             layout.addWidget(widget)
         edit.setFocus()
+        open_within_screen(dialog, buttons)
         accepted = _answered(dialog) == QDialog.DialogCode.Accepted
         return edit.text() if accepted else None
 
@@ -5100,7 +5112,7 @@ class MainWindow(QMainWindow):
                     "Full path of the unix socket %1 listens on, such as\n"
                     "/run/user/1000/site.sock. Leave it empty to use the port:",
                 ),
-                display_text(name),
+                self._name_in_prompt(name),
             ),
             current,
         )
@@ -5445,7 +5457,7 @@ class MainWindow(QMainWindow):
                 QCoreApplication.translate(
                     "ProjectRow", "Page to ask %1 for, such as /health:"
                 ),
-                display_text(name),
+                self._name_in_prompt(name),
             ),
             current,
         )
