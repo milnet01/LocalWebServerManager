@@ -89,8 +89,8 @@ Three consequences, which the invariants in § 5 trace back to:
 
 ## 4. Design
 
-One new core module, `src/lwsm/scanner.py`. No Qt at all — not even `QtCore`,
-matching `src/lwsm/ports.py`, because nothing here emits a signal.
+One new core module, `src/lwsm/scanner.py`. From Qt it takes only `QtCore`'s
+mark for a translatable sentence, because nothing here emits a signal.
 
 ### 4.1 What the Scanner returns
 
@@ -1342,8 +1342,8 @@ then 2 within the second, then rule 3 across both. The launcher is the file
 that actually runs, and rule 3's own wording ("only when neither port rule 1
 nor port rule 2 found anything") already scopes across both sources, which only
 file-major makes coherent. "Both sources" means whatever the § 4.4 table gives
-that launcher kind, in its listed order — **two for launcher rules 0 and 1,
-one for launcher rules 2, 3 and 4**. Rule 2's single source is the chosen
+that launcher kind, in its listed order — **two for launcher rules 0, 1, 3 and 4,
+one for launcher rule 2**. Rule 2's single source is the chosen
 `scripts` value; an implementer who went looking for a second one would find
 only the rest of `package.json`, which § 4.4 measures as fabricating 7 from
 `"get-port": "^7.0.0"`. § 11 carries the amendment.
@@ -1766,7 +1766,7 @@ is the property the derivation exists for.
 
 Two new files, `tests/test_scanner.py` and `tests/scanner_fixtures.py`.
 `tests/test_layering.py` gains one new test and a widened `CORE_MODULES` list. Every test is headless (`testing-overrides.md § T6`); the
-module imports no Qt, so none of them needs `pytest-qt`.
+module needs no Qt application, so none of them needs `pytest-qt`.
 
 **The fixture tree is the deliverable, not scaffolding.** A session-scoped
 fixture builds a throwaway tree via **`tmp_path_factory.mktemp("scan_root")`**

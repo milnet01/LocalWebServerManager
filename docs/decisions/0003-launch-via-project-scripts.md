@@ -63,7 +63,8 @@ Specifics:
   `PATH HOME USER LOGNAME SHELL LANG LC_* TERM TZ XDG_RUNTIME_DIR
   XDG_SESSION_TYPE DISPLAY XAUTHORITY WAYLAND_DISPLAY
   DBUS_SESSION_BUS_ADDRESS`,
-  plus `PORT` (ADR-0002), `LWSM_MANAGED` (ADR-0006) and, where the
+  plus `PORT` (ADR-0002), `LWSM_MANAGED` and, where there is a link file,
+  `LWSM_OPEN_URL_FILE` (both ADR-0006), and, where the
   project has a browser chosen, `BROWSER` naming it (LWSM-1586). Passing
   `os.environ` through would hand every scanned project —
   including a hostile one — `SSH_AUTH_SOCK` (a live signing
@@ -205,7 +206,8 @@ sentence under it names that port.
   **A Stop clicked before the Quit is still carried out**: the exit
   waits for the servers and foreign processes being stopped, as long
   as the grace period and `SIGKILL` take, and begins each
-  `systemctl stop` and Compose Stop still queued. A `systemctl`
+  `systemctl stop` and Compose Stop still queued, though a Compose
+  Stop still waiting on Docker may be left (LWSM-1628 § 6). A `systemctl`
   start or restart not begun yet is dropped.
 
 ### Service-managed projects are the exception

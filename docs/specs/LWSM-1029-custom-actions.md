@@ -152,7 +152,8 @@ The URL is parsed with `QUrl(url, QUrl.ParsingMode.StrictMode)` and must be
 valid, with scheme `http` or `https`, a non-empty host, and no user name or
 password. With `with_port`, it must carry no port of its own, and
 `build_url` calls `QUrl.setPort` with the row's `RowView.open_port`, the
-port Open uses. On a row whose holder is not `managed`, a `with_port` entry first asks
+port Open uses. On a row whose open port is not held by the project's own server
+(`RowView.open_port_is_ours`), a `with_port` entry first asks
 Open's disclosure question and opens nothing if the row changed meanwhile, as
 `MainWindow._open_project` does (LWSM-1445). No string is ever substituted into the text. With no port to
 use, the entry is disabled (§ 4.5) and `build_url` refuses.

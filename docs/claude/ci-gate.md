@@ -87,7 +87,7 @@ fetch a newer toolchain on 2026-10-08 (LWSM-1413). actionlint runs the
 its version as a `uses:` input and a `uses:` input cannot read a shell
 variable. The workflow repeats the literal and the contract test asserts
 the two are equal — the test is doing the job interpolation does for the
-other three.
+others.
 
 There is no compile step. `scripts/local-ci.sh` runs, in order: the
 tool-version check against `scripts/ci-tools.env`, `uv sync --locked`, the

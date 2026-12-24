@@ -100,7 +100,7 @@ Nothing detects a socket path from a project's files (§ 9).
 
 ### 4.3 The snapshot
 
-`ports.PortSnapshot` gains three fields, defaulted so every existing fake
+`ports.PortSnapshot` gains these fields, defaulted so every existing fake
 still constructs:
 
 ```python
@@ -112,6 +112,8 @@ socket_holders: Mapping[str, int] = field(default_factory=dict)
 # False when the kernel would not list its unix sockets: a path missing from
 # `sockets` is then unknown, not free.
 sockets_read: bool = True
+# The asked paths nobody could look at, on a dead mount say (step 9).
+sockets_unanswered: frozenset[str] = frozenset()
 
 
 def socket_bound(self, path: str) -> bool: ...

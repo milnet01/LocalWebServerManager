@@ -391,7 +391,7 @@ Plain PHP behaves as every process-managed project. For Compose:
 | Relaunch | the first due reading finds the containers by label: the row reads `running` and Stop works; § 6 has the exception. Nothing is adopted or remembered |
 | Reboot, or Docker restarts | the file's restart policy decides: `always` comes back even after a Stop, `unless-stopped` only if it was not stopped, no policy stays stopped |
 | Start at login | works, since a free port reads `stopped` with no reading. Where a port is held, the start waits up to `LOGIN_HOLD_SECONDS = 30` for Docker to say by whom, and is then a missed one. If Docker is not up yet, § 4.8's message shows and the row counts as a missed login start |
-| Restore offer (LWSM-1035) | not made, as it reads `started.json` |
+| Restore offer (LWSM-1035) | not made, as it reads `started.json`; a Restart that a quit cut off is offered (LWSM-1428 § 4.5) |
 
 Policies: https://docs.docker.com/engine/containers/start-containers-automatically/
 (2026-12-22).

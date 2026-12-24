@@ -273,7 +273,7 @@ the gate for you and scans the pushed commits for secrets. A docs-only
 push runs only the documentation checks (`./scripts/local-ci.sh --docs`).
 
 Before cutting a release, `./scripts/local-release.sh` reports
-whether one is safe to cut. It changes nothing.
+whether one is safe to cut. It changes nothing git tracks.
 
 Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [ROADMAP.md](ROADMAP.md),
 where everything planned has a stable ID.

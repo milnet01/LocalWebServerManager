@@ -526,7 +526,8 @@ cannot verify is never released.
 
 - **INV-12** — `update_fetch.py` is the only module under `src/lwsm/` that
   imports `QNetworkAccessManager`, `urllib`, `http.client` or `socket`, except
-  `health.py`, whose `http.client` and `socket` reach `localhost` only.
+  `health.py`, whose `http.client` and `socket` reach `localhost` only, and
+  `sockdiag.py`, whose `socket` asks this machine's kernel (LWSM-1020).
   *Test:* `tests/test_layering.py`, an AST walk like its others — a planted
   `import urllib.request` in a scratch copy of another module → flagged.
   *Breaks when:* the download moves into `update.py` or a UI module.
