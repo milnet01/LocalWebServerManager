@@ -9770,6 +9770,30 @@ def test_an_unknown_uid_reads_as_unknown_in_the_disclosure(
     assert "None" not in text, text
 
 
+@pytest.mark.parametrize("own", [True, False], ids=["own service", "stranger"])
+def test_the_question_says_when_the_holder_is_the_projects_own_service(
+    qtbot, built, monkeypatch, own
+) -> None:
+    """LWSM-1705: it was said to be a server from elsewhere, as a stranger's is."""
+    from lwsm.service import Holder
+
+    window, controller = window_for(qtbot, built, [record("a", 5005)], FakeProbe(5005))
+    path = Path("/srv/a")
+    row = dataclasses.replace(controller.row(path), own_unit=own)
+    monkeypatch.setattr(controller, "row", lambda _path: row)
+
+    dialog = asked_dialog(
+        monkeypatch,
+        lambda: window._disclose_dialog(path, Holder(pid=4242, unit="a.service")),
+    )
+    text = dialog.view.toPlainText()
+
+    assert "Service:\na.service\n" in text, text
+    assert ("is running as its systemd service." in text) is own, text
+    assert ("this manager did not start" in text) is not own, text
+    assert ("own service" in dialog.windowTitle()) is own, dialog.windowTitle()
+
+
 @pytest.mark.parametrize(
     ("merged_port", "kept"), [(3000, 5005), (4000, None)], ids=["same", "changed"]
 )

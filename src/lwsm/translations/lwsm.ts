@@ -2922,6 +2922,33 @@ Start this app each time you log in, waiting in the tray?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>This is the project&apos;s own service</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This is the project&apos;s own service. Continue?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is running as its systemd service.
+
+Service:
+%2
+
+Program:
+%3
+
+Running as uid:
+%4
+
+Command:
+%5
+
+Started:
+%6</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>%1&apos;s socket is held by a server this manager did not start.
 
 Service:

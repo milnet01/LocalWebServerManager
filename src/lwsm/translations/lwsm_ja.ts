@@ -2331,6 +2331,48 @@ Replace it?</source>
         <source>This server was not started here. Continue?</source>
         <translation>このサーバーはこのアプリが起動したものではありません。続けますか?</translation>
     </message>
+    <message>
+        <source>This is the project&apos;s own service</source>
+        <translation>このプロジェクト自身のサービスです</translation>
+    </message>
+    <message>
+        <source>This is the project&apos;s own service. Continue?</source>
+        <translation>このプロジェクト自身のサービスです。続けますか?</translation>
+    </message>
+    <message>
+        <source>%1 is running as its systemd service.
+
+Service:
+%2
+
+Program:
+%3
+
+Running as uid:
+%4
+
+Command:
+%5
+
+Started:
+%6</source>
+        <translation>%1 は自身の systemd サービスとして実行中です。
+
+サービス:
+%2
+
+プログラム:
+%3
+
+実行ユーザーの UID:
+%4
+
+コマンド:
+%5
+
+開始日時:
+%6</translation>
+    </message>
     <message numerus="yes">
         <source>Listed %1 of %2 projects</source>
         <translation>

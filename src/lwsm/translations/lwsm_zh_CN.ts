@@ -2331,6 +2331,48 @@ Replace it?</source>
         <source>This server was not started here. Continue?</source>
         <translation>此服务器不是在这里启动的。要继续吗？</translation>
     </message>
+    <message>
+        <source>This is the project&apos;s own service</source>
+        <translation>这是该项目自己的服务</translation>
+    </message>
+    <message>
+        <source>This is the project&apos;s own service. Continue?</source>
+        <translation>这是该项目自己的服务。要继续吗？</translation>
+    </message>
+    <message>
+        <source>%1 is running as its systemd service.
+
+Service:
+%2
+
+Program:
+%3
+
+Running as uid:
+%4
+
+Command:
+%5
+
+Started:
+%6</source>
+        <translation>%1 正作为其 systemd 服务运行。
+
+服务：
+%2
+
+程序：
+%3
+
+运行身份 (uid)：
+%4
+
+命令：
+%5
+
+启动时间：
+%6</translation>
+    </message>
     <message numerus="yes">
         <source>Listed %1 of %2 projects</source>
         <translation>

@@ -2439,6 +2439,48 @@ Replace it?</source>
         <source>This server was not started here. Continue?</source>
         <translation>Этот сервер запущен не здесь. Продолжить?</translation>
     </message>
+    <message>
+        <source>This is the project&apos;s own service</source>
+        <translation>Это собственная служба проекта</translation>
+    </message>
+    <message>
+        <source>This is the project&apos;s own service. Continue?</source>
+        <translation>Это собственная служба проекта. Продолжить?</translation>
+    </message>
+    <message>
+        <source>%1 is running as its systemd service.
+
+Service:
+%2
+
+Program:
+%3
+
+Running as uid:
+%4
+
+Command:
+%5
+
+Started:
+%6</source>
+        <translation>%1 работает как собственная служба systemd.
+
+Служба:
+%2
+
+Программа:
+%3
+
+Работает от uid:
+%4
+
+Команда:
+%5
+
+Запущен:
+%6</translation>
+    </message>
     <message numerus="yes">
         <source>Listed %1 of %2 projects</source>
         <translation>

@@ -2385,6 +2385,48 @@ Replace it?</source>
         <source>This server was not started here. Continue?</source>
         <translation>השרת הזה לא הופעל מכאן. להמשיך?</translation>
     </message>
+    <message>
+        <source>This is the project&apos;s own service</source>
+        <translation>זה השירות של הפרויקט עצמו</translation>
+    </message>
+    <message>
+        <source>This is the project&apos;s own service. Continue?</source>
+        <translation>זה השירות של הפרויקט עצמו. להמשיך?</translation>
+    </message>
+    <message>
+        <source>%1 is running as its systemd service.
+
+Service:
+%2
+
+Program:
+%3
+
+Running as uid:
+%4
+
+Command:
+%5
+
+Started:
+%6</source>
+        <translation>%1 פועל כשירות systemd שלו.
+
+שירות:
+%2
+
+תוכנית:
+%3
+
+פועל בתור uid:
+%4
+
+פקודה:
+%5
+
+התחיל:
+%6</translation>
+    </message>
     <message numerus="yes">
         <source>Listed %1 of %2 projects</source>
         <translation>

@@ -2601,6 +2601,48 @@ Replace it?</source>
         <source>This server was not started here. Continue?</source>
         <translation>لم يُشغَّل هذا الخادم من هنا. هل تريد المتابعة؟</translation>
     </message>
+    <message>
+        <source>This is the project&apos;s own service</source>
+        <translation>هذه خدمة المشروع نفسه</translation>
+    </message>
+    <message>
+        <source>This is the project&apos;s own service. Continue?</source>
+        <translation>هذه خدمة المشروع نفسه. هل تريد المتابعة؟</translation>
+    </message>
+    <message>
+        <source>%1 is running as its systemd service.
+
+Service:
+%2
+
+Program:
+%3
+
+Running as uid:
+%4
+
+Command:
+%5
+
+Started:
+%6</source>
+        <translation>يعمل %1 كخدمة systemd الخاصة به.
+
+الخدمة:
+%2
+
+البرنامج:
+%3
+
+يعمل بمعرّف المستخدم uid:
+%4
+
+الأمر:
+%5
+
+وقت البدء:
+%6</translation>
+    </message>
     <message numerus="yes">
         <source>Listed %1 of %2 projects</source>
         <translation>

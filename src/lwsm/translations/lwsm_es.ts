@@ -2385,6 +2385,48 @@ Replace it?</source>
         <source>This server was not started here. Continue?</source>
         <translation>Este servidor no se inició desde aquí. ¿Continuar?</translation>
     </message>
+    <message>
+        <source>This is the project&apos;s own service</source>
+        <translation>Este es el servicio propio del proyecto</translation>
+    </message>
+    <message>
+        <source>This is the project&apos;s own service. Continue?</source>
+        <translation>Este es el servicio propio del proyecto. ¿Continuar?</translation>
+    </message>
+    <message>
+        <source>%1 is running as its systemd service.
+
+Service:
+%2
+
+Program:
+%3
+
+Running as uid:
+%4
+
+Command:
+%5
+
+Started:
+%6</source>
+        <translation>%1 está en marcha como su propio servicio de systemd.
+
+Servicio:
+%2
+
+Programa:
+%3
+
+En marcha con el uid:
+%4
+
+Comando:
+%5
+
+Inicio:
+%6</translation>
+    </message>
     <message numerus="yes">
         <source>Listed %1 of %2 projects</source>
         <translation>

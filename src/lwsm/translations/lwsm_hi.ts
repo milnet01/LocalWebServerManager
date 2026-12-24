@@ -2385,6 +2385,48 @@ Replace it?</source>
         <source>This server was not started here. Continue?</source>
         <translation>यह सर्वर यहाँ से शुरू नहीं किया गया था। जारी रखें?</translation>
     </message>
+    <message>
+        <source>This is the project&apos;s own service</source>
+        <translation>यह प्रोजेक्ट की अपनी सेवा है</translation>
+    </message>
+    <message>
+        <source>This is the project&apos;s own service. Continue?</source>
+        <translation>यह प्रोजेक्ट की अपनी सेवा है। जारी रखें?</translation>
+    </message>
+    <message>
+        <source>%1 is running as its systemd service.
+
+Service:
+%2
+
+Program:
+%3
+
+Running as uid:
+%4
+
+Command:
+%5
+
+Started:
+%6</source>
+        <translation>%1 अपनी systemd सेवा के रूप में चालू है।
+
+सेवा:
+%2
+
+प्रोग्राम:
+%3
+
+चलाने वाले का uid:
+%4
+
+कमांड:
+%5
+
+शुरू हुआ:
+%6</translation>
+    </message>
     <message numerus="yes">
         <source>Listed %1 of %2 projects</source>
         <translation>

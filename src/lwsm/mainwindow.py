@@ -4214,7 +4214,27 @@ class MainWindow(QMainWindow):
         )
         # Whole sentences for a port and for a socket, never a noun spliced in:
         # a translation has to inflect it.
-        if self._serves_on_socket(project):
+        title = QCoreApplication.translate(
+            "ProjectRow", "This server was not started here"
+        )
+        asks = QCoreApplication.translate(
+            "ProjectRow", "This server was not started here. Continue?"
+        )
+        row = self._controller.row(project)
+        if row is not None and row.own_unit and unit:
+            title = QCoreApplication.translate(
+                "ProjectRow", "This is the project's own service"
+            )
+            asks = QCoreApplication.translate(
+                "ProjectRow", "This is the project's own service. Continue?"
+            )
+            question = QCoreApplication.translate(
+                "ProjectRow",
+                "%1 is running as its systemd service."
+                "\n\nService:\n%2\n\nProgram:\n%3\n\nRunning as uid:\n%4"
+                "\n\nCommand:\n%5\n\nStarted:\n%6",
+            )
+        elif self._serves_on_socket(project):
             question = QCoreApplication.translate(
                 "ProjectRow",
                 "%1's socket is held by a server this manager did not start."
@@ -4230,13 +4250,9 @@ class MainWindow(QMainWindow):
             )
         name, service, program, uid, command, since = map(no_layout_forgery, fields)
         return self._ask_long_question(
-            QCoreApplication.translate(
-                "ProjectRow", "This server was not started here"
-            ),
+            title,
             # The question itself, which below the details would be out of view.
-            QCoreApplication.translate(
-                "ProjectRow", "This server was not started here. Continue?"
-            ),
+            asks,
             _filled(
                 question, name, service, program, uid, _left_to_right(command), since
             ),
