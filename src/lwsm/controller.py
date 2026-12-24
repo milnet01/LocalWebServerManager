@@ -546,6 +546,8 @@ class SupportsSupervision(Protocol):
 class SupportsTrust(Protocol):
     def confirm(self, project: Path, fingerprint: str) -> str | None: ...
 
+    def save_again(self, project: Path) -> str | None: ...
+
     def revoke(self, project: Path) -> str | None: ...
 
     def confirm_command(self, project: Path, fingerprint: str) -> str | None: ...
@@ -3249,6 +3251,14 @@ class ProjectController(QObject):
         if self._supervisor is None:
             return None
         return self._supervisor.trust.confirm(path, fingerprint)
+
+    def why_login_yes_is_unsaved(self, path: Path) -> str | None:
+        """Why the yes that a login start of `path` needs is still not saved,
+        after one more try, or None. systemd starts a unit without one."""
+        record = self._record(path)
+        if self._supervisor is None or record is None or self._start_unit(record):
+            return None
+        return self._supervisor.trust.save_again(path)
 
     def stop_all_split(self) -> tuple[list[RowView], list[RowView]]:
         """What Stop all would stop, and what it would leave running.

@@ -260,6 +260,9 @@ class RecordingTrust:
     def confirm(self, project: Path, fingerprint: str) -> None:
         raise AssertionError("nothing in these tests confirms")
 
+    def save_again(self, project: Path) -> str | None:
+        return None
+
     def confirm_command(self, project: Path, fingerprint: str) -> str | None:
         self.commands.append((project, fingerprint))
         return None

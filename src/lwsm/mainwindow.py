@@ -4765,7 +4765,10 @@ class MainWindow(QMainWindow):
         needs it, so a login start never has to: nobody is there to answer
         it. Then it offers to turn on the app's own login start, where that is
         off (LWSM-1676). A no to either, a launcher that could never start, or
-        an answer that could not be saved leaves it off.
+        an answer that could not be saved leaves it off. The app's own is turned
+        on only once the project is saved as ticked, so a refused save does not
+        leave an app that starts at every login with nothing to start. The tick
+        itself stays then, as every choice whose save was refused does.
         """
         name = self._name_at(path)
         if on:
@@ -4791,15 +4794,25 @@ class MainWindow(QMainWindow):
                     self._untick_login(path)
                     self._report_failure(path, self._login_yes_unsaved(path, problem))
                     return
-            if not self._app_starts_at_login_too(path):
+            elif not self._earlier_yes_is_saved(path):
                 self._untick_login(path)
                 return
+        switch = self._login_switch
+        # The app's own login start, where that must be turned on as well.
+        app_too = switch if on and switch is not None and not switch.is_on() else None
+        if app_too is not None and not self._ask_login_start(name):
+            self._untick_login(path)
+            self._say_login_off(name)
+            return
         # Whether this copy can see to it that the app starts at login.
-        depends = on and self._login_switch is None
-        records = [
-            replace(record, start_at_login=on) if record.path == path else record
-            for record in self._controller.records()
-        ]
+        depends = on and switch is None
+
+        def ticked(value: bool) -> list[ProjectRecord]:
+            return [
+                replace(record, start_at_login=value) if record.path == path else record
+                for record in self._controller.records()
+            ]
+
         message = Worded(
             lambda: (
                 QCoreApplication.translate(
@@ -4815,19 +4828,28 @@ class MainWindow(QMainWindow):
                 )
             ).replace("%1", _isolated(name))
         )
-        self.set_status_message(self._write_records(records, message, "start at login"))
+        said, saved = self._saved_records(ticked(on), message, "start at login")
+        if (
+            app_too is not None
+            and saved
+            and not self._app_starts_at_login_too(path, app_too)
+        ):
+            self._write_records(ticked(False), message, "start at login")
+            return
+        self.set_status_message(said)
 
-    def _app_starts_at_login_too(self, path: Path) -> bool:
-        """Offer to turn on the app's own login start, where it is off: nothing
-        else starts a ticked project (LWSM-1676). False where the user said no
-        or it could not be turned on, which this says."""
-        switch = self._login_switch
-        if switch is None or switch.is_on():
+    def _earlier_yes_is_saved(self, path: Path) -> bool:
+        """Whether a login start will find the yes given before, saving it now
+        where that failed. Says why it will not."""
+        problem = self._controller.why_login_yes_is_unsaved(path)
+        if problem is None:
             return True
-        name = self._name_at(path)
-        if not self._ask_login_start(name):
-            self._say_login_off(name)
-            return False
+        self._report_failure(path, self._login_yes_unsaved(path, problem))
+        return False
+
+    def _app_starts_at_login_too(self, path: Path, switch: LoginSwitch) -> bool:
+        """Turn on the app's own login start: nothing else starts a ticked
+        project (LWSM-1676). False where that could not be, which this says."""
         try:
             switch.turn_on()
         except ConfigFileNotDurable as exc:
@@ -5128,6 +5150,7 @@ class MainWindow(QMainWindow):
         """
         check = self._controller.launcher_check(path)
         if check is None:
+            self._earlier_yes_is_saved(path)
             return
         if isinstance(check, str):
             self._report_failure(path, check)

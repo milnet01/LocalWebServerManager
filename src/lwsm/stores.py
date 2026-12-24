@@ -179,6 +179,8 @@ class TrustStore:
         self._confirmed: dict[Path, str] = {}
         # Custom commands the user confirmed (LWSM-1029), oldest first.
         self._commands: dict[Path, list[str]] = {}
+        # Projects whose yes to a launcher no save has reached.
+        self._unsaved: set[Path] = set()
         self._lock = threading.Lock()
         self._path = path
         self._bounded = BoundedReasons(
@@ -318,6 +320,7 @@ class TrustStore:
             }
         failed = _write_document(self._path, payload, prefix=".trust-")
         if failed is None:
+            self._unsaved.clear()
             self._save_failure_noted = False
         elif not self._save_failure_noted:
             # Once per run of failures, so a read-only directory does not grow
@@ -351,7 +354,15 @@ class TrustStore:
         key = self._key(project) or Path(project).absolute()
         with self._lock:
             self._confirmed[key] = fingerprint
+            self._unsaved.add(key)
             return self._save()
+
+    def save_again(self, project: Path) -> str | None:
+        """Save this project's yes where an earlier save failed. Returns what
+        `confirm` does; nothing is written where it was saved already."""
+        key = self._key(project) or Path(project).absolute()
+        with self._lock:
+            return self._save() if key in self._unsaved else None
 
     def is_confirmed(self, project: Path, fingerprint: str) -> bool:
         # Unresolved is unconfirmed: the user is asked rather than trusted.

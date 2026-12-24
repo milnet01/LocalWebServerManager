@@ -139,6 +139,29 @@ def test_a_command_s_yes_that_was_not_saved_gives_the_reason(tmp_path: Path) -> 
     assert TrustStore().confirm_command(Path("/srv/a"), FINGERPRINT) is None
 
 
+def test_a_yes_that_was_not_saved_is_saved_when_asked_again(tmp_path: Path) -> None:
+    """LWSM-1698. A login start is a new copy of the app, which reads the file."""
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file, so nothing can be created beneath it")
+    path = blocker / "trust.json"
+    store = TrustStore(path)
+    project = tmp_path / "a"
+    assert store.confirm(project, FINGERPRINT) is not None
+    assert store.is_confirmed(project, FINGERPRINT)
+
+    assert store.save_again(tmp_path / "b") is None, "that one owes nothing"
+    assert store.save_again(project) is not None
+
+    blocker.unlink()
+    assert store.save_again(project) is None
+    assert TrustStore(path).is_confirmed(project, FINGERPRINT)
+
+    # Saved now, so asking again writes nothing.
+    path.unlink()
+    assert store.save_again(project) is None
+    assert not path.exists()
+
+
 # --- 04.4: a non-finite number never reaches the file -------------------------
 
 

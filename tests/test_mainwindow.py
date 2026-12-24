@@ -10675,18 +10675,16 @@ def test_ticking_a_confirmed_project_saves_it_without_asking(
     assert ticked(saves)[-1] == [False, False]
 
 
+TICKED_B = "b will start when you log in"
+
+
 @pytest.mark.parametrize(
     ("answer", "problem", "saved", "said"),
     [
-        (True, None, [[False, True]], "b will start when you log in"),
-        (
-            True,
-            ConfigFileNotDurable("no fsync"),
-            [[False, True]],
-            "b will start when you log in",
-        ),
+        (True, None, [[False, True]], TICKED_B),
+        (True, ConfigFileNotDurable("no fsync"), [[False, True]], TICKED_B),
         (False, None, [], "b will not start when you log in"),
-        (True, ConfigFileError("disk is full"), [], None),
+        (True, ConfigFileError("disk is full"), [[False, True], [False, False]], None),
     ],
     ids=["yes", "yes-not-durable", "no", "yes-but-not-written"],
 )
@@ -10718,11 +10716,74 @@ def test_ticking_offers_to_start_the_app_at_login_too(
     assert offered == ["b"]
     assert turned_on == ([True] if answer else [])
     assert ticked(saves) == saved
-    assert row_named(window, "b").login_action.isChecked() is bool(saved)
+    assert row_named(window, "b").login_action.isChecked() is (said == TICKED_B)
     if said is None:
         assert "disk is full" in row_error(window, Path("/srv/b"))
     else:
         assert message_of(window) == said
+
+
+def test_a_refused_save_does_not_start_the_app_at_login(
+    qtbot, built, tmp_path, monkeypatch
+) -> None:
+    """LWSM-1698. The app was set to start at every login first, and then had no
+    project to start. The tick stays, as after any refused save."""
+    window, _controller, _saves, _asked, _trusted = login_window(
+        qtbot, built, tmp_path, monkeypatch, check=None
+    )
+    turned_on: list[bool] = []
+    window._login_switch = LoginSwitch(
+        is_on=lambda: False, turn_on=lambda: turned_on.append(True)
+    )
+    window._ask_login_start = lambda _name: True
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise RegistryError("the disk is full")
+
+    window._projects_file = dataclasses.replace(window._projects_file, save=refuse)
+
+    row_named(window, "b").login_action.trigger()
+
+    assert turned_on == []
+    assert "not saved: the disk is full" in message_of(window)
+    assert row_named(window, "b").login_action.isChecked()
+
+
+@pytest.mark.parametrize("route", ["the tick", "a new command"])
+def test_a_yes_that_was_not_saved_before_is_saved_for_a_login_start(
+    qtbot, built, tmp_path, monkeypatch, route
+) -> None:
+    """LWSM-1698. The yes held until the app closed, so nothing was asked, and the
+    login start, which knows saved answers only, was refused."""
+    if route == "the tick":
+        window, controller, saves, _asked, _trusted = login_window(
+            qtbot, built, tmp_path, monkeypatch, check=None
+        )
+    else:
+        window, controller, _asked, _trusted = change_login_command(
+            qtbot, built, tmp_path, monkeypatch, None
+        )
+        saves = []
+    path = Path("/srv/b" if route == "the tick" else "/srv/a")
+    answers = ["the disk is full", None]
+    monkeypatch.setattr(
+        controller, "why_login_yes_is_unsaved", lambda _path: answers.pop(0)
+    )
+
+    def again() -> None:
+        if route == "the tick":
+            window._rows[path].login_action.trigger()
+        else:
+            window._ask_about_login_command(path)
+
+    again()
+    assert "the disk is full" in row_error(window, path)
+    assert ticked(saves) == []
+    assert window._rows[path].login_action.isChecked() is (route != "the tick")
+
+    again()
+    assert answers == []
+    assert window._rows[path].login_action.isChecked()
 
 
 def test_a_copy_with_no_login_switch_says_the_start_depends_on_the_app(

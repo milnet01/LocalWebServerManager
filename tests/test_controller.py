@@ -5093,6 +5093,21 @@ def test_forgetting_trust_revokes_it(qtbot, controllers) -> None:
     assert supervisor.trust.revoked == [Path("/srv/a")]
 
 
+@pytest.mark.parametrize("unit", [None, "a.service"])
+def test_only_a_start_that_needs_a_yes_asks_whether_it_is_saved(
+    qtbot, controllers, unit
+) -> None:
+    """LWSM-1698. systemd starts a unit, so the tick needs no yes to it."""
+    supervisor = FakeSupervisor()
+    supervisor.trust.save_again = lambda _project: "disk full"
+    ours = replace(startable(), unit=unit)
+    controller = supervised(controllers, [ours], FakeProbe(), supervisor)
+
+    said = controller.why_login_yes_is_unsaved(ours.path)
+
+    assert said == (None if unit else "disk full")
+
+
 def test_forgetting_trust_passes_on_a_withdrawal_that_was_not_saved(
     qtbot, controllers
 ) -> None:
