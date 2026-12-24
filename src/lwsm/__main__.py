@@ -1611,13 +1611,6 @@ def main(argv: list[str] | None = None) -> int:
     # derived from the environment, so a newline in it could forge a second
     # line of output, and `quoted` is already the project's answer for a value
     # from outside reaching a human.
-    #
-    # **Covered by no test, and that is a property of where it sits.** This line
-    # is in `main()`, past the `build_window` seam and before the blocking
-    # `app.exec()`, so an in-process test cannot reach it — which is DS01 /
-    # LWSM-1056, `main()` being a shipped entry point with no test. Asserting it
-    # via `quoted` directly would test `quoted`, which is already tested, and
-    # would say nothing about this call site. Recorded rather than faked.
     print(
         f"Logging to {quoted(str(log_path))}" if log_path else "Not logging to a file."
     )
