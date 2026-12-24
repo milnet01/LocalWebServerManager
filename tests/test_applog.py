@@ -234,6 +234,7 @@ def test_refuses_to_write_through_a_hard_link(tmp_path: Path):
     assert victim.read_text() == "original\n", "log was written through the hard link"
 
 
+@pytest.mark.gui
 def test_each_refusal_of_a_log_file_can_be_translated(qapp, tmp_path: Path):
     """LWSM-1478. The log panel shows `strerror`, so that is what must keep its
     translation."""

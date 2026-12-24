@@ -22,7 +22,7 @@ COUNTED_NOUNS = ("standards", "modules", "phases", "specs")
 NUMBER_WORDS = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
 
 PROSE_COUNT = re.compile(
-    rf"\b({NUMBER_WORDS})\s+({'|'.join(COUNTED_NOUNS)})\b",
+    rf"(?<![\w.-])({NUMBER_WORDS}|\d+)\s+({'|'.join(COUNTED_NOUNS)})\b",
     re.IGNORECASE,
 )
 
@@ -119,9 +119,6 @@ def test_no_prose_count_of_a_growing_set(path: Path) -> None:
     `coding-overrides.md § O9`'s threshold for making the sweep a test rather than a
     habit.
     """
-    if not path.exists():  # pragma: no cover - README is not optional today
-        pytest.skip(f"{path} does not exist")
-
     hits = offending_lines(path)
 
     assert hits == [], (
@@ -141,8 +138,8 @@ def test_the_design_documents_name_the_theme_ids_the_code_ships() -> None:
     to the default, so a reader following the docs got Midnight with no error.
 
     The table is held to `THEMES` in both directions, so a renamed theme, an
-    added one and a deleted one all fail. A theme id quoted in prose is held
-    one way: it must name a theme.
+    added one and a deleted one all fail. A name quoted in prose that ends in
+    `-light` or `-dark` is held one way: it must name a theme.
     """
     from lwsm.theme import THEMES
 
@@ -168,6 +165,19 @@ def test_a_count_wrapped_across_two_lines_is_still_found(tmp_path: Path) -> None
     doc.write_text("Links to `docs/`, including the four\n   standards docs.\n")
 
     assert len(offending_lines(doc)) == 1
+
+
+@pytest.mark.parametrize(
+    ("line", "counted"),
+    [("It has 13 modules.", True), ("LWSM-13 specs", False), ("v0.13 modules", False)],
+)
+def test_a_count_in_digits_is_a_count_and_an_id_is_not(
+    tmp_path: Path, line: str, counted: bool
+) -> None:
+    doc = tmp_path / "doc.md"
+    doc.write_text(line + "\n")
+
+    assert bool(offending_lines(doc)) is counted
 
 
 def test_a_wrap_into_a_table_row_is_not_joined(tmp_path: Path) -> None:

@@ -94,26 +94,22 @@ NON_CORE_MODULES = {
 # live there. § O7's rule is about widget code, and this allowlist is explicit
 # rather than the pattern happening to miss it.
 COLOUR_EXEMPT = {"theme.py"}
-WIDGET_MODULES = [
-    "mainwindow.py",
-    "projectrow.py",
-    "controls.py",
-    "logpanel.py",
-    "outline.py",
-    "themedialog.py",
-    "tray.py",
-]
+# Every module that is not core, so a new one is covered as soon as it exists:
+# `test_the_core_module_list_matches_the_criterion` makes it join one list.
+WIDGET_MODULES = sorted(NON_CORE_MODULES - COLOUR_EXEMPT)
 
 # Named constants are colours too: `Qt.GlobalColor.red` and
 # `QColorConstants.Red` both pin a value the theme is supposed to own, and both
-# sailed past the hex-and-QColor pattern (LWSM-1111).
+# sailed past the hex-and-QColor pattern (LWSM-1111). So is a colour named in a
+# style sheet.
 COLOUR_LITERAL = re.compile(
     r"#[0-9a-fA-F]{3,8}\b"
     r"|QColor\s*\("
     r"|Qt\.GlobalColor\.\w+"
     r"|QColorConstants\.[\w.]+"
+    r"|\b(?:color|background)\s*:\s*(?!palette\b)[a-zA-Z]+\s*[;\"'}]"
 )
-PINNED_FONT = re.compile(r"QFont\s*\(\s*[\"']")
+PINNED_FONT = re.compile(r"QFont\s*\(\s*[\"']|\.setFamil(?:y|ies)\s*\(")
 
 
 def strip_comments(source: str) -> str:
@@ -133,13 +129,13 @@ def strip_comments(source: str) -> str:
     return "\n".join(lines)
 
 
-def imported_names(module: str) -> set[str]:
-    """Every module name this file imports, at any nesting depth.
+def imported_names(path: Path) -> set[str]:
+    """Every module name the file at `path` imports, at any nesting depth.
 
     Walks the tree rather than reading only top-level statements, so an import
     tucked inside a function or a `try` is caught too.
     """
-    tree = ast.parse((SRC / module).read_text(encoding="utf-8"))
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -152,7 +148,7 @@ def imported_names(module: str) -> set[str]:
 
 @pytest.mark.parametrize("module", CORE_MODULES)
 def test_core_never_imports_qtwidgets(module: str) -> None:
-    offenders = {name for name in imported_names(module) if "QtWidgets" in name}
+    offenders = {name for name in imported_names(SRC / module) if "QtWidgets" in name}
     assert not offenders, (
         f"{module} is a core module: a QtWidgets import is what makes it "
         f"need a display — found {sorted(offenders)}"
@@ -163,44 +159,52 @@ def test_the_health_module_imports_no_qt_at_all() -> None:
     """INV-13 of LWSM-1034. Stricter than the core rule, as `ports.py` is: the
     request runs on a pool thread, and a `QObject` grown here to emit from would
     tie the one module that talks to a project's server to the event loop."""
-    offenders = {name for name in imported_names("health.py") if "PySide6" in name}
+    names = imported_names(SRC / "health.py")
+    offenders = {name for name in names if "PySide6" in name}
     assert not offenders, f"health.py imports Qt: {sorted(offenders)}"
 
 
-# LWSM-1548 INV-12. What reaches a network, by import. `QLocalSocket` and
-# `QLocalServer` are the single-instance socket, a file, so they are not here.
-NETWORK_IMPORTS = (
-    "urllib",
-    "http.client",
-    "socket",
-    "PySide6.QtNetwork.QNetworkAccessManager",
-)
+# LWSM-1548 INV-12. What reaches a network, by import.
+NETWORK_IMPORTS = ("urllib", "http.client", "socket")
+QT_NETWORK = "PySide6.QtNetwork"
+# The single-instance socket, a file. `QAbstractSocket` is where Qt keeps the
+# names of its errors. Everything else in `QtNetwork`, or the module whole,
+# counts as reaching a network.
+QT_LOCAL_SOCKET = {
+    f"{QT_NETWORK}.{name}"
+    for name in ("QAbstractSocket", "QLocalServer", "QLocalSocket")
+}
 # The one module that reaches the internet, the one that reaches a project's own
 # server, on `localhost` or its unix socket, and the one that asks this
 # machine's kernel for its sockets over netlink (LWSM-1020).
 NETWORK_ALLOWED = {
-    "update_fetch.py": set(NETWORK_IMPORTS),
+    "update_fetch.py": {
+        f"{QT_NETWORK}.{name}"
+        for name in ("QNetworkAccessManager", "QNetworkReply", "QNetworkRequest")
+    },
     "health.py": {"http.client", "socket"},
     "sockdiag.py": {"socket"},
 }
 
 
 def network_imports(path: Path) -> set[str]:
-    """Which of `NETWORK_IMPORTS` the file at `path` imports, at any depth."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    names: set[str] = set()
-    for node in ast.walk(tree):
+    """Which of `NETWORK_IMPORTS` the file at `path` imports, at any depth, and
+    each name it takes from `QtNetwork` but the local socket's."""
+    found: set[str] = set()
+    # Without the bare module a `from` import names, which cannot tell
+    # `from PySide6 import QtNetwork` from an import of the local socket.
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
-            names.update(alias.name for alias in node.names)
+            names = [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom) and node.module:
-            names.add(node.module)
-            names.update(f"{node.module}.{alias.name}" for alias in node.names)
-    return {
-        wanted
-        for wanted in NETWORK_IMPORTS
-        for name in names
-        if name == wanted or name.startswith(wanted + ".")
-    }
+            names = [f"{node.module}.{alias.name}" for alias in node.names]
+        else:
+            continue
+        for name in names:
+            found.update(w for w in NETWORK_IMPORTS if f"{name}.".startswith(f"{w}."))
+            if f"{name}.".startswith(f"{QT_NETWORK}.") and name not in QT_LOCAL_SOCKET:
+                found.add(name)
+    return found
 
 
 def test_only_update_fetch_reaches_the_internet() -> None:
@@ -217,15 +221,28 @@ def test_only_update_fetch_reaches_the_internet() -> None:
     assert not offenders, f"network imports outside update_fetch.py: {offenders}"
 
 
-def test_the_network_check_sees_a_planted_import(tmp_path: Path) -> None:
-    """A scratch copy of another module with `import urllib.request` added."""
+@pytest.mark.parametrize(
+    ("statement", "seen"),
+    [
+        ("import urllib.request", {"urllib"}),
+        ("from http import client", {"http.client"}),
+        ("from PySide6 import QtNetwork", {QT_NETWORK}),
+        ("import PySide6.QtNetwork as net", {QT_NETWORK}),
+        ("from PySide6.QtNetwork import QTcpSocket", {f"{QT_NETWORK}.QTcpSocket"}),
+        ("from PySide6.QtNetwork import QLocalSocket", set()),
+    ],
+)
+def test_the_network_check_sees_a_planted_import(
+    tmp_path: Path, statement: str, seen: set[str]
+) -> None:
+    """A scratch copy of another module with the import added."""
     planted = tmp_path / "settings.py"
     planted.write_text(
         (SRC / "settings.py").read_text(encoding="utf-8")
-        + "\n\ndef _fetch():\n    import urllib.request\n",
+        + f"\n\ndef _fetch():\n    {statement}\n",
         encoding="utf-8",
     )
-    assert network_imports(planted) == {"urllib"}
+    assert network_imports(planted) == seen
     assert network_imports(SRC / "settings.py") == set()
 
 
@@ -249,13 +266,7 @@ def test_the_import_check_can_actually_fail(tmp_path: Path) -> None:
     """
     offender = tmp_path / "offender.py"
     offender.write_text("from PySide6.QtWidgets import QLabel\n", encoding="utf-8")
-    tree = ast.parse(offender.read_text(encoding="utf-8"))
-    found = {
-        node.module
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module
-    }
-    assert any("QtWidgets" in name for name in found)
+    assert any("QtWidgets" in name for name in imported_names(offender))
 
 
 @pytest.mark.parametrize("module", WIDGET_MODULES)
@@ -274,8 +285,10 @@ def test_no_colour_literals_in_widget_code(module: str) -> None:
         "self._pen = QColor(255, 0, 0)",
         "painter.setPen(Qt.GlobalColor.red)",
         "painter.setPen(QColorConstants.Red)",
+        'label.setStyleSheet("color: red")',
+        'label.setStyleSheet("QLabel { background: white; }")',
     ],
-    ids=["hex", "rgb", "globalcolor", "colorconstants"],
+    ids=["hex", "rgb", "globalcolor", "colorconstants", "sheet", "sheet-rule"],
 )
 def test_the_colour_check_can_actually_fail(snippet: str) -> None:
     """The two named-constant forms passed the detector unchallenged, so a
@@ -305,11 +318,22 @@ def test_no_pinned_font_family_in_widget_code(module: str) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "snippet",
+    ['QFont("Roboto")', 'font.setFamily("Roboto")', "font.setFamilies(names)"],
+)
+def test_the_font_check_can_actually_fail(snippet: str) -> None:
+    assert PINNED_FONT.search(snippet), snippet
+
+
 def test_the_exempt_module_is_the_one_that_holds_the_colours() -> None:
     # Guards the allowlist itself: if theme.py ever stops holding the palette,
-    # the exemption is protecting nothing and should go.
-    source = (SRC / "theme.py").read_text(encoding="utf-8")
-    assert COLOUR_LITERAL.search(source), "theme.py is meant to be the colour site"
+    # the exemption is protecting nothing and should go. A value, not a `QColor`
+    # call: `theme.py` also makes one from a token.
+    source = strip_comments((SRC / "theme.py").read_text(encoding="utf-8"))
+    assert re.search(r"[\"']#[0-9a-fA-F]{6}[\"']", source), (
+        "theme.py is meant to be the colour site"
+    )
 
 
 def test_registry_never_imports_the_scanner() -> None:
@@ -333,7 +357,7 @@ def test_registry_never_imports_the_scanner() -> None:
     invariant the cycle actually violates, and sits beside the other structural
     rules that are enforced by parsing rather than grepping.
     """
-    assert "lwsm.scanner" not in imported_names("registry.py")
+    assert "lwsm.scanner" not in imported_names(SRC / "registry.py")
 
 
 def test_the_port_types_are_the_registrys() -> None:
@@ -401,8 +425,8 @@ def test_translated_text_is_never_passed_to_str_format() -> None:
     returns.
     """
     offenders = {
-        path.name: lines
-        for path in sorted(SRC.glob("*.py"))
+        path.relative_to(SRC).as_posix(): lines
+        for path in sorted(SRC.rglob("*.py"))
         if (lines := translated_text_formatting(path.read_text(encoding="utf-8")))
     }
     assert not offenders, f"translated text formatted with str.format or %: {offenders}"
@@ -426,7 +450,7 @@ def test_the_translated_formatting_check_sees_each_shape(
     assert bool(translated_text_formatting(source)) is caught
 
 
-QT_FIXTURES = {"qtbot", "app_font"}
+QT_FIXTURES = {"qtbot", "qapp", "app_font"}
 
 
 def test_every_test_needing_a_qt_application_carries_the_gui_marker() -> None:
@@ -481,6 +505,20 @@ def test_no_test_undoes_its_monkeypatch() -> None:
     assert undone == [], "use `with monkeypatch.context()` instead"
 
 
+def test_every_test_file_that_runs_git_is_kept_off_the_users_own() -> None:
+    """Git otherwise reads the user's settings, which can sign a scratch commit
+    with their key or run their hooks on it, and an inherited `GIT_DIR` turns it
+    on their repository (LWSM-1709)."""
+    tests_dir = SRC.parent.parent / "tests"
+    unguarded = [
+        path.name
+        for path in sorted(tests_dir.glob("test_*.py"))
+        if re.search(r"[\"']git[\"']", source := path.read_text(encoding="utf-8"))
+        and '"scratch_machine"' not in source
+    ]
+    assert unguarded == [], "add `usefixtures` of `scratch_machine` to `pytestmark`"
+
+
 # Their own `wheelEvent` changes the value; `controls.py`'s versions pass the
 # wheel on (LWSM-1637).
 WHEEL_CHANGES_IT = {
@@ -519,8 +557,8 @@ def test_no_control_changes_its_value_on_the_wheel() -> None:
     """LWSM-1637: scrolling the project list with the pointer over a row's
     browser box changed that project's browser and saved it."""
     found = {
-        path.name: used
-        for path in sorted(SRC.glob("*.py"))
+        path.relative_to(SRC).as_posix(): used
+        for path in sorted(SRC.rglob("*.py"))
         if path.name != "controls.py"
         and (used := wheel_changed_controls(path.read_text(encoding="utf-8")))
     }

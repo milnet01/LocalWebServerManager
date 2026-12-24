@@ -178,12 +178,12 @@ the contracts, and the global `spec-format.md` § 3.7 binds them in full.
 
 | Rule | What checks it |
 |---|---|
-| T1 | Partial: the autouse fixtures in `tests/conftest.py` pin every `XDG_*`, and `tests/test_layering.py::test_no_test_undoes_its_monkeypatch` keeps a test from removing them — nothing catches a test that walks a sibling project by path |
+| T1 | Partial: the autouse fixtures in `tests/conftest.py` pin every `XDG_*`, and `tests/test_layering.py::test_no_test_undoes_its_monkeypatch` keeps a test from removing them; `scratch_machine` there keeps a script's git, home folder and network off the user's, and `::test_every_test_file_that_runs_git_is_kept_off_the_users_own` holds every file that runs git to it — nothing catches a test that walks a sibling project by path |
 | T2 | nothing — a reviewer |
 | T3 | nothing — a reviewer |
 | T4 | Partial: the polling helpers exist — nothing flags a duration sleep, and some tests still use one |
 | T5 | Partial: `tests/conftest.py::_no_orphans_outlive_the_run` fails the run on a process left under its temp directory — nothing catches a leaked socket or a stray elsewhere |
-| T6 | Partial: `tests/test_layering.py::test_every_test_needing_a_qt_application_carries_the_gui_marker` and `::test_core_never_imports_qtwidgets` — the first reads `qtbot` and `app_font` only, so it misses a `qapp` test, a class-based one and an indirect-fixture one |
+| T6 | Partial: `tests/test_layering.py::test_every_test_needing_a_qt_application_carries_the_gui_marker` and `::test_core_never_imports_qtwidgets` — the first reads a test's own arguments, so it misses a class-based test and one whose fixture takes `qapp` for it |
 | T7 | `tests/test_controller.py::test_each_derived_state_has_its_row`, and `::test_the_state_table_has_a_case_for_every_derived_state` for a missing case |
 | T8 | `tests/test_theme.py` (contrast, per theme); `tests/test_mainwindow.py::test_every_action_is_reachable_by_tab_in_the_order_it_is_read`, `::test_every_interactive_widget_has_a_name_a_screen_reader_can_read`, `::test_nothing_is_clipped_at_two_hundred_percent` |
 | T9 | nothing — the commit-body record is the only trace, read in review |

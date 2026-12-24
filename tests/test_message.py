@@ -81,6 +81,7 @@ def test_cleaning_reaches_nested_values_and_keeps_the_template(translated) -> No
     assert shown(clean) == "blog: [f? unreadable by a?]"
 
 
+@pytest.mark.gui
 def test_an_object_signal_keeps_the_message(qapp) -> None:
     class Source(QObject):
         said = Signal(object)
@@ -93,6 +94,7 @@ def test_an_object_signal_keeps_the_message(qapp) -> None:
     assert isinstance(got[0], Message)
 
 
+@pytest.mark.gui
 def test_worded_text_is_worded_again_when_drawn(qapp) -> None:
     """LWSM-1652: also as one of the values in a `Message`."""
     count = [1]
