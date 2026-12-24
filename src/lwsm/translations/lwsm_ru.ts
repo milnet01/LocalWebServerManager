@@ -3392,6 +3392,14 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation>Открыть</translation>
     </message>
     <message>
+        <source>%1 is running as its systemd service. You will be shown what is holding the socket before anything happens.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is running as its systemd service. You will be shown what is holding the port before anything happens.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>%1 is running, but this manager did not start it. You will be shown what is holding the socket before anything happens.</source>
         <translation>%1 работает, но запущен не этим приложением. Прежде чем что-либо произойдёт, вы увидите, чем занят сокет.</translation>
     </message>

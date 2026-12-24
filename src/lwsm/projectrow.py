@@ -2016,6 +2016,18 @@ class ProjectRow(QFrame):
         )
         if not foreign:
             stranger_text = ""
+        elif row.own_unit and on_socket:
+            stranger_text = QCoreApplication.translate(
+                "ProjectRow",
+                "%1 is running as its systemd service. You will be shown what "
+                "is holding the socket before anything happens.",
+            ).replace("%1", _isolated(self._name_display))
+        elif row.own_unit:
+            stranger_text = QCoreApplication.translate(
+                "ProjectRow",
+                "%1 is running as its systemd service. You will be shown what "
+                "is holding the port before anything happens.",
+            ).replace("%1", _isolated(self._name_display))
         elif on_socket:
             stranger_text = QCoreApplication.translate(
                 "ProjectRow",

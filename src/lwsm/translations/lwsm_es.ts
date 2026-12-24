@@ -3334,6 +3334,14 @@ La aplicación pregunta cuando un comando es nuevo o ha cambiado, y cuando ha ca
         <translation>Abrir</translation>
     </message>
     <message>
+        <source>%1 is running as its systemd service. You will be shown what is holding the socket before anything happens.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is running as its systemd service. You will be shown what is holding the port before anything happens.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>%1 is running, but this manager did not start it. You will be shown what is holding the socket before anything happens.</source>
         <translation>%1 está en marcha, pero no se inició desde esta aplicación. Antes de hacer nada, se mostrará qué ocupa el socket.</translation>
     </message>

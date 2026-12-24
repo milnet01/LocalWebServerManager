@@ -2100,6 +2100,39 @@ def test_a_direction_override_in_a_name_cannot_reverse_the_warning(qtbot) -> Non
     assert xs == sorted(xs), f"the warning is drawn reversed: {text!r}"
 
 
+@pytest.mark.parametrize("socket_path", [None, SOCKET], ids=["port", "socket"])
+def test_a_project_s_own_service_is_not_called_a_strangers(qtbot, socket_path) -> None:
+    """LWSM-1698. One the user had just started here read "this manager did not
+    start it". The promise to show what holds the port stays, and is kept."""
+    row = ProjectRow(
+        controller_module.RowView(
+            path=Path("/srv/a"),
+            name="a",
+            effective_port=5005,
+            status=ProjectStatus.RUNNING,
+            managed=False,
+            own_unit=True,
+            socket_path=socket_path,
+        ),
+        Theme.default(),
+    )
+    qtbot.addWidget(row)
+    held = "port" if socket_path is None else "socket"
+    says = (
+        "a is running as its systemd service. You will be shown what is holding "
+        f"the {held} before anything happens."
+    )
+
+    # Open says that a browser cannot open a socket.
+    for button in (
+        row.stop_button,
+        row.restart_button,
+        *([row.open_button] if socket_path is None else []),
+    ):
+        assert button.accessibleDescription() == says
+        assert tooltip_text(button.toolTip()) == says
+
+
 @pytest.mark.parametrize(
     "button_name", ["open_button", "stop_button", "restart_button"]
 )

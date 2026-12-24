@@ -2354,6 +2354,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>%1 is running as its systemd service. You will be shown what is holding the socket before anything happens.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is running as its systemd service. You will be shown what is holding the port before anything happens.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>%1 is running, but this manager did not start it. You will be shown what is holding the socket before anything happens.</source>
         <translation type="unfinished"></translation>
     </message>

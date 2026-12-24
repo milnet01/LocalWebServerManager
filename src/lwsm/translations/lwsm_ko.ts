@@ -3276,6 +3276,14 @@ The app asks when a command is new or has changed, and when one of the project&a
         <translation>열기</translation>
     </message>
     <message>
+        <source>%1 is running as its systemd service. You will be shown what is holding the socket before anything happens.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is running as its systemd service. You will be shown what is holding the port before anything happens.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>%1 is running, but this manager did not start it. You will be shown what is holding the socket before anything happens.</source>
         <translation>%1: 실행 중이지만 이 앱에서 시작하지 않았습니다. 작업하기 전에 소켓을 사용하는 프로세스를 먼저 보여 줍니다.</translation>
     </message>
