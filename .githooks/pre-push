@@ -75,6 +75,7 @@ docs_only() {
             CLAUDE.md | README.md | CONTRIBUTING.md | docs/standards/*.md) return 1 ;;
             docs/claude/*.md) return 1 ;;
             docs/design-look-and-feel.md | docs/design-accessibility.md) return 1 ;;
+            docs/making-a-theme.md) return 1 ;;
             # The version recipe: test_ci_contract.py asserts against it (L7-M1).
             .claude/bump.json) return 1 ;;
             # Never exempt, whatever the extension. `*` matches `/` in a case

@@ -46,9 +46,12 @@ THEME_DOCS = [
     ROOT / "docs" / "design-accessibility.md",
 ]
 
+# Its table of colours is compared with the ones the code has.
+THEME_GUIDE = ROOT / "docs" / "making-a-theme.md"
+
 # Every markdown file this module asserts against. The pre-push hook must never
 # exempt one of them, and `test_ci_contract.py` imports this to say so.
-ASSERTED = [*GOVERNED, *THEME_DOCS]
+ASSERTED = [*GOVERNED, *THEME_DOCS, THEME_GUIDE]
 
 
 def offending_lines(path: Path) -> list[str]:
@@ -176,7 +179,6 @@ def test_a_wrap_into_a_table_row_is_not_joined(tmp_path: Path) -> None:
     assert offending_lines(doc) == []
 
 
-THEME_GUIDE = ROOT / "docs" / "making-a-theme.md"
 GUIDE_ROW = re.compile(r"^\| `([a-z_]+)` \|", re.MULTILINE)
 GUIDE_EXAMPLE = re.compile(r"^```json\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 
