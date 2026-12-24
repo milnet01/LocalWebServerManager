@@ -178,7 +178,7 @@ the contracts, and the global `spec-format.md` § 3.7 binds them in full.
 
 | Rule | What checks it |
 |---|---|
-| T1 | Partial: the autouse fixtures in `tests/conftest.py` pin every `XDG_*` — nothing catches a test that walks a sibling project by path |
+| T1 | Partial: the autouse fixtures in `tests/conftest.py` pin every `XDG_*`, and `tests/test_layering.py::test_no_test_undoes_its_monkeypatch` keeps a test from removing them — nothing catches a test that walks a sibling project by path |
 | T2 | nothing — a reviewer |
 | T3 | nothing — a reviewer |
 | T4 | Partial: the polling helpers exist — nothing flags a duration sleep, and some tests still use one |

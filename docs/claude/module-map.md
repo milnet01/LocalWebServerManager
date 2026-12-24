@@ -1037,7 +1037,8 @@ Tests: `ls tests/` is the list, and it is deliberately not copied here — a
 copy fell behind and read as complete (LWSM-1303). Most files are
 `test_<module>.py` for the module of that name. The ones a name does not
 explain: `test_layering.py` (the source invariants — `§ O1`'s layering, the
-colour allowlist, no `str.format` on translated text), `test_docs.py` (prose
+colour allowlist, no `str.format` on translated text, no `undo()` of a
+test's `monkeypatch`), `test_docs.py` (prose
 invariants, fired by the shape of a past defect), `test_translatable.py` (every
 translated string is one `lupdate` can see), `test_translated.py` (the app in
 the made-up language `pseudo_translation.py` builds, for a sentence no
@@ -1062,7 +1063,8 @@ pass or fail depending on which palette the author last chose in the real
 app; and since LWSM-1033 **pins `XDG_SESSION_TYPE` to `x11`**, because
 `placement.py` branches on it — this machine runs Wayland and the CI runner
 has it unset, so an unpinned test asserting either branch passes on one
-and fails on the other). **Markers go on tests, not files** — marking
+and fails on the other; and **pins the umask to 022**, since under 002 the
+trust gate refuses a fixture's folder as group-writable (LWSM-1703)). **Markers go on tests, not files** — marking
 a whole file by its heaviest test makes `--fast` silently skip
 every light test beside it.
 - **`src/lwsm/actions.py`** — core, `QtCore` only (for `QUrl` and

@@ -287,6 +287,19 @@ def _isolated_config_home(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _pinned_umask() -> Iterator[None]:
+    """Make every test's files with the same modes, whatever the login's umask.
+
+    Under 002, which some systems give each login, a project folder and its
+    files are group-writable, and the trust gate refuses them for that instead of
+    for what the test is about (LWSM-1703).
+    """
+    before = os.umask(0o022)
+    yield
+    os.umask(before)
+
+
+@pytest.fixture(autouse=True)
 def reloads(monkeypatch) -> list[str]:
     """Replace `systemctl --user daemon-reload` for every test (LWSM-1028).
 
