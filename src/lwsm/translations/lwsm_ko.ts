@@ -3277,11 +3277,11 @@ The app asks when a command is new or has changed, and when one of the project&a
     </message>
     <message>
         <source>%1 is running as its systemd service. You will be shown what is holding the socket before anything happens.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1: 자체 systemd 서비스로 실행 중입니다. 작업하기 전에 소켓을 사용하는 프로세스를 먼저 보여 줍니다.</translation>
     </message>
     <message>
         <source>%1 is running as its systemd service. You will be shown what is holding the port before anything happens.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1: 자체 systemd 서비스로 실행 중입니다. 작업하기 전에 포트를 사용하는 프로세스를 먼저 보여 줍니다.</translation>
     </message>
     <message>
         <source>%1 is running, but this manager did not start it. You will be shown what is holding the socket before anything happens.</source>

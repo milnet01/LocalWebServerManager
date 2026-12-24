@@ -3335,11 +3335,11 @@ Lâ€™application demande votre accord quand une commande est nouvelle ou a changÃ
     </message>
     <message>
         <source>%1 is running as its systemd service. You will be shown what is holding the socket before anything happens.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 est en marche en tant que service systemd du projet. Vous verrez ce qui occupe le socket avant toute action.</translation>
     </message>
     <message>
         <source>%1 is running as its systemd service. You will be shown what is holding the port before anything happens.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 est en marche en tant que service systemd du projet. Vous verrez ce qui occupe le port avant toute action.</translation>
     </message>
     <message>
         <source>%1 is running, but this manager did not start it. You will be shown what is holding the socket before anything happens.</source>

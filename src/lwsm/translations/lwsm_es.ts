@@ -3335,11 +3335,11 @@ La aplicación pregunta cuando un comando es nuevo o ha cambiado, y cuando ha ca
     </message>
     <message>
         <source>%1 is running as its systemd service. You will be shown what is holding the socket before anything happens.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 está en marcha como su propio servicio de systemd. Antes de hacer nada, se mostrará qué ocupa el socket.</translation>
     </message>
     <message>
         <source>%1 is running as its systemd service. You will be shown what is holding the port before anything happens.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 está en marcha como su propio servicio de systemd. Antes de hacer nada, se mostrará qué ocupa el puerto.</translation>
     </message>
     <message>
         <source>%1 is running, but this manager did not start it. You will be shown what is holding the socket before anything happens.</source>
