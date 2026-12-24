@@ -18725,13 +18725,16 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Priority: 2.
   Lanes: tests.
 
-- 📋 [LWSM-1710] **Tests of the supervisor and of start-up fail when what they name breaks.**
+- ✅ [LWSM-1710] **Tests of the supervisor and of start-up fail when what they name breaks.**
   From the review of test_supervisor.py's second and third parts, test_foreign.py,
   test_main.py, test_scanroots.py and test_maincollect.py; three high, twenty-one
   medium, none tried yet. High: five of eight damaged-record cases pass with the
   record accepted; a file is looked for where it could never be written; the test
   of a scan-roots file with a byte order mark cannot lose the first folder.
   Several ask the real session bus or systemd a question; they change nothing.
+  Shipped (2026-12-24). Some findings were refuted or partly wrong; no fault in the app
+  was found. No test is given the user's session bus now. Left, as minor: made-up
+  process numbers in test_foreign.py that may clash inside a container.
   **Layman:** The checks on running servers and on opening the app would notice if those parts broke.
   Kind: test.
   Source: review-tests-2026-12-24.
