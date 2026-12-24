@@ -957,7 +957,7 @@ Added for LWSM-1548, the AppImage's self-update, contract in
   running file (`install`), and the relaunch's waiter in its own systemd
   scope (`relaunch`), to which `MainWindow._on_update_installed` listens before
   it quits. `Relaunch.outlives_app` is false where the waiter got no scope
-  inside a systemd service. It imports `service` and `supervisor` inside
+  inside a systemd service, and `waits()` once its 60 s are over. It imports `service` and `supervisor` inside
   `relaunch` only: `supervisor` imports `settings`, which imports this module.
 - **`src/lwsm/update_key.py`** — core, no Qt. The committed public key.
   Empty until the user runs `scripts/sign-release.py generate`, and while

@@ -343,6 +343,10 @@ def relaunch(target: Path) -> Relaunch:  # update.py
   the next time the app starts, closes the Update window and ends the waiter,
   which would otherwise reopen the app after the user's own quit. A check in that
   session counts the installed version as the running one, so it is not offered again.
+  A question in such a dialog can stay open for longer than `WAITER` waits.
+  `WAITER` holds the pipe open until it starts the target, so once the dialogs
+  have closed the window can tell, and asks the user to open the app by hand
+  (LWSM-1699).
 - **One pid**, because `AppRun` `exec`s the frozen app and `--onedir` has no
   bootloader parent (§2).
 - **The environment is `os.environ` as the app holds it**: `run` and `main`

@@ -3713,22 +3713,36 @@ class MainWindow(QMainWindow):
 
     def _forget_relaunch(self) -> None:
         """Stop listening for the waiter, which carries on by itself."""
+        relaunch = self._take_relaunch()
+        if relaunch is not None:
+            relaunch.close()
+
+    def _take_relaunch(self) -> update.Relaunch | None:
+        """The relaunch, no longer listened to. The caller closes it."""
         if self._relaunch is None:
-            return
+            return None
         (relaunch, heard, limit), self._relaunch = self._relaunch, None
         limit.stop()
         heard.setEnabled(False)
-        relaunch.close()
         for child in (heard, limit):
             child.deleteLater()
+        return relaunch
 
     def _quit_for_update(self, *, reopens: bool) -> None:
         """Quit even where the app will not reopen: the file is already new, so
         the next launch runs it (spec § 6). The user is told so first, or the app
         would simply vanish (LWSM-1603)."""
-        relaunch = None if self._relaunch is None else self._relaunch[0]
-        self._forget_relaunch()
-        if not self._open_dialogs_close():
+        relaunch = self._take_relaunch()
+        try:
+            closed = self._open_dialogs_close()
+            if closed and reopens and relaunch is not None and not relaunch.waits():
+                # A question about unsaved changes can stay open for longer.
+                log.warning("the relaunch gave up waiting for this app to end")
+                reopens = False
+        finally:
+            if relaunch is not None:
+                relaunch.close()
+        if not closed:
             if relaunch is not None:
                 # Or the app would reopen by itself when the user quits it.
                 relaunch.end()

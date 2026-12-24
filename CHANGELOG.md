@@ -93,7 +93,7 @@ signaling per
   A newer version found while an update was downloading was said not to be there until you restarted the app.
 
 - **The app says when it may not reopen after an update.** (LWSM-1699)
-  On a very busy computer it could close and stay closed without a word. It now asks you to open it again.
+  On a very busy computer, or where a question about unsaved changes stayed open for more than a minute, it could close and stay closed without a word. It now asks you to open it again.
 
 - **An Enter held down answers no question.** (LWSM-1672)
 

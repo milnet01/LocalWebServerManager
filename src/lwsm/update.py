@@ -12,6 +12,7 @@ behind it is ADR-0008.
 from __future__ import annotations
 
 import os
+import select
 import stat
 import subprocess
 import tempfile
@@ -314,9 +315,10 @@ def sweep_leftovers(appimage: str, *, now: float | None = None) -> list[Path]:
 # command name before it may hold spaces.
 # First it says it is running, which the window waits to hear. In a subshell
 # that ignores SIGPIPE, so nobody listening any more cannot end the waiter.
+# It keeps the pipe open while it waits and the target does not get it, so the
+# pipe closing says that the wait is over (`Relaunch.waits`).
 WAITER = """\
 (trap '' PIPE; echo ready)
-exec >/dev/null
 i=0
 while [ "$i" -lt 600 ]; do
     state=$(sed -n 's/.*) \\(.\\).*/\\1/p' "/proc/$1/stat" 2>/dev/null)
@@ -324,7 +326,7 @@ while [ "$i" -lt 600 ]; do
     sleep 0.1
     i=$((i + 1))
 done
-exec "$2"
+exec "$2" >/dev/null
 """
 
 
@@ -356,6 +358,14 @@ class Relaunch:
     def runs(self) -> bool:
         """Whether it is running. Waits, unless `fileno` is readable."""
         return bool(os.read(self._heard, 16))
+
+    def waits(self) -> bool:
+        """Whether it still waits for this app to end, once `runs` has said yes.
+        It gives up after its 60 s, and what it then starts hands over to this
+        app and exits, so nothing opens when this app quits."""
+        ended = select.poll()
+        ended.register(self._heard, select.POLLIN)
+        return not ended.poll(0)
 
     def close(self) -> None:
         """Stop listening. The waiter carries on."""

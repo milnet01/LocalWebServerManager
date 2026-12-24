@@ -11703,6 +11703,33 @@ def test_an_update_does_not_quit_over_what_the_user_keeps_editing(
     dialog.close()
 
 
+def test_a_relaunch_that_gave_up_while_a_question_was_open_says_so(
+    qtbot, built, waiter: Waiter, told: list[str]
+) -> None:
+    """LWSM-1699. The waiter gives up after a minute. "Discard" answered later
+    than that closed the app without a word, and nothing opened it again."""
+
+    class AnsweredLate(QDialog):
+        def reject(self) -> None:
+            waiter.ends()
+            super().reject()
+
+    window = _update_window(qtbot, built, check_on_start=False)
+    window.show()
+    qtbot.waitExposed(window)
+    dialog = AnsweredLate(window)
+    dialog.open()
+    qtbot.waitExposed(dialog)
+
+    window._on_update_installed(Path("/apps/x.AppImage"), (0, 6, 0))
+    waiter.runs()
+    qtbot.waitUntil(lambda: not window.isVisible())
+
+    assert len(told) == 1, "nobody was told"
+    assert "Open Local Web Server Manager again" in told[0]
+    assert not waiter.listened_to()
+
+
 @pytest.mark.parametrize("since", [[(0, 7, 0)], []], ids=["newer", "withdrawn"])
 def test_a_check_during_the_download_does_not_change_what_was_installed(
     qtbot, built, release_key, waiter: Waiter, since: list[update.Version]

@@ -577,6 +577,39 @@ def test_a_waiter_that_is_ended_opens_nothing(
 
 
 @pytest.mark.integration
+def test_a_relaunch_no_longer_waits_once_it_starts_the_target(
+    monkeypatch, tmp_path: Path, started, listening
+) -> None:
+    """LWSM-1699. The target here still runs when it is asked, as a new copy does
+    that has not yet found the old one: that the waiter's process lives is not
+    enough."""
+    app = subprocess.Popen(["cat"], stdin=subprocess.PIPE)
+    ran, finish = tmp_path / "ran", tmp_path / "finish"
+    target = tmp_path / "target.sh"
+    target.write_text(
+        f"#!/bin/sh\n: > '{ran}'\nwhile [ ! -e '{finish}' ]; do sleep 0.05; done\n"
+    )
+    target.chmod(0o755)
+    monkeypatch.setattr(update.os, "getpid", lambda: app.pid)
+    try:
+        relaunch = listening(update.relaunch(target))
+        assert relaunch.runs()
+        assert relaunch.waits()
+
+        app.communicate()
+        deadline = time.monotonic() + 60
+        while not ran.exists():
+            assert time.monotonic() < deadline, "the target never ran"
+            time.sleep(0.05)
+
+        assert started[-1].poll() is None, "precondition: the target still runs"
+        assert not relaunch.waits()
+    finally:
+        finish.touch()
+        app.communicate()
+
+
+@pytest.mark.integration
 def test_the_waiter_runs_on_when_nobody_listens(
     monkeypatch, tmp_path: Path, started
 ) -> None:
