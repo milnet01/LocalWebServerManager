@@ -3697,10 +3697,13 @@ class MainWindow(QMainWindow):
     def _on_relaunch_answered(self) -> None:
         if self._relaunch is None:
             return
-        reopens = self._relaunch[0].runs()
-        if not reopens:
+        relaunch = self._relaunch[0]
+        runs = relaunch.runs()
+        if not runs:
             log.warning("the relaunch ended before it began to wait")
-        self._quit_for_update(reopens=reopens)
+        elif not relaunch.outlives_app:
+            log.warning("the relaunch got no systemd scope; it ends with this app")
+        self._quit_for_update(reopens=runs and relaunch.outlives_app)
 
     def _on_relaunch_silent(self) -> None:
         if self._relaunch is None:

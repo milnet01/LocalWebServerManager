@@ -11430,7 +11430,11 @@ class Waiter:
         self.targets: list[Path] = []
         heard, self._said = os.pipe()
         self.terminated = False
-        self.relaunch = update.Relaunch(heard, self)  # type: ignore[arg-type]
+        self.relaunch = update.Relaunch(
+            heard,
+            self,  # type: ignore[arg-type]
+            outlives_app=True,
+        )
 
     def start(self, target: Path) -> update.Relaunch:
         self.targets.append(target)
@@ -11518,12 +11522,13 @@ def test_the_window_works_while_the_relaunch_starts(
     assert told == []
 
 
-@pytest.mark.parametrize("how", ["ended", "silent"])
-def test_a_relaunch_nobody_heard_tells_the_user_to_open_the_app(
+@pytest.mark.parametrize("how", ["ended", "silent", "in the app's service"])
+def test_a_relaunch_that_may_not_come_tells_the_user_to_open_the_app(
     qtbot, built, waiter: Waiter, monkeypatch, caplog, how: str
 ) -> None:
     """LWSM-1638. The app closes all the same, and may not come back: with
-    nothing heard it only wrote that to its log."""
+    nothing heard it only wrote that to its log. Nor does it come back where
+    systemd ends the waiter with the app, however well it runs (LWSM-1699)."""
     from PySide6.QtWidgets import QMessageBox
 
     shown: list[tuple[str, bool]] = []
@@ -11542,6 +11547,9 @@ def test_a_relaunch_nobody_heard_tells_the_user_to_open_the_app(
     window._on_update_installed(Path("/apps/x.AppImage"), (0, 6, 0))
     if how == "ended":
         waiter.ends()
+    elif how == "in the app's service":
+        waiter.relaunch.outlives_app = False
+        waiter.runs()
     qtbot.waitUntil(lambda: not window.isVisible(), timeout=3000)
 
     assert len(shown) == 1, "nobody was told"

@@ -22,7 +22,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from lwsm import supervisor, update, update_key
+from lwsm import service, supervisor, update, update_key
 from lwsm.update import (
     Release,
     UpdateInstallError,
@@ -455,6 +455,35 @@ def test_relaunch_starts_the_waiter_in_its_own_scope(monkeypatch, caplog) -> Non
     for stream in ("stdin", "stderr"):
         assert kwargs[stream] == subprocess.DEVNULL
     assert calls == []
+
+
+_APP_SLICE = f"0::/user.slice/user@{os.getuid()}.service/app.slice/"
+
+
+@pytest.mark.parametrize(
+    ("prefix", "cgroup", "outlives"),
+    [
+        ((), _APP_SLICE + "app-lwsm@1.service\n", False),
+        (("systemd-run",), _APP_SLICE + "app-lwsm@1.service\n", True),
+        ((), _APP_SLICE + "app-konsole-1.scope\n", True),
+        ((), "0::/\n", True),
+    ],
+    ids=["no scope in a service", "a scope", "from a terminal", "no systemd"],
+)
+def test_a_relaunch_knows_whether_it_outlives_the_app(
+    monkeypatch, prefix, cgroup, outlives
+) -> None:
+    """LWSM-1699. A systemd too slow to answer gives no scope either, and then
+    the waiter ends with the desktop's service: the app closed and did not
+    reopen, without a word."""
+    monkeypatch.setattr(supervisor, "scope_prefix", lambda _env: prefix)
+    monkeypatch.setattr(service, "_read_cgroup", lambda _pid: cgroup)
+    monkeypatch.setattr(update.subprocess, "Popen", lambda *_args, **_kwargs: None)
+
+    relaunch = update.relaunch(Path("/apps/x.AppImage"))
+    relaunch.close()
+
+    assert relaunch.outlives_app is outlives
 
 
 @pytest.fixture

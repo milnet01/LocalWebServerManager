@@ -92,6 +92,9 @@ signaling per
 - **After an update, the app knows which version it installed.** (LWSM-1699)
   A newer version found while an update was downloading was said not to be there until you restarted the app.
 
+- **The app says when it may not reopen after an update.** (LWSM-1699)
+  On a very busy computer it could close and stay closed without a word. It now asks you to open it again.
+
 - **An Enter held down answers no question.** (LWSM-1672)
 
 - **More starts and stops say what happened.** (LWSM-1672)

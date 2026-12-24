@@ -329,7 +329,9 @@ def relaunch(target: Path) -> Relaunch:  # update.py
   `KillMode=control-group`, and a new session stays in that cgroup. Measured
   2026-11-11 with `systemd-run --user`: a `start_new_session` child died when
   the service's main process exited. Where `scope_prefix` returns `()`, the
-  waiter starts plainly.
+  waiter starts plainly. If the app then runs in a systemd service, the waiter
+  ends with it, so the user is asked to open the app by hand (LWSM-1699).
+  `scope_prefix` returns `()` for a systemd too slow to answer, too.
 - **The app quits only once the waiter runs** (LWSM-1638). `systemd-run` starts
   in the app's own cgroup and runs the waiter from the new scope, so an app
   that quit first ended the relaunch with itself. `WAITER` says so on a pipe.

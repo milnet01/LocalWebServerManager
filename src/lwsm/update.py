@@ -338,11 +338,17 @@ class Relaunch:
 
     `fileno` becomes readable then, or when the waiter has ended without a word:
     `runs` says which. The app must not quit before (`relaunch`).
+
+    `outlives_app` is False where systemd ends the waiter along with this app,
+    which then does not reopen.
     """
 
-    def __init__(self, heard: int, waiter: subprocess.Popen[bytes]) -> None:
+    def __init__(
+        self, heard: int, waiter: subprocess.Popen[bytes], *, outlives_app: bool
+    ) -> None:
         self._heard = heard
         self._waiter = waiter
+        self.outlives_app = outlives_app
 
     def fileno(self) -> int:
         return self._heard
@@ -374,14 +380,17 @@ def relaunch(target: Path) -> Relaunch:
 
     In a systemd scope of its own, as each server is: a desktop launch runs
     the app in a unit that kills its whole cgroup on exit, and a new session
-    alone stays in it (ADR-0003, LWSM-1420). Never `os.exec*`: it cannot
-    replace the busy mount (finbreak 0.1.2).
+    alone stays in it (ADR-0003, LWSM-1420). `scope_prefix` has no scope to give
+    where there is no systemd, but also where systemd is too slow to answer.
+    Inside a service the waiter then ends with the app. Never `os.exec*`: it
+    cannot replace the busy mount (finbreak 0.1.2).
     """
     # Here, not at the top: `supervisor` imports `settings`, which imports
     # this module for `parse_version`.
-    from lwsm import supervisor
+    from lwsm import service, supervisor
 
     scope = supervisor.scope_prefix(os.environ)
+    outlives_app = bool(scope) or service.unit_for_pid(os.getpid()) is None
     heard, said = os.pipe()
     try:
         waiter = subprocess.Popen(  # noqa: S603 — a fixed argv; no shell parses the target
@@ -410,4 +419,4 @@ def relaunch(target: Path) -> Relaunch:
         target,
         "a scope of its own" if scope else "this app's own unit",
     )
-    return Relaunch(heard, waiter)
+    return Relaunch(heard, waiter, outlives_app=outlives_app)
