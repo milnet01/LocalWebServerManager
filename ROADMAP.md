@@ -18660,7 +18660,7 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Priority: 3.
   Lanes: ui.
 
-- 📋 [LWSM-1706] **Tests of starting, stopping and polling fail when what they name breaks.**
+- ✅ [LWSM-1706] **Tests of starting, stopping and polling fail when what they name breaks.**
   From the review of test_controller.py; each names a break to the code that
   stays green, none was tried yet. Six high:
   - Nothing checks that the health timer asks for a check.
@@ -18671,6 +18671,8 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Nineteen medium, among them: a made-up PID is looked up on the real machine, so
   the login decides the result; several fixed waits of 10 and 50 ms. The lane
   results are kept with the author's private review records.
+  Shipped (2026-12-24). Two of the findings were refuted by a run; for the rest
+  the named break was made, seen green on the old test and red on the new one.
   **Layman:** The checks on starting and stopping servers would notice if those parts stopped working.
   Kind: test.
   Source: review-tests-2026-12-24.
@@ -18712,6 +18714,8 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   - A push that breaks only docs/making-a-theme.md skips the suite: a real gap.
   - One test runs the user's own secrets hook; one reads a comment as the code.
   Also: several run git with the user's own settings, so signing may start.
+  Fixed (2026-12-24): a push of the theme guide alone runs the whole
+  gate.
   **Layman:** The checks that guard a release would notice if one of the guards stopped working.
   Kind: test.
   Source: review-tests-2026-12-24.
@@ -18749,6 +18753,8 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   High: one test asks GitHub for the releases on every run; the tests of Tab,
   names and hover see the buttons of one row out of two; the unknown state is now a
   known one. Three ask the real session bus about KWin.
+  Fixed (2026-12-24): the request to GitHub, with a guard for every
+  test.
   **Layman:** The checks on the window, on the keyboard and for a screen reader would notice if those parts broke.
   Kind: test.
   Source: review-tests-2026-12-24.
