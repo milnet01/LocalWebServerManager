@@ -609,7 +609,7 @@ cannot verify is never released.
 | Folder not writable | "The app can't replace itself in {folder}." | no root (INV-8) |
 | Disk full during the write | the `OSError` reported; the old AppImage runs on | INV-7 |
 | The old copy does not exit within 60 s | the new copy starts, finds the old one and hands over to it | the file is already new; the next start runs it |
-| `/bin/sh` cannot start, or the waiter is not heard from | "The update is installed, but the app may not reopen by itself…"; the app then closes | the next launch runs the new file |
+| `/bin/sh` cannot start, the waiter is not heard from, it would end with the app's own service, or its 60 s ran out while a dialog was open | "The update is installed, but the app may not reopen by itself…"; the app then closes | the next launch runs the new file |
 | A dialog with unsaved changes is open, and the user keeps editing | "The update is installed. The app uses it the next time it starts."; the app stays open | the next launch runs the new file |
 | The signing key is lost | releases ship unsigned; no AppImage is offered them | users download one by hand once (§4.9) |
 | A GitHub account compromise swaps the AppImage, or re-attaches an older signed one to a newer tag | the asset fails verification | the key is not on GitHub (§3 item 5); the signature covers the version (§4.6) |
