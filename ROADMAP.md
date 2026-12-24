@@ -18778,6 +18778,10 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   - A live server whose log cannot be opened loses its Open link; a quitting copy can
     delete a newer server's link folder.
   - A thread that cannot be made for a custom command escapes as `RuntimeError`.
+  Fixed on branch lwsm-1713 (2026-12-24), each with a test seen red first, and
+  waiting for a review lane: the confirmed Restart, the mark left behind, the start
+  whose project has left the list, and the restore loop after Quit. The refused
+  service Restart was already fixed by LWSM-1693.
   **Layman:** Rare timing cases: a Restart, a Quit or a start at log-in can end differently from what the app says.
   Kind: fix.
   Source: review-code-2026-12-23.
@@ -18800,6 +18804,8 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   - `autostart.refresh` overwrites a log-in entry the user edited; a path with `=`
     is accepted.
   - The first-run folder chooser fails where there is no home folder.
+  Already fixed since that review read the code: the `notes` advice and the log-in
+  tick (LWSM-1696, LWSM-1698).
   **Layman:** A few choices can be lost or misreported when a file is damaged, edited by hand or cannot be written.
   Kind: fix.
   Source: review-code-2026-12-23.
@@ -18859,6 +18865,8 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   - A browser's translated name is not used, and a system list can hide the user's own
     browser entry.
   - An open-file entry says "does not exist" for a folder it may not enter.
+  Already fixed since that review read the code: the version recorded as installed
+  (LWSM-1699). Check the withdrawn offer too.
   **Layman:** Small slips in names, numbers and notices.
   Kind: fix.
   Source: review-code-2026-12-23.
