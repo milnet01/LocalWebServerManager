@@ -121,7 +121,7 @@ signaling per
 - **A Restart that was refused is no longer offered again at the next launch.** (LWSM-1693)
 
 - **Restart and Quit act only on what you agreed to.** (LWSM-1713)
-  If the app's own server ended while Restart was asking about its start command, your yes could restart a systemd service of that project instead. The app now stops and says so. Choosing Quit while the app is starting last session's servers starts no more of them. A Restart whose service had just ended no longer turns a later Stop into a restart.
+  If the app's own server ended while Restart was asking about its start command, your yes could restart a systemd service of that project instead. The app now stops and says so, or only starts the project where nothing holds its port. Choosing Quit while the app is starting last session's servers starts no more of them. A Restart whose service had just ended no longer turns a later Stop into a restart. A slow start is still reported when its project has meanwhile left the list.
 
 - **A ticked project whose service waits on a systemd socket is started when you log in.** (LWSM-1693)
   The app took systemd's own hold on the port for another program, and said that the project was not started.

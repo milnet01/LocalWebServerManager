@@ -2242,6 +2242,46 @@ def test_a_yes_to_restarting_our_own_server_stops_nobody_else_s(
     assert len(said) == 1 and "changed while you were deciding" in said[0]
 
 
+@pytest.mark.parametrize("command", ["python3 mine.py", None])
+def test_a_yes_after_our_own_server_ended_only_starts(
+    qtbot, controllers, monkeypatch, command: str | None
+) -> None:
+    """LWSM-1713. Nothing is seen on the port, yet the project's service may be
+    running, about to listen say, so it is neither stopped nor restarted."""
+    from lwsm.service import UnitOutcome
+
+    path, drive = Path("/srv/a"), RecordingDrive()
+    monkeypatch.setattr(controller_module, "drive_unit", drive)
+    monkeypatch.setattr(
+        controller_module,
+        "set_drop_in",
+        lambda unit, port, open_url_file=None: UnitOutcome(
+            ok=True, verb="start", unit=unit
+        ),
+    )
+    supervisor = FakeSupervisor()
+    record = replace(startable("a", 4321), launcher_override="python3 mine.py")
+    controller = supervised(controllers, [record], FakeProbe(), supervisor)
+    controller.start_project(path)
+    supervisor.launcher_refusal = LauncherUntrusted(
+        path / "mine.py", ("python3", "mine.py"), "abc123"
+    )
+    controller.restart_project(path)
+    supervisor.launcher_refusal = None
+    supervisor._running.clear()
+    supervisor.started.clear()
+    controller.set_records(
+        [replace(record, unit="a.service", launcher_override=command)]
+    )
+
+    controller.confirm_and_start(path, "abc123")
+
+    assert controller._service_pool.waitForDone(5000)
+    assert controller._unit_stop_pool.waitForDone(5000)
+    assert {verb for verb, _unit in drive.calls} <= {"start"}, drive.calls
+    assert bool(supervisor.started) is (command is not None)
+
+
 class RecordingSupervisor(FakeSupervisor):
     """Keeps what the quit asked to be left for the next launch to offer."""
 
