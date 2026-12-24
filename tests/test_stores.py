@@ -20,6 +20,7 @@ from lwsm.message import shown
 from lwsm.stores import StartedEntry, StartedStore, TrustNotWithdrawn, TrustStore
 
 FINGERPRINT = "a" * 64
+OTHER = "b" * 64
 
 
 def _entry(**changes: object) -> dict[str, object]:
@@ -88,9 +89,12 @@ def test_withdrawing_trust_for_a_project_on_a_dead_mount_does_not_hang(
     called a success.
 
     Dies on resolving the path inline."""
-    store = TrustStore(tmp_path / "trust.json")
+    kept = tmp_path / "trust.json"
+    store = TrustStore(kept)
     project = Path("/mnt/dead/site")
     store.confirm(project, FINGERPRINT)
+    store.confirm_command(project, OTHER)
+    assert kept.read_text(encoding="utf-8").count(str(project)) == 2
     release = threading.Event()
     real = os.path.realpath
 
@@ -106,11 +110,11 @@ def test_withdrawing_trust_for_a_project_on_a_dead_mount_does_not_hang(
         with pytest.raises(TrustNotWithdrawn):
             store.revoke(project)
         assert time.monotonic() - started < 2
-        assert not TrustStore(tmp_path / "trust.json").is_confirmed(
-            project, FINGERPRINT
-        )
     finally:
         release.set()
+    # The file itself: a store asked now cannot resolve the path either, and
+    # answers no whatever the file holds.
+    assert str(project) not in kept.read_text(encoding="utf-8")
 
 
 def test_a_withdrawal_that_finds_nothing_to_withdraw_says_so(
@@ -217,8 +221,6 @@ def test_a_path_with_a_nul_drops_the_entry(tmp_path: Path) -> None:
 
 
 # --- LWSM-1029 INV-10: confirmed commands, under _load's discipline -----------
-
-OTHER = "b" * 64
 
 
 def _trust_file(tmp_path: Path, commands: object, confirmed: object = None) -> Path:

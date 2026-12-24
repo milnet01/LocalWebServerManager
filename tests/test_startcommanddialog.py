@@ -203,10 +203,12 @@ def test_a_service_project_is_told_that_the_command_replaces_the_service(
 
 def test_every_control_is_named_and_reachable_by_tab(qtbot) -> None:
     dialog = _dialog(qtbot)
+    # The chain links every widget of the window; Tab stops only at these.
     reached: list[QWidget] = []
     widget = dialog.nextInFocusChain()
-    while widget is not dialog and widget not in reached:
-        reached.append(widget)
+    while widget is not dialog:
+        if widget.focusPolicy() & Qt.FocusPolicy.TabFocus:
+            reached.append(widget)
         widget = widget.nextInFocusChain()
 
     for control in dialog.findChildren(QWidget):
