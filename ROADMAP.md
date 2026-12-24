@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1704 -->
+<!-- ants-roadmap-id-high-water: LWSM=1705 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18544,7 +18544,7 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Priority: 2.
   Lanes: ui, core.
 
-- 📋 [LWSM-1698] **Rows and questions say what is so, in every language.**
+- ✅ [LWSM-1698] **Rows and questions say what is so, in every language.**
   Confirmed, worst first:
   - a failed command's or Open's message outlives a later success;
   - Auto cannot be chosen where the saved browser is no longer installed;
@@ -18556,6 +18556,9 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   - the smallest window is a little narrow in six languages, the Chinese state
     column is too wide, and a very long name makes a prompt too wide.
   A refused project-list save keeps the tick (user, 2026-12-23).
+  Shipped (2026-12-24, ten rows and the twelve languages). Tests seen red then
+  green. Not tried: a maximised window on a real KWin. The question that follows a
+  press of Stop on the project's own service is LWSM-1705.
   **Layman:** A row stops saying a command failed once it has worked, and Auto can be chosen again after a browser is removed.
   Kind: fix.
   Source: review-code-2026-12-23.
@@ -18636,6 +18639,18 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   **Layman:** When you enlarge the text, the line you had found stays on screen.
   Kind: accessibility.
   Source: review-fix-LWSM-1697.
+  Priority: 3.
+  Lanes: ui.
+
+- 📋 [LWSM-1705] **The question before stopping a project's own service says that it is one.**
+  Stop, Restart or Open on a project that runs as its own systemd service asks
+  first, and the question says that the port or socket "is held by a server this
+  manager did not start", under the title "This server was not started here".
+  LWSM-1698 corrected the buttons' tooltips only. Needs a sentence each for a port
+  and a socket, a title, and the twelve translations.
+  **Layman:** When you stop a project that runs as its own service, the question no longer sounds as if a stranger's server were in the way.
+  Kind: ux.
+  Source: review-fix-LWSM-1698.
   Priority: 3.
   Lanes: ui.
 
