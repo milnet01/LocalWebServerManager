@@ -18704,7 +18704,7 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Priority: 2.
   Lanes: tests.
 
-- 📋 [LWSM-1709] **Tests of the release, the signing and the push gate fail when what they name breaks.**
+- ✅ [LWSM-1709] **Tests of the release, the signing and the push gate fail when what they name breaks.**
   From the review of test_local_release.py, test_sign_release.py,
   test_ci_contract.py, test_layering.py and test_desktop_entry.py; five high,
   seventeen medium, none tried yet. High:
@@ -18716,6 +18716,9 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Also: several run git with the user's own settings, so signing may start.
   Fixed (2026-12-24): a push of the theme guide alone runs the whole
   gate.
+  Shipped (2026-12-24). No finding was refuted. The release script and `publish` now
+  run whole against stand-ins, and a test's git and scripts are kept off the user's
+  own settings, key and network.
   **Layman:** The checks that guard a release would notice if one of the guards stopped working.
   Kind: test.
   Source: review-tests-2026-12-24.
