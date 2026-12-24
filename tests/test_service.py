@@ -15,6 +15,7 @@ import os
 import subprocess
 from pathlib import Path
 
+import psutil
 import pytest
 
 from core_translator import core_translated
@@ -355,13 +356,20 @@ def test_a_holder_with_no_unit_has_none() -> None:
     assert holder.unit is None
 
 
-def test_a_holder_is_still_returned_when_the_process_is_gone() -> None:
+def test_a_holder_is_still_returned_when_the_process_is_gone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """`describe_holder` answers a `Holder` or nothing useful — never an
     exception — because its caller is deciding what to show in a dialog."""
-    holder = Holder(pid=99)
 
-    assert holder.pid == 99
-    assert holder.unit is None
+    def gone(pid: int) -> None:
+        raise psutil.NoSuchProcess(pid)
+
+    monkeypatch.setattr(psutil, "Process", gone)
+
+    holder = describe_holder(99, read_cgroup=lambda pid: PLAIN)
+
+    assert holder == Holder(pid=99, unit="ants-stats.service")
 
 
 def test_a_system_service_is_never_named_as_a_user_unit() -> None:

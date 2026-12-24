@@ -1443,8 +1443,10 @@ is the property the derivation exists for.
 - **INV-5** — A scan returns within its budget and says so, rather than
   running to completion.
   *Test:* `tests/test_scanner.py::test_the_budget_stops_a_scan_mid_candidate`,
-  driving the injected `now` past the deadline and asserting `timed_out` is
-  true and `projects` is shorter than the candidate list.
+  driving the injected `now` past the deadline part-way through a file and
+  asserting that no further line is read, and
+  `::test_the_budget_stops_a_scan_between_candidates`, over entries that are
+  refused without any other check.
   *Breaks when:* the deadline is checked once per scan instead of per line and
   per candidate, and one pathological file consumes the whole budget.
 
@@ -1955,7 +1957,7 @@ orders of magnitude rather than by a hair — which is what keeps it off
 | INV-2 | `tests/test_scanner.py::test_a_symlinked_candidate_is_not_scanned` |
 | INV-3 | `tests/test_scanner.py::test_an_oversized_file_is_refused`, `::test_an_over_long_line_is_clipped_and_its_tail_not_scanned` |
 | INV-4 | `tests/test_scanner.py::test_a_fifo_launcher_does_not_block`, `::test_an_unreadable_hop_target_is_escaped_and_clipped_like_its_neighbours` |
-| INV-5 | `tests/test_scanner.py::test_the_budget_stops_a_scan_mid_candidate`, `::test_matching_the_lines_read_is_inside_the_budget` |
+| INV-5 | `tests/test_scanner.py::test_the_budget_stops_a_scan_mid_candidate`, `::test_the_budget_stops_a_scan_between_candidates`, `::test_matching_the_lines_read_is_inside_the_budget` |
 | INV-6 | `tests/test_scanner.py::test_launcher_precedence`, `::test_a_candidate_with_no_launcher_is_not_listed` |
 | INV-7 | `tests/test_scanner.py::test_a_name_match_alone_does_not_bind_a_unit`, `::test_a_not_found_unit_is_not_confused_with_a_masked_one` |
 | INV-8 | `tests/test_scanner.py::test_a_hostile_unit_name_is_rejected`, `::test_the_unit_name_validator_bounds_length`, `::test_the_show_argv_separates_options_from_the_name` |

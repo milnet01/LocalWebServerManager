@@ -15,6 +15,7 @@ from __future__ import annotations
 import dataclasses
 import errno
 import hashlib
+import io
 import json
 import os
 import re
@@ -25,6 +26,7 @@ import warnings
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -925,11 +927,9 @@ def test_an_over_long_line_is_clipped_and_its_tail_not_scanned(tmp_path: Path) -
     """A port declaration past character 4096 of one line is not a declaration
     anyone wrote on purpose — and the discarded remainder is what stops a
     pattern matching half of itself across a chunk boundary."""
-    # A SPACE before `PORT`, and it is load-bearing. Without it the tail reads
-    # `xxxPORT=9999`, which rule 1's left boundary rejects anyway — so the test
-    # was green with the discard logic deleted, proving nothing (verified by
-    # mutation, 2026-08-08).
-    over = "x" * (scanner.MAX_SOURCE_LINE_CHARS + 100) + " PORT=9999"
+    # A form the port rules read anywhere in a line. `PORT=9999` is read only
+    # where a command starts, so a scanned tail holding it declared nothing.
+    over = "x" * (scanner.MAX_SOURCE_LINE_CHARS + 100) + " --port 9999"
     make_project(
         tmp_path, "proj", {"start.sh": f"#!/bin/sh\n{over}\nexec true\n"}, "start.sh"
     )
@@ -941,7 +941,7 @@ def test_an_over_long_line_is_clipped_and_its_tail_not_scanned(tmp_path: Path) -
     assert project.confidence is Confidence.UNKNOWN
 
 
-_OVER = "x" * (scanner.MAX_SOURCE_LINE_CHARS + 100) + " PORT=9999\n"
+_OVER = "x" * (scanner.MAX_SOURCE_LINE_CHARS + 100) + " --port 9999\n"
 
 
 @pytest.mark.parametrize(
@@ -2244,7 +2244,11 @@ def test_a_shell_project_reaches_framework_evidence_only_through_a_py_hop(
     make_project(
         tmp_path,
         "node-wrapper",
-        {"start.sh": "#!/bin/sh\nexec node serve.mjs\n", "manage.py": "print(1)\n"},
+        {
+            "start.sh": "#!/bin/sh\nexec node serve.mjs\n",
+            "serve.mjs": "console.log(1)\n",
+            "manage.py": "print(1)\n",
+        },
         "start.sh",
     )
     make_project(
@@ -2533,21 +2537,49 @@ def test_one_hostile_candidate_does_not_destroy_the_whole_scan(
         assert any(hostile in reason for reason in result.skipped)
 
 
-def test_the_budget_stops_a_scan_mid_candidate(corpus_tree: Path) -> None:
-    """The deadline is checked before each candidate **and, inside a file read,
-    before each line** — a wall-clock check between files cannot interrupt work
-    already under way."""
-    clock = Clock(step=0.1)
+def test_the_budget_stops_a_scan_mid_candidate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The deadline is checked inside a file read, before each line — a
+    wall-clock check between files cannot interrupt work already under way."""
+    make_project(
+        tmp_path, "proj", {"start.sh": "#!/bin/sh\n" + "# filler\n" * 300}, "start.sh"
+    )
+    read: list[str] = []
 
+    class Counting(io.TextIOWrapper):
+        def readline(self, size: int = -1) -> str:
+            read.append(super().readline(size))
+            return read[-1]
+
+    monkeypatch.setattr(io, "TextIOWrapper", Counting)
+
+    # The time runs out once five lines have been read.
     result = scanner.scan(
-        [corpus_tree],
-        units=corpus_units(corpus_tree),
-        now=clock,
-        budget_seconds=0.5,
+        [tmp_path],
+        units=FakeUnits(),
+        now=lambda: 100.0 if len(read) >= 5 else 0.0,
+        budget_seconds=1.0,
     )
 
     assert result.timed_out is True
-    assert len(result.projects) < len(CORPUS)
+    assert result.projects == ()
+    assert len(read) == 5, "the file was read on past the deadline"
+
+
+def test_the_budget_stops_a_scan_between_candidates(tmp_path: Path) -> None:
+    """The deadline is checked before each candidate. A plain file in a scan
+    root is refused without another check, so only that one can stop here."""
+    for index in range(10):
+        (tmp_path / f"file{index}").write_text("", encoding="utf-8")
+
+    # One reading sets the deadline and one is taken per listed entry, so the
+    # time runs out at the first check after the listing.
+    result = scanner.scan(
+        [tmp_path], units=FakeUnits(), now=Clock(step=1.0), budget_seconds=10.5
+    )
+
+    assert result.timed_out is True
 
 
 def test_listing_a_scan_root_is_inside_the_budget(
@@ -2690,7 +2722,7 @@ def test_the_invocation_walk_checks_the_budget_in_its_own_loop(
 
 
 def test_a_budget_expiring_inside_the_import_walk_abandons_the_candidate(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`_BudgetExpired` states the rule this call site broke.
 
@@ -2706,9 +2738,8 @@ def test_a_budget_expiring_inside_the_import_walk_abandons_the_candidate(
     correctly. One budget, two answers, by which line of the same function
     noticed first.
 
-    The step is tuned so expiry lands on the walk's guard rather than inside
-    the read: with a generous budget this fixture finds 8080 in `config.py`,
-    so a `None` here is the expiry and nothing else.
+    The clock runs out as the walk begins: with time left this fixture finds
+    8080 in `config.py`, so the expiry is all that can stop it.
     """
     make_project(
         tmp_path,
@@ -2716,11 +2747,23 @@ def test_a_budget_expiring_inside_the_import_walk_abandons_the_candidate(
         {"serve.py": "import config\n", "config.py": "PORT = 8080\n"},
         "serve.py",
     )
+    walked: list[Path] = []
+    walk = scanner._walk_imports
+
+    def spy(candidate: Path, *args: Any) -> object:
+        walked.append(candidate)
+        return walk(candidate, *args)
+
+    monkeypatch.setattr(scanner, "_walk_imports", spy)
 
     result = scanner.scan(
-        [tmp_path], units=FakeUnits(), now=Clock(step=0.2), budget_seconds=1.0
+        [tmp_path],
+        units=FakeUnits(),
+        now=lambda: 100.0 if walked else 0.0,
+        budget_seconds=1.0,
     )
 
+    assert walked, "the import walk was never reached"
     assert result.timed_out is True, (
         "the scan reported itself complete after abandoning a port lookup"
     )
