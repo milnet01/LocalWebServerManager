@@ -18565,12 +18565,14 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Priority: 2.
   Lanes: ui.
 
-- 📋 [LWSM-1699] **The update names the version it installed, and says so when it cannot reopen.**
+- ✅ [LWSM-1699] **The update names the version it installed, and says so when it cannot reopen.**
   Read, not run:
   - the version recorded is the one offered last, not the one installed;
   - where the systemd check gives no answer, or a question stays open over a
     minute, the app can close and not reopen.
   LWSM-1548 section 4.7 needs amending with it.
+  Shipped (2026-12-24, three rows). Tests seen red then green; the checks on a
+  download are unchanged. Not tried: the relaunch of a real AppImage (spec § 7).
   **Layman:** After an update the app reopens, or tells you to open it yourself.
   Kind: fix.
   Source: review-code-2026-12-23.
