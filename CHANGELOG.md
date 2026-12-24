@@ -57,6 +57,12 @@ signaling per
 - **Saved lists and settings keep what you had.** (LWSM-1696)
   **Save theme** no longer replaces a project list that could not be read. On the first run, folders you typed into `scan-roots` stay, and the one you pick is added. **OK** in Preferences no longer turns a no-break space in an error word into a plain one. Under the note about translation mistakes, **Copy address** copies where to report one, by keyboard too. An export refused over a project's notes no longer tells you to set them again, which the app cannot do.
 
+- **The project rows, and what the app asks.** (LWSM-1698)
+  A failed command or Open no longer stays at the row after the next one works. Choosing **Auto** now clears a browser that is no longer installed. A hidden project with a long name keeps its "(hidden)" mark. The buttons of a project running as its own systemd service no longer say that it was started elsewhere. The window opens at your size again after you restore it from maximised just after opening. In Spanish, Hindi, Hebrew, Arabic, Chinese and Japanese the smallest window no longer scrolls sideways where a port you set differs from the one in the project's files. In Chinese the gap after a project's state is smaller. The prompts for a port, a socket and a health page fit the screen with a long project name.
+
+- **A tick for starting at login is kept honest.** (LWSM-1698)
+  The app is set to start at login only once your tick is saved. If your earlier yes to a project's start command could not be saved, ticking the box saves it, or says why it cannot.
+
 - **Ticking a project's Start when I log in now does what it says.** (LWSM-1676)
   Nothing started unless the app's own **Start when I log in, waiting in the tray** was also ticked in Preferences. The app now offers to turn that on. If you say no, the project is left unticked.
 

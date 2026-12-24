@@ -688,7 +688,8 @@ built under § Review cadence's build-first default:
   a quit cut their Restart off; LWSM-1428), plus their
   `default_*_path` functions. Moved out of `supervisor.py` by LWSM-1492, with
   one shared reader and writer. A `TrustStore` verb returns why a change was
-  not saved, and `revoke` raises `TrustNotWithdrawn` where it may have
+  not saved, `save_again` tries once more for one project, whose login start
+  reads the file, and `revoke` raises `TrustNotWithdrawn` where it may have
   missed something. **The two stores fail differently on
   purpose**: both err safe, but `TrustStore` keeps its reasons in `reasons`
   for the window, bounded by `settings.MAX_REASONS` like a config file's, and
@@ -758,14 +759,15 @@ Added for LWSM-1637. **No spec** — build-first, per § Review cadence:
   and every control in it but a box of several lines, since a button takes the
   key before its window. **`FormScroller`** holds a dialog's form, with the
   buttons outside it, and `open_within_screen`, called last in the dialog's
-  `__init__`, sizes the window for its words and stacks what is too wide for the
+  `__init__`, or before it is run where it has no class, sizes the window for its words and stacks what is too wide for the
   screen (LWSM-1653). A message shown later goes through
   `FormScroller.make_room_for`, or it can appear out of view.
   `WrappingCheckBox` is the check box for a dialog, because Qt's draws one line
   and cuts it. **`WrappedLabel` is every label whose words wrap**, because from
   right to left Qt cuts the lines of its own (LWSM-1660). A message box needs
   nothing: its text can be selected, and Qt draws that right. `stack_where_narrow` turns a row of controls into a
-  column where they would be squeezed.
+  column where they would be squeezed. `wrapped` breaks a text the app draws
+  itself, such as a row's state, where its script allows a break.
 
 Added for LWSM-1008. **No spec** — build-first, per § Review cadence:
 
@@ -1004,7 +1006,7 @@ Added for LWSM-1548, the AppImage's self-update, contract in
   launcher on its row instead of asking; ADR-0003's question is asked when the
   box is ticked (`MainWindow.set_project_start_at_login`, through
   `Supervisor.check_launcher`), which also offers to write this entry where it
-  is off, through `LoginSwitch` (LWSM-1676). `login_start_missed` names what did not start,
+  is off, through `LoginSwitch` (LWSM-1676), once the tick itself is saved. `login_start_missed` names what did not start,
   in the banner and in `Tray.say_login_missed`. `stopped_on_its_own` names
   each project whose held child the poll reaped and read `failed`, in the
   banner and in `Tray.say_stopped`, which skips it while the window is
