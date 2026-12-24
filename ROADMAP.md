@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1712 -->
+<!-- ants-roadmap-id-high-water: LWSM=1719 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18760,6 +18760,144 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Source: review-tests-2026-12-24.
   Priority: 2.
   Lanes: tests.
+
+- 📋 [LWSM-1713] **Minor faults around Restart, Quit and login starts**
+  Found by the review of 2026-12-23 and judged minor. Read against the code by the
+  reviewer only; nothing was run. Check each before fixing it, with a test that
+  fails first.
+
+  - A Restart confirmed after the app's own server has ended can act on the project's
+    own service with no disclosure (three reviewers found it).
+  - A Restart whose service is already gone stays marked, so a later Stop restarts.
+  - A service Restart refused before its verb was sent still counts as cut off.
+  - After a timed-out Restart, `active` with a job still queued reads as started.
+  - A timed-out start raises `KeyError` when its project has left the list.
+  - A ticked unix-socket project is skipped at log-in, unsaid, when the first poll
+    cannot read its socket.
+  - The restore loop goes on starting servers after Quit.
+  - A live server whose log cannot be opened loses its Open link; a quitting copy can
+    delete a newer server's link folder.
+  - A thread that cannot be made for a custom command escapes as `RuntimeError`.
+  **Layman:** Rare timing cases: a Restart, a Quit or a start at log-in can end differently from what the app says.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 4.
+  Lanes: src.
+
+- 📋 [LWSM-1714] **Minor faults in saving choices and start-up**
+  Found by the review of 2026-12-23 and judged minor. Read against the code by the
+  reviewer only; nothing was run. Check each before fixing it, with a test that
+  fails first.
+
+  - A theme or text size that failed to save is not tried again (two reviewers).
+  - A deeply nested unknown key makes every save raise `RecursionError`.
+  - An unticked project can win a shared port on first run (two reviewers).
+  - A refused folder is shown as `PosixPath('...')`.
+  - An export refused over `notes` gives advice nobody can follow.
+  - The app's own log-in start is switched on before the project's tick is saved.
+  - "Preferences loaded." is shown when every preference was dropped.
+  - Deleting the state folder ends logging for the session.
+  - `autostart.refresh` overwrites a log-in entry the user edited; a path with `=`
+    is accepted.
+  - The first-run folder chooser fails where there is no home folder.
+  **Layman:** A few choices can be lost or misreported when a file is damaged, edited by hand or cannot be written.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 4.
+  Lanes: src.
+
+- 📋 [LWSM-1715] **Minor faults in finding a project's port**
+  Found by the review of 2026-12-23 and judged minor. Read against the code by the
+  reviewer only; nothing was run. Check each before fixing it, with a test that
+  fails first.
+
+  - A file naming two ports gives none with no note, so a stored port is cleared.
+  - Only the first name of `import a, b` is followed.
+  - A refused Compose file is passed over for the next name; Compose does not.
+  - An ordinary third-party import is reported as a refused hop.
+  - The port patterns match other scripts' digits.
+  - A long printable file name enters a reason unclipped.
+  - `confidence` is promised by the spec and used nowhere.
+  **Layman:** In unusual projects the scan can miss a port, or keep an old one.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 4.
+  Lanes: src.
+
+- 📋 [LWSM-1716] **Minor faults in the output panel and logs**
+  Found by the review of 2026-12-23 and judged minor. Read against the code by the
+  reviewer only; nothing was run. Check each before fixing it, with a test that
+  fails first.
+
+  - A line that ends late loses a selection in it.
+  - A log whose last 2 MiB has no line break opens as empty.
+  - A passing read error ends following for good.
+  - U+FDD0 and U+FDD1 can split one line into two.
+  - Escape closes the panel only from the output or the find box.
+  - A custom command on a stopped project writes to a log nothing caps.
+  **Layman:** Small annoyances when reading a server's output.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 4.
+  Lanes: src.
+
+- 📋 [LWSM-1717] **Minor faults in what the window shows**
+  Found by the review of 2026-12-23 and judged minor. Read against the code by the
+  reviewer only; nothing was run. Check each before fixing it, with a test that
+  fails first.
+
+  - Some messages use the folder's name, not the name the list shows (two reviewers);
+    answering No to a Start can say "was not restarted".
+  - A date and a count ignore the language's own digits.
+  - Clearing the filter can move the focused button out of view.
+  - A withdrawn offer leaves its Update window open; the version recorded as installed
+    is the offer's; replacing that window loses its size.
+  - Centre on screen pressed twice can save a cut size.
+  - Selectable messages may not be reachable by Tab.
+  - A theme name can be made of letters that draw nothing; a theme past the limit is
+    lost at each start.
+  - A browser's translated name is not used, and a system list can hide the user's own
+    browser entry.
+  - An open-file entry says "does not exist" for a folder it may not enter.
+  **Layman:** Small slips in names, numbers and notices.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 4.
+  Lanes: src.
+
+- 📋 [LWSM-1718] **Minor faults with services, ports and Docker**
+  Found by the review of 2026-12-23 and judged minor. Read against the code by the
+  reviewer only; nothing was run. Check each before fixing it, with a test that
+  fails first.
+
+  - A missing unit is blamed on `XDG_CONFIG_HOME`.
+  - A foreign server started through a link with many arguments reads
+    `port blocked`.
+  - The drop-in sweep and Start's port check can hold up the window.
+  - A one-line Compose map is not reported as unread.
+  - A `docker ps` that timed out is asked again at once.
+  - A custom command's folder is resolved three times.
+  - The launcher question says it asks again if what it shows changes; the port does
+    not.
+  **Layman:** Rare cases with systemd services, slow machines and Docker.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 4.
+  Lanes: src.
+
+- 📋 [LWSM-1719] **Minor faults in the build and release scripts**
+  Found by the review of 2026-12-23 and judged minor. Read against the code by the
+  reviewer only; nothing was run. Check each before fixing it, with a test that
+  fails first.
+
+  - `build-appimage.sh` run from another folder deletes the old AppImage, then fails.
+  - A killed `--dry-bump` leaves its scratch checkout behind.
+  - The AppImage build reports its own task total inside the release pre-check.
+  **Layman:** Only affects whoever builds the app.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 4.
+  Lanes: src.
 
 ## After 1.0.0
 
