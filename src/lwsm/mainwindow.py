@@ -4030,6 +4030,8 @@ class MainWindow(QMainWindow):
         unsure = any(row.status is ProjectStatus.UNKNOWN for row in rows)
         if self._ask_restore([row.name for row in rows], unsure):
             for row in rows:
+                if self._quitting:
+                    return  # chosen while an earlier start asked its question
                 self._controller.start_project(row.path)
 
     def _ask_restore_dialog(self, names: list[str], unsure: bool) -> bool:

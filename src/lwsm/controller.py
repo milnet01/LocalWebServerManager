@@ -2032,6 +2032,8 @@ class ProjectController(QObject):
         # Restarts whose question about the launcher is out, each with the holder
         # the window disclosed before it.
         self._restart_asked: dict[Path, HolderIdentity | None] = {}
+        # Those that were about this app's own server (LWSM-1713).
+        self._restart_asked_of_ours: set[Path] = set()
         # The start each path's worker last got from `start_project`, set once it
         # has truly begun; and those that are a restart's, until the next action.
         self._last_start: dict[Path, threading.Event] = {}
@@ -3009,7 +3011,7 @@ class ProjectController(QObject):
             path in self._running()
             or (record is not None and self._stops_in_docker(record))
         ):
-            if self._start_is_held_up(path, None):
+            if self._start_is_held_up(path, None, ours=True):
                 return
             self._restarting.add(path)
             self.stop_project(path)
@@ -3045,14 +3047,22 @@ class ProjectController(QObject):
         self.start_project(path)
 
     def _start_is_held_up(
-        self, path: Path, disclosed_holder: HolderIdentity | None
+        self,
+        path: Path,
+        disclosed_holder: HolderIdentity | None,
+        *,
+        ours: bool = False,
     ) -> bool:
         """Whether a Restart may not stop anything yet: its start would be refused,
         which is said, or its launcher is new or has changed, which is asked. A yes
-        comes back through `confirm_and_start`, with `disclosed_holder`."""
+        comes back through `confirm_and_start`, with `disclosed_holder` or, when
+        the server is this app's own, `ours`."""
         check = self.launcher_check(path)
         if isinstance(check, LauncherUntrusted):
             self._restart_asked[path] = disclosed_holder
+            self._restart_asked_of_ours.discard(path)
+            if ours:
+                self._restart_asked_of_ours.add(path)
             self.confirmation_required.emit(path, check)
         elif check is not None:
             self.action_failed.emit(path, check)
@@ -3324,6 +3334,16 @@ class ProjectController(QObject):
         problem = self.confirm_trust(path, fingerprint)
         if path in self._restart_asked:
             holder = self._restart_asked.pop(path)
+            record = self._record(path)
+            if (
+                path in self._restart_asked_of_ours
+                and path not in self._running()
+                and not (record is not None and self._stops_in_docker(record))
+                and self._holders.get(path) is not None
+            ):
+                # Ours has ended, and nobody was shown who holds its port now.
+                self._say_holder_changed(path)
+                return problem
             self.restart_project(path, disclosed_holder=holder)
         else:
             self.start_project(path)
@@ -3557,6 +3577,11 @@ class ProjectController(QObject):
                 ),
             )
             return True
+        self._say_holder_changed(path)
+        return True
+
+    def _say_holder_changed(self, path: Path) -> None:
+        name = self._name_of(path)
         self.action_failed.emit(
             path,
             Message(
@@ -3567,7 +3592,7 @@ class ProjectController(QObject):
                 ),
                 name,
             )
-            if on_socket
+            if _on_socket(self._record(path))
             else Message(
                 QT_TRANSLATE_NOOP(
                     "Core",
@@ -3577,7 +3602,6 @@ class ProjectController(QObject):
                 name,
             ),
         )
-        return True
 
     def _holder_unit(self, path: Path) -> str | None:
         """The systemd unit holding this project's port, if any.
@@ -3630,6 +3654,9 @@ class ProjectController(QObject):
         half and needs the enumeration-and-confirm ADR-0004 describes.
         """
         unit = self._holder_unit(path)
+        if unit is None:
+            # Nothing is stopped, so no Restart goes on from here.
+            self._restarting.discard(path)
         if unit is None and path in self._managed | self._reaped | self._reaped_since:
             # Our own child, gone since the last poll.
             self.action_failed.emit(
@@ -3749,6 +3776,7 @@ class ProjectController(QObject):
                 isinstance(outcome, UnitOutcome)
                 and outcome.timed_out
                 and outcome.verb != "stop"
+                and path in self._statuses
                 and self._status_of(path) in _UNDER_WAY
             ):
                 # We stopped waiting; systemd did not stop starting it. Its state

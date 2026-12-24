@@ -2212,6 +2212,36 @@ def test_a_no_to_a_restart_does_not_make_a_later_start_one(controllers) -> None:
     assert controller._restart_asked == {}
 
 
+def test_a_yes_to_restarting_our_own_server_stops_nobody_else_s(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """LWSM-1713. The app's own server ended while the question was open, and a
+    service of the project took the port. Nobody was shown that one.
+
+    Dies on going on as though the question had been about the service."""
+    path, drive = Path("/srv/a"), RecordingDrive()
+    adopted(monkeypatch, drive, "a.service")
+    supervisor, probe = FakeSupervisor(), HoldingProbe({})
+    controller = supervised(controllers, [startable("a", 4321)], probe, supervisor)
+    controller.start_project(path)
+    supervisor.launcher_refusal = LauncherUntrusted(
+        path / "start.sh", ("./start.sh",), "abc123"
+    )
+    controller.restart_project(path)
+    supervisor.launcher_refusal = None
+    supervisor._running.clear()
+    supervisor.started.clear()
+    probe.holders = {4321: 7777}
+    one_poll(qtbot, controller)
+    said = told(controller)
+
+    controller.confirm_and_start(path, "abc123")
+
+    assert controller._service_pool.waitForDone(5000)
+    assert drive.calls == [] and supervisor.started == []
+    assert len(said) == 1 and "changed while you were deciding" in said[0]
+
+
 class RecordingSupervisor(FakeSupervisor):
     """Keeps what the quit asked to be left for the next launch to offer."""
 
@@ -3651,6 +3681,25 @@ def test_a_restart_replaces_the_service_with_the_user_s_own_command(
     assert done == [], "a Restart that goes on is not a Stop"
 
 
+def test_a_restart_whose_service_went_away_is_not_left_pending(
+    qtbot, controllers, monkeypatch
+) -> None:
+    """LWSM-1713. The service ended between the two looks for it, and a later plain
+    Stop then started the project again."""
+    drive = RecordingDrive()
+    controller, supervisor = service_running_beside_own_command(
+        qtbot, controllers, monkeypatch, drive
+    )
+    units = iter(["project-a.service", None])
+    monkeypatch.setattr(controller, "_holder_unit", lambda path: next(units))
+    said = told(controller)
+
+    controller.restart_project(Path("/srv/a"))
+
+    assert len(said) == 1 and drive.calls == []
+    assert controller._restarting == set()
+
+
 def test_a_plain_stop_of_the_service_starts_nothing(
     qtbot, controllers, monkeypatch
 ) -> None:
@@ -3823,6 +3872,24 @@ def test_a_refused_service_restart_leaves_nothing_to_offer(
     assert "reload failed" in messages[0]
     assert drive.calls == []
     assert supervisor.left == []
+
+
+def test_a_start_that_outlasts_its_project_is_still_reported(controllers) -> None:
+    """LWSM-1713. A Rescan had dropped the project, so asking for its status raised
+    and the timeout was never told."""
+    from lwsm.service import UnitOutcome
+
+    controller = supervised(controllers, [], FakeProbe(), FakeSupervisor())
+    said = told(controller)
+
+    controller._on_service_done(
+        PROJECT_A,
+        UnitOutcome(
+            ok=False, verb="start", unit=A_UNIT, reason="no answer", timed_out=True
+        ),
+    )
+
+    assert len(said) == 1 and "no answer" in said[0]
 
 
 def _restarted_unit_that_reports(qtbot, controllers, monkeypatch, state):

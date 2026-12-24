@@ -12192,6 +12192,25 @@ def test_the_restore_question_starts_each_on_yes_and_nothing_on_no(
     assert started == [Path("/srv/b"), Path("/srv/a")]
 
 
+def test_a_quit_during_the_restore_starts_no_more(qtbot, built, monkeypatch) -> None:
+    """LWSM-1713. The first project's own question was open when the user chose
+    Quit, and the next server was started all the same."""
+    window = geometry_window(
+        qtbot, built, two_rows(), ask_restore=lambda _names, _unsure: True
+    )
+    started: list[Path] = []
+
+    def start(path: Path) -> None:
+        started.append(path)
+        window.request_quit()
+
+    monkeypatch.setattr(window._controller, "start_project", start)
+
+    window._offer_restore((Path("/srv/a"), Path("/srv/b")))
+
+    assert started == [Path("/srv/a")]
+
+
 @pytest.mark.parametrize("port", [6006, None])
 def test_the_restore_question_calls_no_project_without_a_port_stopped(
     qtbot, built, monkeypatch, port
