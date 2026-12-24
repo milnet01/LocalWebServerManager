@@ -907,6 +907,13 @@ def test_the_centred_script_still_interpolates_only_integers() -> None:
     assert "0); " not in js
     for fragment in ("99", "3", "4"):
         assert fragment in js
+    # The centring script sends the size alone, so both are offered hostile text.
+    for field in ("width", "height"):
+        hostile = dataclasses.replace(
+            Rect(1, 2, 3, 4), **{field: "0); workspace.slotWindowClose(); ("}
+        )
+        with pytest.raises(ValueError):
+            kwin_script(hostile, pid=99, centre=True)
 
 
 def test_place_window_carries_the_centre_flag_into_the_script(tmp_path: Path) -> None:
@@ -933,9 +940,11 @@ def test_place_window_carries_the_centre_flag_into_the_script(tmp_path: Path) ->
     )
 
     assert asked is not None
-    assert "clientArea" in run.scripts[0], (
+    # Both scripts ask for a screen's area; only the centring one computes a spot.
+    assert "Math.round" in run.scripts[0], (
         "the flag did not reach the script KWin was handed"
     )
+    assert "var x = 300;" not in run.scripts[0]
 
 
 # --- LWSM-1243: the registration is cleaned up even when the ask fails -------

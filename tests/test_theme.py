@@ -604,10 +604,18 @@ def test_each_state_takes_its_own_token_and_stopping_takes_none(
     rather than a state derived from observation, and a token appearing for it later is
     a design change, not a fix.
     """
-    assert theme.state_token(ProjectStatus.RUNNING) == theme.state_running
-    assert theme.state_token(ProjectStatus.STARTING) == theme.state_starting
-    assert theme.state_token(ProjectStatus.STOPPED) == theme.state_stopped
-    assert theme.state_token(ProjectStatus.UNKNOWN) == theme.state_unknown
+    tokens = {
+        ProjectStatus.RUNNING: theme.state_running,
+        ProjectStatus.STARTING: theme.state_starting,
+        ProjectStatus.RUNNING_WRONG_PORT: theme.state_wrong_port,
+        ProjectStatus.RUNNING_FOREIGN: theme.state_foreign,
+        ProjectStatus.PORT_BLOCKED: theme.state_blocked,
+        ProjectStatus.FAILED: theme.state_failed,
+        ProjectStatus.STOPPED: theme.state_stopped,
+        ProjectStatus.UNKNOWN: theme.state_unknown,
+    }
+    assert set(tokens) | {ProjectStatus.STOPPING} == set(ProjectStatus)
+    assert {status: theme.state_token(status) for status in tokens} == tokens
     assert theme.state_token(ProjectStatus.STOPPING) == theme.text
 
 

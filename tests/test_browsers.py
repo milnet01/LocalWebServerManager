@@ -802,18 +802,20 @@ def test_a_browser_name_is_clipped_to_the_display_limit(tmp_path: Path) -> None:
 def test_control_characters_in_a_browser_name_are_replaced(tmp_path: Path) -> None:
     """Same sanitiser as a project name, for the same measured reason.
 
-    A `.desktop` file is not owned by this app, and a `Name` may carry a
-    newline — the forged-log-record shape LWSM-1078 closed for scan roots.
-    The name also reaches a combo item, a tooltip and an accessible name.
+    A `.desktop` file is not owned by this app, and the name reaches a combo
+    item, a tooltip and an accessible name. A newline ends the `Name=` line,
+    so the characters offered are ones that stay inside it.
     """
-    write(tmp_path, "b.desktop", entry(Name="Evil\nBrowser\x07"))
+    write(
+        tmp_path, "b.desktop", entry(Name="Evil\x07Browser\N{RIGHT-TO-LEFT OVERRIDE}")
+    )
 
     found = browsers.installed((tmp_path,)).browsers
 
     assert len(found) == 1
-    assert "\n" not in found[0].name
-    assert "\x07" not in found[0].name
-    assert "Evil" in found[0].name
+    assert found[0].name == (
+        "Evil\N{REPLACEMENT CHARACTER}Browser\N{REPLACEMENT CHARACTER}"
+    )
 
 
 def test_a_name_falling_back_to_the_file_stem_is_sanitised_too(
