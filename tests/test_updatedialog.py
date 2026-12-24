@@ -22,7 +22,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QDesktopServices, QImage, QTextDocument
 from PySide6.QtWidgets import QAbstractButton, QApplication, QPushButton, QWidget
 
-from lwsm import update_fetch, updatedialog
+from lwsm import mainwindow, update_fetch, updatedialog
 from lwsm.update import Release
 from lwsm.updatedialog import ReleaseNotes, UpdateDialog
 
@@ -189,10 +189,20 @@ def test_enter_installs_nothing(dialog: UpdateDialog, qtbot, made) -> None:
 
 
 def test_the_window_is_never_opened_with_exec() -> None:
-    source = Path(updatedialog.__file__).read_text(encoding="utf-8")
+    """The window itself, and the method of the main window that opens it."""
+
+    def tree(module) -> ast.Module:
+        return ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
+
+    (opener,) = [
+        node
+        for node in ast.walk(tree(mainwindow))
+        if isinstance(node, ast.FunctionDef) and node.name == "open_update_window"
+    ]
     calls = [
         node
-        for node in ast.walk(ast.parse(source))
+        for part in (tree(updatedialog), opener)
+        for node in ast.walk(part)
         if isinstance(node, ast.Attribute) and node.attr == "exec"
     ]
     assert calls == []
