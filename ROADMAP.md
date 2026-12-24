@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: LWSM=1719 -->
+<!-- ants-roadmap-id-high-water: LWSM=1720 -->
 
 # LocalWebServerManager — Roadmap
 
@@ -18909,6 +18909,36 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   Source: review-code-2026-12-23.
   Priority: 4.
   Lanes: src.
+
+- 📋 [LWSM-1720] **Placement, browser, language and theme tests that miss the fault they name**
+  From the test review's last three parts (27 to 29); the full text is in the private
+  review folder. The reviewer read the code and ran nothing: make each named break
+  first, and see the old test pass.
+
+  High:
+  - test_placement: nothing notices when `centre` is dropped; both scripts hold
+    `clientArea`.
+  - test_placement: the injection guard is tested with whole numbers only.
+  - test_browsers: the control characters in a browser's name never reach the cleaner.
+  - test_theme: four of the eight state colours are asserted nowhere, so two may swap.
+
+  Medium:
+  - test_placement: no test says where a centred window lands; three waits of 50 ms can
+    fail correct code on a busy machine.
+  - test_browsers: one test reads the machine's own browser lists.
+  - test_right_to_left, test_translated: `build_window` reads the machine's real ports.
+  - test_right_to_left: an imported theme's name is not checked; the selection
+    clipboard cases may always skip.
+  - test_translatable: a sentence behind a handed-on name may be unmarked.
+  - test_theme: the separation from body text is only "not equal"; the colour
+    difference formula is checked against no published value.
+  - test_themefile: the limit on problems shown is never reached.
+  - test_appearance: `shell=True` or a dropped `capture_output` passes.
+  **Layman:** Some tests for window placement, browsers, languages and themes would stay green if the app broke. No fault in the app was found.
+  Kind: test.
+  Source: review-tests-2026-12-24.
+  Priority: 3.
+  Lanes: tests.
 
 ## After 1.0.0
 
