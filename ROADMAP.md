@@ -18701,6 +18701,8 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   window is never opened with exec() reads a file that does not open it. Five
   medium, among them: the test of a cancelled download delivers nothing after the
   cancel, so nothing could have been installed.
+  Its serious findings are fixed (2026-12-24), each named break seen green on the old
+  test and red on the new. Open: the medium and minor ones, in the private review folder.
   **Layman:** The checks on updating the app would notice if updating went wrong.
   Kind: test.
   Source: review-tests-2026-12-24.
@@ -18750,6 +18752,8 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   high, twenty medium, none tried yet. High: two time-limit tests run out before
   the step they name; the over-long line and the Node wrapper cases pass either
   way; a holder that has gone is never described.
+  Its serious findings are fixed (2026-12-24), each named break seen green on the old
+  test and red on the new. Open: the medium and minor ones, in the private review folder.
   **Layman:** The checks on finding projects and reading their output would notice if those parts broke.
   Kind: test.
   Source: review-tests-2026-12-24.
@@ -18764,6 +18768,8 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
   known one. Three ask the real session bus about KWin.
   Fixed (2026-12-24): the request to GitHub, with a guard for every
   test.
+  Its serious findings are fixed (2026-12-24), each named break seen green on the old
+  test and red on the new. Open: the medium and minor ones, in the private review folder.
   **Layman:** The checks on the window, on the keyboard and for a screen reader would notice if those parts broke.
   Kind: test.
   Source: review-tests-2026-12-24.
@@ -18945,6 +18951,8 @@ included, and the written definition of what 1.0.0 means (LWSM-1188).
     difference formula is checked against no published value.
   - test_themefile: the limit on problems shown is never reached.
   - test_appearance: `shell=True` or a dropped `capture_output` passes.
+  Its serious findings are fixed (2026-12-24), each named break seen green on the old
+  test and red on the new. Open: the medium and minor ones, in the private review folder.
   **Layman:** Some tests for window placement, browsers, languages and themes would stay green if the app broke. No fault in the app was found.
   Kind: test.
   Source: review-tests-2026-12-24.
