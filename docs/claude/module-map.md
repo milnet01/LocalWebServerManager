@@ -1064,7 +1064,10 @@ app; and since LWSM-1033 **pins `XDG_SESSION_TYPE` to `x11`**, because
 `placement.py` branches on it — this machine runs Wayland and the CI runner
 has it unset, so an unpinned test asserting either branch passes on one
 and fails on the other; and **pins the umask to 022**, since under 002 the
-trust gate refuses a fixture's folder as group-writable (LWSM-1703)). **Markers go on tests, not files** — marking
+trust gate refuses a fixture's folder as group-writable (LWSM-1703); its
+`scratch_machine`, which a file that runs git or a project script asks for,
+keeps them off the user's git settings, home folder and network (LWSM-1709;
+`test_scratch_machine.py`)). **Markers go on tests, not files** — marking
 a whole file by its heaviest test makes `--fast` silently skip
 every light test beside it.
 - **`src/lwsm/actions.py`** — core, `QtCore` only (for `QUrl` and

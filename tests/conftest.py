@@ -365,6 +365,54 @@ def _no_scopes(monkeypatch) -> None:
     monkeypatch.setattr(supervisor, "scope_prefix", lambda env: ())
 
 
+# Programs that would reach past this machine, or change it, from a script under
+# test. A test that needs an answer from one puts its own ahead of these.
+SCRATCH_STAND_INS = (
+    "curl",
+    "docker",
+    "gh",
+    "gpg",
+    "kbuildsycoca6",
+    "podman",
+    "quiet-machine",
+    "ssh",
+    "uv",
+)
+
+
+@pytest.fixture
+def scratch_machine(tmp_path_factory, monkeypatch) -> Path:
+    """Keep the scripts and the `git` a test runs off the user's own things.
+
+    The home folder is empty and git reads no settings but a repository's own,
+    so no signing key, no hook and no login of the user's is used. An inherited
+    `GIT_DIR` is dropped, git may speak only to a path on disk, and each program
+    in `SCRATCH_STAND_INS` fails instead of running (LWSM-1709). A test file that
+    runs git or a project script takes this for every test, through its
+    `pytestmark`. Returns the stand-ins' folder.
+    """
+    machine = tmp_path_factory.mktemp("machine")
+    (machine / "home").mkdir()
+    stand_ins = machine / "bin"
+    stand_ins.mkdir()
+    for name in SCRATCH_STAND_INS:
+        stand_in = stand_ins / name
+        stand_in.write_text(
+            f"#!/bin/sh\necho 'test stand-in: {name} $*' >&2\nexit 97\n"
+        )
+        stand_in.chmod(0o755)
+    for name in [name for name in os.environ if name.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
+    monkeypatch.setenv("HOME", str(machine / "home"))
+    # Where the pre-push hook looks for the machine-wide one.
+    monkeypatch.setenv("ANTS_GLOBAL_HOOKS", str(machine / "no-hooks"))
+    monkeypatch.setenv("PATH", f"{stand_ins}{os.pathsep}{os.environ['PATH']}")
+    return stand_ins
+
+
 class _NoUsage:
     """A usage sampler that reads nothing and finds nothing."""
 
