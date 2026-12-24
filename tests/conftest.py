@@ -287,6 +287,31 @@ def _isolated_config_home(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_download(monkeypatch) -> Iterator[None]:
+    """No test asks GitHub for a release: one did, on every run (LWSM-1712).
+
+    The one place the app opens a connection (`test_layering.py`). Noted and
+    failed at the end, because Qt swallows what a slot raises. A test may ask
+    this machine, or replace `Download.start` itself.
+    """
+    from lwsm import update_fetch
+
+    asked: list[str] = []
+    start = update_fetch.Download.start
+
+    def this_machine_only(download: update_fetch.Download) -> None:
+        url = download._url
+        if url.startswith("https://") and not url.startswith("https://127.0.0.1:"):
+            asked.append(url)
+        else:
+            start(download)
+
+    monkeypatch.setattr(update_fetch.Download, "start", this_machine_only)
+    yield
+    assert asked == [], "a test asked the network"
+
+
+@pytest.fixture(autouse=True)
 def _pinned_umask() -> Iterator[None]:
     """Make every test's files with the same modes, whatever the login's umask.
 

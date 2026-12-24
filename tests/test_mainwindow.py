@@ -11384,7 +11384,7 @@ def test_a_readable_theme_comes_back_from_the_update_window_alone(
     tray opens the Update window with nothing else on screen."""
     for leftover in QApplication.topLevelWidgets():
         leftover.hide()
-    window = _update_window(qtbot, built)
+    window = _update_window(qtbot, built, check_on_start=False)
     window.set_theme("graphite")
     window.show()
     window.set_hides_to_tray(True)
