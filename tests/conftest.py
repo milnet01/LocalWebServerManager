@@ -707,3 +707,5 @@ def holders_are_the_projects_own_service(monkeypatch) -> None:
     monkeypatch.setattr(controller, "looks_like", lambda pid, project: True)
     monkeypatch.setattr(controller, "unit_for_pid", lambda pid: "project-own.service")
     monkeypatch.setattr(controller, "unit_belongs_to", lambda unit, project: True)
+    # The holders' PIDs are made up; the process with that number here is not asked.
+    monkeypatch.setattr(controller, "is_user_manager", lambda pid: False)

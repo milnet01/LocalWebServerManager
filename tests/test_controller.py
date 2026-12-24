@@ -11,6 +11,7 @@ Qt application object, which `qtbot` supplies (`docs/standards/testing-overrides
 
 from __future__ import annotations
 
+import ast
 import gc
 import logging
 import os
@@ -21,10 +22,12 @@ import threading
 import time
 from collections.abc import Collection, Iterator
 from concurrent.futures import Future
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import QThreadPool
 from shiboken6 import isValid
 
 from core_translator import marked, unmarked
@@ -76,6 +79,9 @@ def _holders_are_the_projects_own_service(monkeypatch) -> None:
     monkeypatch.setattr(
         controller_module, "unit_is_missing", lambda unit: False, raising=False
     )
+    # The holders' PIDs are made up, so the real answer is about whatever process
+    # has that number here, which may be the login's own service manager.
+    monkeypatch.setattr(controller_module, "is_user_manager", lambda pid: False)
 
 
 class FakeProbe:
@@ -223,8 +229,8 @@ def test_probe_error_holds_previous_status(qtbot, controllers) -> None:
     # after that is no news.
     with qtbot.waitSignal(controller.projects_changed, timeout=2000):
         controller.poll_once()
-    with qtbot.assertNotEmitted(controller.projects_changed, wait=300):
-        controller.poll_once()
+    with qtbot.assertNotEmitted(controller.projects_changed):
+        one_poll(qtbot, controller)
     # Reporting `stopped` on a failed probe would report a state nobody
     # observed, and it would look like news.
     assert controller.rows()[0].status is ProjectStatus.RUNNING
@@ -233,13 +239,15 @@ def test_probe_error_holds_previous_status(qtbot, controllers) -> None:
 class LanOnlyProbe:
     """Something is listening on `port`, but not on an address `localhost`
     reaches -- a LAN interface. `listening` still carries it, because the port
-    cannot be bound again; `local` is empty, because nothing answers."""
+    cannot be bound again; `local` is empty, because nothing answers. The
+    holder is named, so only the address keeps the project from claiming it."""
 
     def __init__(self, *ports: int) -> None:
         self._ports = frozenset(ports)
 
     def snapshot(self, sockets: Collection[str] = ()) -> PortSnapshot:
-        return PortSnapshot(self._ports, {}, frozenset())
+        holders = dict.fromkeys(self._ports, HOLDER_PID)
+        return PortSnapshot(self._ports, holders, frozenset())
 
 
 def test_a_lan_only_listener_does_not_make_a_project_read_running(
@@ -308,7 +316,7 @@ def test_an_abandoned_probe_keeps_its_signaller_after_the_controller_is_gone(
         assert isValid(signals), "still alive while the controller is"
 
         controller.deleteLater()
-        qtbot.wait(50)
+        qtbot.waitUntil(lambda: not isValid(controller), timeout=5000)
 
         assert isValid(signals), (
             "the abandoned task emits on this; destroying it under a running "
@@ -404,21 +412,13 @@ def test_an_overridden_project_still_sitting_on_its_declared_port_reads_running(
 def test_starting_a_second_project_does_not_make_the_first_read_stopped(
     qtbot, controllers
 ) -> None:
-    """The overlay is one slot, and `design.md` says so deliberately.
+    """With no overlay of its own, A fell back to `stopped` while its child was
+    alive and still binding — with Start enabled, which only earns an
+    `AlreadyRunning` refusal.
 
-    So Start A then Start B replaces A's label while A's child is alive and
-    still binding, and A fell back to `stopped` — with Start enabled, which
-    only earns an `AlreadyRunning` refusal. Two servers at once is the app's
-    whole premise, so this is an ordinary path rather than a corner.
-
-    The fix is not a second overlay slot, which would contradict that
-    contract. ADR-0004 already defines `starting` as a DERIVED state — "live
-    child, effective port held by nobody, child holds no port" — so the
-    fallback is a derivation the ADR asks for, and the overlay stays exactly
-    one project wide.
-
-    Two projects on purpose: with one, "A still reads starting" cannot be told
-    from "the overlay is still on A".
+    ADR-0004 defines `starting` as a DERIVED state — "live child, effective
+    port held by nobody, child holds no port". A's overlay is dropped here, so
+    only that derivation can answer.
     """
     supervisor = FakeSupervisor()
     controller = supervised(
@@ -431,6 +431,7 @@ def test_starting_a_second_project_does_not_make_the_first_read_stopped(
     )
 
     controller.start_project(Path("/srv/a"))
+    controller._drop_overlay(Path("/srv/a"))
     controller.start_project(Path("/srv/b"))
     with qtbot.waitSignal(controller.projects_changed, timeout=2000):
         controller.poll_once()
@@ -493,8 +494,7 @@ def test_a_probe_failure_is_reported_once_and_so_is_the_recovery(
     assert "AccessDenied" in reported[0][1]
 
     # The same failure again says nothing new.
-    controller.poll_once()
-    qtbot.wait(50)
+    one_poll(qtbot, controller)
     assert len(reported) == 1, f"the repeat was reported too: {reported}"
 
     probe.fail = None
@@ -568,8 +568,8 @@ def test_first_poll_emits_then_only_on_change(qtbot, controllers) -> None:
         controller.poll_once()
 
     # Same statuses: a screen reader must not re-announce every row.
-    with qtbot.assertNotEmitted(controller.projects_changed, wait=300):
-        controller.poll_once()
+    with qtbot.assertNotEmitted(controller.projects_changed):
+        one_poll(qtbot, controller)
 
     probe.listening.clear()
     with qtbot.waitSignal(controller.projects_changed, timeout=2000):
@@ -736,8 +736,8 @@ def test_a_held_status_survives_an_unexpected_exception(qtbot, controllers) -> N
     # re-renders; a failure after that is no news.
     with qtbot.waitSignal(controller.projects_changed, timeout=2000):
         controller.poll_once()
-    with qtbot.assertNotEmitted(controller.projects_changed, wait=300):
-        controller.poll_once()
+    with qtbot.assertNotEmitted(controller.projects_changed):
+        one_poll(qtbot, controller)
     assert controller.rows()[0].status is ProjectStatus.RUNNING
 
 
@@ -749,9 +749,13 @@ def drain(qtbot, controller, probe, ticks: int) -> None:
     for expected in range(1, ticks + 1):
         controller.poll_once()
         # Bound `expected` at definition time: a bare closure over the loop
-        # variable would read its final value on every iteration.
-        qtbot.waitUntil(lambda n=expected: probe.calls >= n, timeout=2000)
-        qtbot.wait(10)
+        # variable would read its final value on every iteration. And the probe
+        # has been called before its answer lands: until then the next poll is
+        # skipped.
+        qtbot.waitUntil(
+            lambda n=expected: probe.calls >= n and not controller._in_flight,
+            timeout=5000,
+        )
 
 
 def test_a_repeated_probe_failure_is_logged_once(qtbot, controllers, caplog) -> None:
@@ -993,6 +997,15 @@ def test_stop_does_not_wait_on_unrelated_work(qtbot, controllers) -> None:
         QThreadPool.globalInstance().waitForDone()
 
 
+def importing_this_tree() -> dict[str, str]:
+    """An environment in which a child process imports the `lwsm` these tests do.
+
+    pytest's own `pythonpath` setting does not reach a child, which would take
+    whichever copy is installed: another checkout's, in a second worktree."""
+    source = Path(controller_module.__file__).parents[1]
+    return {**os.environ, "PYTHONPATH": str(source)}
+
+
 @pytest.mark.integration
 def test_the_process_exits_promptly_when_a_probe_is_abandoned(tmp_path) -> None:
     """`stop()` being bounded is not the same as the process being bounded.
@@ -1045,7 +1058,11 @@ def test_the_process_exits_promptly_when_a_probe_is_abandoned(tmp_path) -> None:
 
     started = time.perf_counter()
     proc = subprocess.run(
-        [sys.executable, str(script)], capture_output=True, text=True, timeout=90
+        [sys.executable, str(script)],
+        capture_output=True,
+        text=True,
+        timeout=90,
+        env=importing_this_tree(),
     )
     elapsed = time.perf_counter() - started
 
@@ -1121,7 +1138,11 @@ def test_a_process_that_reaps_does_not_pay_for_shutdown(tmp_path) -> None:
     )
 
     proc = subprocess.run(
-        [sys.executable, str(script)], capture_output=True, text=True, timeout=90
+        [sys.executable, str(script)],
+        capture_output=True,
+        text=True,
+        timeout=90,
+        env=importing_this_tree(),
     )
     exited_at = time.time()
 
@@ -1187,7 +1208,11 @@ def test_an_unreaped_probe_says_so_before_the_process_blocks(tmp_path) -> None:
     )
 
     proc = subprocess.run(
-        [sys.executable, str(script)], capture_output=True, text=True, timeout=90
+        [sys.executable, str(script)],
+        capture_output=True,
+        text=True,
+        timeout=90,
+        env=importing_this_tree(),
     )
 
     assert "never returned and were not reaped" in proc.stderr, (
@@ -1204,6 +1229,24 @@ def test_an_unreaped_probe_says_so_before_the_process_blocks(tmp_path) -> None:
     assert "port probe(s) never returned" not in proc.stderr, proc.stderr
 
 
+@contextmanager
+def waits_recorded(pool: QThreadPool) -> Iterator[list[int]]:
+    """The milliseconds each wait for `pool` is given, in order."""
+    given: list[int] = []
+    wait = pool.waitForDone
+
+    def recorded(wait_ms: int = -1) -> bool:
+        given.append(wait_ms)
+        return wait(wait_ms)
+
+    pool.waitForDone = recorded
+    try:
+        yield given
+    finally:
+        # The pool would otherwise hold itself through `wait`.
+        del pool.waitForDone
+
+
 def test_stop_is_bounded_when_a_probe_never_returns(
     qtbot, controllers, monkeypatch
 ) -> None:
@@ -1216,27 +1259,21 @@ def test_stop_is_bounded_when_a_probe_never_returns(
     controller = build(controllers, [record("a")], probe)
     controller.poll_once()
 
-    started = time.perf_counter()
-    controller.stop()
-    elapsed = time.perf_counter() - started
-
-    # Against the patched budget, not a literal: `< 2.0` with the budget at
-    # 100 ms was a 20x-loose threshold that a 1.9 s stop() would pass
-    # (LWSM-1109). 5x leaves room for a loaded machine and nothing else.
-    budget = controller_module.STOP_WAIT_MS / 1000
-    assert elapsed < budget * 5, (
-        f"stop() blocked for {elapsed:.2f}s against a {budget:.2f}s budget"
-    )
-
-    # Release the fake AFTER the assertion, so the abandoned pool can go idle
-    # and the session-wide reaper can drop it. Left unset, this test leaked a
-    # blocked thread into the rest of the run and the whole suite paid for it in
-    # `~QThreadPool` at interpreter shutdown — 2.6 s that pytest's own number
-    # cannot see, because it is spent after pytest has finished (LWSM-1117).
-    # `FakeProbe.gate.wait` has a 5 s timeout, which is the *only* reason that
-    # was 2.6 s rather than forever.
-    gate.set()
-    controller_module.wait_for_abandoned_pools(2000)
+    try:
+        # The wait it was given, not the time it took, which a loaded machine
+        # stretches past any limit tight enough to mean something (LWSM-1109).
+        with waits_recorded(controller._pool) as given:
+            controller.stop()
+        assert given == [controller_module.STOP_WAIT_MS]
+        assert not probe.finished.is_set(), "stop() waited for the probe after all"
+    finally:
+        # Released even when an assertion failed, so the abandoned pool can go
+        # idle and the session-wide reaper can drop it. Left unset, this test
+        # leaked a blocked thread into the rest of the run and the whole suite
+        # paid for it in `~QThreadPool` at interpreter shutdown, after pytest
+        # had finished (LWSM-1117).
+        gate.set()
+        controller_module.wait_for_abandoned_pools(2000)
 
 
 @pytest.mark.parametrize(
@@ -1249,6 +1286,8 @@ def test_stop_is_bounded_when_a_probe_never_returns(
         ("_health_pool", "_health_signals", controller_module.HEALTH_THREADS),
         ("_scheme_pool", "_scheme_signals", controller_module.SCHEME_THREADS),
         ("_upkeep_pool", "_upkeep_signals", 1),
+        ("_docker_pool", "_compose_signals", 1),
+        ("_compose_pool", "_compose_signals", controller_module.COMPOSE_THREADS),
     ],
 )
 def test_stop_abandons_each_busy_pool_and_leaves_a_fresh_one(
@@ -1338,8 +1377,9 @@ def test_wait_for_abandoned_pools_reaps_a_pool_whose_probe_finished(
 def test_start_polling_polls_immediately(qtbot, controllers) -> None:
     probe = FakeProbe(5005)
     controller = build(controllers, [record("a")], probe)
+    controller.set_poll_interval_ms(3_600_000)
 
-    with qtbot.waitSignal(controller.projects_changed, timeout=2000):
+    with qtbot.waitSignal(controller.projects_changed, timeout=5000):
         controller.start_polling()
 
     # Not left to the timer, which would leave the window blank for a second.
@@ -1470,9 +1510,8 @@ def test_a_success_reports_the_suppressed_count(qtbot, controllers, caplog) -> N
         # One logged failure, then two suppressed.
         drain(qtbot, controller, probe, 3)
         caplog.clear()
-        controller.poll_once()
-        qtbot.waitUntil(lambda: probe.calls >= 4, timeout=2000)
-        qtbot.wait(10)
+        one_poll(qtbot, controller)
+    assert probe.calls == 4
 
     assert any("repeated 2 more times" in r.getMessage() for r in caplog.records), (
         "the recovery did not report the suppressed run: "
@@ -2078,6 +2117,7 @@ def test_stop_shows_stopping_and_a_bound_port_afterwards_only_warns(
     )
     qtbot.waitUntil(lambda: bool(messages), timeout=2000)
     assert "still bound" in messages[0]
+    assert supervisor.stops_asked == [Path("/srv/a")]
 
 
 def test_a_restart_starts_only_after_the_stop_has_finished(qtbot, controllers) -> None:
@@ -2345,14 +2385,20 @@ def test_a_child_that_dies_on_its_own_is_named_once(qtbot, controllers) -> None:
 
 
 def test_a_stop_the_user_asked_for_names_nothing(qtbot, controllers) -> None:
-    """LWSM-1555: the item's own exclusion. A Stop pops the supervisor's entry
-    itself, so the reap never sees it."""
+    """LWSM-1555: the item's own exclusion. An exit reported before the Stop is
+    not what that Stop's end is told as.
+
+    Dies on a Stop that keeps what an earlier reap left."""
     supervisor = FakeSupervisor()
     probe = FakeProbe()
     controller = supervised(controllers, [startable()], probe, supervisor)
     stopped: list[object] = []
     controller.stopped_on_its_own.connect(stopped.append)
     controller.start_project(Path("/srv/a"))
+    drain(qtbot, controller, probe, 1)
+    controller._on_upkeep(
+        controller_module._Upkeep(reaped=frozenset({Path("/srv/a")})), False
+    )
     controller.stop_project(Path("/srv/a"))
 
     drain(qtbot, controller, probe, 2)
@@ -2494,7 +2540,9 @@ def test_a_stop_whose_port_check_failed_still_waits_for_a_poll(
     assert controller.rows()[0].status is ProjectStatus.STOPPED
 
 
-def test_a_poll_during_a_stop_does_not_say_port_blocked(qtbot, controllers) -> None:
+def test_a_poll_during_a_stop_does_not_say_port_blocked(
+    qtbot, controllers, tmp_path
+) -> None:
     """LWSM-1648. The supervisor lets go of its entry before the first signal, so
     a poll taken while the server is still shutting down sees its port held by
     nobody of ours. That read `port blocked` for a tick, a stranger in the way,
@@ -2503,8 +2551,11 @@ def test_a_poll_during_a_stop_does_not_say_port_blocked(qtbot, controllers) -> N
     Dies on `PORT_BLOCKED` ending a `stopping` whose stop has not reported."""
     probe = UnnamedHolderProbe({5005})
     supervisor = FakeSupervisor()
-    controller = supervised(controllers, [startable()], probe, supervisor)
-    path = Path("/srv/a")
+    # A real, empty folder: it is searched for a Compose file, since a container
+    # may be the holder nobody names.
+    path = tmp_path
+    project = replace(startable(), path=path)
+    controller = supervised(controllers, [project], probe, supervisor)
     controller.start_project(path)
     controller.stop_project(path)
 
@@ -2536,12 +2587,18 @@ def test_a_stopping_overlay_holds_while_the_dying_child_still_holds_the_port(
     management` and ADR-0004 exist to prevent. Only the port can say a stop is
     done, which is why `_on_stopped` defers to a poll in the first place.
 
-    Found by mutation: removing the `pending is STARTING` guard left the whole
-    suite green.
+    Dies on removing the `pending is STARTING` guard. The supervisor here keeps
+    its entry through the stop: with the entry gone no poll reports the child
+    gone, and the guard is never asked.
     """
+
+    class SlowToLetGo(FakeSupervisor):
+        def _stop(self, project, future):
+            self.futures.append(future)
+
     probe = FakeProbe()
     probe.listening.add(5005)
-    supervisor = FakeSupervisor()
+    supervisor = SlowToLetGo()
     controller = supervised(controllers, [startable()], probe, supervisor)
     controller.start_project(Path("/srv/a"))
     controller.stop_project(Path("/srv/a"))
@@ -2551,10 +2608,12 @@ def test_a_stopping_overlay_holds_while_the_dying_child_still_holds_the_port(
 
     with qtbot.waitSignal(controller.projects_changed, timeout=2000):
         controller.poll_once()
+    assert controller._child_gone(Path("/srv/a")), "precondition"
     assert controller.rows()[0].status is ProjectStatus.STOPPING, (
         "a dead child whose port is still bound has not finished stopping"
     )
 
+    supervisor._running.clear()
     probe.listening.discard(5005)
     with qtbot.waitSignal(controller.projects_changed, timeout=2000):
         controller.poll_once()
@@ -2887,7 +2946,14 @@ def test_a_slow_snapshot_does_not_stop_the_logs_being_capped(
         assert controller._in_flight, "precondition: the snapshot is still out"
 
         controller.poll_once()
-        qtbot.waitUntil(lambda: supervisor.rotations == 2, timeout=3000)
+        qtbot.waitUntil(
+            lambda: supervisor.rotations == 2 and not controller._upkeep_in_flight,
+            timeout=5000,
+        )
+        # Counted once the pool is empty: its one thread is held by the first
+        # snapshot, so a second one behind it has not been counted yet.
+        probe.gate.set()
+        assert controller._pool.waitForDone(5000)
         assert probe.calls == 1, "a second snapshot was queued behind the first"
     finally:
         probe.gate.set()
@@ -2931,9 +2997,9 @@ def test_a_starting_row_carries_the_seconds_since_its_start(qtbot, controllers) 
 def test_a_starting_row_keeps_its_count_when_another_project_starts(
     qtbot, controllers
 ) -> None:
-    """The overlay is one slot, so starting a second project hands the first
-    back to its derived `starting` (LWSM-1202). Its count must carry on from
-    its own start, not restart from the second one's.
+    """A row whose overlay has gone still reads its derived `starting`
+    (LWSM-1202). Its count must carry on from its own start when another project
+    starts, not end or restart there.
 
     Dies on keying the start time on the overlay.
     """
@@ -2949,6 +3015,7 @@ def test_a_starting_row_keeps_its_count_when_another_project_starts(
     with qtbot.waitSignal(controller.projects_changed, timeout=2000):
         controller.poll_once()
     now[0] += 10
+    controller._drop_overlay(Path("/srv/a"))
     controller.start_project(Path("/srv/b"))
     now[0] += 5
 
@@ -3426,8 +3493,8 @@ def test_start_after_a_service_stop_uses_the_remembered_unit(
     )
     with qtbot.waitSignal(controller.projects_changed, timeout=2000):
         controller.poll_once()
-    controller.stop_project(Path("/srv/a"))
-    qtbot.waitUntil(lambda: bool(drive.calls), timeout=2000)
+    with qtbot.waitSignal(controller.action_done, timeout=5000):
+        controller.stop_project(Path("/srv/a"))
 
     monkeypatch.setattr(controller_module, "unit_for_pid", lambda pid: None)
     controller._holders = {}
@@ -3552,7 +3619,6 @@ def test_the_user_s_own_command_is_vetted_before_a_login_start(controllers) -> N
 
 def service_running_beside_own_command(qtbot, controllers, monkeypatch, drive):
     adopted(monkeypatch, drive, "project-a.service")
-    monkeypatch.setattr(controller_module, "is_user_manager", lambda pid: False)
     supervisor = RecordingSupervisor()
     controller = supervised(
         controllers, [own_command()], HoldingProbe({4321: 1290}), supervisor
@@ -3878,8 +3944,9 @@ def _started_through_its_unit(qtbot, controllers, monkeypatch):
     )
     with qtbot.waitSignal(controller.projects_changed, timeout=2000):
         controller.poll_once()
-    controller.start_project(Path("/srv/a"))
-    qtbot.waitUntil(lambda: bool(drive.calls), timeout=2000)
+    # Until its result is in, a Stop would be one over a start still at work.
+    with qtbot.waitSignal(controller.action_done, timeout=5000):
+        controller.start_project(Path("/srv/a"))
     return controller, drive
 
 
@@ -4234,7 +4301,10 @@ def test_a_unit_stop_systemd_finished_discards_the_link_directory(
 
 @pytest.mark.parametrize(
     "drive",
-    [RecordingDrive(ok=False, rejected=True), RecordingDrive(ok=False)],
+    [
+        RecordingDrive(ok=False, rejected=True),
+        RecordingDrive(ok=False, timed_out=True),
+    ],
     ids=["rejected", "timed-out"],
 )
 def test_a_unit_stop_that_may_not_have_stopped_keeps_the_link(
@@ -4254,7 +4324,7 @@ def test_a_unit_stop_that_may_not_have_stopped_keeps_the_link(
     [
         (False, RecordingDrive(), False),
         (True, RecordingDrive(ok=False, rejected=True), False),
-        (True, RecordingDrive(ok=False), True),
+        (True, RecordingDrive(ok=False, timed_out=True), True),
     ],
     ids=["drop-in-failed", "rejected", "timed-out"],
 )
@@ -4343,12 +4413,15 @@ def test_a_restart_that_reaches_no_stop_is_not_left_pending(controllers) -> None
     """
     supervisor = FakeSupervisor()
     controller = supervised(controllers, [startable()], FakeProbe(), supervisor)
-    controller.start_project(Path("/srv/a"))
+    path = Path("/srv/a")
+    controller.start_project(path)
+    controller.restart_project(path)  # its stop has not ended
     controller.set_records([])  # the record goes away; the child does not
+    assert path in controller._restarting, "precondition: a restart is pending"
 
-    controller.restart_project(Path("/srv/a"))
+    controller.stop_project(path)
 
-    assert Path("/srv/a") not in controller._restarting
+    assert path not in controller._restarting
 
 
 @pytest.mark.parametrize("restart", [False, True])
@@ -4395,7 +4468,7 @@ def test_a_stopped_controller_keeps_the_signaller_a_stop_reports_on(
     assert isValid(signals), "alive while the controller is"
 
     controller.deleteLater()
-    qtbot.wait(50)
+    qtbot.waitUntil(lambda: not isValid(controller), timeout=5000)
 
     assert isValid(signals), "a stop in flight would emit on a destroyed object"
 
@@ -4575,7 +4648,11 @@ def test_a_snapshot_over_budget_is_logged(
     assert any("budget" in r.getMessage() for r in caplog.records), caplog.text
 
 
-def test_a_snapshot_within_budget_logs_nothing(qtbot, controllers, caplog) -> None:
+def test_a_snapshot_within_budget_logs_nothing(
+    qtbot, controllers, caplog, monkeypatch
+) -> None:
+    # Not the shipped budget, which a busy machine can exceed with nothing wrong.
+    monkeypatch.setattr(controller_module, "SNAPSHOT_BUDGET_SECONDS", 3600.0)
     controller = build(controllers, [record("a")], FakeProbe())
 
     with caplog.at_level(logging.WARNING, logger="lwsm.controller"):
@@ -4752,9 +4829,11 @@ def test_a_unit_bound_project_starts_through_systemd_with_its_drop_in(
 
     drive = RecordingDrive()
     seen: list[str] = []
+    reloaded: list[str] = []
 
     def drive_and_look(verb: str, unit: str, **kwargs: object):
         seen.append(drop_in_path(unit).read_text(encoding="utf-8"))
+        reloaded.extend(reloads)
         return drive(verb, unit)
 
     monkeypatch.setattr(controller_module, "drive_unit", drive_and_look)
@@ -4768,7 +4847,7 @@ def test_a_unit_bound_project_starts_through_systemd_with_its_drop_in(
     assert supervisor.started == [], "systemd owns it, so nothing is spawned"
     assert "Environment=PORT=4321" in seen[0]
     assert "Environment=LWSM_MANAGED=1" in seen[0]
-    assert reloads[0] == "daemon-reload"
+    assert reloaded == ["daemon-reload"]
 
 
 @pytest.mark.parametrize(("port", "passed"), [(1023, False), (1024, True)])
@@ -4830,24 +4909,31 @@ def test_a_started_unit_loses_its_drop_in_straight_away(
     assert not drop_in_path("a.service").exists()
 
 
+@pytest.mark.parametrize("timed_out", [True, False], ids=["timed out", "no answer"])
 def test_a_start_that_timed_out_keeps_its_drop_in(
-    qtbot, controllers, monkeypatch, reloads
+    qtbot, controllers, monkeypatch, reloads, timed_out: bool
 ) -> None:
     """A failure systemd did not answer keeps it (user, 2026-10-07): systemd may
     still be starting a unit whose `systemctl start` timed out here, and that
     start reads the drop-in.
 
-    This test was `..._fails_to_start_keeps_its_drop_in` and held EVERY failure
-    to that rule. A refusal is a different case (user, 2026-10-10, L05-M3), and
-    has its own test below."""
+    Any other failure but a refusal keeps it too; a refusal has its own test below
+    (user, 2026-10-10, L05-M3)."""
     from lwsm.service import drop_in_path
 
-    drive = RecordingDrive(ok=False, reason="timed out", rejected=False)
+    drive = RecordingDrive(ok=False, reason="no answer", timed_out=timed_out)
     monkeypatch.setattr(controller_module, "drive_unit", drive)
+    monkeypatch.setattr(controller_module, "unit_state", lambda unit: "activating")
     controller = supervised(controllers, [unit_record()], FakeProbe(), FakeSupervisor())
+    path = Path("/srv/a")
+    messages = told(controller)
 
-    with qtbot.waitSignal(controller.action_failed, timeout=2000):
-        controller.start_project(Path("/srv/a"))
+    controller.start_project(path)
+    # A timed-out start is watched, and any other failure is said.
+    qtbot.waitUntil(
+        lambda: path in controller._watched_units if timed_out else bool(messages),
+        timeout=5000,
+    )
 
     assert drop_in_path("a.service").exists()
     assert reloads == ["daemon-reload"]
@@ -4979,7 +5065,6 @@ def test_a_slow_restart_is_not_settled_by_the_server_it_is_stopping(
     `running` and the unit's failure a moment later was never said."""
     drive = RecordingDrive(ok=False, reason="no answer", timed_out=True)
     adopted(monkeypatch, drive, "a.service")
-    monkeypatch.setattr(controller_module, "is_user_manager", lambda pid: False)
     state = "deactivating"
     monkeypatch.setattr(controller_module, "unit_state", lambda unit: state)
     controller = supervised(
@@ -5151,10 +5236,12 @@ def test_a_confirmed_foreign_set_is_stopped_on_a_worker_and_reported(
         else TreeOutcome(terminated=(9999,))
     )
     stopped: list = []
+    threads: list[int] = []
     probe = HoldingProbe({4321: 9999})
 
     def stop_tree(tree):
         stopped.append(tree)
+        threads.append(threading.get_ident())
         if done == "clean":
             probe.holders = {}
         return outcome
@@ -5173,6 +5260,7 @@ def test_a_confirmed_foreign_set_is_stopped_on_a_worker_and_reported(
         )
 
     assert stopped == [tree]
+    assert threads != [threading.get_ident()], "the window froze for the grace"
     if text is not None:
         assert text in caught.args[1]
 
@@ -5406,6 +5494,19 @@ def test_each_derived_state_has_its_row(
     )
 
     assert status is ProjectStatus[expected], case
+
+
+def test_the_state_table_has_a_case_for_every_derived_state() -> None:
+    """`stopping` derives nothing, and `unknown` has tests of its own."""
+    (table,) = (
+        mark
+        for mark in test_each_derived_state_has_its_row.pytestmark
+        if mark.name == "parametrize"
+    )
+    assert {ProjectStatus[case[-1]] for case in table.args[1]} == set(ProjectStatus) - {
+        ProjectStatus.UNKNOWN,
+        ProjectStatus.STOPPING,
+    }
 
 
 @pytest.mark.parametrize("port", [5005, 5999], ids=["its own port", "another port"])
@@ -5642,12 +5743,14 @@ def ours_holding(*ports: int) -> tuple[FakeSupervisor, PortSnapshot]:
     [
         (5999, (5999, 24678), 5999),
         (5999, (5005, 24678), 5005),
+        (5999, (5005, 5999), 5999),
         (None, (6006,), 6006),
         (None, (6006, 7007), None),
     ],
     ids=[
         "the effective port among two",
         "the declared port when the effective is not held",
+        "the effective port before the declared one",
         "a single unrelated port",
         "two unrelated ports",
     ],
@@ -6030,12 +6133,15 @@ def test_an_answer_for_an_old_port_or_page_is_not_shown(
     qtbot, controllers, fake_ask, change
 ) -> None:
     """INV-6 of LWSM-1034: the record changed while its check was out."""
-    controller = polled(qtbot, controllers, [checked("a")], 5005)
+    controller = polled(qtbot, controllers, [checked("a")], 5005, 8080)
     fake_ask.gate = threading.Event()
     controller.check_health_once()
     assert fake_ask.started.wait(3)
 
     controller.set_records([replace(controller.records()[0], **change)])
+    # On its new port it runs too, so only the port tells the answer is old.
+    one_poll(qtbot, controller)
+    assert controller.rows()[0].status is ProjectStatus.RUNNING
     fake_ask.gate.set()
     assert controller._health_pool.waitForDone(3000)
     qtbot.wait(50)
@@ -6108,16 +6214,14 @@ def test_stop_is_bounded_when_a_health_check_never_returns(
     controller.check_health_once()
     assert fake_ask.started.wait(3)
 
-    started = time.perf_counter()
-    controller.stop()
-    elapsed = time.perf_counter() - started
-
-    budget = controller_module.STOP_WAIT_MS / 1000
-    assert elapsed < budget * 5, (
-        f"stop() blocked for {elapsed:.2f}s against a {budget:.2f}s budget"
-    )
-    gate.set()
-    controller_module.wait_for_abandoned_pools(2000)
+    try:
+        with waits_recorded(controller._health_pool) as given:
+            controller.stop()
+        assert given == [controller_module.STOP_WAIT_MS]
+        assert not fake_ask.returned.is_set(), "stop() waited for the worker after all"
+    finally:
+        gate.set()
+        controller_module.wait_for_abandoned_pools(2000)
 
 
 def test_stop_is_bounded_when_a_systemctl_verb_never_returns(
@@ -6131,10 +6235,12 @@ def test_stop_is_bounded_when_a_systemctl_verb_never_returns(
     monkeypatch.setattr(controller_module, "STOP_WAIT_MS", 100)
     gate = threading.Event()
     entered = threading.Event()
+    left = threading.Event()
 
     def hanging_drive(verb: str, unit: str, **kwargs: object) -> UnitOutcome:
         entered.set()
         gate.wait(5)
+        left.set()
         return UnitOutcome(ok=True, verb=verb, unit=unit, reason="")
 
     adopted(monkeypatch, hanging_drive, "ants-stats.service")
@@ -6149,16 +6255,14 @@ def test_stop_is_bounded_when_a_systemctl_verb_never_returns(
     controller.restart_project(Path("/srv/a"))
     assert entered.wait(3)
 
-    started = time.perf_counter()
-    controller.stop()
-    elapsed = time.perf_counter() - started
-
-    budget = controller_module.STOP_WAIT_MS / 1000
-    assert elapsed < budget * 5, (
-        f"stop() blocked for {elapsed:.2f}s against a {budget:.2f}s budget"
-    )
-    gate.set()
-    controller_module.wait_for_abandoned_pools(2000)
+    try:
+        with waits_recorded(controller._service_pool) as given:
+            controller.stop()
+        assert given == [controller_module.STOP_WAIT_MS]
+        assert not left.is_set(), "stop() waited for the worker after all"
+    finally:
+        gate.set()
+        controller_module.wait_for_abandoned_pools(2000)
 
 
 @pytest.mark.integration
@@ -6170,7 +6274,7 @@ def test_the_process_exits_promptly_when_a_health_check_hangs(tmp_path) -> None:
     script.write_text(
         textwrap.dedent(
             """
-            import os, sys, time
+            import os, sys, threading, time
             os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
             from pathlib import Path
             from PySide6.QtCore import QCoreApplication
@@ -6181,7 +6285,10 @@ def test_the_process_exits_promptly_when_a_health_check_hangs(tmp_path) -> None:
 
             cm.STOP_WAIT_MS = 100
 
+            asked = threading.Event()
+
             def hanging_ask(port, path, **kwargs):
+                asked.set()
                 time.sleep(30)
                 return 200
 
@@ -6198,7 +6305,7 @@ def test_the_process_exits_promptly_when_a_health_check_hangs(tmp_path) -> None:
             controller = ProjectController([record], IdleProbe())
             controller._statuses[record.path] = ProjectStatus.RUNNING
             controller.check_health_once()
-            time.sleep(0.3)          # let the check reach its sleep
+            assert asked.wait(20), "no health check was begun"
             controller.stop()        # bounded at 100 ms, abandons the pool
             cm.exit_without_waiting_for_abandoned_pools(0)
             sys.exit(0)              # only reached when nothing was abandoned
@@ -6208,7 +6315,11 @@ def test_the_process_exits_promptly_when_a_health_check_hangs(tmp_path) -> None:
 
     started = time.perf_counter()
     proc = subprocess.run(
-        [sys.executable, str(script)], capture_output=True, text=True, timeout=90
+        [sys.executable, str(script)],
+        capture_output=True,
+        text=True,
+        timeout=90,
+        env=importing_this_tree(),
     )
     elapsed = time.perf_counter() - started
 
@@ -6357,10 +6468,14 @@ def test_polling_arms_the_health_check_every_ten_seconds(
 ) -> None:
     """LWSM-1034 § 4.2: without this the feature asks nothing in the real app."""
     controller = build(controllers, [checked("a")], FakeProbe(5005))
-    controller.start_polling()
+    with qtbot.waitSignal(controller.projects_changed, timeout=5000):
+        controller.start_polling()
 
     assert controller._health_timer.isActive()
     assert controller._health_timer.interval() == 10_000
+
+    controller._health_timer.setInterval(1)
+    qtbot.waitUntil(lambda: bool(fake_ask.calls), timeout=5000)
 
 
 # --- review-code 2026-10-08, lane 02 (LWSM-1408) -------------------------------
@@ -9974,7 +10089,8 @@ def test_a_reading_asked_before_a_socket_was_set_says_nothing_of_it(
     assert controller.rows()[0].status is ProjectStatus.UNKNOWN
 
     one_poll(qtbot, controller)
-    assert controller.rows()[0].status is not ProjectStatus.UNKNOWN
+    # Somebody listens there, and nobody names who.
+    assert controller.rows()[0].status is ProjectStatus.PORT_BLOCKED
 
 
 @pytest.mark.parametrize("verb", ["start", "stop"])
@@ -10285,8 +10401,16 @@ def test_nothing_compares_the_supervisor_s_paths_with_the_records() -> None:
     answer goes through `_records_of`. And `set_records` asks which of the folders
     it remembers for the records still have a child."""
     source = Path(controller_module.__file__).read_text(encoding="utf-8")
-    code = [line for line in source.splitlines() if "*" not in line]
-    assert sum("upervisor.running()" in line for line in code) == 3
+    askers = [
+        function.name
+        for function in ast.walk(ast.parse(source))
+        if isinstance(function, ast.FunctionDef)
+        for node in ast.walk(function)
+        if isinstance(node, ast.Attribute)
+        and node.attr == "running"
+        and ast.unparse(node.value).endswith("supervisor")
+    ]
+    assert sorted(askers) == ["_do_upkeep", "_running", "set_records"]
 
 
 def test_a_link_led_elsewhere_is_followed_after_a_rescan(linked, tmp_path) -> None:
@@ -10565,9 +10689,6 @@ def unit_start_on_a_held_port(controllers, monkeypatch, refusal, **patches):
     """Start a project bound to `A_UNIT` where the pre-flight raises `refusal`."""
     drive = RecordingDrive()
     adopted(monkeypatch, drive, None)
-    monkeypatch.setattr(
-        controller_module, "is_user_manager", lambda pid: False, raising=False
-    )
     monkeypatch.setattr(controller_module, "unit_state", lambda unit: "inactive")
     for name, answer in patches.items():
         monkeypatch.setattr(controller_module, name, answer, raising=False)
@@ -10664,13 +10785,17 @@ class GatedDrive(RecordingDrive):
         super().__init__()
         self.gates: list[threading.Event] = []
         self.over = False
+        self.lock = threading.Lock()
 
     def __call__(self, verb: str, unit: str, **kwargs: object):
         gate = threading.Event()
-        self.gates.append(gate)
+        # The gate comes last: a test that sees it may read the call, or change
+        # how the next one ends. Together, so that both lists have one order.
+        with self.lock:
+            outcome = super().__call__(verb, unit, **kwargs)
+            self.gates.append(gate)
         if self.over:
             gate.set()
-        outcome = super().__call__(verb, unit, **kwargs)
         assert gate.wait(10), "the test never let the verb end"
         return outcome
 
@@ -10709,9 +10834,8 @@ def test_a_unit_s_stop_does_not_wait_for_its_start(qtbot, gated) -> None:
     qtbot.waitUntil(lambda: len(drive.gates) == 1, timeout=5000)
 
     controller.stop_project(PROJECT_A)
-    qtbot.waitUntil(
-        lambda: drive.calls == [("start", A_UNIT), ("stop", A_UNIT)], timeout=2000
-    )
+    qtbot.waitUntil(lambda: len(drive.gates) == 2, timeout=5000)
+    assert drive.calls == [("start", A_UNIT), ("stop", A_UNIT)]
     one_poll(qtbot, controller)
     one_poll(qtbot, controller)
     assert controller.rows()[0].status is ProjectStatus.STOPPING
@@ -10923,9 +11047,11 @@ def test_a_quit_gives_every_foreign_stop_its_grace_at_once(
     Dies on leaving the queue as it is."""
     names = [f"p{n}" for n in range(controller_module.TREE_STOP_THREADS + 2)]
     together = threading.Barrier(len(names))
+    begun: list[str] = []
 
     def stop_tree(tree):
         together.wait(5)
+        begun.append(tree)
         return controller_module.TreeOutcome()
 
     monkeypatch.setattr(controller_module, "stop_tree", stop_tree)
@@ -10935,7 +11061,7 @@ def test_a_quit_gives_every_foreign_stop_its_grace_at_once(
     for name in names:
         controller.stop_foreign_tree(Path(f"/srv/{name}"), name)
     controller.stop()
-    assert not together.broken
+    assert sorted(begun) == sorted(names)
 
 
 def test_a_quit_begins_every_queued_compose_stop_and_waits_for_none(
@@ -11039,7 +11165,6 @@ def unit_on_a_port(controllers, monkeypatch):
     drive = RecordingDrive()
     adopted(monkeypatch, drive, None)
     monkeypatch.setattr(controller_module, "looks_like", lambda pid, project: False)
-    monkeypatch.setattr(controller_module, "is_user_manager", lambda pid: False)
     monkeypatch.setattr(controller_module, "unit_state", lambda unit: "active")
     probe = HoldingProbe({})
     bound = replace(startable(), argv=(), unit=A_UNIT)

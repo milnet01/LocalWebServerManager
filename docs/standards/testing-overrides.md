@@ -74,8 +74,8 @@ for the state it derives and the condition that derives it. The test also
 asserts that every derived state ADR-0004 lists appears among its cases; an
 overlay label such as `stopping`, which derives nothing, takes no case.
 `starting` takes one: ADR-0004 derives it, even though the controller's
-overlay uses the same word. Not met yet: the classifier that derives them is LWSM-1011, and the test lands with
-it.
+overlay uses the same word. `unknown` takes none: it says that nothing was
+observed, and has tests of its own.
 
 Why: ADR-0004's state table is the app's core contract.
 
@@ -184,7 +184,7 @@ the contracts, and the global `spec-format.md` § 3.7 binds them in full.
 | T4 | Partial: the polling helpers exist — nothing flags a duration sleep, and some tests still use one |
 | T5 | Partial: `tests/conftest.py::_no_orphans_outlive_the_run` fails the run on a process left under its temp directory — nothing catches a leaked socket or a stray elsewhere |
 | T6 | Partial: `tests/test_layering.py::test_every_test_needing_a_qt_application_carries_the_gui_marker` and `::test_core_never_imports_qtwidgets` — the first reads `qtbot` and `app_font` only, so it misses a `qapp` test, a class-based one and an indirect-fixture one |
-| T7 | nothing — the test does not exist yet |
+| T7 | `tests/test_controller.py::test_each_derived_state_has_its_row`, and `::test_the_state_table_has_a_case_for_every_derived_state` for a missing case |
 | T8 | `tests/test_theme.py` (contrast, per theme); `tests/test_mainwindow.py::test_every_action_is_reachable_by_tab_in_the_order_it_is_read`, `::test_every_interactive_widget_has_a_name_a_screen_reader_can_read`, `::test_nothing_is_clipped_at_two_hundred_percent` |
 | T9 | nothing — the commit-body record is the only trace, read in review |
 | T10 | nothing mechanical — the tests are the checks; whether the trigger was met is a reviewer's call |
