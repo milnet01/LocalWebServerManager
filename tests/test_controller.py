@@ -4081,7 +4081,9 @@ def test_a_failed_verb_reports_the_failure_and_no_success(
     assert done == []
 
 
-def test_a_start_waits_for_a_stop_of_the_same_unit_to_remove_its_drop_in() -> None:
+def test_a_start_waits_for_a_stop_of_the_same_unit_to_remove_its_drop_in(
+    monkeypatch,
+) -> None:
     """The service pool has two threads. A Stop's `clear_drop_in` ran after the
     next Start's `set_drop_in` once the poll let Start through, and removed the
     file the Start had just written."""
@@ -4111,10 +4113,9 @@ def test_a_start_waits_for_a_stop_of_the_same_unit_to_remove_its_drop_in() -> No
     class Signals:
         done = Quiet()
 
-    patched = pytest.MonkeyPatch()
-    patched.setattr(controller_module, "clear_drop_in", clear_drop_in)
-    patched.setattr(controller_module, "set_drop_in", set_drop_in)
-    patched.setattr(
+    monkeypatch.setattr(controller_module, "clear_drop_in", clear_drop_in)
+    monkeypatch.setattr(controller_module, "set_drop_in", set_drop_in)
+    monkeypatch.setattr(
         controller_module,
         "drive_unit",
         lambda verb, unit: UnitOutcome(ok=True, verb=verb, unit=unit),
@@ -4137,7 +4138,6 @@ def test_a_start_waits_for_a_stop_of_the_same_unit_to_remove_its_drop_in() -> No
         starter.join(5)
     finally:
         release.set()
-        patched.undo()
 
     assert order[:3] == ["clear-begin", "clear-end", "set"]
 

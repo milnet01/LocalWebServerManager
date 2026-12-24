@@ -465,6 +465,22 @@ def test_every_test_needing_a_qt_application_carries_the_gui_marker() -> None:
     )
 
 
+def test_no_test_undoes_its_monkeypatch() -> None:
+    """A test's `monkeypatch` is the one `conftest.py`'s fixtures patch with, so
+    `undo()` also removes what keeps the test off the user's own settings folder,
+    runtime folder and systemd. One test then started a server without them
+    (LWSM-1703). `with monkeypatch.context()` ends the test's own patches alone.
+    """
+    tests_dir = SRC.parent.parent / "tests"
+    undone = [
+        f"{path.name}:{node.lineno}"
+        for path in sorted(tests_dir.glob("*.py"))
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Attribute) and node.attr == "undo"
+    ]
+    assert undone == [], "use `with monkeypatch.context()` instead"
+
+
 # Their own `wheelEvent` changes the value; `controls.py`'s versions pass the
 # wheel on (LWSM-1637).
 WHEEL_CHANGES_IT = {

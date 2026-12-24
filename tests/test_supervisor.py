@@ -1269,12 +1269,12 @@ def test_a_stop_that_raises_still_releases_the_project(
     write_launcher(project, "while true; do sleep 0.05; done\n")
     supervisor.trust.confirm(project, launcher_fingerprint(project, ("./start.sh",)))
     supervisor.start(project, name="demo", argv=["./start.sh"], port=None)
-    monkeypatch.setattr(Supervisor, "_port_after_stop", lambda self, managed: 1 / 0)
 
-    with pytest.raises(ZeroDivisionError):
-        supervisor.stop(project, grace=0.5)
+    with monkeypatch.context() as patched:
+        patched.setattr(Supervisor, "_port_after_stop", lambda self, managed: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            supervisor.stop(project, grace=0.5)
 
-    monkeypatch.undo()
     supervisor.start(project, name="demo", argv=["./start.sh"], port=None)
 
 
@@ -2745,16 +2745,15 @@ def test_a_failed_rotation_keeps_the_previous_backup(
     backup.chmod(0o600)
 
     try:
-        monkeypatch.setattr(os, "write", lambda fd, data: 0)
-        with pytest.raises(OSError, match="no progress"):
-            supervisor.rotate_if_needed(project)
-        monkeypatch.undo()
+        with monkeypatch.context() as patched:
+            patched.setattr(os, "write", lambda fd, data: 0)
+            with pytest.raises(OSError, match="no progress"):
+                supervisor.rotate_if_needed(project)
         assert backup.read_bytes() == b"the previous rotation"
         assert sorted(p.name for p in backup.parent.iterdir()) == sorted(
             [managed.log_path.name, backup.name]
         ), "the half-written copy was left behind"
     finally:
-        monkeypatch.undo()
         supervisor.stop(project, grace=0.5)
 
 
@@ -2827,14 +2826,13 @@ def test_refusing_to_signal_our_own_group_keeps_the_project_managed(
     managed = supervisor.start(project, name="demo", argv=["./start.sh"], port=None)
 
     try:
-        monkeypatch.setattr(os, "getpgrp", lambda: managed.pid)
-        with pytest.raises(SupervisorError, match="our own"):
-            supervisor.stop(project, grace=0.5)
-        monkeypatch.undo()
+        with monkeypatch.context() as patched:
+            patched.setattr(os, "getpgrp", lambda: managed.pid)
+            with pytest.raises(SupervisorError, match="our own"):
+                supervisor.stop(project, grace=0.5)
         assert project.resolve() in supervisor.running(), "the child was forgotten"
         os.fstat(managed.log_fd)  # raises if the descriptor was closed
     finally:
-        monkeypatch.undo()
         supervisor.stop(project, grace=0.5)
 
 
@@ -2847,11 +2845,11 @@ def test_a_write_that_takes_nothing_refuses_rotation_and_keeps_the_log(
     size = os.fstat(managed.log_fd).st_size
 
     try:
-        monkeypatch.setattr(os, "write", lambda fd, data: 0)
-        with pytest.raises(OSError, match="no progress"):
-            supervisor.rotate_if_needed(project)
+        with monkeypatch.context() as patched:
+            patched.setattr(os, "write", lambda fd, data: 0)
+            with pytest.raises(OSError, match="no progress"):
+                supervisor.rotate_if_needed(project)
     finally:
-        monkeypatch.undo()
         assert os.fstat(managed.log_fd).st_size == size, "the log was emptied"
         supervisor.stop(project, grace=0.5)
 
@@ -3515,14 +3513,13 @@ def test_a_stop_that_fails_with_any_error_before_signalling_keeps_the_project(
         raise OSError(errno.EACCES, "Permission denied")
 
     try:
-        monkeypatch.setattr(supervisor, "_group_members", unreadable)
-        with pytest.raises(OSError):
-            supervisor.stop(project, grace=0.5)
-        monkeypatch.undo()
+        with monkeypatch.context() as patched:
+            patched.setattr(supervisor, "_group_members", unreadable)
+            with pytest.raises(OSError):
+                supervisor.stop(project, grace=0.5)
         assert project.resolve() in supervisor.running(), "the child was forgotten"
         os.fstat(managed.log_fd)  # raises if the descriptor was closed
     finally:
-        monkeypatch.undo()
         supervisor.stop(project, grace=0.5)
 
 
@@ -3550,14 +3547,13 @@ def test_a_pid_that_left_the_group_before_its_handle_was_built_is_not_signalled(
         return real(pid)
 
     try:
-        monkeypatch.setattr(supervisor_module.os, "getpgid", first_answer_stale)
-        outcome = supervisor.stop(project, grace=0.5)
-        monkeypatch.undo()
+        with monkeypatch.context() as patched:
+            patched.setattr(supervisor_module.os, "getpgid", first_answer_stale)
+            outcome = supervisor.stop(project, grace=0.5)
 
         assert stranger.pid not in outcome.terminated
         assert stranger.poll() is None, "a process outside the group was signalled"
     finally:
-        monkeypatch.undo()
         stranger.kill()
         stranger.wait()
 
@@ -3576,15 +3572,14 @@ def test_a_stop_that_fails_before_signalling_keeps_the_started_record(
         raise OSError(errno.EACCES, "Permission denied")
 
     try:
-        monkeypatch.setattr(sup, "_group_members", unreadable)
-        with pytest.raises(OSError):
-            sup.stop(project, grace=0.5)
-        monkeypatch.undo()
+        with monkeypatch.context() as patched:
+            patched.setattr(sup, "_group_members", unreadable)
+            with pytest.raises(OSError):
+                sup.stop(project, grace=0.5)
 
         assert project.resolve() in sup.running()
         assert [e["project"] for e in stored(record)] == [str(project.resolve())]
     finally:
-        monkeypatch.undo()
         sup.stop(project, grace=0.5)
         sup.close()
 
@@ -3610,15 +3605,14 @@ def test_a_stop_that_fails_after_signalling_still_reaps_the_child(
         return real(target)
 
     try:
-        monkeypatch.setattr(supervisor, "_group_members", fails_after_the_first_signal)
-        with pytest.raises(OSError):
-            supervisor.stop(project, grace=0.5)
-        monkeypatch.undo()
+        with monkeypatch.context() as patched:
+            patched.setattr(supervisor, "_group_members", fails_after_the_first_signal)
+            with pytest.raises(OSError):
+                supervisor.stop(project, grace=0.5)
         assert managed.popen.returncode is not None, "the child was never reaped"
         with pytest.raises(OSError):
             os.fstat(managed.log_fd)  # the descriptor was released
     finally:
-        monkeypatch.undo()
         supervisor.stop(project, grace=0.5)
 
 
@@ -3643,15 +3637,14 @@ def test_a_stop_that_fails_after_signalling_blocks_a_start_beside_survivors(
         return real(target)
 
     try:
-        monkeypatch.setattr(supervisor, "_group_members", fails_after_the_first_signal)
-        with pytest.raises(OSError):
-            supervisor.stop(project, grace=0.2)
-        monkeypatch.undo()
+        with monkeypatch.context() as patched:
+            patched.setattr(supervisor, "_group_members", fails_after_the_first_signal)
+            with pytest.raises(OSError):
+                supervisor.stop(project, grace=0.2)
 
         with pytest.raises(AlreadyRunning, match="survived the last stop"):
             supervisor.start(project, name="demo", argv=["./start.sh"], port=None)
     finally:
-        monkeypatch.undo()
         _reap(managed.popen)
         supervisor.stop(project, grace=0.5)
 
@@ -3675,11 +3668,11 @@ def test_a_child_whose_handle_cannot_be_built_is_not_left_running(
     def no_handle(_pid):
         raise psutil.AccessDenied(_pid)
 
-    monkeypatch.setattr(subprocess, "Popen", recording_popen)
-    monkeypatch.setattr(psutil, "Process", no_handle)
-    with pytest.raises(psutil.AccessDenied):
-        supervisor.start(project, name="demo", argv=["./start.sh"], port=None)
-    monkeypatch.undo()
+    with monkeypatch.context() as patched:
+        patched.setattr(subprocess, "Popen", recording_popen)
+        patched.setattr(psutil, "Process", no_handle)
+        with pytest.raises(psutil.AccessDenied):
+            supervisor.start(project, name="demo", argv=["./start.sh"], port=None)
 
     (child,) = spawned
     try:
@@ -3721,13 +3714,11 @@ def test_a_child_that_outlives_sigkill_does_not_hang_a_failed_start(
     def no_handle(_pid):
         raise psutil.AccessDenied(_pid)
 
-    monkeypatch.setattr(subprocess, "Popen", spawn)
-    monkeypatch.setattr(psutil, "Process", no_handle)
-    try:
+    with monkeypatch.context() as patched:
+        patched.setattr(subprocess, "Popen", spawn)
+        patched.setattr(psutil, "Process", no_handle)
         with pytest.raises(psutil.AccessDenied):
             supervisor.start(project, name="demo", argv=["./start.sh"], port=None)
-    finally:
-        monkeypatch.undo()
     (child,) = spawned
     try:
         assert waits[0] == supervisor_module.KILL_TIMEOUT_SECONDS
@@ -4539,15 +4530,14 @@ def test_an_adopted_group_id_reissued_after_the_group_ended_is_not_ours(
         def reissued(pid: int) -> int:
             return managed.pid if pid == stranger.pid else real_getpgid(pid)
 
-        monkeypatch.setattr(os, "getpgid", reissued)
-
-        assert not second.owns_pid(project, stranger.pid), "a stranger is ours"
-        assert not second.group_alive(project), "a reissued group is ours"
-        second.reap_exited()
-        assert project.resolve() not in second.running()
-        assert stranger.poll() is None, "the stranger was signalled"
+        with monkeypatch.context() as patched:
+            patched.setattr(os, "getpgid", reissued)
+            assert not second.owns_pid(project, stranger.pid), "a stranger is ours"
+            assert not second.group_alive(project), "a reissued group is ours"
+            second.reap_exited()
+            assert project.resolve() not in second.running()
+            assert stranger.poll() is None, "the stranger was signalled"
     finally:
-        monkeypatch.undo()
         if stranger is not None:
             stranger.kill()
             stranger.wait()
@@ -4885,13 +4875,13 @@ def test_a_command_whose_process_cannot_be_read_is_ended_and_the_log_says_so(
         logs.append(real_open(path))
         return logs[-1]
 
-    monkeypatch.setattr(supervisor, "_open_log", recording_open)
-    monkeypatch.setattr(supervisor, "_scope", ())
-    monkeypatch.setattr(supervisor_module, "scope_prefix", lambda _env: ())
-    monkeypatch.setattr(subprocess, "Popen", Recorded)
-    monkeypatch.setattr(psutil, "Process", no_handle)
     try:
-        with pytest.raises(psutil.AccessDenied):
+        with monkeypatch.context() as patched, pytest.raises(psutil.AccessDenied):
+            patched.setattr(supervisor, "_open_log", recording_open)
+            patched.setattr(supervisor, "_scope", ())
+            patched.setattr(supervisor_module, "scope_prefix", lambda _env: ())
+            patched.setattr(subprocess, "Popen", Recorded)
+            patched.setattr(psutil, "Process", no_handle)
             if how == "a command":
                 supervisor.run_action(
                     composed,
@@ -4904,7 +4894,6 @@ def test_a_command_whose_process_cannot_be_read_is_ended_and_the_log_says_so(
                 )
             else:
                 supervisor.compose_up(composed, "demo", UP, None, _Done())
-        monkeypatch.undo()
 
         (child,) = spawned
         assert child.returncode is not None, "the child was left running"
@@ -4917,7 +4906,6 @@ def test_a_command_whose_process_cannot_be_read_is_ended_and_the_log_says_so(
         assert not supervisor.action_running(composed)
         assert not supervisor.compose_up_running(composed)
     finally:
-        monkeypatch.undo()
         for child in spawned:
             if child.poll() is None:
                 os.killpg(child.pid, signal.SIGKILL)
